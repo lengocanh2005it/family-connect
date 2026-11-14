@@ -1,0 +1,20 @@
+# node / api
+node_modules/
+dist/
+.env
+
+# android / app
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.cxx/
+
+# tools
+.serena/
+
+# os
+.DS_Store
+Thumbs.db
