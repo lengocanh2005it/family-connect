@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
-import { Clock, SystemClock } from './clock';
-import { IdGenerator, UuidGenerator } from './id-generator';
+import { Clock, SystemClock } from './clock.js';
+import { IdGenerator, UuidGenerator } from './id-generator.js';
 
 @Global()
 @Module({

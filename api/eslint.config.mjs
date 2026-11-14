@@ -10,7 +10,8 @@ export default tseslint.config(
     files: ['src/**/*.ts'],
     plugins: { boundaries },
     settings: {
-      'import/resolver': { node: { extensions: ['.ts', '.js'] } },
+      // typescript resolver maps './x.js' imports (ESM) back to './x.ts'
+      'import/resolver': { typescript: { alwaysTryTypes: true } },
       'boundaries/elements': [
         { type: 'domain', pattern: 'src/modules/*/domain' },
         { type: 'application', pattern: 'src/modules/*/application' },
