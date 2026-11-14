@@ -63,12 +63,13 @@ Treat the client's `captured_at` as reference data only; `received_at` must use 
 - Base URL per build type through `BuildConfig`. The debug build allows cleartext HTTP/WS through `network_security_config`; the release build is HTTPS/WSS only.
 
 **Backend**
-- NestJS with the Fastify adapter, strict TypeScript. Organized by Clean Architecture (Section 6.6).
+- NestJS 12 with the Fastify adapter, strict TypeScript 5. NestJS 12 is ESM-only, so the API runs as native ESM (`"type": "module"`, `module: nodenext`) and relative imports end in `.js`. TypeScript stays on 5.x until the toolchain (ts-jest, Nest CLI, decorators) is verified on TypeScript 7. Organized by Clean Architecture (Section 6.6).
+- Dependency policy: a new dependency starts on the current stable major. Staying on an older major needs a written reason (for example, a toolchain that does not support the new one yet).
 - Package manager: **bun** (`bun install`, `bun run`; the `bun.lock` lockfile is committed). The runtime is **Node 22** (the Dockerfile uses an `oven/bun` build stage and a `node:22-alpine` run stage), because Nest WebSocket/Prisma on the Bun runtime still carries risk.
 - PostgreSQL + Prisma (schema + migrations). The tables in Section 7 are a logical schema; the Prisma schema will implement it.
 - Auth: short-lived JWT access token + refresh token, argon2.
 - Real-time: `@nestjs/websockets` (`ws`), hints only.
-- Tests: Jest (+ Supertest). Unit-test use cases with in-memory fake repositories; test repositories and run e2e tests against a real PostgreSQL. Includes the mandatory cross-family tests from Section 12.2.
+- Tests: Jest in ESM mode (`ts-jest` ESM preset, run with `node --experimental-vm-modules`). Unit-test use cases with in-memory fake repositories; test repositories and run e2e tests against a real PostgreSQL. Includes the mandatory cross-family tests from Section 12.2.
 - OpenAPI: `@nestjs/swagger`.
 - Deploy: Docker Compose (`api` + `postgres`). No Redis, queues or Kubernetes in the MVP.
 

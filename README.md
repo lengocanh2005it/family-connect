@@ -22,7 +22,7 @@ The full list of 24 features (F01–F24) and their priorities is in [docs/srs/02
 | Part | Stack |
 |---|---|
 | Android app (`app/`) | Kotlin, Jetpack Compose, Material 3, Hilt, Retrofit + OkHttp + kotlinx.serialization, Navigation Compose. Planned: Room, WorkManager, Google Maps, Coil. |
-| Backend (`api/`) | NestJS 11 on Fastify, TypeScript, bun for packages, Node 22 at runtime. Planned: PostgreSQL + Prisma, JWT auth, WebSocket hints. Clean Architecture, enforced by `eslint-plugin-boundaries`. |
+| Backend (`api/`) | NestJS 12 on Fastify (native ESM), TypeScript 5, bun for packages, Node 22 at runtime. Planned: PostgreSQL + Prisma, JWT auth, WebSocket hints. Clean Architecture, enforced by `eslint-plugin-boundaries`. |
 | Infra | Docker Compose (`api` + `postgres`). |
 
 Details and rationale: [docs/srs/06-technical-architecture.md](docs/srs/06-technical-architecture.md).
@@ -54,6 +54,8 @@ bun run start:dev     # http://localhost:3000, Swagger UI at /docs
 ```
 
 Other scripts: `bun run build`, `bun run lint` (includes the architecture boundary rules), `bun run test:e2e`.
+
+The API is native ESM (`"type": "module"`), so relative imports in `api/src` and `api/test` must end in `.js`, for example `import { AppModule } from './app.module.js'`. Jest runs in ESM mode through `node --experimental-vm-modules`, which prints an experimental warning.
 
 With Docker (API + PostgreSQL):
 
