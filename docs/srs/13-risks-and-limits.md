@@ -1,0 +1,22 @@
+# 13. Risks, Limits and Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Android limits background GPS | No continuous updates while the app is in the background | The MVP is foreground/manual only; F24 is optional |
+| Approximate location, GPS error | False positives for check-in/geofence | Show accuracy; manual/unverified; never overclaim |
+| Lost real-time events | The UI does not yet show a new message/post | Fetch on resume, pagination and reconnect recovery |
+| A revoke while the receiver is offline | The receiving client still holds an old cache | The API blocks access at once, the cache is purged on reconnect; the offline limit is stated openly |
+| GPS leaking through photos | Location exposed beyond the user's intent | Attaching a location is opt-in, handle EXIF, private storage |
+| Scope exceeds what 6 weeks allow | Many modules left incomplete | P0 first; F20/F23/F24 optional; limit to 1 family per account for the MVP if needed |
+| Google Maps / service cost | Demo quota exceeded | Limit requests, cache, watch quota/billing, prepare a fallback demo |
+| Personal data / minors | Legal/ethical risk | Clear consent, demo with synthetic/test users, retention, no coercive tracking |
+
+## 13.1. What is NOT promised
+
+- The team cannot know exactly whether a user uninstalled the app or turned off GPS merely because no signal arrives.
+- No protection against uninstalling, force-stopping, turning off permissions or turning off the Internet.
+- No secret tracking and no remote enabling of location sharing.
+- No guarantee of a location refresh every X seconds in the background/Doze.
+- No commitment to always-on geofencing, always-delivered push, or SOS as a replacement for emergency services.
+- Screenshots or data that a recipient has already exported outside the system cannot be deleted.
+- Not a public-ready product for children until legal, consent, retention and store-policy review are done.

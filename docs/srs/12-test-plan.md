@@ -1,0 +1,40 @@
+# 12. Test Plan and Acceptance Criteria
+
+## 12.1. Mandatory end-to-end demos
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| T01 | Owner A creates a family, B joins through the QR | B enters the right family; an expired/replayed token creates no duplicate membership |
+| T02 | A shares a location while the app is in the foreground, B opens the map | B sees only the permitted location, with timestamp/accuracy |
+| T03 | A taps Stop Sharing | After a refresh B can no longer view the active location; the server rejects access after the revoke |
+| T04 | A revokes Location Permission | No GPS is collected; Chat/Moments still work |
+| T05 | A loses the network for 5 minutes | B does not show the marker as live; A can read the cache/drafts |
+| T06 | A restores the network | Valid outbox items are retried, with no duplicate messages |
+| T07 | A checks in manually | The timeline shows `MANUAL` and the appropriate verified/unverified state |
+| T08 | A posts a photo + place tag, B comments | B reads the right post and the right comment; a user from another family is blocked |
+| T09 | A sends coordinates in the chat | B opens the snapshot on the map; no automatic continuous tracking |
+| T10 | B is removed from the family | B has no API access after the revoke; reconnecting clears the relevant cached state |
+| T11 | B logs in on another device | A previously stopped/expired share session is not turned on again |
+| T12 | A client calls the API with a guessed different `family_id` | The API rejects the read/write (403/404) |
+| T13 | Send the same `client_message_id` twice | Exactly one message on the server |
+| T14 | Obtain a fix with very low accuracy | The UI shows it as approximate and does not conclude that the user arrived |
+| T15 | App A is force-stopped / uninstalled during a share | No signal is promised; the session expires server-side, and B has clear freshness data |
+
+## 12.2. Security tests
+
+- A Member of group A cannot query group B's moments, location_samples or messages.
+- A Member cannot forge the `sender_id` or the `owner_user_id` of a location share.
+- A person who was not invited cannot claim a QR that was already used or has expired.
+- A revoked member cannot read new locations through the endpoint, even while still holding the old `share_id`.
+- Private media storage: photos cannot be accessed through a public URL that is not authorized.
+- Retrying with the same `client_message_id`, `client_sample_id` or `requestId` creates no duplicate record.
+- Backward compatibility: `oasdiff breaking` against the previous release spec reports no breaking change on `/v1`; golden requests from the previous release are still accepted, and golden responses still decode in the Kotlin DTOs (Section 6.7).
+- An app build below `MIN_SUPPORTED_APP_VERSION` receives `426` with `APP_UPDATE_REQUIRED`, and cached data stays readable.
+
+## 12.3. Non-functional goals (defined so they can be measured; not yet proven)
+
+- Demo on **at least 2 real Android devices**; check 1 device with a different Android version if available.
+- Test on Wi-Fi and on a mobile network if conditions allow.
+- Every P0/P1 flow has a video/log/screenshot test case.
+- Network state, location permission, pending queue and errors are shown transparently.
+- Do not guess a "1-second real-time" latency before benchmarking; measure capture/receive/render timestamps and report them.

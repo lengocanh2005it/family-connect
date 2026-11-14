@@ -1,0 +1,96 @@
+# 07. Database Design v1 (Proposal)
+
+> **Note:** This is a logical schema used to divide modules and settle the API. It is **not a SQL migration that has been run**. Table and column names may change after the proof of concept. Location data must have short retention; the MVP does not build a permanent tracking history.
+
+## 7.1. ERD overview
+
+```mermaid
+erDiagram
+    profiles ||--o{ family_members : belongs_to
+    profiles ||--o{ refresh_tokens : has
+    families ||--o{ family_members : has
+    families ||--o{ family_invites : has
+    families ||--o{ saved_places : has
+    profiles ||--o{ location_shares : owns
+    families ||--o{ location_shares : scoped_to
+    location_shares ||--o{ location_samples : receives
+    profiles ||--o{ checkins : creates
+    saved_places ||--o{ checkins : at
+    families ||--o{ moments : contains
+    profiles ||--o{ moments : authors
+    moments ||--o{ moment_media : has
+    moments ||--o{ moment_comments : has
+    moments ||--o{ moment_reactions : has
+    families ||--o{ conversations : has
+    conversations ||--o{ conversation_members : includes
+    conversations ||--o{ messages : contains
+    profiles ||--o{ messages : sends
+    profiles ||--o{ notifications : receives
+```
+
+## 7.2. Data dictionary: main tables
+
+| Table | Key / main fields | Security / business rules |
+|---|---|---|
+| `profiles` | `id PK`, `email UNIQUE`, `password_hash` (argon2), `display_name`, `avatar_path`, `created_at` | Only the account owner can update; the hash is never returned by the API |
+| `refresh_tokens` | `id`, `user_id`, `token_hash UNIQUE`, `expires_at`, `revoked_at`, `created_at` | Store only the hash; rotate on use; revoke on logout |
+| `families` | `id PK`, `name`, `owner_user_id`, `created_at` | The owner manages the group; ownership transfer is supported |
+| `family_members` | `family_id + user_id PK`, `role`, `joined_at`, `status` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`) |
+| `family_invites` | `id`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by` | The raw code is never stored; one-time use or an explicit usage limit |
+| `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
+| `location_share_recipients` | `share_id + recipient_user_id PK` | Needed when sharing with a subset of the family |
+| `location_samples` | `id`, `share_id`, `client_sample_id`, `seq`, `lat`, `lon`, `accuracy_m`, `captured_at`, `received_at` | Read through an active share + recipients; short retention |
+| `saved_places` | `id`, `family_id`, `created_by`, `name`, `lat`, `lon`, `visibility`, `created_at` | Private/shared visibility |
+| `checkins` | `id`, `family_id`, `user_id`, `place_id`, `type`, `source`, `verification`, `created_at` | A manual check-in is never treated as GPS-verified |
+| `moments` | `id`, `family_id`, `author_id`, `caption`, `place_label?`, `lat?`, `lon?`, `moment_at`, `created_at`, `deleted_at` | Visible to the group only; geo is opt-in |
+| `moment_media` | `id`, `moment_id`, `storage_path`, `sort_order`, `mime_type` | Private storage; access follows the post |
+| `moment_comments` | `id`, `moment_id`, `author_id`, `body`, `created_at`, `deleted_at` | Only the author edits/deletes their own comment |
+| `moment_reactions` | `moment_id + user_id PK`, `reaction_type`, `created_at` | One reaction per user per post, per the business rule |
+| `conversations` | `id`, `family_id`, `type (GROUP/DIRECT)`, `created_at`, `direct_pair_key?` | One group chat per family; a unique DIRECT pair where applicable |
+| `conversation_members` | `conversation_id + user_id PK`, `joined_at`, `left_at` | Message reads follow active membership |
+| `messages` | `id`, `conversation_id`, `sender_id`, `client_message_id`, `type`, `body?`, `attachment_path?`, `location_snapshot?`, `created_at`, `deleted_at` | UNIQUE(sender_id, client_message_id); the sender cannot be spoofed |
+| `notifications` | `id`, `recipient_id`, `family_id`, `event_type`, `entity_id`, `read_at`, `created_at` | Only the recipient reads; a dedup key when emitted per event |
+| `audit_events` | `id`, `family_id`, `actor_id`, `action`, `metadata`, `created_at` | Never store coordinates or raw location tokens in the audit log |
+
+**Count:** 19 planned business tables (including refresh tokens, recipients, audit and conversation membership). It is not mandatory to implement every table before a complete vertical flow exists; tables can be simplified where reasonable, but access control must never be traded away.
+
+## 7.3. Minimal Room schema
+
+| Entity | Purpose | Handling |
+|---|---|---|
+| `cached_family_members` | The most recent list of family members | Purge after leave/kick/logout once the app receives the update |
+| `cached_messages` | Fetched messages + local state | Merge by server ID / clientMessageId |
+| `cached_moments` | The fetched feed | Paginated, with TTL/lastFetchedAt |
+| `moment_drafts` | Draft photo/caption | Never share a location automatically without confirmation |
+| `sync_outbox` | Commands waiting to be sent | Idempotency key, attempt_count, backoff, error |
+| `local_share_state` | Sharing state on the device | Stop locally at once, reconcile with the server after reconnecting |
+| `sync_metadata` | Sync checkpoint per source | Never infer that the app was online continuously |
+
+## 7.4. Contracts of the important APIs
+
+Paths are shown without the version prefix. The real path is `/v1` plus the listed path (see [Section 6.7](06-api-versioning.md)).
+
+| Endpoint | Caller | Input | Invariant |
+|---|---|---|---|
+| `POST /families` | Auth user | name, requestId | One request never produces a duplicate family |
+| `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
+| `POST /invites/claim` | Member | token | Atomic join (transaction), resistant to replay/race |
+| `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own account |
+| `PUT /shares/:id/location` | Share owner | sampleId, lat/lon, accuracy, capturedAt, seq | Reject revoked/expired, dedup + monotonic update |
+| `POST /shares/:id/stop` | Share owner | — | Idempotent revoke, stops granting access to the active sample |
+| `GET /families/:id/locations` | Family member | familyId | The server filters per-user permission; it never returns everything and filters on the client |
+| `POST /families/:id/moments` | Family member | payload, media refs, requestId | Only posts into a permitted family, idempotent |
+| `POST /conversations/:id/messages` | Conversation member | clientMessageId, payload | One logical message is inserted only once |
+| `POST /families/:id/checkins` | Family member | placeId, type, verification, requestId | Never self-assigns GPS-verified |
+| `PATCH /shares/:id` | Share owner | visibility/recipients | Revokes access immediately on the server |
+
+**Architecture note:** there is no RLS. Authorization lives entirely in the NestJS layer (use case + `FamilyAccessPolicy`, see [Section 6.6](06-technical-architecture.md)), so every location/moment/chat query must filter by membership in code, and every endpoint needs a cross-family test. Sensitive business writes run inside a Prisma transaction. Secrets (JWT secret, DB URL, Firebase key) live only on the server and never go into the APK. Even if a UUID leaks, data that does not belong to the caller's family must still be unreadable.
+
+## 7.5. Privacy and retention
+
+- Coordinates are sensitive data: **never create a public bucket, a public location feed or an open endpoint**.
+- `location_samples`: the suggestion for the MVP is to **keep only the most recent few samples / delete after 24 hours**; this must be done by a server job and tested, not merely written down as a policy.
+- When OFF/revoked: block queries for the active location immediately on the backend; the policy for older data must be consistent with retention.
+- Location-tagged posts are **published on purpose by the user** and are separate from the GPS-sharing history.
+- Turning sharing off or leaving the group cannot withdraw screenshots or data already read earlier on other devices.
+- Before a public release: add account/family deletion policy, consent handling, children's data rights, Google Play Data Safety and photo/location protection.

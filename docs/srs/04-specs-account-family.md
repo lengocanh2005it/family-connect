@@ -1,0 +1,36 @@
+# 04. Functional Specifications: Account and Family (F01–F03)
+
+> Convention: every feature has a **purpose**, **main flow**, **exceptions** and **acceptance criteria**. Features that depend on Android permissions or conditions carry their own notes.
+>
+> The full set of 24 features is split across four files:
+> [account & family](04-specs-account-family.md) · [location](04-specs-location.md) · [moments](04-specs-moments.md) · [communication & privacy](04-specs-communication.md)
+
+## F01 — Authentication & Account Profile (P0)
+
+**Purpose:** one account that is used for every action inside the family.
+
+**Main flow:** (1) Register with email/password; (2) verify/log in; (3) edit name and avatar; (4) keep the session alive; (5) log out.
+
+**Exceptions:** duplicate email, wrong password, unverified account, expired session, network error.
+
+**Done when:** a logged-out account cannot read group data; a profile can only be edited by its owner.
+
+## F02 — Family Creation & Member Management (P0)
+
+**Purpose:** create a private space for the family.
+
+**Main flow:** (1) The user chooses Create Family; (2) enters a name; (3) the backend creates the family and the OWNER transactionally; (4) view/add/remove members according to permissions; (5) any member can leave on their own, while the OWNER must transfer ownership or dissolve the group.
+
+**Exceptions:** duplicate creation from repeated taps, an Owner leaving without transferring ownership, a member removed while chatting.
+
+**Done when:** cross-family reads/writes are rejected by the use case (403/404); a removed member loses access to new data as soon as the server processes the removal.
+
+## F03 — Secure Family Invitation / Join (P0)
+
+**Purpose:** invite members with a time-limited code or QR.
+
+**Main flow:** (1) The OWNER creates a random invite; (2) the app shows the QR/code; (3) the recipient logs in and claims it; (4) the backend checks token/expiry/usage; (5) the recipient joins the group; (6) the invite stops being valid according to its configuration.
+
+**Exceptions:** expired token, reused token, scanning the wrong group, entering a code when already a member, two concurrent requests.
+
+**Done when:** joining is idempotent; the raw token is never stored in logs; the app never creates a membership by editing local state.

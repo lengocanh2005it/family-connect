@@ -1,0 +1,32 @@
+# 02. Feature Catalog and Ownership
+
+| ID | Feature | Priority | Primary owner |
+|---|---|---|---|
+| F01 | Authentication & Account Profile | P0 | M4 + M2 |
+| F02 | Family Creation & Member Management | P0 | M2 + M4 |
+| F03 | Secure Family Invitation / Join | P0 | M2 + M4 |
+| F04 | Permissions & Privacy Onboarding | P0 | M1 + M3 |
+| F05 | Family Map & Member Location Cards | P0 | M1 |
+| F06 | Manual Location Sharing / Stop Sharing | P0 | M1 + M4 |
+| F07 | Session-based Location Sharing | P1 | M1 |
+| F08 | Saved Places (Home / School / Favorites) | P1 | M1 + M2 |
+| F09 | Manual Check-in / Check-out | P1 | M1 + M2 |
+| F10 | Location Freshness & Availability Status | P0 | M1 + M4 |
+| F11 | Family Moments Feed | P1 | M2 |
+| F12 | Create/Edit/Delete Moment + Photo Upload | P1 | M2 + M4 |
+| F13 | Optional Place & Time Attachment on Moments | P1 | M2 + M1 |
+| F14 | Comments & Reactions | P1 | M2 + M4 |
+| F15 | Family Photo Albums / Filters | P1 | M2 |
+| F16 | Family Group Chat | P0 | M3 + M4 |
+| F17 | Direct Messaging | P1 | M3 + M4 |
+| F18 | Send Photo / Shared Location in Chat | P1 | M3 + M1 |
+| F19 | In-app Notifications / Activity Inbox | P1 | M3 + M4 |
+| F20 | Manual SOS / Help Message (no emergency guarantee) | P2 | M1 + M3 |
+| F21 | Offline Cache, Drafts & Retry | P0 | M3 + M4 |
+| F22 | Family Privacy & Content Visibility Controls | P0 | M3 + M4 |
+| F23 | Geofence Arrival/Departure Detection | P2 | M1 |
+| F24 | Background Sharing via Foreground Service | P2 | M1 |
+
+The roles M1–M4 are defined in [10. Team and Roadmap](10-team-and-roadmap.md).
+
+**Scope decision:** F20, F23 and F24 are extensions only. They must not be presented as core features until a proof of concept exists and has been tested on real devices. The system still delivers full value through the map, manual/session sharing, check-in, moments, chat, notifications and offline support.
