@@ -2,7 +2,7 @@
 
 > Convention: every feature has a **purpose**, **main flow**, **exceptions** and **acceptance criteria**. Features that depend on Android permissions or conditions carry their own notes.
 >
-> The full set of 27 features is split across four files:
+> The full set of 29 features is split across four files:
 > [account & family](04-specs-account-family.md) · [location](04-specs-location.md) · [moments](04-specs-moments.md) · [communication & privacy](04-specs-communication.md)
 
 ## F01 — Authentication & Account Profile (P0)

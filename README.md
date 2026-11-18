@@ -15,7 +15,7 @@ FamilyConnect is **not** a parental-control app. Everyone turns their own sharin
 - Family group chat and direct messages, including location snapshots.
 - Offline cache, drafts and a retry outbox.
 
-The full list of 27 features (F01–F27) and their priorities is in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
+The full list of 29 features (F01–F29) and their priorities is in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
 
 ## Tech stack
 
@@ -88,10 +88,10 @@ The requirements live in [`docs/srs/`](docs/srs/). Section numbers match the ori
 | File | Contents |
 |---|---|
 | [01-overview.md](docs/srs/01-overview.md) | Background, goals, principles, scope, architecture overview |
-| [02-feature-catalog.md](docs/srs/02-feature-catalog.md) | The 27 features, priorities and owners |
+| [02-feature-catalog.md](docs/srs/02-feature-catalog.md) | The 29 features, priorities and owners |
 | [03-actors-and-sharing-model.md](docs/srs/03-actors-and-sharing-model.md) | Actors, access matrix, location-sharing state machine |
 | [04-specs-account-family.md](docs/srs/04-specs-account-family.md) | F01–F03: auth, family, invites |
-| [04-specs-location.md](docs/srs/04-specs-location.md) | F04–F10, F23–F27: permissions, map, sharing, check-in, freshness, extras |
+| [04-specs-location.md](docs/srs/04-specs-location.md) | F04–F10, F23–F29: permissions, map, sharing, check-in, freshness, extras, context |
 | [04-specs-moments.md](docs/srs/04-specs-moments.md) | F11–F15: feed, posts, comments, albums |
 | [04-specs-communication.md](docs/srs/04-specs-communication.md) | F16–F22: chat, notifications, SOS, offline, privacy |
 | [05-e2e-flows.md](docs/srs/05-e2e-flows.md) | End-to-end flows A–E |

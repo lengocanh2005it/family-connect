@@ -1,4 +1,4 @@
-# 04. Functional Specifications: Location (F04–F10, F23–F27)
+# 04. Functional Specifications: Location (F04–F10, F23–F29)
 
 > Part of the functional specs. See also: [account & family](04-specs-account-family.md) · [moments](04-specs-moments.md) · [communication & privacy](04-specs-communication.md)
 
@@ -121,3 +121,23 @@
 **Exceptions:** an expired status; a user who left or was removed from the family; text that is too long.
 
 **Done when:** a member can set or clear only their own status; the server never returns an expired status; the status is visible only to members of the same family (an outsider gets 404); a status never contains or implies coordinates and is independent of whether sharing is on.
+
+## F28 — Context Panel (P1)
+
+**Purpose:** make the context the app reacts to visible, for the user and for the demo.
+
+**Main flow:** (1) Open Settings, then Context; (2) the screen shows live values read from the real components: network state, location permission (precise, approximate, denied), accuracy and age of the last fix, the user's own share state, the freshness the server reports, outbox counts by state (`QUEUED/SENDING/SENT/FAILED`), and the current update interval with its reason; (3) it lists capture-to-receive-to-render latency for the last samples, using the server's `received_at`; (4) "Copy log" exports the values as JSON.
+
+**Exceptions:** no data yet; permission denied; offline; no active share.
+
+**Done when:** the values come from the real components and change when the network or permission changes; the exported log contains no coordinates; the screen shows only the user's own data on their own device; the latency table is described as measured on the test devices and never as production monitoring.
+
+## F29 — Adaptive Update Interval (P1)
+
+**Purpose:** save battery during a sharing session by changing how often the app sends a location, based on context.
+
+**Main flow:** (1) During an F07 session, a pure function `UpdatePolicy(speed, batteryPct, accuracy)` returns the interval before the next send; (2) proposed for testing, not an Android standard: moving 15 s, default 30 s, stationary or battery below 15% 90 s; (3) the interval never exceeds 90 s, so the receiver still sees `FRESH` (limit 2 minutes, Section 6.4); (4) the UI shows the current interval and why ("every 90 s: you seem stationary"); (5) the app counts sends against a fixed 30-second baseline.
+
+**Exceptions:** speed unavailable (use the default); GPS jitter while stationary; poor accuracy (never speeds the interval up); the session ends or the user stops.
+
+**Done when:** the policy is a pure function with unit tests; it uses the speed of the fused location fix and `BatteryManager`, so it needs no extra permission (no `ActivityRecognition`); the server's expiry and freshness rules are unchanged; the report states the measured number of sends against the fixed baseline, with the test conditions.

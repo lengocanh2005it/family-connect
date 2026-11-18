@@ -42,7 +42,9 @@
 
 **Done when:** one user holds only one reaction of the chosen type at a time, per the business rule; permissions follow the family; a sensible retry state is shown.
 
-## F15 — Albums / Filters (P1)
+## F15 — Albums / Filters (P2)
+
+> **Status:** moved from P1 to P2 and not scheduled in the six-week plan (its time pays for F28 and F29). Recorded as future work unless the team is ahead.
 
 **Purpose:** look back at moments by month or by place.
 

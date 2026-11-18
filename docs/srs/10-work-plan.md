@@ -8,9 +8,9 @@ Every task has an ID, a priority, an estimate in days and its dependencies, so e
 
 | Member | Strength | Backend | Android | Also owns |
 |---|---|---|---|---|
-| **Huy** | Mobile | Reactions (F14), 1 day only | App core (build, DI, network, token store), permissions (F04), map and sharing (F05–F07), Moments create + feed (F11–F13), offline: Room, drafts, outbox, WorkManager (F21), "update required" screen. About 62% of all Android work. | Reviews every Android PR |
+| **Huy** | Mobile | Reactions (F14), 1 day only | App core (build, DI, network, token store), permissions (F04), map and sharing (F05–F07), Moments create + feed (F11–F13), offline: Room, drafts, outbox, WorkManager (F21), "update required" screen, plug-in of the adaptive update policy (F29). About 61% of all Android work. | Reviews every Android PR |
 | **Ngọc Anh** | Backend | Owner of `schema.prisma`, `shared/`, Auth (F01), Family + Invite (F02–F03), privacy and revocation (F22), rate limit, retention, `audit_events` | Family + QR screen, Settings/Privacy screen, comments + reactions UI, edit/delete post | Staging and final deploy, authorization review, SRS/ERD sync |
-| **Tuấn Anh** | Backend | Location (F06–F10) including saved places and check-in, Moments (F11–F15) including photo storage, EXIF stripping, comments, album | Saved places, Check-in, Album screens, location snapshot in chat | Android CI, OS-limits report, demo seed data |
+| **Tuấn Anh** | Backend | Location (F06–F10) including saved places and check-in, Moments (F11–F14) including photo storage, EXIF stripping, comments | Saved places and Check-in screens, location snapshot in chat, Context screen (F28), adaptive update policy (F29) | Android CI, OS-limits report, demo seed data |
 | **Văn Bảo** | Backend | Chat, DM, attachments (F16–F18), WebSocket gateway, notifications (F19), cursor sync, idempotency audit, minimum app version (`426`) | Login/Register, chat + DM screens, WebSocket client, Inbox screen | e2e and security test suite, backend CI, QA in week 6 |
 
 To swap people between the three backend roles, change the names in the table and in the task IDs. Section 7 shows the resulting workload.
@@ -101,7 +101,7 @@ To swap people between the three backend roles, change the names in the table an
 | W1-T2 | P0 | 0.5 | T1 | Unit tests with a fake `Clock`: the 2-minute boundary, expired and revoked shares, accuracy 100 m, implausible client timestamp. |
 | W1-T3 | P0 | 0.5 | N1 | Prisma PR for `location_shares`, `location_share_recipients`, `location_samples` (Section 7.2 names). Ngọc Anh reviews as schema gatekeeper. |
 | W1-T4 | P0 | 0.5 | – | Draft Swagger DTOs for `POST /shares`, `PATCH /shares/:id`, `PUT /shares/:id/location`, `POST /shares/:id/stop`, `GET /families/:id/locations`. Final contract is due Wed 02/12. |
-| W1-T5 | P1 | 0.5 | – | Low-fidelity wireframes: Permission, Map + member card, Share sheet, Feed, Create Moment, Saved places, Check-in, Album. Huy approves. |
+| W1-T5 | P1 | 0.5 | – | Low-fidelity wireframes: Permission, Map + member card, Share sheet, Feed, Create Moment, Saved places, Check-in, Context. Huy approves. |
 | W1-T6 | P0 | 0.5 | H1 | Add test dependencies to the version catalog: JUnit, MockK, Turbine, coroutines-test. Needed by `W1-H4`, so do it first. |
 | W1-T7 | P1 | 1.0 | H1, T6 | **Android CI:** `.github/workflows/android.yml` running `assembleDebug`, `lint` and `testDebugUnitTest` with a Gradle cache. |
 
@@ -223,7 +223,7 @@ To swap people between the three backend roles, change the names in the table an
 | ID | Pri | Days | Needs | Task |
 |---|---|---|---|---|
 | W4-H1 | P0 | 1.5 | W2-N1, W2-B1, W3-T3 | Room foundation (F21): database, `cached_family_members`, `cached_messages`, `cached_moments`, `sync_metadata`. Repositories read the cache first and then refresh. TTL. Purge on logout and on removal. |
-| W4-H2 | P1 | 1.5 | W2-H4 | F07 session: 15/30/60 minutes, periodic updates only while the app is in the foreground (interval plus significant change), stop at expiry (the server checks too), a banner when the app goes to the background saying updates may stop. |
+| W4-H2 | P1 | 1.5 | W2-H4 | F07 session: 15/30/60 minutes, periodic updates only while the app is in the foreground (interval plus significant change). The interval comes from an `UpdatePolicy` interface with a fixed 30-second default, replaced by `W5-T3` later. Stop at expiry (the server checks too), a banner when the app goes to the background saying updates may stop. |
 | W4-H3 | P1 | 1.0 | W3-T3 | **Backend:** reactions (F14): `PUT /moments/:id/reaction` (add or change), `DELETE` (remove), one reaction per user per moment, counts in the feed DTO, cross-family e2e test. Lives in Tuấn Anh's `moments` module in separate files. Tuấn Anh reviews. |
 | W4-H4 | P0 | 0.5 | – | Review Android PRs (chat screens, WebSocket client, comments UI). This is the heaviest review week. |
 
@@ -273,7 +273,7 @@ To swap people between the three backend roles, change the names in the table an
 | W5-H3 | P0 | 0.5 | W4-H1 | Stale and offline UI: offline banner, age of the last update on markers (never "live"), pending and failed chips, retry button. |
 | W5-H4 | P0 | 0.5 | W5-B3 (Wed 23/12), W5-T5 | Revoked location permission recovery (T04), state restored after restart, logging in on a new device does not turn an old share back on (T11) by reconciling `local_share_state` with the server. |
 | W5-H5 | P1 | 0.5 | W5-B4 | "Update required" screen on `426 APP_UPDATE_REQUIRED`. The app sends `X-App-Version`. Cached data stays readable. |
-| W5-H6 | P0 | 0.5 | – | Review Android PRs (Saved places, Check-in, Album, Inbox). |
+| W5-H6 | P0 | 0.5 | – | Review Android PRs (Saved places, Check-in, Context, Inbox). |
 
 **Ngọc Anh** (4.5 days)
 
@@ -291,8 +291,8 @@ To swap people between the three backend roles, change the names in the table an
 |---|---|---|---|---|
 | W5-T1 | P1 | 1.0 | W4-T2 | Android Saved places screen: list, add by picking on the map (no GPS needed), name, visibility, delete. |
 | W5-T2 | P1 | 1.0 | W4-T3 | Android Check-in / Check-out screen and timeline. Shows the `MANUAL` and `UNVERIFIED` labels honestly (T07). |
-| W5-T3 | P1 | 1.0 | W3-T3 | Album backend (F15): filter by month range, author and place label, paginated media grid. |
-| W5-T4 | P1 | 1.0 | T3 | Android Album screen: filter chips, lazy grid, open a post. |
+| W5-T3 | P1 | 1.0 | W4-H2 | **Adaptive update policy (F29):** a pure Kotlin `UpdatePolicy(speed, batteryPct, accuracy)` that returns the interval between two sends. Proposed values for testing: moving 15 s, default 30 s, stationary or battery below 15% 90 s. The interval never exceeds 90 s, so the receiver still sees FRESH (limit 2 minutes, Section 6.4). Speed comes from the fused location fix and battery from `BatteryManager`, so no new permission. Unit tests: boundaries, GPS jitter while stationary, missing speed falls back to the default, poor accuracy never speeds it up. |
+| W5-T4 | P1 | 1.0 | W4-H1, W2-H4 | **Context screen (F28)** under Settings: network state, location permission, last fix accuracy and age, own share state, server freshness, outbox counts by state, current interval and its reason, and capture-to-receive-to-render latency of the last samples (server `received_at`). Reads the real components, not fake data. A "copy log" action exports JSON without coordinates. Huy reviews. |
 | W5-T5 | P0 | 0.5 | W2-T3 | Location edge cases: T14 (low accuracy never concludes "arrived"), T15 (the share expires on the server with no app signal), T11 backend (a new login does not reactivate a stopped share). |
 
 **Văn Bảo** (4.5 days)
@@ -305,7 +305,7 @@ To swap people between the three backend roles, change the names in the table an
 | W5-B4 | P1 | 0.5 | – | `MIN_SUPPORTED_APP_VERSION`: a guard reads `X-App-Version` and returns `426 APP_UPDATE_REQUIRED` on business routes. `/health` and token refresh are exempt. Value from an environment variable. Test. |
 | W5-B5 | P0 | 0.5 | W2-B4 | Finish the Section 12.2 security suite: every checklist line maps to a test. Add `oasdiff breaking` to CI against the spec on `main`. |
 
-**Done when:** the demo script steps 8 (network off, outbox, no duplicate on reconnect), 9 (revoked permission, app keeps running) and 10 (outsider rejected) work on two devices. The app restarts without losing state. Feature freeze holds.
+**Done when:** the demo script steps 8 (network off, outbox, no duplicate on reconnect), 9 (revoked permission, app keeps running) and 10 (outsider rejected) work on two devices. The app restarts without losing state. The Context screen shows network, permission and freshness changes live. Feature freeze holds.
 
 ---
 
@@ -319,7 +319,8 @@ To swap people between the three backend roles, change the names in the table an
 |---|---|---|---|---|
 | W6-H1 | P0 | 1.5 | freeze | Test on 2–4 real devices, at least one on a different Android version, on Wi-Fi and on mobile data. Fix UX bugs. |
 | W6-H2 | P0 | 1.0 | H1 | Record the demo video following the 10 steps of [14-demo-and-defense.md](14-demo-and-defense.md). |
-| W6-H3 | P0 | 1.0 | – | Reserve for bugs. Demo rehearsal (0.5 day per person) is taken from the reserve rows. |
+| W6-H3 | P0 | 0.5 | – | Reserve for bugs. Demo rehearsal (0.5 day per person) is taken from the reserve rows. |
+| W6-H4 | P1 | 0.5 | W5-T3 | Plug `UpdatePolicy` into the F07 loop (allowed after the freeze: the policy is merged and tested in week 5). Count sends against a fixed 30-second baseline and save the log for the OS-limits report. |
 
 **Ngọc Anh** (3.5 days)
 
@@ -335,7 +336,7 @@ To swap people between the three backend roles, change the names in the table an
 | ID | Pri | Days | Needs | Task |
 |---|---|---|---|---|
 | W6-T1 | P1 | 0.5 | – | Seed script for demo data (family, members, posts, photos, check-ins). |
-| W6-T2 | P0 | 1.5 | W1-H5 notes | **OS-limits report** (required by the Definition of Done): background location limits, Doze, foreground service, what was observed on the team's devices (from the `W1-H5` notes), measured capture-to-receive-to-render timestamps (Section 12.3), what the app does not promise. |
+| W6-T2 | P0 | 1.5 | W1-H5 notes | **OS-limits report** (required by the Definition of Done): background location limits, Doze, foreground service, what was observed on the team's devices (from the `W1-H5` notes), measured capture-to-receive-to-render timestamps (Section 12.3), the F29 result (number of sends against a fixed 30-second interval), what the app does not promise. |
 | W6-T3 | P0 | 1.5 | – | Reserve for bugs (location and moments first). |
 
 **Văn Bảo** (3.5 days)
@@ -359,7 +360,7 @@ To swap people between the three backend roles, change the names in the table an
 | W6-S6 | P2 | 1.0 | Ngọc Anh | Avatar upload and display (F01), reusing photo storage. Until then the UI shows initials. |
 | W6-S7 | P2 | 1.0 | Văn Bảo | Three Compose smoke tests (login, share toggle, chat send), run locally on an emulator. |
 
-F20 (SOS), F23 (geofence) and F24 (foreground service) are **not scheduled**. They are recorded as future work in the Definition of Done unless the team is far ahead.
+F15 (album), F20 (SOS), F23 (geofence) and F24 (foreground service) are **not scheduled**. They are recorded as future work in the Definition of Done unless the team is far ahead.
 
 **Done when:** the demo runs many times in a row with no P0/P1 bug. Every Definition of Done item has evidence (Section 9).
 
@@ -377,7 +378,7 @@ F20 (SOS), F23 (geofence) and F24 (foreground service) are **not scheduled**. Th
 | 6 | 3.5 | 3.5 | 3.5 | 3.5 | 3.5 |
 | **Total** | **26.0** | **26.0** | **26.0** | **26.0** | 26.0 |
 
-Stretch items are not counted. Reserve rows inside the totals: Huy 1.0 (week 6), Ngọc Anh 0.5 (week 4) + 1.5 (week 6), Tuấn Anh 1.5 (week 6), Văn Bảo 0.5 (week 6).
+Stretch items are not counted. Reserve rows inside the totals: Huy 0.5 (week 6), Ngọc Anh 0.5 (week 4) + 1.5 (week 6), Tuấn Anh 1.5 (week 6), Văn Bảo 0.5 (week 6).
 
 **Where the plan is tight**
 - **Week 4, Huy and Văn Bảo.** Huy builds Room, the F07 session and reactions while reviewing the most PRs. Văn Bảo builds notifications, chat screens and the WebSocket client. If either slips, apply Section 8 steps 4 to 7 first.
@@ -388,11 +389,11 @@ Stretch items are not counted. Reserve rows inside the totals: Huy 1.0 (week 6),
 
 | Member | Android | Backend | Other (tests, CI, deploy, docs, QA, review, reserve) | Total |
 |---|---|---|---|---|
-| Huy | 19.5 (62% of Android) | 1.0 (2% of backend) | 5.5 | 26.0 |
-| Ngọc Anh | 4.0 (13%) | 14.5 (32%) | 7.5 | 26.0 |
-| Tuấn Anh | 3.5 (11%) | 17.0 (38%) | 5.5 | 26.0 |
+| Huy | 20.0 (61% of Android) | 1.0 (2% of backend) | 5.0 | 26.0 |
+| Ngọc Anh | 4.0 (12%) | 14.5 (33%) | 7.5 | 26.0 |
+| Tuấn Anh | 4.5 (14%) | 16.0 (36%) | 5.5 | 26.0 |
 | Văn Bảo | 4.5 (14%) | 12.5 (28%) | 9.0 | 26.0 |
-| **Team** | **31.5** | **45.0** | **27.5** | **104.0** |
+| **Team** | **33.0** | **44.0** | **27.0** | **104.0** |
 
 Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, the first candidates to move to him are saved places (`W4-T2`, 1.5 days) and the minimum app version (`W5-B4`, 0.5 day).
 
@@ -405,7 +406,7 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 | 1 | Stretch items `W6-S1` to `W6-S7` | 0 (not in plan) | Everything | Never start before all P0/P1 are done. |
 | 2 | F20, F23, F24 | 0 (not scheduled) | Everything | Record as future work. |
 | 3 | `audit_events` (`W5-N4`) | 1.0 | Authorization and logs | Section 7 says not every table is mandatory. |
-| 4 | F15 Album (`W5-T3`, `W5-T4`) | 2.0 | Feed and posts | Update the Definition of Done. |
+| 4 | F28 Context screen and F29 adaptive policy (`W5-T3`, `W5-T4`, `W6-H4`) | 2.5 | Fixed 30-second updates, no panel | Remove their lines from the Definition of Done. |
 | 5 | F18 photo in chat (half of `W3-B3`, part of `W4-B2`) | about 1.0 | Location snapshot in chat (demo step 7) | Keep the location snapshot. |
 | 6 | F07 session (`W4-H2`) | 1.5 | Manual share with a duration (F06) | Keep the "may stop in background" wording. |
 | 7 | F17 DM (`W3-B2`, part of `W4-B2`, DM events) | about 1.5 | Group chat | Update the Definition of Done. |
@@ -442,7 +443,8 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 | Auth, Family, Invite, server-side authorization | `W1-N3b`, `W1-N4`, `W2-N1` to `W2-N3`, `W5-N3` |
 | Map, manual and session sharing, Stop, freshness | `W2-T1` to `W2-T5`, `W2-H3`, `W2-H4`, `W3-H3`, `W4-H2` |
 | Saved places and check-in | `W4-T2`, `W4-T3`, `W5-T1`, `W5-T2` |
-| Moments, photos, place, comments, reactions, album | `W3-T1` to `W3-T3`, `W3-H1`, `W3-H2`, `W4-T1`, `W4-H3`, `W4-N4`, `W5-T3`, `W5-T4` |
+| Moments, photos, place, comments, reactions | `W3-T1` to `W3-T3`, `W3-H1`, `W3-H2`, `W4-T1`, `W4-H3`, `W4-N4` |
+| Context screen and adaptive update policy, with a measured comparison | `W5-T3`, `W5-T4`, `W6-H4`, `W6-T2` |
 | Group chat, DM, photo and location | `W2-B1`, `W3-B2`, `W3-B3`, `W4-B2`, `W4-T4` |
 | Notifications and privacy controls | `W4-B1`, `W5-B1`, `W3-N1` to `W3-N5` |
 | Room cache, drafts, outbox, offline demo | `W4-H1`, `W5-H1` to `W5-H4` |

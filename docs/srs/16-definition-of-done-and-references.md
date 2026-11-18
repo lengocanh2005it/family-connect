@@ -4,15 +4,16 @@
 - [ ] Auth + Family + Invite + server-side authorization (use case + policy) exist.
 - [ ] Map + manual/session location sharing + Stop + freshness exist.
 - [ ] Saved Places + Manual Check-in exist.
-- [ ] Moments + photos + optional place + comments/reactions + album/filter exist.
+- [ ] Moments + photos + optional place + comments/reactions exist.
 - [ ] Group Chat + DM + photo/location snapshot exist.
 - [ ] In-app notifications and privacy controls exist.
 - [ ] Room cache/drafts/outbox exist, with one offline/reconnect demo.
+- [ ] The Context screen (F28) and the adaptive update policy (F29) exist, with a measured comparison against a fixed 30-second interval.
 - [ ] 8+ edge cases have been tested for real, including permission denied, app restart, stale, revoke and duplicate retry.
 - [ ] Basic security tests against cross-family reads/writes exist.
 - [ ] Endpoints are served under `/v1`, and the API versioning policy (Section 6.7) is applied, including the OpenAPI breaking-change check.
 - [ ] The SRS, ERD, API contracts, assignment table, demo video and an OS-limits report exist.
-- [ ] If F20/F23/F24 have no proof of concept, they are recorded as *future work* and never claimed as done. The same applies to F25–F27 if they are not built and tested.
+- [ ] If F15/F20/F23/F24 have no proof of concept, they are recorded as *future work* and never claimed as done. The same applies to F25–F27 if they are not built and tested.
 
 ---
 

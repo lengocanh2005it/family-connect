@@ -4,12 +4,12 @@
 
 1. **Onboarding:** A creates a FamilyConnect family and generates a QR code; B scans it and joins.
 2. **Location:** A taps Share Location for 30 minutes and the app asks for permission; B sees A's marker with the time and accuracy.
-3. **Context:** A moves a short distance (or simulates GPS with the Android Emulator in a clearly labeled technical demo); B sees the location update while A's sharing mode is on.
+3. **Context:** A moves a short distance (or simulates GPS with the Android Emulator in a clearly labeled technical demo); B sees the location update while A's sharing mode is on. When A stops moving, the Context screen shows the update interval growing.
 4. **Control:** A taps Stop Sharing; B refreshes and can no longer query the shared location.
 5. **Check-in:** A picks the school and checks in manually; B sees the new event in the timeline.
 6. **Moments:** A picks a photo, attaches a place and a caption; B reacts and comments.
 7. **Chat:** B writes in the family chat; A replies and sends a location snapshot.
-8. **Failure:** Turn off A's network; compose a message into the outbox; B sees the age of the old location instead of "is here now"; turn the network back on and the sync creates no duplicate.
+8. **Failure:** Turn off A's network and show the Context screen reacting; compose a message into the outbox; B sees the age of the old location instead of "is here now"; turn the network back on and the sync creates no duplicate.
 9. **Permission:** Revoke A's GPS; the app does not crash and chat/feed keep running.
 10. **Security:** Use an account from another group to try to read a private moment/location; the API rejects it.
 

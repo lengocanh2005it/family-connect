@@ -2,8 +2,8 @@
 
 | Role | Main modules | Demo deliverable |
 |---|---|---|
-| **M1 — Android Location & Map** | F04, F05–F10, PoC F23–F24, extras F25–F26 | Map, manual sharing, session, accuracy/freshness, saved places, check-in |
-| **M2 — Family & Moments** | F02, F03 UI, F08 UI, F11–F15 | Family management, QR invite, feed, post/upload, location tag, comments, album |
+| **M1 — Android Location & Map** | F04, F05–F10, PoC F23–F24, extras F25–F26, context F28–F29 | Map, manual sharing, session, accuracy/freshness, saved places, check-in |
+| **M2 — Family & Moments** | F02, F03 UI, F08 UI, F11–F14 (F15 albums is P2) | Family management, QR invite, feed, post/upload, location tag, comments |
 | **M3 — Chat, Privacy & Local-first** | F04 UI, F16–F19, F21–F22 | Group/DM chat, image/location message, inbox, drafts, offline UX, privacy controls |
 | **M4 — Backend & Integration** | F01 backend, F02–F03 backend, NestJS modules in Clean Architecture, use cases + authorization policy, location/message/post endpoints, WebSocket gateway, storage | Prisma migrations, API security, idempotency, integration tests, Docker Compose deploy |
 
