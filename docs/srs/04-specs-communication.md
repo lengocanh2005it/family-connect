@@ -40,7 +40,7 @@
 
 **Exceptions:** duplicate event, app closed, a notification arriving after the post was deleted.
 
-**Done when:** the Inbox can be re-read from the database; **push is not promised once the app has been killed** unless FCM is integrated.
+**Done when:** group chat messages are collapsed into one inbox row per conversation (for example "5 new messages") that updates in place and is marked read when the chat is opened; the Inbox can be re-read from the database; **push is not promised once the app has been killed** unless FCM is integrated.
 
 ## F20 — Manual Help / SOS Message (P2)
 

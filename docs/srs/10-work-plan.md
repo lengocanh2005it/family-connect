@@ -252,10 +252,9 @@ To swap people between the three backend roles, change the names in the table an
 
 | ID | Pri | Days | Needs | Task |
 |---|---|---|---|---|
-| W4-B1 | P1 | 1.5 | W3-B2 | Notifications backend (F19): `NotificationPort` published on Mon 14/12, dedup key (recipient, event type, entity), `GET /notifications` with a cursor, mark read, mark all read, unread count. Event types: `MEMBER_JOINED`, `COMMENT_ADDED`, `CHECKIN_CREATED`, `DM_RECEIVED`. Group chat messages use an unread counter, not inbox rows (team to confirm). A deleted target is skipped. |
+| W4-B1 | P1 | 2.0 | W2-B1, W3-B2 | Notifications backend (F19): `NotificationPort` published on Mon 14/12, dedup key (recipient, event type, entity), `GET /notifications` with a cursor, mark read, mark all read, unread count. Event types: `MEMBER_JOINED`, `COMMENT_ADDED`, `CHECKIN_CREATED`, `DM_RECEIVED`, `GROUP_MESSAGES`. **Group chat messages are collapsed:** one inbox row per recipient per conversation (for example "5 new messages in the family chat") that is updated in place with a count and the latest time. Opening the chat marks it read, and the next message starts a new row. A deleted target is skipped. Includes dedup and collapse tests. |
 | W4-B2 | P0 | 1.5 | W2-B1, W3-B2 | Android chat: group chat (P0), DM list and thread (P1), send with `clientMessageId`, optimistic pending state, pagination, merge out-of-order messages by server id and time. |
 | W4-B3 | P1 | 1.0 | W3-B1 | Android WebSocket client (OkHttp): connect after login, reconnect with backoff, refetch over REST on a hint, refetch on resume. |
-| W4-B4 | P0 | 0.5 | B1, W4-T3 | Idempotency tests for messages and check-in (T13). Notification dedup tests. |
 
 **Done when:** chat and DM work between two devices, a location snapshot can be sent and opened (T09), there are no duplicate messages. B comments and reacts on A's post (T08 complete). Staging is reachable from two different networks.
 
@@ -390,10 +389,10 @@ Stretch items are not counted. Reserve rows inside the totals: Huy 1.0 (week 6),
 | Member | Android | Backend | Other (tests, CI, deploy, docs, QA, review, reserve) | Total |
 |---|---|---|---|---|
 | Huy | 19.5 (62% of Android) | 1.0 (2% of backend) | 5.5 | 26.0 |
-| Ngọc Anh | 4.0 (13%) | 14.5 (33%) | 7.5 | 26.0 |
+| Ngọc Anh | 4.0 (13%) | 14.5 (32%) | 7.5 | 26.0 |
 | Tuấn Anh | 3.5 (11%) | 17.0 (38%) | 5.5 | 26.0 |
-| Văn Bảo | 4.5 (14%) | 12.0 (27%) | 9.5 | 26.0 |
-| **Team** | **31.5** | **44.5** | **28.0** | **104.0** |
+| Văn Bảo | 4.5 (14%) | 12.5 (28%) | 9.0 | 26.0 |
+| **Team** | **31.5** | **45.0** | **27.5** | **104.0** |
 
 Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, the first candidates to move to him are saved places (`W4-T2`, 1.5 days) and the minimum app version (`W5-B4`, 0.5 day).
 
@@ -411,7 +410,7 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 | 6 | F07 session (`W4-H2`) | 1.5 | Manual share with a duration (F06) | Keep the "may stop in background" wording. |
 | 7 | F17 DM (`W3-B2`, part of `W4-B2`, DM events) | about 1.5 | Group chat | Update the Definition of Done. |
 | 8 | WebSocket gateway and client (`W3-B1`, `W4-B3`) | 2.5 | Chat and map | Replace with refetch on resume and a 15-second poll while chat or map is open. Decide at Fri 27/11 from `W1-B3`. |
-| 9 | F19 Inbox (`W4-B1`, `W5-B1`) | 2.5 | Comments and check-ins still work | The Definition of Done lists notifications, so edit it explicitly. |
+| 9 | F19 Inbox (`W4-B1`, `W5-B1`) | 3.0 | Comments and check-ins still work | The Definition of Done lists notifications, so edit it explicitly. |
 | 10 | Hardening: rate limit, refresh reuse detection, orphan cleanup (`W4-N1`, `W4-N2`, `W5-N2`) | 1.5 | Core security (membership checks, hashing, rotation) | Last, because the defense questions focus on security. |
 
 **Never cut (P0):** Auth, Family and Invite, permissions onboarding, map, share and Stop, freshness, group chat, offline cache and outbox, privacy controls and revocation, the cross-family security tests, the OS-limits report.
@@ -431,7 +430,7 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 | T09 | `W4-T4` |
 | T10 | `W3-N3` |
 | T11 | `W5-H4`, `W5-T5` |
-| T13 | `W2-B2`, `W4-B4` |
+| T13 | `W2-B2`, `W5-B2` |
 | T14, T15 | `W5-T5` |
 | All, on real devices | `W6-B1` |
 
