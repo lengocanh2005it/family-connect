@@ -10,7 +10,7 @@ Every task has an ID, a priority, an estimate in days and its dependencies, so e
 |---|---|---|---|---|
 | **Huy** | Mobile | Reactions (F14), 1 day only | App core (build, DI, network, token store), permissions (F04), map and sharing (F05–F07), Moments create + feed (F11–F13), offline: Room, drafts, outbox, WorkManager (F21), "update required" screen, plug-in of the adaptive update policy (F29). About 59% of all Android work. | Reviews every Android PR |
 | **Ngọc Anh** | Backend | Owner of `schema.prisma`, `shared/`, Auth (F01), Family + Invite (F02–F03), privacy and revocation (F22), rate limit, retention, invite preview and landing page | Family + QR screen, invite link handling, Settings/Privacy screen, comments + reactions UI, edit/delete post | Staging and final deploy, authorization review, SRS/ERD sync |
-| **Tuấn Anh** | Backend | Location (F06–F10) including saved places and check-in, Moments (F11–F14) including photo storage, EXIF stripping, comments | Saved places and Check-in screens, location snapshot in chat, Context screen (F28), adaptive update policy (F29) | Android CI, OS-limits report, demo seed data |
+| **Tuấn Anh** | Backend | Location (F06–F10) including saved places and check-in, Moments (F11–F14) including photo storage, EXIF stripping, comments | Saved places and Check-in screens, location snapshot in chat, Context screen (F28), adaptive update policy (F29) | Android CI, release APK, OS-limits report, demo seed data |
 | **Văn Bảo** | Backend | Chat, DM, attachments (F16–F18), WebSocket gateway, notifications (F19), cursor sync, idempotency audit, minimum app version (`426`) | Login/Register, chat + DM screens, WebSocket client, Inbox screen | e2e and security test suite, backend CI, QA in week 6 |
 
 To swap people between the three backend roles, change the names in the table and in the task IDs. Section 7 shows the resulting workload.
@@ -103,7 +103,7 @@ To swap people between the three backend roles, change the names in the table an
 | W1-T4 | P0 | 0.5 | – | Draft Swagger DTOs for `POST /shares`, `PATCH /shares/:id`, `PUT /shares/:id/location`, `POST /shares/:id/stop`, `GET /families/:id/locations`. Final contract is due Wed 02/12. |
 | W1-T5 | P1 | 0.5 | – | Low-fidelity wireframes: Permission, Map + member card, Share sheet, Feed, Create Moment, Saved places, Check-in, Context. Huy approves. |
 | W1-T6 | P0 | 0.5 | H1 | Add test dependencies to the version catalog: JUnit, MockK, Turbine, coroutines-test. Needed by `W1-H4`, so do it first. |
-| W1-T7 | P1 | 1.0 | H1, T6 | **Android CI:** `.github/workflows/android.yml` running `assembleDebug`, `lint` and `testDebugUnitTest` with a Gradle cache. |
+| W1-T7 | P1 | 1.0 | H1, T6 | **Android CI:** `.github/workflows/android.yml` running `assembleDebug`, `lint` and `testDebugUnitTest` with a Gradle cache. Add `assembleRelease` once the release build type exists (from week 4) so release-only problems such as shrinking and cleartext rules show up early. |
 
 **Văn Bảo** (4.5 days)
 
@@ -232,8 +232,8 @@ To swap people between the three backend roles, change the names in the table an
 | ID | Pri | Days | Needs | Task |
 |---|---|---|---|---|
 | W4-N1 | P1 | 0.5 | – | Rate limit login and invite claim (per IP and per account) and tests. |
-| W4-N2 | P1 | 0.5 | W1-N3b | Refresh-token reuse detection: a reused rotated token revokes the whole token family. Logout everywhere. |
-| W4-N3 | P1 | 1.5 | – | **Staging deploy:** VPS or HTTPS tunnel, production compose profile, secrets only from environment variables (JWT secret, DB URL), HTTPS and WSS, volume for media, a smoke check of `/health`, register and login. The release build points to staging through `BuildConfig`. |
+| W4-N2 | P1 | 0.5 | Decision of Section 11.1 | **VPS and domain** (Section 11): the VPS and the domain are bought (decided by Fri 11/12). Point the DNS record, create a non-root deploy user, SSH by key only, root and password login off, `ufw` allowing 22, 80 and 443, install Docker with the compose plugin. |
+| W4-N3 | P1 | 1.5 | W4-N2, W1-B5 | **Deploy pipeline** (Section 11): production compose file (`api`, `postgres`, `caddy`), Caddy with automatic HTTPS and WebSocket upgrade, `/docs` behind basic auth, secrets only in a server-side env file (JWT secret, DB password), volumes for Postgres and media, images built in CI and pushed to GHCR, nightly `pg_dump` and media copy, `restart: unless-stopped`, an uptime check on `/health`, a smoke check of register and login. |
 | W4-N4 | P1 | 1.0 | W4-T1 (Wed 16/12), W4-H3 | Android: comments sheet (add, edit, delete own) and reaction bar with counts. Optimistic update with rollback. |
 | W4-N5 | P1 | 0.5 | W3-H1, W3-T3 | Android: edit and delete your own post (reuses the Create Moment screen, confirm before delete). |
 | W4-N6 | P1 | 0.5 | W2-N2 | Invite preview backend: `POST /invites/preview` takes the token in the body and returns the family name, inviter name and expiry only when the invite is valid. Rate limited like claim. Never logs the token. Used by the join confirmation screen in `W5-N5`. |
@@ -282,7 +282,7 @@ To swap people between the three backend roles, change the names in the table an
 | W5-N1 | P1 | 1.0 | W2-T3 | Retention job (Section 7.5): delete `location_samples` older than 24 hours, clean expired shares, tested with a fake `Clock`. |
 | W5-N2 | P1 | 0.5 | W3-T1 | Orphan media cleanup (F12): media never attached to a moment after a set time is deleted. Job and test. |
 | W5-N3 | P0 | 1.5 | all endpoints | **Authorization review:** a table of every route against unauthenticated, outsider, member and owner. Add every missing test. Check the `/v1` prefix. Check that no endpoint trusts a client-sent user id. |
-| W5-N4 | P1 | 0.5 | W4-N3 | **Invite link landing page.** The link is `https://<staging-host>/join#<code>`. The code sits in the URL fragment, so the server, its access logs and chat link-preview bots never see it. The API serves a small static page at `/join` (unversioned, public). Its script reads the fragment, shows the code, and offers a button that opens `familyconnect://join?code=...`. The API also serves `/.well-known/assetlinks.json` with the debug and release SHA-256 fingerprints so Android verifies the app link. These two routes are the only public routes besides `/health`, and they appear in the authorization review table (`W5-N3`). |
+| W5-N4 | P1 | 0.5 | W4-N3 | **Invite link landing page.** The link is `https://<staging-host>/join#<code>`. The code sits in the URL fragment, so the server, its access logs and chat link-preview bots never see it. The API serves a small static page at `/join` (unversioned, public). Its script reads the fragment, shows the code, and offers a button that opens `familyconnect://join?code=...`. The API also serves `/.well-known/assetlinks.json` with the debug SHA-256 fingerprint (the release fingerprint is added in `W6-N1`) so Android verifies the app link. These two routes are the only public routes besides `/health`, and they appear in the authorization review table (`W5-N3`). |
 | W5-N5 | P1 | 1.0 | W5-N4, W4-N6, W2-N5 | **Android invite link handling.** Intent filters for the verified `https` link (`autoVerify`) and the `familyconnect://join` scheme. Read the code from the fragment or the query. Keep a pending code across login and register. Show a confirmation screen with the family name (from `W4-N6`) and never join without a tap. Clear the pending code on logout. A "Share invite" button on the QR screen sends the link and the code as text. ViewModel unit test for the pending-code flow. |
 
 **Tuấn Anh** (4.5 days)
@@ -326,7 +326,7 @@ To swap people between the three backend roles, change the names in the table an
 
 | ID | Pri | Days | Needs | Task |
 |---|---|---|---|---|
-| W6-N1 | P0 | 1.0 | – | Final deploy. Back up the database and restore it once to prove the backup works. Migrations apply on a clean database. |
+| W6-N1 | P0 | 1.0 | W6-T4 | Final deploy on the VPS from the release tag: add the release SHA-256 fingerprint to `assetlinks.json`, apply migrations on a clean database, back up the database and media and restore once to prove the backup works, check that `/docs` is behind basic auth and matches the release spec. |
 | W6-N2 | P0 | 0.5 | – | Update the README and write the demo run instructions. |
 | W6-N3 | P0 | 0.5 | – | Sync the SRS with what was built: ERD and data dictionary against the final Prisma schema, export the final OpenAPI, mark features that were not built as future work in the Definition of Done. |
 | W6-N4 | P0 | 1.5 | – | Reserve for bugs. |
@@ -337,7 +337,8 @@ To swap people between the three backend roles, change the names in the table an
 |---|---|---|---|---|
 | W6-T1 | P1 | 0.5 | – | Seed script for demo data (family, members, posts, photos, check-ins). |
 | W6-T2 | P0 | 1.5 | W1-H5 notes | **OS-limits report** (required by the Definition of Done): background location limits, Doze, foreground service, what was observed on the team's devices (from the `W1-H5` notes), measured capture-to-receive-to-render timestamps (Section 12.3), the F29 result (number of sends against a fixed 30-second interval), what the app does not promise. |
-| W6-T3 | P0 | 1.5 | – | Reserve for bugs (location and moments first). |
+| W6-T3 | P0 | 0.5 | – | Reserve for bugs (location and moments first). |
+| W6-T4 | P0 | 1.0 | freeze | **Release APK** (Section 11): release keystore, `release` build type pointing to `https://<domain>/` with cleartext off, version code and name, the Maps key allows the release SHA-1, a `release.yml` workflow that builds and signs the APK on a `v*` tag and attaches it to a GitHub Release, install on at least 2 devices and run demo steps 1 to 10 on it. |
 
 **Văn Bảo** (3.5 days)
 
@@ -359,6 +360,7 @@ To swap people between the three backend roles, change the names in the table an
 | W6-S5 | P2 | 0.5 | Huy | F27: show the status on the member card. Needs `S4`. |
 | W6-S6 | P2 | 1.0 | Ngọc Anh | Avatar upload and display (F01), reusing photo storage. Until then the UI shows initials. |
 | W6-S7 | P2 | 1.0 | Văn Bảo | Three Compose smoke tests (login, share toggle, chat send), run locally on an emulator. |
+| W6-S9 | P2 | 0.5 | Ngọc Anh | Refresh-token reuse detection: a reused rotated token revokes the whole token family. Logout everywhere. |
 | W6-S8 | P2 | 1.0 | Ngọc Anh | `audit_events` table and `AuditLog` port. Record: member removed, ownership transferred, invite created and claimed, share stopped by revoke, family dissolved. The metadata never holds coordinates or raw tokens. Not exposed through the API. |
 
 F15 (album), F20 (SOS), F23 (geofence) and F24 (foreground service) are **not scheduled**. They are recorded as future work in the Definition of Done unless the team is far ahead.
@@ -379,7 +381,7 @@ F15 (album), F20 (SOS), F23 (geofence) and F24 (foreground service) are **not sc
 | 6 | 3.5 | 3.5 | 3.5 | 3.5 | 3.5 |
 | **Total** | **26.0** | **26.0** | **26.0** | **26.0** | 26.0 |
 
-Stretch items are not counted. Reserve rows inside the totals: Huy 0.5 (week 6), Ngọc Anh 1.5 (week 6; none in weeks 4 and 5 after the invite link was added), Tuấn Anh 1.5 (week 6), Văn Bảo 0.5 (week 6).
+Stretch items are not counted. Reserve rows inside the totals: Huy 0.5 (week 6), Ngọc Anh 1.5 (week 6; none in weeks 4 and 5 after the invite link was added), Tuấn Anh 0.5 (week 6), Văn Bảo 0.5 (week 6).
 
 **Where the plan is tight**
 - **Week 4, Huy and Văn Bảo.** Huy builds Room, the F07 session and reactions while reviewing the most PRs. Văn Bảo builds notifications, chat screens and the WebSocket client. If either slips, apply Section 8 steps 4 to 7 first.
@@ -391,10 +393,10 @@ Stretch items are not counted. Reserve rows inside the totals: Huy 0.5 (week 6),
 | Member | Android | Backend | Other (tests, CI, deploy, docs, QA, review, reserve) | Total |
 |---|---|---|---|---|
 | Huy | 20.0 (59% of Android) | 1.0 (2% of backend) | 5.0 | 26.0 |
-| Ngọc Anh | 5.0 (15%) | 14.5 (33%) | 6.5 | 26.0 |
-| Tuấn Anh | 4.5 (13%) | 16.0 (36%) | 5.5 | 26.0 |
-| Văn Bảo | 4.5 (13%) | 12.5 (28%) | 9.0 | 26.0 |
-| **Team** | **34.0** | **44.0** | **26.0** | **104.0** |
+| Ngọc Anh | 5.0 (15%) | 14.0 (32%) | 7.0 | 26.0 |
+| Tuấn Anh | 4.5 (13%) | 16.0 (37%) | 5.5 | 26.0 |
+| Văn Bảo | 4.5 (13%) | 12.5 (29%) | 9.0 | 26.0 |
+| **Team** | **34.0** | **43.5** | **26.5** | **104.0** |
 
 Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, the first candidates to move to him are saved places (`W4-T2`, 1.5 days) and the minimum app version (`W5-B4`, 0.5 day).
 
@@ -413,7 +415,7 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 | 7 | F17 DM (`W3-B2`, part of `W4-B2`, DM events) | about 1.5 | Group chat | Update the Definition of Done. |
 | 8 | WebSocket gateway and client (`W3-B1`, `W4-B3`) | 2.5 | Chat and map | Replace with refetch on resume and a 15-second poll while chat or map is open. Decide at Fri 27/11 from `W1-B3`. |
 | 9 | F19 Inbox (`W4-B1`, `W5-B1`) | 3.0 | Comments and check-ins still work | The Definition of Done lists notifications, so edit it explicitly. |
-| 10 | Hardening: rate limit, refresh reuse detection, orphan cleanup (`W4-N1`, `W4-N2`, `W5-N2`) | 1.5 | Core security (membership checks, hashing, rotation) | Last, because the defense questions focus on security. |
+| 10 | Hardening: rate limit, orphan cleanup (`W4-N1`, `W5-N2`) | 1.0 | Core security (membership checks, hashing, rotation) | Last, because the defense questions focus on security. |
 
 **Never cut (P0):** Auth, Family and Invite, permissions onboarding, map, share and Stop, freshness, group chat, offline cache and outbox, privacy controls and revocation, the cross-family security tests, the OS-limits report.
 
@@ -440,7 +442,8 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 
 | Item | Covered by |
 |---|---|
-| APK runs on at least 2 real devices | `W1-H5`, `W6-H1` |
+| APK runs on at least 2 real devices | `W1-H5`, `W6-H1`, `W6-T4` |
+| API runs on a rented VPS over HTTPS, signed release APK available | `W4-N2`, `W4-N3`, `W6-N1`, `W6-T4` |
 | Auth, Family, Invite, server-side authorization | `W1-N3b`, `W1-N4`, `W2-N1` to `W2-N3`, `W5-N3` |
 | Map, manual and session sharing, Stop, freshness | `W2-T1` to `W2-T5`, `W2-H3`, `W2-H4`, `W3-H3`, `W4-H2` |
 | Saved places and check-in | `W4-T2`, `W4-T3`, `W5-T1`, `W5-T2` |
@@ -469,4 +472,67 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 | A Wednesday contract is late | The Android author keeps working on the fake repository. A late contract is raised at the Friday meeting. |
 | Demo devices on different networks cannot connect | Staging from week 4 (`W4-N3`), not week 6. |
 | The invite link does not open the app | Staging needs a stable HTTPS host so Android can verify the app link. If the host changes (for example a temporary tunnel), the landing page button and the typed code still work. |
+| The VPS is a single point of failure | Nightly database and media backup to a second place, a restore tested in `W6-N1`, and a demo fallback on a laptop with `docker compose up` on the local network. |
+| The release keystore is lost | Keep it outside git, in a password manager shared by two members. Without it a new APK cannot update the installed one. |
+| A release-only bug appears late (shrinking, cleartext, Maps key) | `assembleRelease` runs in CI from week 4 (`W1-T7`). Keep shrinking off unless the release smoke test passes. |
 | Estimates are off by 30% | The weekend, reserve rows and the cut order absorb it. Re-estimate at each Monday meeting. |
+
+---
+
+## 11. Deployment: VPS and release APK
+
+One rented VPS serves both staging (from week 4) and the final demo. The app is shipped as a signed release APK. It is not published on Google Play (Section 13: not ready for a public release with children's data).
+
+### 11.1 Decisions before Mon 14/12
+
+| Decision | Recommendation | Owner |
+|---|---|---|
+| Who pays, and until when | One member pays or the team splits the cost. Keep the VPS until after the defense date (not fixed yet), then take a final backup and cancel. | Team |
+| VPS size | 2 vCPU, 2 GB RAM (4 GB is more comfortable), 40 GB SSD, Ubuntu 24.04 LTS, a region close to Vietnam. The API, Postgres and Caddy fit in 2 GB because images are built in CI, not on the VPS. Photos live on the same disk. | Ngọc Anh |
+| Domain | Any cheap domain, or a free subdomain from a dynamic-DNS service. It needs a real certificate (Let's Encrypt through Caddy), because Android does not verify app links on a self-signed certificate. | Ngọc Anh |
+| Backup place | A second place for the database dump and photos, for example a member's machine or object storage. A backup on the same VPS is not a backup. | Ngọc Anh |
+
+### 11.2 Target layout
+
+```
+phone --HTTPS / WSS (443)--> Caddy (automatic TLS) --> api container (port 3000) --> postgres container
+                                                                      volumes: pgdata, media
+```
+
+- Open ports: 22 (SSH key only), 80 and 443. Postgres is never published outside the compose network.
+- GitHub Actions builds the API image on every push to `main` and on `v*` tags and pushes it to GHCR. The VPS runs `docker compose pull && docker compose up -d`.
+- Swagger (`/docs`) stays on for the Wednesday contracts, but sits behind basic auth in Caddy.
+- The debug build keeps cleartext HTTP for local development. The release build talks only to `https://<domain>/` and `wss://<domain>/` (Section 6.5).
+
+### 11.3 Server checklist (`W4-N2`, `W4-N3`)
+
+- [ ] Non-root deploy user, SSH by key only, root and password login off, `ufw` allowing 22, 80 and 443.
+- [ ] Docker with the compose plugin, `restart: unless-stopped` on every service, log rotation on the Docker log driver.
+- [ ] Secrets (JWT secret, database password, `MIN_SUPPORTED_APP_VERSION`) only in an env file on the server, mode 600, never in git or in the APK.
+- [ ] Caddy proxies REST and WebSocket, and `/.well-known/assetlinks.json` and `/join` are reachable without auth.
+- [ ] Nightly `pg_dump` and media copy to the backup place, with a restore tested once (`W6-N1`).
+- [ ] An uptime check on `/health`.
+- [ ] Smoke check after each deploy: `/health`, register, login.
+
+### 11.4 Release APK checklist (`W6-T4`)
+
+- [ ] Generate the release keystore once. Store it outside git, with a copy in a password manager shared by two members. Losing it means a new APK cannot update the installed one.
+- [ ] `release` build type: `API_BASE_URL` is `https://<domain>/`, cleartext is off, `versionCode` and `versionName` are set, and the app sends `X-App-Version` (Section 6.7).
+- [ ] The Google Maps key also allows the release SHA-1. Test the map on the release APK, because a wrongly restricted key shows a blank map.
+- [ ] Add the release SHA-256 fingerprint to `assetlinks.json` and redeploy (`W6-N1`).
+- [ ] `release.yml` builds and signs the APK on a `v*` tag, reading the keystore from encrypted GitHub secrets, and attaches the APK to a GitHub Release. If the repository is private, also share the APK by a link the instructor can open.
+- [ ] Install the release APK on at least 2 devices and run demo steps 1 to 10. Install the previous version over it once to prove an update keeps the data.
+- [ ] Testers must allow "install unknown apps" for the app that opens the APK. Put this in the demo run instructions (`W6-N2`).
+
+### 11.5 Timeline
+
+| When | What |
+|---|---|
+| Fri 11/12 | Team decides who pays, the VPS size and the domain (Section 11.1). |
+| Mon 14/12 – Tue 15/12 | `W4-N2`: VPS and domain ready. |
+| Wed 16/12 – Fri 18/12 | `W4-N3`: deploy pipeline, smoke check. Devices on different networks use this server from now on. |
+| Week 5 | `W5-N4`: landing page and `assetlinks.json` with the debug fingerprint. |
+| Mon 28/12 – Tue 29/12 | `W6-T4`: release keystore, signed release candidate `v1.0.0-rc1`. |
+| Wed 30/12 | `W6-N1`: final deploy and backup restore test. Add the release fingerprint. |
+| Thu 31/12 | Tag `v1.0.0`, demo meeting on the release APK and the production server. |
+| After the defense | Final backup, then cancel the VPS and the domain. |

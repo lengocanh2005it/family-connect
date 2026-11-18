@@ -72,7 +72,7 @@ Treat the client's `captured_at` as reference data only; `received_at` must use 
 - Real-time: `@nestjs/websockets` (`ws`), hints only.
 - Tests: Jest in ESM mode (`ts-jest` ESM preset, run with `node --experimental-vm-modules`). Unit-test use cases with in-memory fake repositories; test repositories and run e2e tests against a real PostgreSQL. Includes the mandatory cross-family tests from Section 12.2.
 - OpenAPI: `@nestjs/swagger`.
-- Deploy: Docker Compose (`api` + `postgres`). No Redis, queues or Kubernetes in the MVP.
+- Deploy: Docker Compose (`api` + `postgres`). Production runs on one rented VPS behind a Caddy reverse proxy with automatic HTTPS (see [10-work-plan.md](10-work-plan.md), Section 11). The app ships as a signed release APK. No Redis, queues or Kubernetes in the MVP.
 
 **Repository (monorepo)**
 ```

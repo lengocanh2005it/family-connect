@@ -1,6 +1,6 @@
 # 16. Definition of Done
 
-- [ ] The APK runs on at least 2 real Android devices.
+- [ ] A signed release APK runs on at least 2 real Android devices, and the API runs on a rented VPS over HTTPS.
 - [ ] Auth + Family + Invite + server-side authorization (use case + policy) exist.
 - [ ] Map + manual/session location sharing + Stop + freshness exist.
 - [ ] Saved Places + Manual Check-in exist.

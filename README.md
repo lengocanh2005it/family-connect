@@ -23,7 +23,7 @@ The full list of 29 features (F01–F29) and their priorities is in [docs/srs/02
 |---|---|
 | Android app (`app/`) | Kotlin, Jetpack Compose, Material 3, Hilt, Retrofit + OkHttp + kotlinx.serialization, Navigation Compose. Planned: Room, WorkManager, Google Maps, Coil. |
 | Backend (`api/`) | NestJS 12 on Fastify (native ESM), TypeScript 5, bun for packages, Node 22 at runtime. Planned: PostgreSQL + Prisma, JWT auth, WebSocket hints. Clean Architecture, enforced by `eslint-plugin-boundaries`. |
-| Infra | Docker Compose (`api` + `postgres`). |
+| Infra | Docker Compose (`api` + `postgres`); production on one VPS behind HTTPS. |
 
 Details and rationale: [docs/srs/06-technical-architecture.md](docs/srs/06-technical-architecture.md).
 
