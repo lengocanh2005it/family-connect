@@ -12,7 +12,7 @@
 - [ ] Basic security tests against cross-family reads/writes exist.
 - [ ] Endpoints are served under `/v1`, and the API versioning policy (Section 6.7) is applied, including the OpenAPI breaking-change check.
 - [ ] The SRS, ERD, API contracts, assignment table, demo video and an OS-limits report exist.
-- [ ] If F20/F23/F24 have no proof of concept, they are recorded as *future work* and never claimed as done.
+- [ ] If F20/F23/F24 have no proof of concept, they are recorded as *future work* and never claimed as done. The same applies to F25–F27 if they are not built and tested.
 
 ---
 

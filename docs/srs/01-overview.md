@@ -41,7 +41,7 @@ Family members want to stay in touch, see each other's **voluntarily shared** lo
 - **P1 — Core:** the main value of the product.
 - **P2 — Extension:** can be done after P0/P1 are stable; not a mandatory completion criterion.
 
-**MVP target:** F01–F19 and F21–F22 (21 features). **F20 — SOS** is P2 to avoid being mistaken for a rescue service. **F23–F24** are optional background-GPS / geofencing extensions. Although the feature count is high, depth of the vertical flows takes priority over the number of screens.
+**MVP target:** F01–F19 and F21–F22 (21 features). **F20 — SOS** is P2 to avoid being mistaken for a rescue service. **F23–F24** are optional background-GPS / geofencing extensions. **F25–F27** (battery level, "Arrived" button, quick status) are small P2 extras that reuse existing endpoints. Although the feature count is high, depth of the vertical flows takes priority over the number of screens.
 
 ## 1.5. Architecture overview
 

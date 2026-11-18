@@ -26,7 +26,10 @@
 | F22 | Family Privacy & Content Visibility Controls | P0 | M3 + M4 |
 | F23 | Geofence Arrival/Departure Detection | P2 | M1 |
 | F24 | Background Sharing via Foreground Service | P2 | M1 |
+| F25 | Battery Level on Member Card | P2 | M1 + M4 |
+| F26 | "Arrived" One-tap Check-in + Chat Message | P2 | M1 + M3 |
+| F27 | Quick Status | P2 | M2 + M4 |
 
 The roles M1–M4 are defined in [10. Team and Roadmap](10-team-and-roadmap.md).
 
-**Scope decision:** F20, F23 and F24 are extensions only. They must not be presented as core features until a proof of concept exists and has been tested on real devices. The system still delivers full value through the map, manual/session sharing, check-in, moments, chat, notifications and offline support.
+**Scope decision:** F20, F23, F24, F25, F26 and F27 are extensions only. F25–F27 are cheap (about a day each) because they reuse existing endpoints and tables; they are built only when no P0/P1 blocker remains, and before F20/F23/F24. They must not be presented as core features until they exist and have been tested on real devices. The system still delivers full value through the map, manual/session sharing, check-in, moments, chat, notifications and offline support.

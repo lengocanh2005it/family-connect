@@ -15,7 +15,7 @@ FamilyConnect is **not** a parental-control app. Everyone turns their own sharin
 - Family group chat and direct messages, including location snapshots.
 - Offline cache, drafts and a retry outbox.
 
-The full list of 24 features (F01–F24) and their priorities is in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
+The full list of 27 features (F01–F27) and their priorities is in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
 
 ## Tech stack
 
@@ -88,10 +88,10 @@ The requirements live in [`docs/srs/`](docs/srs/). Section numbers match the ori
 | File | Contents |
 |---|---|
 | [01-overview.md](docs/srs/01-overview.md) | Background, goals, principles, scope, architecture overview |
-| [02-feature-catalog.md](docs/srs/02-feature-catalog.md) | The 24 features, priorities and owners |
+| [02-feature-catalog.md](docs/srs/02-feature-catalog.md) | The 27 features, priorities and owners |
 | [03-actors-and-sharing-model.md](docs/srs/03-actors-and-sharing-model.md) | Actors, access matrix, location-sharing state machine |
 | [04-specs-account-family.md](docs/srs/04-specs-account-family.md) | F01–F03: auth, family, invites |
-| [04-specs-location.md](docs/srs/04-specs-location.md) | F04–F10, F23–F24: permissions, map, sharing, check-in, freshness |
+| [04-specs-location.md](docs/srs/04-specs-location.md) | F04–F10, F23–F27: permissions, map, sharing, check-in, freshness, extras |
 | [04-specs-moments.md](docs/srs/04-specs-moments.md) | F11–F15: feed, posts, comments, albums |
 | [04-specs-communication.md](docs/srs/04-specs-communication.md) | F16–F22: chat, notifications, SOS, offline, privacy |
 | [05-e2e-flows.md](docs/srs/05-e2e-flows.md) | End-to-end flows A–E |
@@ -101,6 +101,7 @@ The requirements live in [`docs/srs/`](docs/srs/). Section numbers match the ori
 | [08-edge-cases.md](docs/srs/08-edge-cases.md) | Edge cases and how the product answers them |
 | [09-pervasive-computing.md](docs/srs/09-pervasive-computing.md) | How the app demonstrates the course themes |
 | [10-team-and-roadmap.md](docs/srs/10-team-and-roadmap.md) | Team split and the six-week roadmap (Sections 10 and 11) |
+| [10-work-plan.md](docs/srs/10-work-plan.md) | Section 10.2: week-by-week tasks per person with priority, estimate and dependencies, load per week, cut order, risks |
 | [12-test-plan.md](docs/srs/12-test-plan.md) | E2E demos, security tests, non-functional goals |
 | [13-risks-and-limits.md](docs/srs/13-risks-and-limits.md) | Risks and what is explicitly not promised |
 | [14-demo-and-defense.md](docs/srs/14-demo-and-defense.md) | Demo script and defense Q&A (Sections 14 and 15) |

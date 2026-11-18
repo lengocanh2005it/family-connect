@@ -35,11 +35,11 @@ erDiagram
 | `profiles` | `id PK`, `email UNIQUE`, `password_hash` (argon2), `display_name`, `avatar_path`, `created_at` | Only the account owner can update; the hash is never returned by the API |
 | `refresh_tokens` | `id`, `user_id`, `token_hash UNIQUE`, `expires_at`, `revoked_at`, `created_at` | Store only the hash; rotate on use; revoke on logout |
 | `families` | `id PK`, `name`, `owner_user_id`, `created_at` | The owner manages the group; ownership transfer is supported |
-| `family_members` | `family_id + user_id PK`, `role`, `joined_at`, `status` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`) |
+| `family_members` | `family_id + user_id PK`, `role`, `joined_at`, `status`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
 | `family_invites` | `id`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by` | The raw code is never stored; one-time use or an explicit usage limit |
 | `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
 | `location_share_recipients` | `share_id + recipient_user_id PK` | Needed when sharing with a subset of the family |
-| `location_samples` | `id`, `share_id`, `client_sample_id`, `seq`, `lat`, `lon`, `accuracy_m`, `captured_at`, `received_at` | Read through an active share + recipients; short retention |
+| `location_samples` | `id`, `share_id`, `client_sample_id`, `seq`, `lat`, `lon`, `accuracy_m`, `captured_at`, `received_at`, `battery_pct?` | Read through an active share + recipients; short retention. `battery_pct` is optional, 0–100 (F25) |
 | `saved_places` | `id`, `family_id`, `created_by`, `name`, `lat`, `lon`, `visibility`, `created_at` | Private/shared visibility |
 | `checkins` | `id`, `family_id`, `user_id`, `place_id`, `type`, `source`, `verification`, `created_at` | A manual check-in is never treated as GPS-verified |
 | `moments` | `id`, `family_id`, `author_id`, `caption`, `place_label?`, `lat?`, `lon?`, `moment_at`, `created_at`, `deleted_at` | Visible to the group only; geo is opt-in |
@@ -76,13 +76,15 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
 | `POST /invites/claim` | Member | token | Atomic join (transaction), resistant to replay/race |
 | `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own account |
-| `PUT /shares/:id/location` | Share owner | sampleId, lat/lon, accuracy, capturedAt, seq | Reject revoked/expired, dedup + monotonic update |
+| `PUT /shares/:id/location` | Share owner | sampleId, lat/lon, accuracy, capturedAt, seq, `batteryPct?` | Reject revoked/expired, dedup + monotonic update; `batteryPct` outside 0–100 is rejected |
 | `POST /shares/:id/stop` | Share owner | — | Idempotent revoke, stops granting access to the active sample |
 | `GET /families/:id/locations` | Family member | familyId | The server filters per-user permission; it never returns everything and filters on the client |
 | `POST /families/:id/moments` | Family member | payload, media refs, requestId | Only posts into a permitted family, idempotent |
 | `POST /conversations/:id/messages` | Conversation member | clientMessageId, payload | One logical message is inserted only once |
 | `POST /families/:id/checkins` | Family member | placeId, type, verification, requestId | Never self-assigns GPS-verified |
 | `PATCH /shares/:id` | Share owner | visibility/recipients | Revokes access immediately on the server |
+| `PUT /families/:id/members/me/status` | Family member | text, emoji?, ttl | Sets only the caller's own status; the server computes `status_expires_at` |
+| `DELETE /families/:id/members/me/status` | Family member | — | Idempotent clear of the caller's own status |
 
 **Architecture note:** there is no RLS. Authorization lives entirely in the NestJS layer (use case + `FamilyAccessPolicy`, see [Section 6.6](06-technical-architecture.md)), so every location/moment/chat query must filter by membership in code, and every endpoint needs a cross-family test. Sensitive business writes run inside a Prisma transaction. Secrets (JWT secret, DB URL, Firebase key) live only on the server and never go into the APK. Even if a UUID leaks, data that does not belong to the caller's family must still be unreadable.
 

@@ -1,4 +1,4 @@
-# 04. Functional Specifications: Location (F04–F10, F23–F24)
+# 04. Functional Specifications: Location (F04–F10, F23–F27)
 
 > Part of the functional specs. See also: [account & family](04-specs-account-family.md) · [moments](04-specs-moments.md) · [communication & privacy](04-specs-communication.md)
 
@@ -91,3 +91,33 @@
 **Exceptions:** service stopped by the OS, app force-stopped, permission revoked, battery saver/Doze, Android version restrictions.
 
 **Done when:** it is tested on the target devices and Android versions; the service is never started arbitrarily from the background; background location permission is not requested silently for the MVP.
+
+## F25 — Battery Level on Member Card (P2)
+
+**Purpose:** help a viewer understand why a location may be stale: the other phone may be low on battery.
+
+**Main flow:** (1) The sharer's app reads the battery level from `BatteryManager` (no permission needed); (2) it sends an optional `batteryPct` (integer 0–100) with each location sample; (3) the server stores it on the sample and returns it with `GET /families/:id/locations`; (4) the member card shows the level and, below 15%, a soft hint.
+
+**Exceptions:** an older app build does not send the field; the value is out of range; the share is stopped or expired.
+
+**Done when:** the field is optional and adding it does not break `/v1` (Section 6.7); a value outside 0–100 is rejected with 400; the level is visible only to recipients of the active share and follows the sample's retention; the UI shows it as "as of the last update", never as a live reading, and never raises an alert or notification from it.
+
+## F26 — "Arrived" One-tap Check-in + Chat Message (P2)
+
+**Purpose:** tell the family "I arrived" with one tap, combining F09 and F16.
+
+**Main flow:** (1) The user picks a saved place and taps **Arrived**; (2) the app creates a manual check-in (F09, source `MANUAL`); (3) the app posts "Arrived at [place name]" to the family group chat (F16); (4) both requests are written to the outbox with ids derived from one local command id.
+
+**Exceptions:** offline (both items wait in the outbox); the check-in succeeds but the message fails (retried on its own); a double tap; the place is private.
+
+**Done when:** no new endpoint is added, it reuses `POST /families/:id/checkins` and `POST /conversations/:id/messages`; a double tap or a retry produces exactly one check-in and one message; the check-in stays `MANUAL` and is never marked GPS-verified; the name of a private place is never posted to the chat without an explicit confirmation.
+
+## F27 — Quick Status (P2)
+
+**Purpose:** let a member tell the family what they are doing ("At school", "On my way home", "In a meeting") without sharing a location.
+
+**Main flow:** (1) The user picks a preset or types a short text (max 40 characters) with an optional emoji; (2) the user chooses how long it lasts (1 hour, 4 hours, until end of day); (3) the server stores it on the member's own `family_members` row with `status_expires_at`; (4) the status shows on the member card and in the member list; (5) the user can clear it at any time.
+
+**Exceptions:** an expired status; a user who left or was removed from the family; text that is too long.
+
+**Done when:** a member can set or clear only their own status; the server never returns an expired status; the status is visible only to members of the same family (an outsider gets 404); a status never contains or implies coordinates and is independent of whether sharing is on.
