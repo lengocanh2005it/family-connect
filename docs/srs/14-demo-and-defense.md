@@ -2,7 +2,7 @@
 
 **Setting:** a family with A and B, using two Android phones.
 
-1. **Onboarding:** A creates a FamilyConnect family and generates a QR code; B scans it and joins.
+1. **Onboarding:** A creates a FamilyConnect family and generates a QR code; B scans it (or opens the invite link) and joins.
 2. **Location:** A taps Share Location for 30 minutes and the app asks for permission; B sees A's marker with the time and accuracy.
 3. **Context:** A moves a short distance (or simulates GPS with the Android Emulator in a clearly labeled technical demo); B sees the location update while A's sharing mode is on. When A stops moving, the Context screen shows the update interval growing.
 4. **Control:** A taps Stop Sharing; B refreshes and can no longer query the shared location.

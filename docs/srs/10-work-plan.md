@@ -8,8 +8,8 @@ Every task has an ID, a priority, an estimate in days and its dependencies, so e
 
 | Member | Strength | Backend | Android | Also owns |
 |---|---|---|---|---|
-| **Huy** | Mobile | Reactions (F14), 1 day only | App core (build, DI, network, token store), permissions (F04), map and sharing (F05–F07), Moments create + feed (F11–F13), offline: Room, drafts, outbox, WorkManager (F21), "update required" screen, plug-in of the adaptive update policy (F29). About 61% of all Android work. | Reviews every Android PR |
-| **Ngọc Anh** | Backend | Owner of `schema.prisma`, `shared/`, Auth (F01), Family + Invite (F02–F03), privacy and revocation (F22), rate limit, retention, `audit_events` | Family + QR screen, Settings/Privacy screen, comments + reactions UI, edit/delete post | Staging and final deploy, authorization review, SRS/ERD sync |
+| **Huy** | Mobile | Reactions (F14), 1 day only | App core (build, DI, network, token store), permissions (F04), map and sharing (F05–F07), Moments create + feed (F11–F13), offline: Room, drafts, outbox, WorkManager (F21), "update required" screen, plug-in of the adaptive update policy (F29). About 59% of all Android work. | Reviews every Android PR |
+| **Ngọc Anh** | Backend | Owner of `schema.prisma`, `shared/`, Auth (F01), Family + Invite (F02–F03), privacy and revocation (F22), rate limit, retention, invite preview and landing page | Family + QR screen, invite link handling, Settings/Privacy screen, comments + reactions UI, edit/delete post | Staging and final deploy, authorization review, SRS/ERD sync |
 | **Tuấn Anh** | Backend | Location (F06–F10) including saved places and check-in, Moments (F11–F14) including photo storage, EXIF stripping, comments | Saved places and Check-in screens, location snapshot in chat, Context screen (F28), adaptive update policy (F29) | Android CI, OS-limits report, demo seed data |
 | **Văn Bảo** | Backend | Chat, DM, attachments (F16–F18), WebSocket gateway, notifications (F19), cursor sync, idempotency audit, minimum app version (`426`) | Login/Register, chat + DM screens, WebSocket client, Inbox screen | e2e and security test suite, backend CI, QA in week 6 |
 
@@ -143,7 +143,7 @@ To swap people between the three backend roles, change the names in the table an
 | W2-N2 | P0 | 0.5 | N1 | F03: `POST /families/:id/invites`. OWNER only, random token, only the hash is stored, TTL with a server-side cap. |
 | W2-N3 | P0 | 1.0 | N2 | `POST /invites/claim`: one transaction, safe against replay and two concurrent claims, idempotent for the same user, expired or used token returns 410 or 409, the raw token is never logged (T01). |
 | W2-N4 | P0 | 0.5 | N3 | e2e: expired, used, replayed and racing tokens never create a second membership. Outsider gets 404 on the member list. |
-| W2-N5 | P0 | 1.5 | N1–N3 (Wed 02/12), W1-H4 | Android: Family screen (members, roles), create family, QR generation with ZXing, QR scan with `play-services-code-scanner` and claim, manual code entry as a fallback. |
+| W2-N5 | P0 | 1.5 | N1–N3 (Wed 02/12), W1-H4 | Android: Family screen (members, roles), create family, QR generation with ZXing, QR scan with `play-services-code-scanner` and claim, manual code entry as a fallback. The link flow comes in `W5-N5`. |
 
 **Tuấn Anh** (4.5 days)
 
@@ -236,7 +236,7 @@ To swap people between the three backend roles, change the names in the table an
 | W4-N3 | P1 | 1.5 | – | **Staging deploy:** VPS or HTTPS tunnel, production compose profile, secrets only from environment variables (JWT secret, DB URL), HTTPS and WSS, volume for media, a smoke check of `/health`, register and login. The release build points to staging through `BuildConfig`. |
 | W4-N4 | P1 | 1.0 | W4-T1 (Wed 16/12), W4-H3 | Android: comments sheet (add, edit, delete own) and reaction bar with counts. Optimistic update with rollback. |
 | W4-N5 | P1 | 0.5 | W3-H1, W3-T3 | Android: edit and delete your own post (reuses the Create Moment screen, confirm before delete). |
-| W4-N6 | P0 | 0.5 | – | Reserve: help Huy integrate week 2–3 APIs and fix bugs from the Friday demos. |
+| W4-N6 | P1 | 0.5 | W2-N2 | Invite preview backend: `POST /invites/preview` takes the token in the body and returns the family name, inviter name and expiry only when the invite is valid. Rate limited like claim. Never logs the token. Used by the join confirmation screen in `W5-N5`. |
 
 **Tuấn Anh** (4.5 days)
 
@@ -282,8 +282,8 @@ To swap people between the three backend roles, change the names in the table an
 | W5-N1 | P1 | 1.0 | W2-T3 | Retention job (Section 7.5): delete `location_samples` older than 24 hours, clean expired shares, tested with a fake `Clock`. |
 | W5-N2 | P1 | 0.5 | W3-T1 | Orphan media cleanup (F12): media never attached to a moment after a set time is deleted. Job and test. |
 | W5-N3 | P0 | 1.5 | all endpoints | **Authorization review:** a table of every route against unauthenticated, outsider, member and owner. Add every missing test. Check the `/v1` prefix. Check that no endpoint trusts a client-sent user id. |
-| W5-N4 | P1 | 1.0 | W3-N3 | `audit_events` table and `AuditLog` port. Record: member removed, ownership transferred, invite created and claimed, share stopped by revoke, family dissolved. The metadata never holds coordinates or raw tokens. Not exposed through the API. |
-| W5-N5 | P1 | 0.5 | N3 | Redeploy staging from a clean database to prove the migrations apply without drift. |
+| W5-N4 | P1 | 0.5 | W4-N3 | **Invite link landing page.** The link is `https://<staging-host>/join#<code>`. The code sits in the URL fragment, so the server, its access logs and chat link-preview bots never see it. The API serves a small static page at `/join` (unversioned, public). Its script reads the fragment, shows the code, and offers a button that opens `familyconnect://join?code=...`. The API also serves `/.well-known/assetlinks.json` with the debug and release SHA-256 fingerprints so Android verifies the app link. These two routes are the only public routes besides `/health`, and they appear in the authorization review table (`W5-N3`). |
+| W5-N5 | P1 | 1.0 | W5-N4, W4-N6, W2-N5 | **Android invite link handling.** Intent filters for the verified `https` link (`autoVerify`) and the `familyconnect://join` scheme. Read the code from the fragment or the query. Keep a pending code across login and register. Show a confirmation screen with the family name (from `W4-N6`) and never join without a tap. Clear the pending code on logout. A "Share invite" button on the QR screen sends the link and the code as text. ViewModel unit test for the pending-code flow. |
 
 **Tuấn Anh** (4.5 days)
 
@@ -305,7 +305,7 @@ To swap people between the three backend roles, change the names in the table an
 | W5-B4 | P1 | 0.5 | – | `MIN_SUPPORTED_APP_VERSION`: a guard reads `X-App-Version` and returns `426 APP_UPDATE_REQUIRED` on business routes. `/health` and token refresh are exempt. Value from an environment variable. Test. |
 | W5-B5 | P0 | 0.5 | W2-B4 | Finish the Section 12.2 security suite: every checklist line maps to a test. Add `oasdiff breaking` to CI against the spec on `main`. |
 
-**Done when:** the demo script steps 8 (network off, outbox, no duplicate on reconnect), 9 (revoked permission, app keeps running) and 10 (outsider rejected) work on two devices. The app restarts without losing state. The Context screen shows network, permission and freshness changes live. Feature freeze holds.
+**Done when:** the demo script steps 8 (network off, outbox, no duplicate on reconnect), 9 (revoked permission, app keeps running) and 10 (outsider rejected) work on two devices. The app restarts without losing state. The Context screen shows network, permission and freshness changes live. A shared invite link opens the app and joins the family after the user confirms. Feature freeze holds.
 
 ---
 
@@ -359,6 +359,7 @@ To swap people between the three backend roles, change the names in the table an
 | W6-S5 | P2 | 0.5 | Huy | F27: show the status on the member card. Needs `S4`. |
 | W6-S6 | P2 | 1.0 | Ngọc Anh | Avatar upload and display (F01), reusing photo storage. Until then the UI shows initials. |
 | W6-S7 | P2 | 1.0 | Văn Bảo | Three Compose smoke tests (login, share toggle, chat send), run locally on an emulator. |
+| W6-S8 | P2 | 1.0 | Ngọc Anh | `audit_events` table and `AuditLog` port. Record: member removed, ownership transferred, invite created and claimed, share stopped by revoke, family dissolved. The metadata never holds coordinates or raw tokens. Not exposed through the API. |
 
 F15 (album), F20 (SOS), F23 (geofence) and F24 (foreground service) are **not scheduled**. They are recorded as future work in the Definition of Done unless the team is far ahead.
 
@@ -378,7 +379,7 @@ F15 (album), F20 (SOS), F23 (geofence) and F24 (foreground service) are **not sc
 | 6 | 3.5 | 3.5 | 3.5 | 3.5 | 3.5 |
 | **Total** | **26.0** | **26.0** | **26.0** | **26.0** | 26.0 |
 
-Stretch items are not counted. Reserve rows inside the totals: Huy 0.5 (week 6), Ngọc Anh 0.5 (week 4) + 1.5 (week 6), Tuấn Anh 1.5 (week 6), Văn Bảo 0.5 (week 6).
+Stretch items are not counted. Reserve rows inside the totals: Huy 0.5 (week 6), Ngọc Anh 1.5 (week 6; none in weeks 4 and 5 after the invite link was added), Tuấn Anh 1.5 (week 6), Văn Bảo 0.5 (week 6).
 
 **Where the plan is tight**
 - **Week 4, Huy and Văn Bảo.** Huy builds Room, the F07 session and reactions while reviewing the most PRs. Văn Bảo builds notifications, chat screens and the WebSocket client. If either slips, apply Section 8 steps 4 to 7 first.
@@ -389,11 +390,11 @@ Stretch items are not counted. Reserve rows inside the totals: Huy 0.5 (week 6),
 
 | Member | Android | Backend | Other (tests, CI, deploy, docs, QA, review, reserve) | Total |
 |---|---|---|---|---|
-| Huy | 20.0 (61% of Android) | 1.0 (2% of backend) | 5.0 | 26.0 |
-| Ngọc Anh | 4.0 (12%) | 14.5 (33%) | 7.5 | 26.0 |
-| Tuấn Anh | 4.5 (14%) | 16.0 (36%) | 5.5 | 26.0 |
-| Văn Bảo | 4.5 (14%) | 12.5 (28%) | 9.0 | 26.0 |
-| **Team** | **33.0** | **44.0** | **27.0** | **104.0** |
+| Huy | 20.0 (59% of Android) | 1.0 (2% of backend) | 5.0 | 26.0 |
+| Ngọc Anh | 5.0 (15%) | 14.5 (33%) | 6.5 | 26.0 |
+| Tuấn Anh | 4.5 (13%) | 16.0 (36%) | 5.5 | 26.0 |
+| Văn Bảo | 4.5 (13%) | 12.5 (28%) | 9.0 | 26.0 |
+| **Team** | **34.0** | **44.0** | **26.0** | **104.0** |
 
 Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, the first candidates to move to him are saved places (`W4-T2`, 1.5 days) and the minimum app version (`W5-B4`, 0.5 day).
 
@@ -405,7 +406,7 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 |---|---|---|---|---|
 | 1 | Stretch items `W6-S1` to `W6-S7` | 0 (not in plan) | Everything | Never start before all P0/P1 are done. |
 | 2 | F20, F23, F24 | 0 (not scheduled) | Everything | Record as future work. |
-| 3 | `audit_events` (`W5-N4`) | 1.0 | Authorization and logs | Section 7 says not every table is mandatory. |
+| 3 | Invite link (`W4-N6`, `W5-N4`, `W5-N5`) | 2.0 | QR and typed code still join a family | Remove the link lines from the F03 spec. |
 | 4 | F28 Context screen and F29 adaptive policy (`W5-T3`, `W5-T4`, `W6-H4`) | 2.5 | Fixed 30-second updates, no panel | Remove their lines from the Definition of Done. |
 | 5 | F18 photo in chat (half of `W3-B3`, part of `W4-B2`) | about 1.0 | Location snapshot in chat (demo step 7) | Keep the location snapshot. |
 | 6 | F07 session (`W4-H2`) | 1.5 | Manual share with a duration (F06) | Keep the "may stop in background" wording. |
@@ -467,4 +468,5 @@ Huy has no room for more backend work in weeks 2 to 5. If Huy finishes early, th
 | An API change breaks the app | Swagger first, tell the consumer, `oasdiff breaking` in CI from week 5. |
 | A Wednesday contract is late | The Android author keeps working on the fake repository. A late contract is raised at the Friday meeting. |
 | Demo devices on different networks cannot connect | Staging from week 4 (`W4-N3`), not week 6. |
+| The invite link does not open the app | Staging needs a stable HTTPS host so Android can verify the app link. If the host changes (for example a temporary tunnel), the landing page button and the typed code still work. |
 | Estimates are off by 30% | The weekend, reserve rows and the cut order absorb it. Re-estimate at each Monday meeting. |

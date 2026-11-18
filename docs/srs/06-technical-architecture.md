@@ -34,6 +34,7 @@
 | Get your own current location | `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` when the user acts | Yes |
 | Pick photos | Android Photo Picker, preferably without asking for broad photo-read access | Yes |
 | In-app inbox | No OS notification permission needed | Yes |
+| Open an invite link | Verified Android App Link (`/.well-known/assetlinks.json`) plus a `familyconnect://join` fallback; no permission | Yes |
 | Push notifications | `POST_NOTIFICATIONS` on Android 13+ when using runtime notifications | Optional |
 | Background geofencing | Geofencing + may need `ACCESS_BACKGROUND_LOCATION` | P2 |
 | Location Foreground Service | FGS type `location` + manifest/runtime constraints depending on API level | P2 |

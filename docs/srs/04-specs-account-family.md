@@ -29,8 +29,8 @@
 
 **Purpose:** invite members with a time-limited code or QR.
 
-**Main flow:** (1) The OWNER creates a random invite; (2) the app shows the QR/code; (3) the recipient logs in and claims it; (4) the backend checks token/expiry/usage; (5) the recipient joins the group; (6) the invite stops being valid according to its configuration.
+**Main flow:** (1) The OWNER creates a random invite; (2) the app shows the QR, a typed code and a shareable link (`https://<host>/join#<code>`, with the code in the URL fragment); (3) the recipient scans the QR, types the code or opens the link, logs in if needed, sees the family name and confirms; (4) the backend checks token/expiry/usage; (5) the recipient joins the group; (6) the invite stops being valid according to its configuration.
 
-**Exceptions:** expired token, reused token, scanning the wrong group, entering a code when already a member, two concurrent requests.
+**Exceptions:** expired token, reused token, scanning the wrong group, entering a code when already a member, two concurrent requests, a link opened while logged out, a link opened on a device without the app (the landing page shows the code), a chat app that fetches the link to build a preview.
 
-**Done when:** joining is idempotent; the raw token is never stored in logs; the app never creates a membership by editing local state.
+**Done when:** joining is idempotent; the raw token is never stored in logs; the app never creates a membership by editing local state; opening a link never joins by itself, the user must confirm the family name; the code travels in the URL fragment, so the server, its logs and link-preview bots never see it.
