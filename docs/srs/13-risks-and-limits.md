@@ -7,7 +7,7 @@
 | Lost real-time events | The UI does not yet show a new message/post | Fetch on resume, pagination and reconnect recovery |
 | A revoke while the receiver is offline | The receiving client still holds an old cache | The API blocks access at once, the cache is purged on reconnect; the offline limit is stated openly |
 | GPS leaking through photos | Location exposed beyond the user's intent | Attaching a location is opt-in, handle EXIF, private storage |
-| Scope exceeds what 6 weeks allow | Many modules left incomplete | P0 first; F20/F23/F24 and the extras F25–F27 optional; limit to 1 family per account for the MVP if needed |
+| Scope exceeds what the 3-week build allows | Many modules left incomplete | P0 first; F20/F23/F24 and the extras F25–F27 optional; limit to 1 family per account for the MVP if needed |
 | Google Maps / service cost | Demo quota exceeded | Limit requests, cache, watch quota/billing, prepare a fallback demo |
 | Personal data / minors | Legal/ethical risk | Clear consent, demo with synthetic/test users, retention, no coercive tracking |
 

@@ -44,7 +44,7 @@
 
 ## F15 — Albums / Filters (P2)
 
-> **Status:** moved from P1 to P2 and not scheduled in the six-week plan (its time pays for F28 and F29). Recorded as future work unless the team is ahead.
+> **Status:** moved from P1 to P2 and not scheduled in the work plan (its time pays for F28 and F29). Recorded as future work unless the team is ahead.
 
 **Purpose:** look back at moments by month or by place.
 

@@ -23,15 +23,16 @@ The week-by-week task list for each named member is in [10-work-plan.md](10-work
 
 ---
 
-# 11. Six-Week Roadmap
+# 11. Roadmap: 3-Week Build, 1-Week Finish, 1-Week Report
+
+The team builds with AI coding agents, so the whole feature set is planned in three weeks (23/11 – 13/12/2026). The week after that is for understanding the code, testing, fixing and releasing, and the last week is for the report (due 27/12/2026). The detailed tasks per person are in [10-work-plan.md](10-work-plan.md).
 
 | Week | Android / UI | Backend | Exit criteria |
 |---|---|---|---|
-| **W1 — Feasibility** | PoC Maps + current location + Photo Picker; screen wireframes | NestJS skeleton + JWT auth, Prisma schema v0, Clean Architecture layer skeleton, `FamilyAccessPolicy` spike | Foreground GPS works on a real device; 2 accounts log in and join a family |
-| **W2 — Foundation** | Family screen, invite QR, map marker, location consent | Family/invite/share tables + endpoints | Two devices in the same family; A shares a location, B views it |
-| **W3 — Social** | Create Moment, photo upload, feed, comment/reaction | Private photo endpoint + membership check, posts/comments, pagination | A posts a photo with a place tag; B comments; cross-family access is blocked |
-| **W4 — Communication** | Group chat, DM, location message, notification inbox | Message idempotency, conversation ACL, WebSocket gateway | Chat between two devices; send a location snapshot; no duplicates |
-| **W5 — Reliability & Context** | Room drafts/outbox, stale UI, manual check-in, permission recovery | Retry semantics, revocation, retention, authorization tests | Demo offline, revoked share, permission denied, app restart |
-| **W6 — Stabilize** | Test on 2–4 devices, fix UX, recording/demo; extras F25–F27 only if no P0/P1 blocker remains | Integration, security tests, backup/migrations | The demo is repeatable, with no remaining P0/P1 blocker |
+| **W1 — Foundation and feasibility** (23/11) | App skeleton, network and session, PoC Maps + location + Photo Picker | Prisma, Auth, Family, Invite, `FamilyAccessPolicy`, location-sharing endpoints, chat core, CI, VPS | Foreground GPS works on 2 real devices; 2 accounts log in and join a family; a share can be started and read through the API |
+| **W2 — Map, Moments, chat** (30/11) | Map, share + Stop, Family + QR, Create Moment, Feed, chat + DM, Room cache | Invite claim, revocation, photo storage, Moments, comments, WebSocket gateway, DM, staging deploy | Two devices in the same family; A shares a location, B views it; A posts a photo, B sees it; chat works |
+| **W3 — Offline, privacy, places** (07/12) | Outbox/drafts/stale UI, F07 session, Settings/Privacy, saved places, check-in, Inbox, invite link, Context screen (F28) | Reactions, privacy, retention, saved places, check-in, notifications, cursor sync, `426`, adaptive policy (F29) | Everything in the Definition of Done exists. **Feature freeze 13/12.** |
+| **W4 — Understand, test, fix, release** (14/12) | Device test matrix, fixes, code walkthroughs written as report chapters | Authorization review, T01–T15 run, final deploy, release APK, tag `v1.0.0` | Walkthroughs done; test results recorded; `v1.0.0` installs on 2 devices. **Code freeze 18/12** |
+| **W5 — Report** (21/12) | Report, slides, demo video, rehearsal | OS-limits report, report, slides, rehearsal | Submitted Fri 25/12; hard deadline **Sun 27/12**. Extras F25–F27 are future work |
 
-**GO/NO-GO after W1:** if the Maps SDK or the location fix does not run on the team's devices, reduce the advanced GPS features but keep manual check-in and place tags. Do not build F23/F24 (or the extras F25–F27) before the P0/P1 flows are stable.
+**GO/NO-GO after W1 (Fri 27/11):** if the Maps SDK or the location fix does not run on the team's devices, reduce the advanced GPS features but keep manual check-in and place tags. Do not build F23/F24 (or the extras F25–F27) before the P0/P1 flows are stable.
