@@ -1,3 +1,9 @@
 <resources>
-    <style name="Theme.FamilyConnect" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Base.Theme.FamilyConnect" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">@font/sf_pro</item>
+        <item name="android:windowBackground">#F7F7F5</item>
+        <item name="android:colorBackground">#F7F7F5</item>
+        <item name="android:textColorPrimary">#262626</item>
+    </style>
+    <style name="Theme.FamilyConnect" parent="Base.Theme.FamilyConnect" />
 </resources>

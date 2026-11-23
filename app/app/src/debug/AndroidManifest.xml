@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- debug only: allow http:// and ws:// to a local API. Release stays HTTPS/WSS. -->
     <application android:networkSecurityConfig="@xml/network_security_config" />
 
 </manifest>
