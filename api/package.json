@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
-    "prepare": "cd .. && husky api/.husky"
+    "prepare": "node -e \"require('fs').existsSync('node_modules/husky') && require('child_process').execSync('husky api/.husky', {stdio:'inherit', cwd:'..'})\""
   },
   "jest": {
     "rootDir": "src",
@@ -27,8 +27,7 @@
     "moduleNameMapper": {
       "^(\\.{1,2}/.*)\\.js$": "$1"
     },
-    "testEnvironment": "node",
-    "passWithNoTests": true
+    "testEnvironment": "node"
   },
   "dependencies": {
     "@fastify/static": "^10.1.11",
