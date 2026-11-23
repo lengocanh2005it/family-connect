@@ -3,7 +3,12 @@
 The shared dialog components are `AppAlertDialog`, `AppConfirmationDialog`,
 and the lower-level `AppDialog`.
 
+See [UI Guidelines](ui-guidelines.md) for shared styling. Preview copy is
+illustrative; use feature-specific, localized titles and actions.
+
 ## Alert
+
+![Alert dialog with a primary OK action](./previews/dialog-alert.png)
 
 Use `AppAlertDialog` for a short acknowledgment that does not require a choice.
 
@@ -24,6 +29,8 @@ The default confirm label is `OK`. The dialog may be dismissed by its action,
 Back, or tapping outside.
 
 ## Confirmation
+
+![Confirmation dialog with primary confirm and outlined cancel](./previews/dialog-confirmation.png)
 
 Use `AppConfirmationDialog` when the user must choose between canceling and
 confirming an action.
@@ -46,6 +53,13 @@ if (showConfirmation) {
     )
 }
 ```
+
+### Destructive confirmation
+
+![Destructive confirmation with red confirm and outlined cancel](./previews/dialog-destructive.png)
+
+The code example above uses this destructive variant. For the neutral preview
+at the start of this section, omit `destructive` or set it to `false`.
 
 Set `destructive = true` for irreversible or difficult-to-undo actions. A
 destructive confirmation uses the existing red `Destructive` button style. Other

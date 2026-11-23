@@ -2,8 +2,14 @@
 
 The shared button components are `AppButton` (text with optional icons) and
 `AppIconButton` (icon only). `AppButton` supports **7 styles** and `AppIconButton`
-supports **6 icon-button styles**, both support **3 sizes**, loading,
-disabled states, and a press animation.
+supports **6 icon-button styles**, the six regular styles support **3 sizes**, loading, disabled states and a press animation.
+`TextOnly` provides enabled/disabled plain text without a loading state.
+
+Previews below are rendered from the current `AppButton` and `AppIconButton`
+inside `FamilyConnectTheme`, using the bundled SF Pro fonts at 1× font scale
+unless marked otherwise. Each crop contains the complete component or a labelled
+comparison of component states, without system bars or screen content.
+See [UI Guidelines](ui-guidelines.md) for shared conventions.
 
 ## 1. Getting Started
 
@@ -42,6 +48,8 @@ The `icon` content is required; put its accessible name in the child icon's
 
 ### Primary — Main Action
 
+![Primary button](./previews/button-primary.png)
+
 ```kotlin
 AppButton(
     text = "Save changes",
@@ -57,6 +65,8 @@ group of controls.
 
 ### Secondary — Prominent Supporting Action
 
+![Secondary button](./previews/button-secondary.png)
+
 ```kotlin
 AppButton(
     text = "Invite member",
@@ -70,6 +80,8 @@ retrying. Golden background (`#F6CE60`) with dark text (`#332B18`). Select a sty
 based on the action's role instead of hardcoding colors in the screen.
 
 ### Outlined — Bordered Button
+
+![Outlined button](./previews/button-outlined.png)
 
 ```kotlin
 AppButton(
@@ -85,6 +97,8 @@ against the content behind it.
 
 ### Text — Low-Emphasis Action
 
+![Text button](./previews/button-text.png)
+
 ```kotlin
 AppButton(
     text = "Skip",
@@ -98,6 +112,8 @@ background without a border. It retains a minimum 48 dp touch target; use inline
 for navigation embedded in a paragraph.
 
 ### TextOnly — Plain Text Action
+
+![Text-Only button](./previews/button-text-only.png)
 
 ```kotlin
 AppButton(
@@ -115,6 +131,8 @@ for `AppButton`; `AppIconButton` uses the six icon-button styles only.
 
 ### Elevated — Button with a Shadow
 
+![Elevated button](./previews/button-elevated.png)
+
 ```kotlin
 AppButton(
     text = "Open map",
@@ -128,6 +146,8 @@ over a map. White background with charcoal text. Pressing lowers the shadow to
 0 dp to reinforce the pressed appearance.
 
 ### Destructive — Destructive Action
+
+![Destructive button](./previews/button-destructive.png)
 
 ```kotlin
 AppButton(
@@ -143,7 +163,23 @@ the feature's callback must handle confirmation before performing the action.
 
 ## 3. AppIconButton — Icon-Only Button
 
-`AppIconButton` supports the same six styles and three sizes as `AppButton`.
+![Default Text icon button with a plus icon](./previews/button-icon.png)
+
+`AppIconButton` supports six styles and three sizes. The default style is `Text`.
+Each row below shows enabled, loading, disabled and disabled-with-loading states
+at Medium size. During loading, the spinner replaces the plus icon.
+
+| Style | Enabled / loading / disabled / disabled + loading |
+|---|---|
+| `Primary` | ![Primary icon-button states](./previews/button-icon-primary-states.png) |
+| `Secondary` | ![Secondary icon-button states](./previews/button-icon-secondary-states.png) |
+| `Outlined` | ![Outlined icon-button states](./previews/button-icon-outlined-states.png) |
+| `Text` | ![Text icon-button states](./previews/button-icon-text-states.png) |
+| `Elevated` | ![Elevated icon-button states](./previews/button-icon-elevated-states.png) |
+| `Destructive` | ![Destructive icon-button states](./previews/button-icon-destructive-states.png) |
+
+`TextOnly` is a text-button style; passing it to `AppIconButton` falls back to
+`Text` rather than creating a seventh icon appearance.
 
 ```kotlin
 AppIconButton(
@@ -162,6 +198,17 @@ you; pass `Icon(...)` without a fixed size. Do not add a separate `clickable`
 inside the icon. Prefer a text button if the icon's meaning is unclear.
 
 ## 4. Sizes
+
+Text buttons with a leading icon, shown at Small, Medium and Large:
+
+![Small, Medium and Large text buttons](./previews/button-sizes.png)
+
+Icon buttons at the same three sizes:
+
+![Small, Medium and Large icon buttons](./previews/button-icon-sizes.png)
+
+These size rules apply to the six regular styles. `TextOnly` always uses
+`labelLarge` with semibold weight and ignores `size`.
 
 
 | Size | AppButton horizontal / vertical padding | Minimum height | AppIconButton | Text typography |
@@ -188,7 +235,21 @@ buttons can grow with larger fonts or wrapped labels; avoid fixed heights.
 
 ## 5. Enabled, Loading, and Disabled
 
-Loading and disabled states are shown by the component API below.
+The following previews cover all four combinations of `enabled` and `isLoading`
+for each regular style at Medium size. Column labels are part of the preview.
+`TextOnly` has only enabled and disabled appearances.
+
+| Style | State previews |
+|---|---|
+| `Primary` | ![Primary button states](./previews/button-primary-states.png) |
+| `Secondary` | ![Secondary button states](./previews/button-secondary-states.png) |
+| `Outlined` | ![Outlined button states](./previews/button-outlined-states.png) |
+| `Text` | ![Text button states](./previews/button-text-states.png) |
+| `Elevated` | ![Elevated button states](./previews/button-elevated-states.png) |
+| `Destructive` | ![Destructive button states](./previews/button-destructive-states.png) |
+| `TextOnly` | ![TextOnly button states](./previews/button-text-only-states.png) |
+
+For the six regular styles:
 
 | enabled | isLoading | Appearance | Calls onClick? |
 |---|---|---|---|
@@ -220,6 +281,11 @@ and switches the button to disabled colors. Keep `enabled = canSave` when there
 is a separate business requirement. Reset loading when the request completes or
 fails.
 
+`TextOnly` ignores `isLoading`, `size`, `leadingIcon` and `trailingIcon`.
+Its click behavior depends only on `enabled`; `isLoading = true` alone does not
+block taps or show progress. Use a regular button when loading must prevent
+repeat submission. `TextOnly` has no minimum height, padding or press animation.
+
 The spinner matches the icon size (18/20/24 dp), uses a 2 dp stroke, and inherits
 the button's content color. During loading, `AppButton` hides both icons and
 inserts a spinner before its text, even when no icon was provided.
@@ -228,7 +294,19 @@ indeterminate progress semantics for accessibility.
 
 ## 6. Leading, Trailing, and Both Icons
 
-Each placement is captured separately at Medium size. The icon-to-text gap is
+Leading icon:
+
+![Button with a leading plus icon](./previews/button-leading.png)
+
+Trailing icon:
+
+![Button with a trailing plus icon](./previews/button-trailing.png)
+
+Both icons:
+
+![Button with both icon slots](./previews/button-both-icons.png)
+
+The examples below show each placement at Medium size. The icon-to-text gap is
 6/8/10 dp for Small/Medium/Large. Text remains visible while loading.
 
 ```kotlin
@@ -257,11 +335,23 @@ AppButton(
 
 **Use for:** leading icons identify an action; trailing icons communicate a
 direction or outcome. Use both only when each serves a distinct purpose. The
-preview uses the same plus icon to demonstrate the two slots. Set decorative
+example uses the same plus icon to demonstrate the two slots. Set decorative
 icons' `contentDescription` to `null` because the text already names the action.
 Do not make an icon a separate action inside the button.
 
 ## 7. Width, Long Labels, and Large Text
+
+Action filling a 360 dp parent:
+
+![Button filling a 360 dp container](./previews/button-full-width.png)
+
+Long label constrained to a 180 dp parent:
+
+![Wrapped button label with complete rounded corners](./previews/button-long-label.png)
+
+Font scale 1.5×, with a leading icon:
+
+![Button at 1.5 times font scale](./previews/button-large-text.png)
 
 ```kotlin
 // Wrap content — the default.
@@ -283,7 +373,7 @@ the selected size; it is intended for an icon rather than a text label.
 
 ## 8. Press Animation
 
-Both components and all styles use the same effect: scale down to **96%** and
+Both components use the same effect, except `TextOnly`: scale down to **96%** and
 move down **2 dp** over **100 ms**, returning to normal on release or cancellation.
 `Elevated` also lowers its shadow to 0 dp. Buttons have no ripple or shimmer.
 The animation is built in; screens do not need an extra animation modifier.
@@ -306,11 +396,14 @@ release, and drag-to-cancel behavior on a device.
 | `onClick` | Required | Required | Callback supplied by the feature |
 | `modifier` | Supported | Supported | Defaults to `Modifier` |
 | `style` | Defaults to `Primary` | Defaults to `Text` | Seven `AppButtonStyle` values for `AppButton`; six icon-button styles |
-| `size` | Defaults to `Medium` | Defaults to `Medium` | Three `AppButtonSize` values |
+| `size` | Defaults to `Medium` | Defaults to `Medium` | Three sizes; ignored by `TextOnly` |
 | `enabled` | Supported | Supported | Defaults to `true` |
-| `isLoading` | Supported | Supported | Defaults to `false` |
+| `isLoading` | Supported except `TextOnly` | Supported | Defaults to `false`; ignored by `TextOnly` |
 | `leadingIcon`, `trailingIcon` | Supported | Not available | Optional composable slots |
 | `icon` | Not available | Required | Trailing composable content |
+
+All appearance cases exposed by the APIs above are covered by the previews.
+Static images do not verify press timing, click suppression or accessibility.
 
 The components do not currently provide selected/toggle states, badges, or
 per-instance color parameters. Use the available styles and keep business state

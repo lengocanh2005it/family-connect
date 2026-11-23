@@ -46,14 +46,14 @@ inside `FamilyConnectTheme`. A custom host can use `rememberAppToastState()` and
 
 ### Types
 
-| Type | Container / content | Icon | Use for |
+| Type | Preview | Container / content | Use for |
 |---|---|---|---|
-| `Neutral` | `surfaceContainerHigh` / `onSurface` | Info | Low-priority acknowledgments such as copying a value |
-| `Success` | `#E2F2E7` / `#287344` | Circle check | A completed operation |
-| `Error` | `errorContainer` / `error` | Circle X | A failed operation with a short recovery message |
-| `Warning` | `#FFF0CC` / `#8A5B12` | Alert triangle | A condition needing attention before continuing |
-| `Info` | `#E4EEFA` / `#2C63A0` | Info | Useful, noncritical updates |
-| `Loading` | `surfaceContainerHigh` / `onSurface` | Spinner | Exceptional, nonblocking background progress; see section 7 |
+| `Neutral` | ![Neutral toast with info icon](./previews/toast-neutral.png) | `surfaceContainerHigh` / `onSurface` | Low-priority acknowledgments such as copying a value |
+| `Success` | ![Success toast with check icon](./previews/toast-success.png) | `#E2F2E7` / `#287344` | A completed operation |
+| `Error` | ![Error toast with circle X icon](./previews/toast-error.png) | `errorContainer` / `error` | A failed operation with a short recovery message |
+| `Warning` | ![Warning toast with alert triangle](./previews/toast-warning.png) | `#FFF0CC` / `#8A5B12` | A condition needing attention before continuing |
+| `Info` | ![Info toast with info icon](./previews/toast-info.png) | `#E4EEFA` / `#2C63A0` | Useful, noncritical updates |
+| `Loading` | ![Loading toast with spinner](./previews/toast-loading.png) | `surfaceContainerHigh` / `onSurface` | Exceptional nonblocking progress; see section 7 |
 
 ```kotlin
 // These calls belong in separate event callbacks; the newest toast replaces the old one.
@@ -74,6 +74,8 @@ and a dialog when the user must make a decision. A toast is temporary feedback;
 critical information must remain available in the screen after it disappears.
 
 ## 3. Message, Title and Action
+
+![Error toast with title, message and plain Retry action](./previews/toast-action.png)
 
 ```kotlin
 import androidx.compose.runtime.Composable
@@ -114,6 +116,11 @@ run during the exit transition; keep callbacks safe to repeat when needed.
 
 ## 4. Padding, Width and Large Text
 
+![Two-line toast message](./previews/toast-overflow.png)
+
+This crop demonstrates a message that fits on two lines. It does not show
+truncation or an enlarged-font test; overflow uses ellipsis as described below.
+
 | Property | Value |
 |---|---|
 | Content horizontal / vertical padding | 16 / 12 dp |
@@ -135,8 +142,6 @@ The **message is limited to two lines**, with ellipsis on overflow. Keep it shor
 put detailed instructions or persistent errors in the screen. Title and action
 labels can wrap, and toast height grows with font scale; do not force a fixed
 height. Colors, icons and text all identify the state.
-
-### Large text (1.5×)
 
 ## 5. Duration and Replacement
 
@@ -256,9 +261,9 @@ its own feedback can mount a local `AppToastContainer` inside that dialog.
 | `currentToast` | `null` | Read-only current instance, useful for scoped cleanup |
 | `dismiss(toast)` | Current toast | Dismisses only if the supplied instance is still current |
 
-## 9. Demo
+## 9. Preview and verification
 
-The starter Home screen contains an interactive demo for each type, loading
-completion, a retry action and explicit dismissal. Demo buttons only show local
-feedback; the API check remains a separate section. Use it to test horizontal
-swipes, replacement and action behavior on a device.
+The component crops above illustrate appearance only. The current Home screen
+contains the API health check, not a toast showcase. Verify swipes, replacement,
+action behavior and enlarged text in a feature integration on a device.
+See [UI Guidelines](ui-guidelines.md) for the shared preview conventions.

@@ -9,12 +9,14 @@ FamilyConnect uses **light mode only**, including when Android is set to dark mo
 | Role | Color | Material 3 tokens |
 |---|---|---|
 | App background and default surface | `#F7F7F5` | `background`, `surface` |
-| Default text and surface content | `#262626` | `onBackground`, `onSurface`, `onSurfaceVariant` |
+| Default text and surface content | `#262626` | `onBackground`, `onSurface` |
+| Supporting text and icons | `#666660` | `onSurfaceVariant` |
 
 - Use the shared `FamilyConnectTheme` in `app/app/src/main/java/com/familyconnect/app/core/ui/Theme.kt`. Screens use `MaterialTheme.colorScheme` instead of repeating hex values.
 - The root `Surface` paints the app background and provides the default content color. Components with their own semantic colors, such as buttons and errors, retain their Material 3 color roles.
 - The Android window background matches the app background, and automatic force-dark is disabled in `app/app/src/main/res/values/themes.xml`.
-- Status and navigation bars use dark icons on the light app background, configured in `MainActivity.kt`.
+- `MainActivity.kt` enables edge-to-edge drawing. Screens apply system-bar insets;
+  the toast host applies safe-drawing insets. Check icon contrast on a device.
 
 ## Typography
 
@@ -84,11 +86,9 @@ the only source of important progress state. Never show toast loading and
 Use `AppLoadingOverlay(isLoading = isLoading)` at screen level. While visible,
 it blocks interaction and dismissal by Back or outside taps. It plays the bundled
 `res/raw/lottie_loading.json` (the Favorite location red loop animation)
-continuously at 220 × 220 dp with its original square aspect ratio over a black background
-with opacity `0.2`, without additional platform dimming. The home API check shows
-it until the request succeeds or fails.
-Debug builds keep this demo overlay visible for at least 10 seconds so the
-animation can be inspected; release builds do not add this delay.
+continuously at 200 × 200 dp with its original square aspect ratio over a black background
+with opacity `0.2`, without additional platform dimming. The component is available for feature integration; the current Home API check
+does not mount it or add a demo delay.
 
 Medium buttons use 16 dp horizontal and 8 dp vertical content padding, with a minimum
 height of 48 dp. Text fields and search fields use 20 dp horizontal padding and
@@ -105,19 +105,21 @@ border at rest or while focused. A 1 dp error border appears only for enabled
 invalid fields. Error text uses a 20 dp inset. There is no style parameter.
 `AppSearchField` retains its filled pill appearance.
 Use `AppPasswordField` for passwords. It masks the value by default and provides
-an accessible 48 dp show/hide action; visibility state is local to the component,
-while the password value remains owned by the screen or ViewModel.
+a 48 dp show/hide action; visibility state is local to the component,
+while the password value remains owned by the screen or ViewModel. The current
+eye icon has no accessible description; add localized show/hide descriptions
+before accessibility sign-off.
 `AppTextField` and `AppSearchField` accept optional `leadingIcon` and
 `trailingIcon` composable slots.
 Icons inherit muted colors when disabled and the error color on invalid input.
 Decorative icons use a null content description; interactive trailing actions
 must provide their own accessible name and enabled state.
-The home showcase includes plain, leading, trailing and both-icon versions of
-the filled text field.
+See the [Text Field Usage Guide](text-field-usage.md) for plain, leading,
+trailing and both-icon previews.
 
-The starter home screen demonstrates buttons, form validation and search, with the
-existing backend health check. Sample names are local preview state, not server data.
-AppContent and AppStates and their showcase examples have been removed.
+The current Home screen contains the backend health check and a Material Retry
+button. The component examples in these docs are visual references, not an
+interactive showcase in Home. Sample names and placeholder text are illustrative.
 
 Check empty/valid name submission, search results, disabled/loading buttons,
 keyboard actions, selection, TalkBack, enlarged text and system bar insets on a device.
@@ -126,6 +128,92 @@ Verify phone, enlarged-text and tablet layouts on a device or emulator.
 Tapping non-interactive content or empty space outside a text field clears focus
 and hides the keyboard through the shared theme. Child controls retain their own
 touch handling, including text selection, buttons and scrolling.
+
+## Component previews
+
+These previews show individual components with a small surrounding margin. They
+exclude the status bar, navigation bar, keyboard and unrelated screen content.
+Placeholder copy and sample labels illustrate appearance; production copy belongs
+to each feature. Crops have been resized for documentation, so use the dp values
+in the usage guides rather than measuring the images. A still image does not
+verify gestures, animation, accessibility or system insets.
+
+### Buttons
+
+| Style | Preview |
+|---|---|
+| `Primary` | ![Primary button](./previews/button-primary.png) |
+| `Secondary` | ![Secondary button](./previews/button-secondary.png) |
+| `Outlined` | ![Outlined button](./previews/button-outlined.png) |
+| `Text` | ![Text button](./previews/button-text.png) |
+| `TextOnly` | ![TextOnly button](./previews/button-text-only.png) |
+| `Elevated` | ![Elevated button](./previews/button-elevated.png) |
+| `Destructive` | ![Destructive button](./previews/button-destructive.png) |
+
+See [Button Usage Guide](button-usage.md) for all supported state combinations,
+icon-only styles, three sizes, icon placements, width, long labels and 1.5× text.
+Button and password previews are rendered from the current Compose components
+with the bundled SF Pro fonts; no system bars are included in the render.
+
+### Text fields
+
+![Filled pill text field](./previews/textfield-empty.png)
+
+![Invalid field with helper text](./previews/textfield-error.png)
+
+![Masked password field](./previews/password-hidden.png)
+
+![Search field](./previews/search.png)
+
+See [Text Field Usage Guide](text-field-usage.md) for states and icon placement.
+
+### Dialogs
+
+![Alert dialog](./previews/dialog-alert.png)
+
+![Confirmation dialog](./previews/dialog-confirmation.png)
+
+See [Dialog Usage Guide](dialog-usage.md) for confirmation and dismissal behavior.
+Dialog previews include a narrow strip of the dimmed backdrop to retain rounded
+corners and shadows. Confirm/cancel actions do not have a loading state.
+
+### Toasts
+
+![Success toast](./previews/toast-success.png)
+
+![Error toast with Retry](./previews/toast-action.png)
+
+See [Toast Usage Guide](toast-usage.md) for all six types, actions and dismissal.
+Toast previews show the component only; the host positions it below top safe insets.
+
+### Blocking loading
+
+`AppLoadingOverlay` loops the bundled Lottie at 200 × 200 dp over a 20% black
+scrim, ignores system-bar safe areas and blocks interaction. Back and outside
+taps do not dismiss it. Use the component code below for integration.
+
+```kotlin
+AppLoadingOverlay(isLoading = isSaving)
+```
+
+Drive `isSaving` from feature state and clear it on success, failure or cancellation.
+Compare loading options in the [Toast Usage Guide](toast-usage.md#7-loading--use-sparingly-and-compare-with-apploading).
+
+### Maintaining previews
+
+- Store component crops in `app/docs/previews/` and use relative image links.
+- Place each preview beside the matching variant or state in its usage guide.
+  Reuse the same image in this guideline instead of keeping duplicate copies.
+- Capture components completely below the status bar and above the navigation
+  bar. Reject a capture if system chrome overlaps the component; cropping away
+  part of the component is not a valid fix.
+- Keep rounded corners, shadows, icons and validation helper text intact. Crop
+  away screen headings, demo controls and empty space. For a modal, retain only
+  a small backdrop margin around the card or animation.
+- Use only complete component captures. Do not use isolated icon glyphs as
+  button previews or loading captures taken underneath system tutorial overlays.
+- Check every crop visually and verify Markdown links after replacing assets.
+  Keep the documented tokens and behavior aligned with the implementation.
 
 ## Product interaction principles
 
@@ -158,7 +246,9 @@ Use `style = AppButtonStyle.Primary` (default), `Secondary`, `Outlined`, `Text`,
 Use `Destructive` for destructive actions; confirmation belongs to the feature.
 Use `TextOnly` only for compact actions such as a toast retry; it has no padding,
 minimum height, ripple, splash or press animation and is not available as an
-`AppIconButton` style.
+`AppIconButton` style; that API maps `TextOnly` to `Text`.
+`TextOnly` ignores `isLoading`, `size` and icon slots; disable it with `enabled`
+when its action must be unavailable.
 
 `size = AppButtonSize.Small`, `Medium` (default), or `Large` sets padding to
 12/6, 16/8 or 20/12 dp horizontally/vertically. Small and medium keep a 48 dp
@@ -172,13 +262,15 @@ supports its six icon-button styles, sizes and states. The component sizes icons
 Small/Medium/Large, with 12/14/16 sp text and 6/8/10 dp icon-to-text gaps.
 Do not put a separate clickable inside an icon slot.
 
-`isLoading` blocks clicks, exposes indeterminate progress and retains the style's
+For the six regular styles, `isLoading` blocks clicks, exposes indeterminate progress and retains the style's
 active colors. `enabled = false` disables the action and uses muted colors.
 The spinner inherits the button content color, including white on dark/red fills.
-Native Material buttons retain pressed, focus, hover and ripple behavior.
+Shared buttons suppress Material ripple. Except for `TextOnly`, pressing scales
+them to 96% and moves them down 2 dp over 100 ms; Elevated also lowers its shadow.
 
-The showcase includes all styles in enabled/loading/disabled states, all sizes,
-both icon placements and icon-only variants. Its buttons only show sample feedback.
+The [Button Usage Guide](button-usage.md) documents all styles, sizes,
+icon placements and enabled/loading/disabled behavior. Static crops show selected
+appearances; interactions and accessibility require device verification.
 
 Secondary buttons use a warm golden yellow background (`#F6CE60`) with dark
 text (`#332B18`),

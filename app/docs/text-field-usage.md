@@ -5,11 +5,13 @@ The shared input components are `AppTextField`, `AppPasswordField` and `AppSearc
 keyboard options, visual transformations, and optional leading/trailing icons.
 `AppSearchField` is a filled pill for search, with the same icon slots.
 `AppPasswordField` is the password-specific version of `AppTextField`: it masks
-the value by default and includes an accessible show/hide button.
+the value by default and includes a show/hide button.
 For a trailing `AppIconButton`, use `trailingPadding = 4.dp`. This keeps the
 button close to the field edge while preserving the button's 48 dp touch target.
 Use `trailingTextOffset = 12.dp` only when the text also needs to align with the
 content position of an ordinary trailing icon.
+
+See [UI Guidelines](ui-guidelines.md) for shared styling and preview conventions.
 
 ## 1. Getting Started
 
@@ -44,6 +46,10 @@ padding on the surrounding container; avoid fixed field heights.
 
 ## 2. Filled Appearance
 
+![Empty filled pill text field](./previews/textfield-empty.png)
+
+![Populated filled pill text field](./previews/textfield-populated.png)
+
 ```kotlin
 AppTextField(name, onNameChange, "Display name")
 ```
@@ -57,6 +63,18 @@ and content are muted. Colors come from `FamilyConnectTheme`.
 There is no style parameter.
 
 ## 3. Leading, Trailing, and Both Icons
+
+Leading icon:
+
+![Filled field with a leading person icon](./previews/textfield-leading.png)
+
+Trailing icon:
+
+![Filled field with a trailing check icon](./previews/textfield-trailing.png)
+
+Both icons:
+
+![Filled field with leading and trailing icons](./previews/textfield-both.png)
 
 
 The snippets below run
@@ -125,6 +143,18 @@ single line and scrolls horizontally during editing when it exceeds the width.
 The component does not provide a size enum or multiline input.
 
 ## 5. Validation, Focus, and Disabled State
+
+Focused:
+
+![Focused field with a cursor and no focus border](./previews/textfield-focused.png)
+
+Error, including the helper message:
+
+![Invalid field with complete error text](./previews/textfield-error.png)
+
+Disabled:
+
+![Disabled field with muted content and icons](./previews/textfield-disabled.png)
 
 Validation belongs to the screen. Set `error` to a message on invalid input
 and to `null` when valid; an empty string still counts as an error.
@@ -223,6 +253,20 @@ composition consistent with the intended navigation order.
 
 ### Password Input
 
+The previews below use the current `AppPasswordField`, bundled SF Pro, Lucide
+lock/eye icons and the same sample password `Family123!`. The leading lock is
+20 dp; the trailing `AppIconButton` has a 48 dp touch area. The password field
+keeps `trailingPadding = 4.dp` and `trailingTextOffset = 0.dp`.
+
+| Case | Preview |
+|---|---|
+| Empty; placeholder and show-password icon | ![Empty password field](./previews/password-empty.png) |
+| Hidden by default | ![Masked Family123! with Lucide eye icon](./previews/password-hidden.png) |
+| Visible after toggling | ![Visible Family123! with Lucide eye-off icon](./previews/password-visible.png) |
+| Error; full helper text retained | ![Password validation error with red border, lock and helper text](./previews/password-error.png) |
+| Disabled; masked value and muted controls | ![Disabled password field](./previews/password-disabled.png) |
+| Font scale 1.5× | ![Password field at 1.5 times font scale](./previews/password-large-text.png) |
+
 Visibility starts hidden; toggling it does not change the password value.
 
 ```kotlin
@@ -241,13 +285,14 @@ fun PasswordInput(password: String, onPasswordChange: (String) -> Unit) {
 
 The caller owns the password; only visibility is local to `AppPasswordField`.
 The component hides the value initially, uses the password keyboard type by
-default, and adds a lock icon and 48 dp show/hide button. Its trailing slot is
-positioned with `trailingPadding = 4.dp` and `trailingTextOffset = 12.dp` so the
-button and text align with ordinary trailing-icon placement. A trailing button
+default, and adds a lock icon and 48 dp show/hide button. Its trailing slot uses `trailingPadding = 4.dp`;
+`trailingTextOffset` keeps the default of 0 dp. A trailing button
 does not add extra text-to-icon spacing.
-The lock icon is decorative. The eye button has an accessible action name:
-"Show password" when hidden, "Hide password" when visible. The icons are bundled
-vector drawables, so no extra icon dependency is needed.
+The lock icon is decorative and follows field validation colors. The eye action
+uses `AppIconButton` colors, so it retains the button color on an invalid field.
+The lock, eye and eye-off icons use the bundled Lucide dependency.
+The current eye icon has a null `contentDescription`; add localized
+"Show password" / "Hide password" descriptions before accessibility sign-off.
 The eye button retains a 48 dp touch target inside the field. Text can increase
 field height at larger font scales.
 Visual transformation changes only the rendered value; it does not encrypt or
@@ -255,6 +300,12 @@ validate the stored text. Keep password state in the screen or ViewModel as
 appropriate for the feature.
 
 ## 7. AppSearchField — Search Input
+
+![Populated search field with decorative search and check icons](./previews/search.png)
+
+The preview shows decorative search/check slots with the sample query
+`AppTextField`. The integration example below uses a clickable clear action
+instead of the decorative check; clear behavior belongs to the caller.
 
 The screen supplies the query. A leading icon identifies search; a trailing
 button clears a non-empty query. The clear button is optional.
@@ -306,7 +357,7 @@ or visual transformation. Use `AppTextField` when those options are required. Le
 | `leadingIcon` | Optional composable slot | Lock icon by default; can be replaced or set to null | Optional composable slot |
 | `trailingIcon` | Optional composable slot | Managed show/hide button | Optional composable slot |
 | `trailingPadding` | Defaults to 16 dp | Defaults to 4 dp | Defaults to 16 dp |
-| `trailingTextOffset` | Defaults to 0 dp | Defaults to 12 dp | Defaults to 0 dp |
+| `trailingTextOffset` | Defaults to 0 dp | Defaults to 0 dp | Defaults to 0 dp |
 
 ## 9. Integration Notes
 
