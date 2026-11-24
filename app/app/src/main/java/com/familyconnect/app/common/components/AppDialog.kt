@@ -1,5 +1,7 @@
 package com.familyconnect.app.common.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,9 +58,9 @@ fun AppDialog(
 
         Surface(
             modifier = modifier
-                .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .widthIn(max = 328.dp),
+                .widthIn(max = 328.dp)
+                .fillMaxWidth(),
             shape = AppShapes.card,
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 0.dp,
@@ -72,8 +74,9 @@ fun AppDialog(
             ) {
                 Column(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
-                        .padding(top = 0.dp),
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

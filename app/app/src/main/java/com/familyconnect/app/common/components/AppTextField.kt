@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -187,7 +188,10 @@ private fun CompactTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth()
-            .semantics { contentDescription = placeholder }
+            .semantics {
+                contentDescription = placeholder
+                if (errorMessage != null) error(errorMessage)
+            }
             .background(containerColor, shape)
             .then(if (enabled && errorMessage != null) Modifier.border(1.dp, colors.error, shape) else Modifier),
         enabled = enabled,

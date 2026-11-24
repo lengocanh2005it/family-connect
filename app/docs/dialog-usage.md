@@ -87,7 +87,8 @@ typography, and the existing `AppButton` styles.
 | Shadow elevation | 2 dp |
 | Background dim | 20% |
 
-The title and body are centered and grow with Dynamic Text. Alert dialogs use
+The title and body are centered and grow with Dynamic Text. When content exceeds
+the available height, it scrolls while the action buttons remain visible. Alert dialogs use
 one full-width primary or destructive button. Confirmation dialogs use two
 buttons in a horizontal row with equal weight: the confirm button on the left
 and outlined cancel button on the right.

@@ -85,7 +85,9 @@ the only source of important progress state. Never show toast loading and
 `AppLoadingOverlay` for the same operation.
 
 Use `AppLoadingOverlay(isLoading = isLoading)` at screen level. While visible,
-it blocks interaction and dismissal by Back or outside taps. It plays the bundled
+it blocks interaction and dismissal by Back or outside taps. Its accessibility
+semantics expose a "Loading" label and indeterminate progress, even before the
+animation is ready. It plays the bundled
 `res/raw/lottie_loading.json` (the Favorite location red loop animation)
 continuously at 200 × 200 dp with its original square aspect ratio over a black background
 with opacity `0.2`, without additional platform dimming. The component is available for feature integration; the current Home API check
