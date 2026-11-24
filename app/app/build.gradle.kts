@@ -9,8 +9,6 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-// local.properties is git-ignored. Override API_BASE_URL_DEBUG for a phone on LAN,
-// e.g. API_BASE_URL_DEBUG=http://192.168.1.10:3000/
 val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
@@ -25,17 +23,17 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
-            // 10.0.2.2 = host machine from the emulator
             val debugUrl = localProps.getProperty("API_BASE_URL_DEBUG", "http://10.0.2.2:3000/")
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "API_BASE_URL", "\"https://api.example.com/\"") // TODO real host
+            buildConfigField("String", "API_BASE_URL", "\"https://api.example.com/\"")
         }
     }
 
@@ -52,11 +50,16 @@ android {
 }
 
 dependencies {
+    implementation(libs.lottie.compose)
+    implementation(libs.lucide.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     debugImplementation(libs.compose.ui.tooling)
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

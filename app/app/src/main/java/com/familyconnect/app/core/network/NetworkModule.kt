@@ -18,7 +18,6 @@ import javax.inject.Singleton
 object NetworkModule {
     private val json = Json { ignoreUnknownKeys = true }
 
-    // TODO auth interceptor: attach JWT, refresh on 401
     @Provides
     @Singleton
     fun okHttp(): OkHttpClient = OkHttpClient.Builder().apply {

@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// Smoke test for app -> api wiring (base URL, cleartext, JSON). Replace with real screens.
 @HiltViewModel
 class HomeViewModel @Inject constructor(private val api: HealthApi) : ViewModel() {
     private val _status = MutableStateFlow("Checking API...")
