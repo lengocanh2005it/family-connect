@@ -3,7 +3,7 @@
 The shared button components are `AppButton` (text with optional icons) and
 `AppIconButton` (icon only). `AppButton` supports **7 styles** and `AppIconButton`
 supports **6 icon-button styles**, the six regular styles support **3 sizes**, loading, disabled states and a press animation.
-`TextOnly` provides enabled/disabled plain text without a loading state.
+`TextOnly` provides plain text and disables clicks while loading, without a spinner.
 
 Previews below are rendered from the current `AppButton` and `AppIconButton`
 inside `FamilyConnectTheme`, using the bundled SF Pro fonts at 1× font scale
@@ -277,14 +277,14 @@ AppIconButton(
 ```
 
 **Note:** setting `enabled = !isSaving` solely to block loading taps is unnecessary
-and switches the button to disabled colors. Keep `enabled = canSave` when there
+and switches regular buttons to disabled colors. Keep `enabled = canSave` when there
 is a separate business requirement. Reset loading when the request completes or
 fails.
 
-`TextOnly` ignores `isLoading`, `size`, `leadingIcon` and `trailingIcon`.
-Its click behavior depends only on `enabled`; `isLoading = true` alone does not
-block taps or show progress. Use a regular button when loading must prevent
-repeat submission. `TextOnly` has no minimum height, padding or press animation.
+`TextOnly` ignores `size`, `leadingIcon` and `trailingIcon`.
+It disables clicks when `enabled = false` or `isLoading = true`, using its disabled
+appearance without a spinner. Use a regular button when progress must be visible.
+`TextOnly` has no minimum height, padding or press animation.
 
 The spinner matches the icon size (18/20/24 dp), uses a 2 dp stroke, and inherits
 the button's content color. During loading, `AppButton` hides both icons and
@@ -398,7 +398,7 @@ release, and drag-to-cancel behavior on a device.
 | `style` | Defaults to `Primary` | Defaults to `Text` | Seven `AppButtonStyle` values for `AppButton`; six icon-button styles |
 | `size` | Defaults to `Medium` | Defaults to `Medium` | Three sizes; ignored by `TextOnly` |
 | `enabled` | Supported | Supported | Defaults to `true` |
-| `isLoading` | Supported except `TextOnly` | Supported | Defaults to `false`; ignored by `TextOnly` |
+| `isLoading` | Supported | Supported | Defaults to `false`; `TextOnly` disables clicks without a spinner |
 | `leadingIcon`, `trailingIcon` | Supported | Not available | Optional composable slots |
 | `icon` | Not available | Required | Trailing composable content |
 

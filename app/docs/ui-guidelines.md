@@ -15,7 +15,8 @@ FamilyConnect uses **light mode only**, including when Android is set to dark mo
 - Use the shared `FamilyConnectTheme` in `app/app/src/main/java/com/familyconnect/app/core/ui/Theme.kt`. Screens use `MaterialTheme.colorScheme` instead of repeating hex values.
 - The root `Surface` paints the app background and provides the default content color. Components with their own semantic colors, such as buttons and errors, retain their Material 3 color roles.
 - The Android window background matches the app background, and automatic force-dark is disabled in `app/app/src/main/res/values/themes.xml`.
-- `MainActivity.kt` enables edge-to-edge drawing. Screens apply system-bar insets;
+- `MainActivity.kt` enables edge-to-edge drawing with dark system-bar icons for the
+  light palette, independently of system dark mode. Screens apply system-bar insets;
   the toast host applies safe-drawing insets. Check icon contrast on a device.
 
 ## Typography
@@ -106,9 +107,8 @@ invalid fields. Error text uses a 20 dp inset. There is no style parameter.
 `AppSearchField` retains its filled pill appearance.
 Use `AppPasswordField` for passwords. It masks the value by default and provides
 a 48 dp show/hide action; visibility state is local to the component,
-while the password value remains owned by the screen or ViewModel. The current
-eye icon has no accessible description; add localized show/hide descriptions
-before accessibility sign-off.
+while the password value remains owned by the screen or ViewModel. The eye action
+announces "Show password" or "Hide password" according to its current action.
 `AppTextField` and `AppSearchField` accept optional `leadingIcon` and
 `trailingIcon` composable slots.
 Icons inherit muted colors when disabled and the error color on invalid input.
@@ -247,8 +247,8 @@ Use `Destructive` for destructive actions; confirmation belongs to the feature.
 Use `TextOnly` only for compact actions such as a toast retry; it has no padding,
 minimum height, ripple, splash or press animation and is not available as an
 `AppIconButton` style; that API maps `TextOnly` to `Text`.
-`TextOnly` ignores `isLoading`, `size` and icon slots; disable it with `enabled`
-when its action must be unavailable.
+`TextOnly` ignores `size` and icon slots. It disables clicks when loading or when
+`enabled = false`, without displaying a spinner.
 
 `size = AppButtonSize.Small`, `Medium` (default), or `Large` sets padding to
 12/6, 16/8 or 20/12 dp horizontally/vertically. Small and medium keep a 48 dp

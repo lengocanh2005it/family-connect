@@ -59,7 +59,7 @@ fun AppButton(
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     if (style == AppButtonStyle.TextOnly) {
-        TextOnlyAppButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled)
+        TextOnlyAppButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled && !isLoading)
         return
     }
     AppButtonContainer(onClick, modifier, style, size, enabled, isLoading) {

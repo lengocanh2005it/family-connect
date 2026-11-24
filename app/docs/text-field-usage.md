@@ -291,8 +291,8 @@ does not add extra text-to-icon spacing.
 The lock icon is decorative and follows field validation colors. The eye action
 uses `AppIconButton` colors, so it retains the button color on an invalid field.
 The lock, eye and eye-off icons use the bundled Lucide dependency.
-The current eye icon has a null `contentDescription`; add localized
-"Show password" / "Hide password" descriptions before accessibility sign-off.
+The eye action announces "Show password" while masked and "Hide password" while
+visible through its `contentDescription`.
 The eye button retains a 48 dp touch target inside the field. Text can increase
 field height at larger font scales.
 Visual transformation changes only the rendered value; it does not encrypt or

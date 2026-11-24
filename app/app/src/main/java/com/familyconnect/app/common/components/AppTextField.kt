@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -123,7 +126,7 @@ fun AppPasswordField(
         ) {
             Icon(
                 imageVector = if (isPasswordVisible) Lucide.EyeOff else Lucide.Eye,
-                contentDescription = null,
+                contentDescription = if (isPasswordVisible) "Hide password" else "Show password",
                 modifier = Modifier.size(18.dp),
                 )
             }
@@ -184,6 +187,7 @@ private fun CompactTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth()
+            .semantics { contentDescription = placeholder }
             .background(containerColor, shape)
             .then(if (enabled && errorMessage != null) Modifier.border(1.dp, colors.error, shape) else Modifier),
         enabled = enabled,
@@ -215,6 +219,7 @@ private fun CompactTextField(
                 ) {
                     if (value.isEmpty()) Text(
                         placeholder,
+                        modifier = Modifier.clearAndSetSemantics { },
                         color = colors.onSurfaceVariant.copy(alpha = if (enabled) 0.94f else 0.38f),
                         style = MaterialTheme.typography.bodyLarge,
                     )
