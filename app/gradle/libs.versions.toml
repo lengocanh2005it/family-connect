@@ -14,8 +14,12 @@ okhttp = "4.12.0"
 serializationJson = "1.7.3"
 lottie = "6.6.2"
 lucide = "1.1.0"
+androidTestRunner = "1.6.2"
+espresso = "3.7.0"
 
 [libraries]
+androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidTestRunner" }
 lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottie" }
 lucide-compose = { module = "com.composables:icons-lucide", version.ref = "lucide" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
