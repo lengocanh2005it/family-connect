@@ -1,9 +1,9 @@
 package com.familyconnect.app.auth
 
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 @Singleton
 class AuthSession @Inject constructor() {
@@ -12,6 +12,7 @@ class AuthSession @Inject constructor() {
 
     // In-memory until the auth feature adds server login and secure session restoration.
     fun onSignInSucceeded() {
+        if (_isAuthenticated.value) return
         _isAuthenticated.value = true
     }
 

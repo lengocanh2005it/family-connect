@@ -3,9 +3,9 @@ package com.familyconnect.app.common.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,9 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.familyconnect.app.common.theme.AppShapes
-
-enum class AppButtonStyle { Primary, Secondary, Outlined, Text, TextOnly, Elevated, Destructive }
-enum class AppButtonSize { Small, Medium, Large }
+import com.familyconnect.app.model.AppButtonSize
+import com.familyconnect.app.model.AppButtonStyle
 
 private val AppButtonSize.iconSize
     get() = when (this) {
