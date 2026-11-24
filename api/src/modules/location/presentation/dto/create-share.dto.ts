@@ -27,13 +27,14 @@ export class CreateShareDto {
   @IsUUID("4", { each: true })
   recipients?: string[];
 
-  @ApiPropertyOptional({
-    description: "ISO-8601 auto-expiry. Omit for indefinite.",
+  @ApiProperty({
+    description:
+      "ISO-8601 auto-expiry timestamp when the share automatically ends.",
     example: "2026-12-01T00:00:00Z",
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsDateString()
-  expiry?: string;
+  expiry!: string;
 
   @ApiProperty({
     description: "Idempotency key (client-generated).",

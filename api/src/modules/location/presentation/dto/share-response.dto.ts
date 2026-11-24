@@ -21,14 +21,18 @@ export class ShareResponseDto {
   startedAt!: string;
 
   @ApiPropertyOptional({
-    description: "Auto-expiry (null if indefinite).",
-    example: null,
+    description: "Auto-expiry timestamp (ISO-8601).",
+    example: "2026-12-01T00:00:00Z",
+    type: String,
+    nullable: true,
   })
   expiresAt?: string | null;
 
   @ApiPropertyOptional({
-    description: "Revocation time (null while active).",
+    description: "Revocation timestamp (ISO-8601, null while active).",
     example: null,
+    type: String,
+    nullable: true,
   })
   revokedAt?: string | null;
 

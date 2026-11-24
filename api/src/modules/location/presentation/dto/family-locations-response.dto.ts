@@ -8,29 +8,62 @@ export class MemberLocationDto {
   @ApiProperty({ description: "Active share ID." })
   shareId!: string;
 
-  @ApiProperty({ example: 10.762622 })
-  lat!: number;
+  @ApiPropertyOptional({
+    description:
+      "Latitude in decimal degrees (WGS 84), null if no sample received yet.",
+    example: 10.762622,
+    type: Number,
+    nullable: true,
+  })
+  lat?: number | null;
 
-  @ApiProperty({ example: 106.660172 })
-  lon!: number;
+  @ApiPropertyOptional({
+    description:
+      "Longitude in decimal degrees (WGS 84), null if no sample received yet.",
+    example: 106.660172,
+    type: Number,
+    nullable: true,
+  })
+  lon?: number | null;
 
-  @ApiProperty({ description: "Horizontal accuracy (metres).", example: 12.5 })
-  accuracy!: number;
+  @ApiPropertyOptional({
+    description:
+      "Horizontal accuracy in metres, null if no sample received yet.",
+    example: 12.5,
+    type: Number,
+    nullable: true,
+  })
+  accuracy?: number | null;
 
-  @ApiProperty({ description: "Client capture time (ISO-8601)." })
-  capturedAt!: string;
+  @ApiPropertyOptional({
+    description:
+      "Client capture time (ISO-8601), null if no sample received yet.",
+    example: "2026-11-24T09:30:00Z",
+    type: String,
+    nullable: true,
+  })
+  capturedAt?: string | null;
 
-  @ApiProperty({ description: "Server receive time (ISO-8601)." })
-  receivedAt!: string;
+  @ApiPropertyOptional({
+    description:
+      "Server receive time (ISO-8601), null if no sample received yet.",
+    example: "2026-11-24T09:30:02Z",
+    type: String,
+    nullable: true,
+  })
+  receivedAt?: string | null;
 
   @ApiProperty({
-    description: "Server-computed freshness.",
+    description: "Server-computed freshness status.",
     enum: ["FRESH", "STALE", "UNKNOWN", "SHARING_OFF"],
   })
   freshness!: string;
 
   @ApiPropertyOptional({
     description: "Battery level 0–100 (if reported).",
+    example: 72,
+    type: Number,
+    nullable: true,
     minimum: 0,
     maximum: 100,
   })
