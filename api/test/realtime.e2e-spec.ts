@@ -3,6 +3,7 @@ import {
   FastifyAdapter,
   NestFastifyApplication,
 } from "@nestjs/platform-fastify";
+import { WsAdapter } from "@nestjs/platform-ws";
 import { Test } from "@nestjs/testing";
 import WebSocket from "ws";
 import { AppModule } from "../src/app.module.js";
@@ -99,5 +100,34 @@ describe("WebSocket /v1/realtime", () => {
       wsUrl.replace(/^ws/, "http").replace("/v1/realtime", "/health")
     );
     expect(res.status).toBe(200);
+  });
+});
+
+describe("HintsGateway without JwtWsAdapter", () => {
+  let app: NestFastifyApplication;
+  let wsUrl: string;
+
+  beforeAll(async () => {
+    const mod = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = mod.createNestApplication<NestFastifyApplication>(
+      new FastifyAdapter()
+    );
+    // Misconfiguration: the plain adapter performs no handshake check.
+    app.useWebSocketAdapter(new WsAdapter(app));
+    await app.listen(0, "127.0.0.1");
+    wsUrl = (await app.getUrl()).replace(/^http/, "ws") + "/v1/realtime";
+  });
+
+  afterAll(() => app.close());
+
+  it("closes a connection that has no verified identity", async () => {
+    const ws = new WebSocket(wsUrl);
+    const code = await new Promise<number>((resolve, reject) => {
+      ws.once("close", (closeCode) => resolve(closeCode));
+      ws.once("error", reject);
+    });
+    expect(code).toBe(1008);
   });
 });

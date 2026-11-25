@@ -16,7 +16,7 @@ import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
 @WebSocketGateway({ path: "/v1/realtime" })
 export class HintsGateway implements OnGatewayConnection {
   private readonly logger = new Logger(HintsGateway.name);
-  private readonly users = new WeakMap<WebSocket, string>();
+  private readonly userIdBySocket = new WeakMap<WebSocket, string>();
 
   handleConnection(client: WebSocket, request: AuthenticatedRequest) {
     // The adapter only lets authenticated upgrades through; this guards against a
@@ -28,14 +28,18 @@ export class HintsGateway implements OnGatewayConnection {
       client.close(1008, "Unauthorized");
       return;
     }
-    this.users.set(client, request.identity.userId);
+    this.userIdBySocket.set(client, request.identity.userId);
   }
 
   @SubscribeMessage("echo")
   echo(@ConnectedSocket() client: WebSocket, @MessageBody() data: unknown) {
     return {
       event: "hint",
-      data: { type: "echo", userId: this.users.get(client), echo: data },
+      data: {
+        type: "echo",
+        userId: this.userIdBySocket.get(client),
+        echo: data,
+      },
     };
   }
 }
