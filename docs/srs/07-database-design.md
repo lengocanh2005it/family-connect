@@ -33,10 +33,10 @@ erDiagram
 | Table | Key / main fields | Security / business rules |
 |---|---|---|
 | `profiles` | `id PK`, `email UNIQUE`, `password_hash` (argon2), `display_name`, `avatar_path`, `created_at` | Only the account owner can update; the hash is never returned by the API |
-| `refresh_tokens` | `id`, `user_id`, `token_hash UNIQUE`, `expires_at`, `revoked_at`, `created_at` | Store only the hash; rotate on use; revoke on logout |
-| `families` | `id PK`, `name`, `owner_user_id`, `created_at` | The owner manages the group; ownership transfer is supported |
-| `family_members` | `family_id + user_id PK`, `role`, `joined_at`, `status`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
-| `family_invites` | `id`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by` | The raw code is never stored; one-time use or an explicit usage limit |
+| `refresh_tokens` | `id PK`, `user_id`, `token_hash UNIQUE`, `expires_at`, `revoked_at`, `created_at` | Store only the hash; rotate on use; revoke on logout |
+| `families` | `id PK`, `name`, `created_at` | Owner is the family member with the `OWNER` role |
+| `family_members` | `family_id + user_id PK`, `role (OWNER / MEMBER)`, `joined_at`, `status (ACTIVE / INACTIVE)`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
+| `family_invites` | `id PK`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by`, `created_at` | The raw code is never stored; one-time use |
 | `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
 | `location_share_recipients` | `share_id + recipient_user_id PK` | Needed when sharing with a subset of the family |
 | `location_samples` | `id`, `share_id`, `client_sample_id`, `seq`, `lat`, `lon`, `accuracy_m`, `captured_at`, `received_at`, `battery_pct?` | Read through an active share + recipients; short retention. `battery_pct` is optional, 0–100 (F25) |

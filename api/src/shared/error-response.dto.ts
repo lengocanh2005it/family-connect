@@ -1,7 +1,7 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty } from "@nestjs/swagger";
 
 /**
- * Standard error envelope (Section 6.7.3): `{ code, message, details }`.
+ * Standard error envelope: `{ code, message }`.
  */
 export class ErrorResponseDto {
   @ApiProperty({
@@ -15,9 +15,4 @@ export class ErrorResponseDto {
     example: "The sharing session has expired.",
   })
   message!: string;
-
-  @ApiPropertyOptional({
-    description: "Structured details (validation errors, etc.).",
-  })
-  details?: Record<string, unknown>;
 }

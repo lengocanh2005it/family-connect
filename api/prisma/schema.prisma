@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum FamilyMemberRole {
+  OWNER
+  MEMBER
+}
+
+enum FamilyMemberStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Profile {
+  id             String          @id @default(uuid()) @db.Uuid
+  email          String          @unique
+  password_hash String
+  display_name   String
+  avatar_path    String?
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  refresh_tokens RefreshToken[]
+  family_members FamilyMember[]
+  family_invites FamilyInvite[]
+  @@map("profiles")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @db.Uuid
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  profile    Profile   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  @@index([user_id])
+  @@map("refresh_tokens")
+}
+
+model Family {
+  id             String         @id @default(uuid()) @db.Uuid
+  name           String
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  family_members FamilyMember[]
+  family_invites FamilyInvite[]
+  @@map("families")
+}
+
+model FamilyMember {
+  family_id         String             @db.Uuid
+  user_id           String             @db.Uuid
+  role              FamilyMemberRole
+  status            FamilyMemberStatus @default(ACTIVE)
+  joined_at         DateTime           @default(now()) @db.Timestamptz(6)
+  status_text       String?
+  status_emoji      String?
+  status_expires_at DateTime?          @db.Timestamptz(6)
+  family            Family             @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  profile           Profile            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  @@id([family_id, user_id])
+  @@map("family_members")
+}
+
+model FamilyInvite {
+  id         String    @id @default(uuid()) @db.Uuid
+  family_id  String    @db.Uuid
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(6)
+  used_at    DateTime? @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  created_by String    @db.Uuid
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  family     Family    @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  creator    Profile   @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  @@index([family_id])
+  @@map("family_invites")
+}
