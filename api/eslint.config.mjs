@@ -24,7 +24,7 @@ export default tseslint.config(
       'boundaries/elements': [
         { type: 'domain', pattern: 'src/modules/*/domain' },
         { type: 'application', pattern: 'src/modules/*/application' },
-        { type: 'infrastructure', pattern: 'src/modules/*/infrastructure' },
+        { type: 'infrastructure', pattern: ['src/modules/*/infrastructure', 'src/infrastructure'] },
         { type: 'presentation', pattern: 'src/modules/*/presentation' },
         { type: 'shared', pattern: 'src/shared' },
       ],

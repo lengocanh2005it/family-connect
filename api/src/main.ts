@@ -1,4 +1,3 @@
-import { ValidationPipe, VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {
   FastifyAdapter,
@@ -6,7 +5,7 @@ import {
 } from "@nestjs/platform-fastify";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module.js";
-import { HttpExceptionFilter } from "./shared/http-exception.filter.js";
+import { configureApp } from "./configure-app.js";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
@@ -14,12 +13,7 @@ async function bootstrap() {
     new FastifyAdapter()
   );
 
-  // Business endpoints are served under /v1 (see docs/srs/06-api-versioning.md). /health is version-neutral.
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
-
-  // Tolerant reader: strip unknown properties instead of rejecting, so newer clients keep working.
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
-  app.useGlobalFilters(new HttpExceptionFilter());
+  configureApp(app);
 
   const config = new DocumentBuilder()
     .setTitle("FamilyConnect API")

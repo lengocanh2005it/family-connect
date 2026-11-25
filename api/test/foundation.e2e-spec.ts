@@ -1,11 +1,10 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Post,
   UnauthorizedException,
-  ValidationPipe,
-  VersioningType,
   VERSION_NEUTRAL,
 } from "@nestjs/common";
 import {
@@ -20,7 +19,7 @@ import {
   ConflictError,
   GoneError,
 } from "../src/shared/domain-error.js";
-import { HttpExceptionFilter } from "../src/shared/http-exception.filter.js";
+import { configureApp } from "../src/configure-app.js";
 
 class InputDto {
   @IsString() name!: string;
@@ -45,6 +44,9 @@ class ProbeController {
   }
   @Get("unauthorized") unauthorized() {
     throw new UnauthorizedException();
+  }
+  @Get("nest-forbidden") nestForbidden() {
+    throw new ForbiddenException();
   }
   @Get("unexpected") unexpected() {
     throw new Error("private stack");
@@ -71,11 +73,7 @@ describe("foundation HTTP contract", () => {
     app = module.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter()
     );
-    app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true })
-    );
-    app.useGlobalFilters(new HttpExceptionFilter());
+    configureApp(app);
     await app.listen(0, "127.0.0.1");
     url = await app.getUrl();
   });
@@ -87,6 +85,7 @@ describe("foundation HTTP contract", () => {
     ["conflict", 409, "CONFLICT"],
     ["gone", 410, "GONE"],
     ["unauthorized", 401, "UNAUTHORIZED"],
+    ["nest-forbidden", 403, "FORBIDDEN"],
   ])("%s maps to envelope", async (path, status, code) => {
     const response = await fetch(`${url}/v1/${path}`);
     expect(response.status).toBe(status);
@@ -119,6 +118,18 @@ describe("foundation HTTP contract", () => {
     });
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Validation failed",
+    });
+  });
+  it("maps malformed JSON to the 400 envelope", async () => {
+    const response = await fetch(`${url}/v1/validate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{not json",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
       code: "VALIDATION_FAILED",
       message: "Validation failed",
     });

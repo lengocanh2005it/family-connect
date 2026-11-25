@@ -3,16 +3,45 @@ import {
   Catch,
   ExceptionFilter,
   HttpException,
-  HttpStatus,
   Logger,
 } from "@nestjs/common";
 import {
-  ForbiddenError,
-  NotFoundError,
   ConflictError,
+  DomainError,
+  ForbiddenError,
   GoneError,
+  NotFoundError,
 } from "./domain-error.js";
 
+// Subclasses (e.g. ShareExpired extends GoneError) inherit the status of their base.
+const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
+  [ForbiddenError, 403],
+  [NotFoundError, 404],
+  [ConflictError, 409],
+  [GoneError, 410],
+];
+
+const HTTP_ENVELOPES: Record<number, { code: string; message: string }> = {
+  400: { code: "VALIDATION_FAILED", message: "Validation failed" },
+  401: { code: "UNAUTHORIZED", message: "Unauthorized" },
+  403: { code: "FORBIDDEN", message: "Forbidden" },
+  404: { code: "NOT_FOUND", message: "Not found" },
+  409: { code: "CONFLICT", message: "Conflict" },
+  410: { code: "GONE", message: "Gone" },
+};
+
+// Nest HttpException, or a Fastify-native error (e.g. malformed JSON) carrying a 4xx statusCode.
+function clientErrorStatus(exception: unknown): number | undefined {
+  const status =
+    exception instanceof HttpException
+      ? exception.getStatus()
+      : (exception as { statusCode?: unknown } | null)?.statusCode;
+  return typeof status === "number" && status >= 400 && status < 500
+    ? status
+    : undefined;
+}
+
+// Single source of the error body: always exactly { code, message } (ADR 0001).
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -21,42 +50,33 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = host
       .switchToHttp()
       .getResponse<{ status(code: number): { send(body: unknown): void } }>();
+    const domain = DOMAIN_STATUS.find(
+      ([errorClass]) => exception instanceof errorClass
+    );
+    const clientStatus = clientErrorStatus(exception);
     let status: number;
-    let code: string;
-    let message: string;
+    let body: { code: string; message: string };
 
-    if (exception instanceof ForbiddenError)
-      [status, code, message] = [403, exception.code, exception.message];
-    else if (exception instanceof NotFoundError)
-      [status, code, message] = [404, exception.code, exception.message];
-    else if (exception instanceof ConflictError)
-      [status, code, message] = [409, exception.code, exception.message];
-    else if (exception instanceof GoneError)
-      [status, code, message] = [410, exception.code, exception.message];
-    else if (
-      exception instanceof HttpException &&
-      exception.getStatus() === HttpStatus.UNAUTHORIZED
-    ) {
-      [status, code, message] = [401, "UNAUTHORIZED", "Unauthorized"];
-    } else if (
-      exception instanceof HttpException &&
-      exception.getStatus() === HttpStatus.BAD_REQUEST
-    ) {
-      [status, code, message] = [400, "VALIDATION_FAILED", "Validation failed"];
-    } else if (
-      exception instanceof HttpException &&
-      exception.getStatus() === HttpStatus.NOT_FOUND
-    ) {
-      [status, code, message] = [404, "NOT_FOUND", "Not found"];
+    if (domain && exception instanceof DomainError) {
+      status = domain[1];
+      body = { code: exception.code, message: exception.message };
+    } else if (clientStatus !== undefined) {
+      status = clientStatus;
+      body = HTTP_ENVELOPES[clientStatus] ?? {
+        code: "REQUEST_FAILED",
+        message: "Request failed",
+      };
     } else {
       status = 500;
-      code = "INTERNAL_SERVER_ERROR";
-      message = "Internal server error";
+      body = {
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Internal server error",
+      };
       this.logger.error(
         exception instanceof Error ? exception.stack : String(exception)
       );
     }
 
-    response.status(status).send({ code, message });
+    response.status(status).send(body);
   }
 }

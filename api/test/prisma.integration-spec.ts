@@ -16,6 +16,20 @@ describe("PostgreSQL transaction runner", () => {
     await prisma.$disconnect();
   });
 
+  it("has the five v0 tables after migrations", async () => {
+    const rows = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name IN
+        ('profiles', 'refresh_tokens', 'families', 'family_members', 'family_invites')`;
+    expect(rows.map((row) => row.table_name).sort()).toEqual([
+      "families",
+      "family_invites",
+      "family_members",
+      "profiles",
+      "refresh_tokens",
+    ]);
+  });
+
   it("commits successful work and rolls back thrown work", async () => {
     await runner.run(async (tx) =>
       (tx as typeof prisma).profile.create({
