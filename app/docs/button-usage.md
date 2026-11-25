@@ -24,8 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.common.components.AppButtonSize
-import com.familyconnect.app.common.components.AppButtonStyle
+import com.familyconnect.app.model.AppButtonSize
+import com.familyconnect.app.model.AppButtonStyle
 import com.familyconnect.app.common.components.AppIconButton
 
 @Composable

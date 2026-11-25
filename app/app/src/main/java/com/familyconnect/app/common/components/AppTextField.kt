@@ -58,6 +58,9 @@ fun AppTextField(
     trailingIcon: @Composable (() -> Unit)? = null,
     trailingPadding: Dp = 16.dp,
     trailingTextOffset: Dp = 0.dp,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         CompactTextField(
@@ -73,6 +76,9 @@ fun AppTextField(
             trailingIcon = trailingIcon,
             trailingPadding = trailingPadding,
             trailingTextOffset = trailingTextOffset,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
         )
         if (error != null) Text(
             error,
@@ -173,9 +179,12 @@ private fun CompactTextField(
     trailingIcon: @Composable (() -> Unit)? = null,
     trailingPadding: Dp = 16.dp,
     trailingTextOffset: Dp = 0.dp,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = AppShapes.pill
+    val shape = if (singleLine) AppShapes.pill else AppShapes.small
     val containerColor = if (enabled) {
         lerp(colors.surfaceContainerLow, colors.surfaceVariant, 0.5f)
     } else colors.onSurface.copy(alpha = 0.04f)
@@ -195,7 +204,9 @@ private fun CompactTextField(
             .background(containerColor, shape)
             .then(if (enabled && errorMessage != null) Modifier.border(1.dp, colors.error, shape) else Modifier),
         enabled = enabled,
-        singleLine = true,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
         textStyle = MaterialTheme.typography.bodyLarge.copy(
             color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f),
         ),

@@ -50,6 +50,11 @@ android {
 }
 
 dependencies {
+    testImplementation(libs.junit)
+    testImplementation(libs.mockk)
+    testImplementation(libs.turbine)
+    testImplementation(libs.kotlinx.coroutines.test)
+
     implementation(libs.lottie.compose)
     implementation(libs.lucide.compose)
     implementation(platform(libs.compose.bom))

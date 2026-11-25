@@ -23,10 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -39,22 +35,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.ArrowRight
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
 import com.familyconnect.app.R
 import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.common.components.AppButtonSize
-import com.familyconnect.app.common.components.AppButtonStyle
 import com.familyconnect.app.common.components.AppPasswordField
 import com.familyconnect.app.common.components.AppTextField
 import com.familyconnect.app.common.components.LocalAppToastState
 import com.familyconnect.app.common.theme.AppSpacing
+import com.familyconnect.app.model.AppButtonSize
+import com.familyconnect.app.model.AppButtonStyle
 
 @Composable
-fun LoginScreen(onSignIn: () -> Unit) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+internal fun LoginScreen(vm: LoginViewModel, onSignIn: () -> Unit) {
+    val email by vm.email.collectAsStateWithLifecycle()
+    val password = vm.password
     val focusManager = LocalFocusManager.current
     val toast = LocalAppToastState.current
     val colors = MaterialTheme.colorScheme
@@ -89,14 +86,14 @@ fun LoginScreen(onSignIn: () -> Unit) {
             )
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 Text(
-                    "Your family,\nalways close.",
+                    "Your people,\nalways close.",
                     style = MaterialTheme.typography.headlineLarge,
                     fontSize = 34.sp,
                     lineHeight = 39.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Share everyday moments and stay connected, wherever life takes you.",
+                    "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )
@@ -104,7 +101,7 @@ fun LoginScreen(onSignIn: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
                 AppTextField(
                     value = email,
-                    onValueChange = { email = it },
+                    onValueChange = vm::updateEmail,
                     placeholder = "Email",
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -113,7 +110,7 @@ fun LoginScreen(onSignIn: () -> Unit) {
                 )
                 AppPasswordField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = vm::updatePassword,
                     placeholder = "Password",
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
