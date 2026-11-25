@@ -1,6 +1,6 @@
 ## Working with AI agents
 
-These rules come from the work plan (`docs/srs/10-work-plan.md`, section 2). Every PR template checklist enforces them.
+These rules come from the work plan (`docs/srs/10-work-plan.md`, section 2). The PR template (`.github/pull_request_template.md`) turns the testing, security and "can explain" rules into a checklist; the rest are followed by convention and checked in review.
 
 ### Scope
 
