@@ -3,7 +3,8 @@ import {
   ValidationPipe,
   VersioningType,
 } from "@nestjs/common";
-import { HttpExceptionFilter } from "./shared/http-exception.filter.js";
+import { HttpExceptionFilter } from "./presentation/http-exception.filter.js";
+import { MinAppVersionGuard } from "./presentation/min-app-version.guard.js";
 
 // HTTP contract shared by main.ts and the e2e tests, so tests exercise the real setup.
 export function configureApp(app: INestApplication): void {
@@ -12,5 +13,6 @@ export function configureApp(app: INestApplication): void {
 
   // Tolerant reader: strip unknown properties instead of rejecting, so newer clients keep working.
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalGuards(new MinAppVersionGuard());
   app.useGlobalFilters(new HttpExceptionFilter());
 }

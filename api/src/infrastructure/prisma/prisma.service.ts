@@ -9,7 +9,11 @@ export class PrismaService
 {
   constructor() {
     super({
-      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
+      adapter: new PrismaPg({
+        connectionString:
+          process.env.DATABASE_URL ??
+          "postgresql://invalid:invalid@localhost:5432/invalid",
+      }),
     });
   }
 

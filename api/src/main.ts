@@ -6,8 +6,11 @@ import {
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module.js";
 import { configureApp } from "./configure-app.js";
+import { requireEnv } from "./infrastructure/config/require-env.js";
 
 async function bootstrap() {
+  requireEnv("DATABASE_URL");
+
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter()

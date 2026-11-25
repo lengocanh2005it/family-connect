@@ -1,8 +1,8 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   Get,
+  HttpException,
   Post,
   UnauthorizedException,
   VERSION_NEUTRAL,
@@ -20,6 +20,7 @@ import {
   GoneError,
 } from "../src/shared/domain-error.js";
 import { configureApp } from "../src/configure-app.js";
+import { AppUpdateRequiredError } from "../src/presentation/app-update-required.error.js";
 
 class InputDto {
   @IsString() name!: string;
@@ -45,8 +46,11 @@ class ProbeController {
   @Get("unauthorized") unauthorized() {
     throw new UnauthorizedException();
   }
-  @Get("nest-forbidden") nestForbidden() {
-    throw new ForbiddenException();
+  @Get("upgrade-required") upgradeRequired() {
+    throw new AppUpdateRequiredError("Minimum supported version is 1.0.0");
+  }
+  @Get("rate-limited") rateLimited() {
+    throw new HttpException("too many requests", 429);
   }
   @Get("unexpected") unexpected() {
     throw new Error("private stack");
@@ -85,13 +89,29 @@ describe("foundation HTTP contract", () => {
     ["conflict", 409, "CONFLICT"],
     ["gone", 410, "GONE"],
     ["unauthorized", 401, "UNAUTHORIZED"],
-    ["nest-forbidden", 403, "FORBIDDEN"],
+    ["upgrade-required", 426, "APP_UPDATE_REQUIRED"],
   ])("%s maps to envelope", async (path, status, code) => {
     const response = await fetch(`${url}/v1/${path}`);
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({
       code,
       message: expect.any(String),
+    });
+  });
+  it("maps framework 404 to the NOT_FOUND envelope", async () => {
+    const response = await fetch(`${url}/v1/does-not-exist`);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      code: "NOT_FOUND",
+      message: "Not found",
+    });
+  });
+  it("maps an unlisted 4xx to 500 without an off-contract code", async () => {
+    const response = await fetch(`${url}/v1/rate-limited`);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Internal server error",
     });
   });
   it("hides unexpected details and stack", async () => {

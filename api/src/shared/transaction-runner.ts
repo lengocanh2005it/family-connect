@@ -1,4 +1,8 @@
-export type TransactionContext = object;
+// Opaque unit-of-work context. Application code never imports Prisma.
+declare const transactionContextBrand: unique symbol;
+export type TransactionContext = {
+  readonly [transactionContextBrand]?: never;
+};
 
 export abstract class TransactionRunner {
   abstract run<T>(

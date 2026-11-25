@@ -11,9 +11,10 @@ import {
   ForbiddenError,
   GoneError,
   NotFoundError,
-} from "./domain-error.js";
+} from "../shared/domain-error.js";
+import { AppUpdateRequiredError } from "./app-update-required.error.js";
 
-// Subclasses (e.g. ShareExpired extends GoneError) inherit the status of their base.
+// Domain error classes keep their `code`; this map only supplies the HTTP status (docs/srs/06-technical-architecture.md 6.6).
 const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
   [ForbiddenError, 403],
   [NotFoundError, 404],
@@ -21,25 +22,12 @@ const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
   [GoneError, 410],
 ];
 
+// Contract codes from issue #75. Every other failure is 500 INTERNAL_SERVER_ERROR.
 const HTTP_ENVELOPES: Record<number, { code: string; message: string }> = {
   400: { code: "VALIDATION_FAILED", message: "Validation failed" },
   401: { code: "UNAUTHORIZED", message: "Unauthorized" },
-  403: { code: "FORBIDDEN", message: "Forbidden" },
   404: { code: "NOT_FOUND", message: "Not found" },
-  409: { code: "CONFLICT", message: "Conflict" },
-  410: { code: "GONE", message: "Gone" },
 };
-
-// Nest HttpException, or a Fastify-native error (e.g. malformed JSON) carrying a 4xx statusCode.
-function clientErrorStatus(exception: unknown): number | undefined {
-  const status =
-    exception instanceof HttpException
-      ? exception.getStatus()
-      : (exception as { statusCode?: unknown } | null)?.statusCode;
-  return typeof status === "number" && status >= 400 && status < 500
-    ? status
-    : undefined;
-}
 
 // Single source of the error body: always exactly { code, message } (ADR 0001).
 @Catch()
@@ -53,19 +41,30 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const domain = DOMAIN_STATUS.find(
       ([errorClass]) => exception instanceof errorClass
     );
-    const clientStatus = clientErrorStatus(exception);
     let status: number;
     let body: { code: string; message: string };
 
     if (domain && exception instanceof DomainError) {
       status = domain[1];
       body = { code: exception.code, message: exception.message };
-    } else if (clientStatus !== undefined) {
-      status = clientStatus;
-      body = HTTP_ENVELOPES[clientStatus] ?? {
-        code: "REQUEST_FAILED",
-        message: "Request failed",
-      };
+    } else if (exception instanceof AppUpdateRequiredError) {
+      status = 426;
+      body = { code: exception.code, message: exception.message };
+    } else if (
+      exception instanceof HttpException &&
+      HTTP_ENVELOPES[exception.getStatus()]
+    ) {
+      status = exception.getStatus();
+      body = HTTP_ENVELOPES[status]!;
+    } else if (
+      exception !== null &&
+      typeof exception === "object" &&
+      "statusCode" in exception &&
+      (exception as { statusCode?: unknown }).statusCode === 400
+    ) {
+      // Fastify-native malformed JSON (not an HttpException).
+      status = 400;
+      body = HTTP_ENVELOPES[400]!;
     } else {
       status = 500;
       body = {
