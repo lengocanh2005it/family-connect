@@ -1,10 +1,9 @@
 package com.familyconnect.app.common.components
 
-import androidx.annotation.MainThread
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -15,17 +14,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.liveRegion
@@ -62,52 +59,13 @@ import com.composables.icons.lucide.TriangleAlert
 import com.familyconnect.app.common.theme.AppShapes
 import com.familyconnect.app.common.theme.AppSpacing
 import com.familyconnect.app.common.theme.AppToastColors
-import com.familyconnect.app.core.ui.FamilyConnectTheme
-import kotlinx.coroutines.delay
+import com.familyconnect.app.model.AppButtonSize
+import com.familyconnect.app.model.AppButtonStyle
+import com.familyconnect.app.model.AppToastData
+import com.familyconnect.app.model.AppToastDuration
+import com.familyconnect.app.model.AppToastType
 import kotlin.math.abs
-
-enum class AppToastType { Neutral, Success, Error, Warning, Info, Loading }
-
-enum class AppToastDuration(val milliseconds: Long) {
-    Short(4_000), Long(8_000), Indefinite(kotlin.Long.MAX_VALUE),
-}
-
-class AppToastAction(val label: String, val onClick: () -> Unit) {
-    init { require(label.isNotBlank()) { "Toast action label must not be blank" } }
-}
-
-class AppToastData internal constructor(
-    val message: String,
-    val type: AppToastType,
-    val title: String?,
-    val duration: AppToastDuration,
-    val action: AppToastAction?,
-)
-
-@Stable
-class AppToastState {
-    var currentToast by mutableStateOf<AppToastData?>(null)
-        private set
-
-    @MainThread
-    fun show(
-        message: String,
-        type: AppToastType = AppToastType.Info,
-        title: String? = null,
-        duration: AppToastDuration = if (type == AppToastType.Loading) {
-            AppToastDuration.Indefinite
-        } else AppToastDuration.Short,
-        action: AppToastAction? = null,
-    ) {
-        require(message.isNotBlank()) { "Toast message must not be blank" }
-        currentToast = AppToastData(message, type, title?.takeIf { it.isNotBlank() }, duration, action)
-    }
-
-    @MainThread
-    fun dismiss(toast: AppToastData? = currentToast) {
-        if (currentToast === toast) currentToast = null
-    }
-}
+import kotlinx.coroutines.delay
 
 val LocalAppToastState = staticCompositionLocalOf<AppToastState> {
     error("AppToastContainer must wrap this content")
@@ -278,4 +236,3 @@ private fun AppToast(toast: AppToastData, onDismiss: () -> Unit) {
         }
     }
 }
-

@@ -1,0 +1,40 @@
+import { INestApplicationContext } from "@nestjs/common";
+import { WsAdapter } from "@nestjs/platform-ws";
+import type { IncomingMessage } from "node:http";
+import { WsAuthenticator, WsIdentity } from "./ws-authenticator.js";
+
+/** The identity checked during the handshake, read back by the gateway on connect. */
+export type AuthenticatedRequest = IncomingMessage & { identity?: WsIdentity };
+
+type VerifyInfo = { req: AuthenticatedRequest };
+type VerifyCallback = (ok: boolean, code?: number, message?: string) => void;
+
+/**
+ * Checks the JWT before the HTTP upgrade completes, so a bad token gets a plain `401`
+ * and never becomes an open socket. Gateways cannot do this themselves: their options
+ * are static decorator metadata with no access to Nest's DI container.
+ */
+export class JwtWsAdapter extends WsAdapter {
+  constructor(
+    app: INestApplicationContext,
+    private readonly authenticator: WsAuthenticator
+  ) {
+    super(app);
+  }
+
+  override create(port: number, options?: Record<string, unknown>) {
+    return super.create(port, {
+      ...options,
+      verifyClient: (info: VerifyInfo, done: VerifyCallback) => {
+        this.authenticator.authenticate(info.req.headers.authorization).then(
+          (identity) => {
+            if (!identity) return done(false, 401, "Unauthorized");
+            info.req.identity = identity;
+            done(true);
+          },
+          () => done(false, 401, "Unauthorized")
+        );
+      },
+    });
+  }
+}

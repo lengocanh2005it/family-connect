@@ -7,6 +7,7 @@ import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module.js";
 import { configureApp } from "./configure-app.js";
 import { requireEnv } from "./infrastructure/config/require-env.js";
+import { useRealtimeAdapter } from "./modules/realtime/realtime.setup.js";
 
 async function bootstrap() {
   requireEnv("DATABASE_URL");
@@ -17,6 +18,9 @@ async function bootstrap() {
   );
 
   configureApp(app);
+
+  // WebSocket hints at /v1/realtime; the JWT is checked during the handshake.
+  useRealtimeAdapter(app);
 
   const config = new DocumentBuilder()
     .setTitle("FamilyConnect API")

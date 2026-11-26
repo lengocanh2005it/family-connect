@@ -1,5 +1,9 @@
 package com.familyconnect.app.common.components
 
+import android.graphics.Color.TRANSPARENT
+import android.os.Build.VERSION.SDK_INT
+import android.view.Window
+import android.view.WindowManager.LayoutParams
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,12 +38,11 @@ fun AppLoadingOverlay(isLoading: Boolean) {
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect { window?.setDimAmount(0f) }
+        SideEffect { window?.configureLoadingOverlay() }
         val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lottie_loading))
 
         Box(
@@ -61,3 +64,22 @@ fun AppLoadingOverlay(isLoading: Boolean) {
     }
 }
 
+@Suppress("DEPRECATION")
+private fun Window.configureLoadingOverlay() {
+    setWindowAnimations(0)
+    setLayout(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+    setDimAmount(0f)
+    addFlags(LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+    statusBarColor = TRANSPARENT
+    navigationBarColor = TRANSPARENT
+    attributes = attributes.apply {
+        if (SDK_INT >= 28) layoutInDisplayCutoutMode = if (SDK_INT >= 30) {
+            LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (SDK_INT >= 30) setFitInsetsTypes(0)
+    }
+    if (SDK_INT >= 29) {
+        isStatusBarContrastEnforced = false
+        isNavigationBarContrastEnforced = false
+    }
+}
