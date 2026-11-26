@@ -38,7 +38,7 @@ internal class CaptureViewModel @Inject constructor(
     fun capture(photo: Bitmap?) {
         if (photo != null) capturedPhoto = photo
         if (photo == null && capturedPhoto == null) {
-            setCameraError("Chưa chụp ảnh. Hãy thử lại khi sẵn sàng.")
+            setCameraError("No photo was captured. Try again when you are ready.")
         }
     }
 

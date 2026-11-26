@@ -6,6 +6,6 @@ import javax.inject.Inject
 
 @HiltViewModel
 internal class ConnectionOptionsViewModel @Inject constructor() : ViewModel() {
-    val title = "Kết nối mới"
+    val title = "New connection"
     val description = "Lorem ipsum dolor sit amet."
 }
