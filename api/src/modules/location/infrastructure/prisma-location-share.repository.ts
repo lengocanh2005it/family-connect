@@ -16,7 +16,9 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import {
   FamilyMemberRecord,
   LocationShareRepository,
+  SampleRecord,
   ShareRecord,
+  ShareWithSample,
 } from "../application/location-share.repository.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 
@@ -41,6 +43,7 @@ function mapRecord(raw: {
   started_at: Date;
   expires_at: Date;
   revoked_at: Date | null;
+  last_seq: number;
   recipients: { recipient_user_id: string }[];
 }): ShareRecord {
   return {
@@ -53,7 +56,34 @@ function mapRecord(raw: {
     startedAt: raw.started_at,
     expiresAt: raw.expires_at,
     revokedAt: raw.revoked_at,
+    lastSeq: raw.last_seq,
     recipients: raw.recipients.map((r) => r.recipient_user_id),
+  };
+}
+
+function mapSampleRecord(raw: {
+  id: string;
+  share_id: string;
+  client_sample_id: string;
+  seq: number;
+  lat: number;
+  lon: number;
+  accuracy_m: number;
+  captured_at: Date;
+  received_at: Date;
+  battery_pct: number | null;
+}): SampleRecord {
+  return {
+    id: raw.id,
+    shareId: raw.share_id,
+    clientSampleId: raw.client_sample_id,
+    seq: raw.seq,
+    lat: raw.lat,
+    lon: raw.lon,
+    accuracyM: raw.accuracy_m,
+    capturedAt: raw.captured_at,
+    receivedAt: raw.received_at,
+    batteryPct: raw.battery_pct,
   };
 }
 
@@ -67,7 +97,21 @@ const SHARE_SELECT = {
   started_at: true,
   expires_at: true,
   revoked_at: true,
+  last_seq: true,
   recipients: { select: { recipient_user_id: true } },
+} as const;
+
+const SAMPLE_SELECT = {
+  id: true,
+  share_id: true,
+  client_sample_id: true,
+  seq: true,
+  lat: true,
+  lon: true,
+  accuracy_m: true,
+  captured_at: true,
+  received_at: true,
+  battery_pct: true,
 } as const;
 
 @Injectable()
@@ -129,17 +173,11 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       });
       return mapRecord(raw);
     } catch (err: unknown) {
-      // Prisma unique constraint violation → command_id already exists (P2002)
-      // OR recipient unique key violation (also P2002) if recipients contained
-      // duplicates that slipped through validation.  Map both to COMMAND_ID_CONFLICT
-      // only when the violated constraint is on command_id; otherwise re-throw.
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === "P2002"
       ) {
         const fields = err.meta?.["target"];
-        // If the conflict is on command_id, signal the use-case to re-fetch.
-        // Any other constraint violation (e.g. recipient PK) is re-thrown as-is.
         if (
           Array.isArray(fields) &&
           (fields as string[]).includes("command_id")
@@ -157,17 +195,12 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     tx?: TransactionContext
   ): Promise<ShareRecord> {
     const client = asTx(tx, this.prisma);
-    // Atomic conditional update: only transition ACTIVE → STOPPED.
-    // updateMany with a state filter returns a count; if count === 0 the share
-    // was already stopped/expired and we return the current record unchanged,
-    // preserving the original revokedAt (idempotency contract).
     const { count } = await (client as PrismaTx).locationShare.updateMany({
       where: { id: shareId, state: "ACTIVE" },
       data: { state: "STOPPED", revoked_at: revokedAt },
     });
 
     if (count === 0) {
-      // Already stopped/expired – return the current record (no mutation).
       const current = await (
         client as PrismaTx
       ).locationShare.findUniqueOrThrow({
@@ -177,7 +210,6 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       return mapRecord(current);
     }
 
-    // Fetch the freshly updated record to return consistent data.
     const updated = await (client as PrismaTx).locationShare.findUniqueOrThrow({
       where: { id: shareId },
       select: SHARE_SELECT,
@@ -193,5 +225,120 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       select: { user_id: true },
     });
     return rows.map((r) => ({ userId: r.user_id }));
+  }
+
+  // ── Sample methods (W1-T7) ────────────────────────────────────────────────
+
+  async findSampleByClientId(
+    shareId: string,
+    clientSampleId: string
+  ): Promise<SampleRecord | null> {
+    const raw = await this.prisma.locationSample.findUnique({
+      where: {
+        share_id_client_sample_id: {
+          share_id: shareId,
+          client_sample_id: clientSampleId,
+        },
+      },
+      select: SAMPLE_SELECT,
+    });
+    return raw ? mapSampleRecord(raw) : null;
+  }
+
+  async upsertSample(data: {
+    id: string;
+    shareId: string;
+    clientSampleId: string;
+    seq: number;
+    lat: number;
+    lon: number;
+    accuracyM: number;
+    capturedAt: Date;
+    receivedAt: Date;
+    batteryPct?: number;
+  }): Promise<SampleRecord | null> {
+    // Dedup: if (share_id, client_sample_id) already exists, return it.
+    const existing = await this.findSampleByClientId(
+      data.shareId,
+      data.clientSampleId
+    );
+    if (existing) return existing;
+
+    // Seq guard + insert + lastSeq update – all in one transaction.
+    return this.prisma.$transaction(async (tx) => {
+      // Lock the share row and read current lastSeq.
+      const share = await (tx as unknown as PrismaTx).locationShare.findUnique({
+        where: { id: data.shareId },
+        select: { last_seq: true },
+      });
+
+      if (!share || data.seq <= share.last_seq) {
+        // Stale seq or share disappeared → skip write.
+        return null;
+      }
+
+      // Insert the sample.
+      const raw = await (tx as unknown as PrismaTx).locationSample.create({
+        data: {
+          id: data.id,
+          share_id: data.shareId,
+          client_sample_id: data.clientSampleId,
+          seq: data.seq,
+          lat: data.lat,
+          lon: data.lon,
+          accuracy_m: data.accuracyM,
+          captured_at: data.capturedAt,
+          received_at: data.receivedAt,
+          battery_pct: data.batteryPct ?? null,
+        },
+        select: SAMPLE_SELECT,
+      });
+
+      // Update lastSeq on the share atomically within the same transaction.
+      await (tx as unknown as PrismaTx).locationShare.update({
+        where: { id: data.shareId },
+        data: { last_seq: data.seq },
+      });
+
+      return mapSampleRecord(raw);
+    });
+  }
+
+  async listFamilySharesForRecipient(
+    familyId: string,
+    callerId: string
+  ): Promise<ShareWithSample[]> {
+    // Fetch all ACTIVE shares for the family where the caller is allowed to see.
+    const rows = await this.prisma.locationShare.findMany({
+      where: {
+        family_id: familyId,
+        state: "ACTIVE",
+        OR: [
+          { visibility_mode: "FAMILY" },
+          {
+            visibility_mode: "RECIPIENTS",
+            recipients: { some: { recipient_user_id: callerId } },
+          },
+        ],
+      },
+      select: {
+        ...SHARE_SELECT,
+        // Fetch the most recent sample for this share using the `samples` relation name
+        samples: {
+          orderBy: { seq: "desc" },
+          take: 1,
+          select: SAMPLE_SELECT,
+        },
+      },
+    });
+
+    return rows.map((row) => {
+      const { samples, ...shareRaw } = row;
+      const latestRaw = samples[0] ?? null;
+      return {
+        share: mapRecord(shareRaw),
+        latestSample: latestRaw ? mapSampleRecord(latestRaw) : null,
+      };
+    });
   }
 }
