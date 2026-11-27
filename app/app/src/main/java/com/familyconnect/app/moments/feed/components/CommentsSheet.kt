@@ -25,14 +25,14 @@ internal fun CommentsSheet(moment: Moment, onDismiss: () -> Unit, onSend: (Strin
     var replyTo by rememberSaveable(moment.id) { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(AppSpacing.regular)) {
-            Text("Chuyện trò dưới khoảnh khắc", style = MaterialTheme.typography.titleLarge)
+            Text("Comments on this moment", style = MaterialTheme.typography.titleLarge)
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 if (moment.comments.isEmpty()) item { Text("Lorem ipsum dolor sit amet.") }
                 moment.comments.filter { it.parentId == null }.forEach { root ->
                     item(key = root.id) {
                         Column {
                             Text(root.text)
-                            AppButton(text = "Trả lời", onClick = { replyTo = root.id }, style = AppButtonStyle.Text)
+                            AppButton(text = "Reply", onClick = { replyTo = root.id }, style = AppButtonStyle.Text)
                         }
                     }
                     items(moment.comments.filter { it.parentId == root.id }, key = { it.id }) { reply ->
@@ -41,12 +41,12 @@ internal fun CommentsSheet(moment: Moment, onDismiss: () -> Unit, onSend: (Strin
                 }
             }
             if (replyTo != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Trả lời: ${moment.comments.firstOrNull { it.id == replyTo }?.text.orEmpty()}", Modifier.weight(1f), maxLines = 2)
-                AppButton(text = "Hủy", onClick = { replyTo = null }, style = AppButtonStyle.Text)
+                Text("Reply: ${moment.comments.firstOrNull { it.id == replyTo }?.text.orEmpty()}", Modifier.weight(1f), maxLines = 2)
+                AppButton(text = "Cancel", onClick = { replyTo = null }, style = AppButtonStyle.Text)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppTextField(draft, { draft = it }, "Viết bình luận…", Modifier.weight(1f), singleLine = false, maxLines = 3)
-                AppIconButton(onClick = { onSend(draft, replyTo); draft = ""; replyTo = null }, enabled = draft.isNotBlank()) { Icon(Lucide.Send, "Gửi bình luận") }
+                AppTextField(draft, { draft = it }, "Write a comment…", Modifier.weight(1f), singleLine = false, maxLines = 3)
+                AppIconButton(onClick = { onSend(draft, replyTo); draft = ""; replyTo = null }, enabled = draft.isNotBlank()) { Icon(Lucide.Send, "Send comment") }
             }
         }
     }

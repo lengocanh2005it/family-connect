@@ -35,16 +35,15 @@ internal fun TemplateScreen(vm: TemplateViewModel, onBack: () -> Unit) {
         )
     }
 
-    // Keep the retry toast local so leaving this example cannot affect another screen.
     AppToastContainer(state = toast) {
-        AppScreenLayout("Màn mẫu trạng thái", onBack) {
-            item { AppButton("Tải Content", { vm.load(TemplateRepository.Scenario.Content) }) }
-            item { AppButton("Tải Empty", { vm.load(TemplateRepository.Scenario.Empty) }) }
-            item { AppButton("Tải lỗi tạm thời", { vm.load(TemplateRepository.Scenario.TransientError) }) }
+        AppScreenLayout("State demo", onBack) {
+            item { AppButton("Load content", { vm.load(TemplateRepository.Scenario.Content) }) }
+            item { AppButton("Load empty", { vm.load(TemplateRepository.Scenario.Empty) }) }
+            item { AppButton("Load transient error", { vm.load(TemplateRepository.Scenario.TransientError) }) }
             when (content) {
                 is TemplateUiState.Content -> items(content.items) { Text(it) }
-                TemplateUiState.Empty -> item { Text("Chưa có dữ liệu mẫu.") }
-                else -> item { Text("Chọn một kết quả để tải dữ liệu mẫu.") }
+                TemplateUiState.Empty -> item { Text("No sample data yet.") }
+                else -> item { Text("Choose a result to load sample data.") }
             }
         }
         AppLoadingOverlay(isLoading = state is TemplateUiState.Loading)

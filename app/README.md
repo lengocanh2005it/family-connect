@@ -79,8 +79,6 @@ Existing instrumented tests live in `app/src/androidTest/java/`:
 - `FeatureViewModelTest`: form restoration and clearing the captured photo on Back.
 
 These tests do not launch or operate the external camera application.
-<<<<<<< Updated upstream
-=======
 
 ## Location permission onboarding
 
@@ -92,6 +90,24 @@ Moments available; permanent denial offers **Open Settings** only on tap.
 Returning from Settings refreshes the permission without reopening Settings or
 requesting access again. Revocation clears the device location marker and
 cancels pending location work. No background location permission is requested.
+
+After building the debug and test APKs, run the system permission cases on an
+API 31+ device or emulator:
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+bash scripts/test-location-permissions.sh DEVICE_SERIAL
+```
+
+The runner installs both APKs and resets **only this app's location permissions**
+before each case; it also clears the onboarding preference and signs out the
+in-memory test session. Use a development install. It checks disclosure dismissal
+and recreation, normal denial with Chat/Feed navigation, permanent denial with a
+single Settings round trip, both accuracy choices using the system dialog, and
+permission grants detected on resume from Settings. Reports are saved under
+`app/build/reports/location-permissions/`. To rerun against APKs already installed,
+set `SKIP_INSTALL=1`. Chat/Feed use the current template
+data; these checks cover navigation availability rather than backend delivery.
 
 ## Map: MapLibre + OpenFreeMap (no API key)
 
@@ -137,4 +153,3 @@ editing styles. Public map hosting is best effort and does not provide an SLA.
 
 OpenGL is used for compatibility across the team's devices. Offline downloads
 are not implemented; consult the provider's current terms before adding them.
->>>>>>> Stashed changes

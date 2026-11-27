@@ -1,15 +1,11 @@
 package com.familyconnect.app.navigation
 
 import android.net.Uri
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
@@ -60,29 +56,19 @@ internal fun ConnectNavHost() {
         popEnterTransition = { slideInHorizontally(animationSpec = tween(300)) { -it } },
         popExitTransition = { slideOutHorizontally(animationSpec = tween(300)) { it } },
     ) {
-        composable(
-            "map",
-            enterTransition = {
-                if (initialState.destination.route == "messages") EnterTransition.None else null
-            },
-            exitTransition = {
-                if (targetState.destination.route == "messages") ExitTransition.None else null
-            },
-        ) { entry -> MapDestination(nav, entry) }
-        // The native sheet owns the animation; its map backdrop must stay still.
-        composable(
-            "messages",
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-        ) { entry ->
-            val mapEntry = remember(entry) { nav.getBackStackEntry("map") }
-            val vm: MessagesViewModel = hiltViewModel()
-            MapDestination(nav, mapEntry)
-            MessagesScreen(vm, onDismiss = ::back, onAdd = {
-                nav.navigate("connections") {
-                    popUpTo("messages") { inclusive = true }
-                }
-            }, onChat = ::openChat)
+        composable("map") { entry ->
+            var showMessages by rememberSaveable { mutableStateOf(false) }
+            MapDestination(nav, entry, onMessages = { showMessages = true })
+            if (showMessages) {
+                val vm: MessagesViewModel = hiltViewModel()
+                MessagesScreen(vm, onDismiss = { showMessages = false }, onAdd = {
+                    showMessages = false
+                    nav.navigate("connections")
+                }, onChat = {
+                    showMessages = false
+                    openChat(it)
+                })
+            }
         }
         composable("connections") {
             val vm: ConnectionOptionsViewModel = hiltViewModel()
@@ -130,15 +116,14 @@ internal fun ConnectNavHost() {
 }
 
 @Composable
-private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry) {
-    // Messages renders the map behind its sheet using the map destination's VM.
+private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onMessages: () -> Unit) {
     val vm: HomeViewModel = hiltViewModel(entry)
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
         place = place,
         onSettings = { nav.navigate("settings") },
-        onMessages = { nav.navigate("messages") },
+        onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
         onCamera = { nav.navigate("capture") },
     )

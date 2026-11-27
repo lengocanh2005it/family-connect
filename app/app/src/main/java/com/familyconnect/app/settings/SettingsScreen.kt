@@ -17,7 +17,7 @@ import com.familyconnect.app.common.theme.AppSpacing
 internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onTemplate: (() -> Unit)? = null) {
     AppScreenLayout(vm.title, onBack) {
         if (BuildConfig.DEBUG && onTemplate != null) {
-            item { AppButton("Màn mẫu trạng thái", onClick = onTemplate) }
+            item { AppButton("State demo", onClick = onTemplate) }
         }
         item { Text(vm.privacyTitle, style = MaterialTheme.typography.headlineSmall) }
         item { Text(vm.privacyDescription) }

@@ -1,23 +1,19 @@
 package com.familyconnect.app.home
 
 import androidx.lifecycle.ViewModel
-import com.familyconnect.app.model.MapMember
+import androidx.lifecycle.viewModelScope
+import android.location.Location
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 @HiltViewModel
-<<<<<<< Updated upstream
-internal class HomeViewModel @Inject constructor() : ViewModel() {
-    val mapMembers = (3..6).map { index ->
-        MapMember(
-            id = "contact-${index - 2}",
-            name = "Lorem ipsum %02d".format(index),
-            place = "Dolor sit amet.",
-            freshness = "Lorem ipsum.",
-        )
-    }
-    val visibleMembers get() = mapMembers
-=======
 internal class HomeViewModel @Inject constructor(
     private val locationSource: FusedLocationSource,
 ) : ViewModel() {
@@ -77,10 +73,8 @@ internal class HomeViewModel @Inject constructor(
     fun cancelLocationRequest() {
         locationJob?.cancel()
         locationJob = null
-        _isLocationEnabled.value = _location.value != null
         if (_locationStatus.value == "Getting location…") _locationStatus.value = null
     }
 
     fun setLocationStatus(message: String?) { _locationStatus.value = message }
->>>>>>> Stashed changes
 }

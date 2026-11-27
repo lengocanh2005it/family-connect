@@ -1,4 +1,20 @@
-// Base for domain errors (NotFamilyMember, ShareExpired, ...). Presentation maps `code` -> HTTP status.
+// Base for domain errors. Presentation maps `code` to an HTTP status (see presentation/http-exception.filter.ts).
 export abstract class DomainError extends Error {
   abstract readonly code: string;
+}
+
+export class ForbiddenError extends DomainError {
+  readonly code: string = "FORBIDDEN";
+}
+
+export class NotFoundError extends DomainError {
+  readonly code: string = "NOT_FOUND";
+}
+
+export class ConflictError extends DomainError {
+  readonly code: string = "CONFLICT";
+}
+
+export class GoneError extends DomainError {
+  readonly code: string = "GONE";
 }

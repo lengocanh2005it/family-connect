@@ -31,18 +31,18 @@ internal fun MessageList(
     onChat: (Conversation) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
-        Text("Tin nhắn", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            AppChoiceChip(text = "Nhóm", selected = groups, onClick = { onGroupsChange(true) })
-            AppChoiceChip(text = "Cá nhân", selected = !groups, onClick = { onGroupsChange(false) })
+            AppChoiceChip(text = "Groups", selected = groups, onClick = { onGroupsChange(true) })
+            AppChoiceChip(text = "Direct", selected = !groups, onClick = { onGroupsChange(false) })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppSearchField(query, onQueryChange, "Tìm cuộc trò chuyện", Modifier.weight(1f), leadingIcon = { Icon(Lucide.Search, null) })
-            AppIconButton(onClick = onAdd) { Icon(Lucide.Plus, "Thêm liên hệ") }
+            AppSearchField(query, onQueryChange, "Search conversations", Modifier.weight(1f), leadingIcon = { Icon(Lucide.Search, null) })
+            AppIconButton(onClick = onAdd) { Icon(Lucide.Plus, "Add contact") }
         }
         LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").heightIn(min = 220.dp, max = 420.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            if (conversations.isEmpty()) item { Text("Chưa có cuộc trò chuyện phù hợp.") }
+            if (conversations.isEmpty()) item { Text("No matching conversations yet.") }
             items(conversations, key = { it.id }) { conversation ->
                 AppActionCard(onClick = { onChat(conversation) }) {
                     Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {

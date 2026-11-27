@@ -49,7 +49,7 @@ internal fun MomentArtwork(moment: Moment) {
             }
         }
         Surface(Modifier.align(Alignment.TopEnd).padding(AppSpacing.medium), shape = AppShapes.small, color = Color.White.copy(alpha = .8f)) {
-            Text("ẢNH MẪU", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
+            Text("SAMPLE PHOTO", Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
         }
         Text(if (isPark) "Lorem ipsum." else "Dolor sit amet.", Modifier.align(Alignment.BottomStart).padding(AppSpacing.regular), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     }

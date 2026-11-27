@@ -1,0 +1,81 @@
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  Logger,
+} from "@nestjs/common";
+import {
+  ConflictError,
+  DomainError,
+  ForbiddenError,
+  GoneError,
+  NotFoundError,
+} from "../shared/domain-error.js";
+import { AppUpdateRequiredError } from "./app-update-required.error.js";
+
+// Domain error classes keep their `code`; this map only supplies the HTTP status (docs/srs/06-technical-architecture.md 6.6).
+const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
+  [ForbiddenError, 403],
+  [NotFoundError, 404],
+  [ConflictError, 409],
+  [GoneError, 410],
+];
+
+// Contract codes from issue #75. Every other failure is 500 INTERNAL_SERVER_ERROR.
+const HTTP_ENVELOPES: Record<number, { code: string; message: string }> = {
+  400: { code: "VALIDATION_FAILED", message: "Validation failed" },
+  401: { code: "UNAUTHORIZED", message: "Unauthorized" },
+  404: { code: "NOT_FOUND", message: "Not found" },
+};
+
+// Single source of the error body: always exactly { code, message } (ADR 0001).
+@Catch()
+export class HttpExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(HttpExceptionFilter.name);
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const response = host
+      .switchToHttp()
+      .getResponse<{ status(code: number): { send(body: unknown): void } }>();
+    const domain = DOMAIN_STATUS.find(
+      ([errorClass]) => exception instanceof errorClass
+    );
+    let status: number;
+    let body: { code: string; message: string };
+
+    if (domain && exception instanceof DomainError) {
+      status = domain[1];
+      body = { code: exception.code, message: exception.message };
+    } else if (exception instanceof AppUpdateRequiredError) {
+      status = 426;
+      body = { code: exception.code, message: exception.message };
+    } else if (
+      exception instanceof HttpException &&
+      HTTP_ENVELOPES[exception.getStatus()]
+    ) {
+      status = exception.getStatus();
+      body = HTTP_ENVELOPES[status]!;
+    } else if (
+      exception !== null &&
+      typeof exception === "object" &&
+      "statusCode" in exception &&
+      (exception as { statusCode?: unknown }).statusCode === 400
+    ) {
+      // Fastify-native malformed JSON (not an HttpException).
+      status = 400;
+      body = HTTP_ENVELOPES[400]!;
+    } else {
+      status = 500;
+      body = {
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Internal server error",
+      };
+      this.logger.error(
+        exception instanceof Error ? exception.stack : String(exception)
+      );
+    }
+
+    response.status(status).send(body);
+  }
+}

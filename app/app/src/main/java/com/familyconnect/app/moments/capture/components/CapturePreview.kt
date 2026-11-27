@@ -18,11 +18,11 @@ import com.familyconnect.app.common.theme.AppSpacing
 @Composable
 internal fun CapturePreview(photo: Bitmap?) {
     Box(Modifier.fillMaxWidth().height(300.dp).background(MaterialTheme.colorScheme.primary, AppShapes.card), contentAlignment = Alignment.Center) {
-        if (photo != null) Image(photo.asImageBitmap(), "Ảnh xem trước", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        if (photo != null) Image(photo.asImageBitmap(), "Photo preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.regular)) {
             Icon(Lucide.Camera, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onPrimary)
-            Text("Lưu lại điều đang diễn ra", color = MaterialTheme.colorScheme.onPrimary)
-            Text("Không chọn ảnh từ thư viện", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
+            Text("Capture the moment", color = MaterialTheme.colorScheme.onPrimary)
+            Text("Take a photo or choose one from your library", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

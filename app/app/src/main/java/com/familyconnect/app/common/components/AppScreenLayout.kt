@@ -67,7 +67,7 @@ fun AppHeader(
         },
         navigationIcon = {
             AppIconButton(onClick = onBack) {
-                Icon(Lucide.ChevronLeft, contentDescription = "Quay lại")
+                Icon(Lucide.ChevronLeft, contentDescription = "Back")
             }
         },
         actions = actions,

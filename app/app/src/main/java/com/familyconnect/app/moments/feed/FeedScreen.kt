@@ -25,18 +25,18 @@ import com.familyconnect.app.moments.feed.components.MomentArtwork
 
 @Composable
 internal fun FeedScreen(vm: FeedViewModel, onBack: () -> Unit, onCamera: () -> Unit, onPlace: (String) -> Unit) {
-    AppScreenLayout("Bản tin", onBack, actions = {
-        AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, "Đăng bài viết") }
+    AppScreenLayout("Feed", onBack, actions = {
+        AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, "Create post") }
     }) {
         item {
-            Text("Chuyện quanh bạn.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Stories around you.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
         }
-        item { AppActionCard(Lucide.Camera, "Hôm nay có gì vui?", "Lorem ipsum dolor sit amet, consectetur adipiscing elit.") { onCamera() } }
+        item { AppActionCard(Lucide.Camera, "What made you smile today?", "Lorem ipsum dolor sit amet, consectetur adipiscing elit.") { onCamera() } }
         if (vm.visibleMoments.isEmpty()) item {
             Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-                    Text("Bắt đầu câu chuyện của nhóm", style = MaterialTheme.typography.titleMedium)
+                    Text("Start your group’s story", style = MaterialTheme.typography.titleMedium)
                     Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.")
                 }
             }
@@ -51,7 +51,7 @@ internal fun FeedScreen(vm: FeedViewModel, onBack: () -> Unit, onCamera: () -> U
                             Text("${moment.audience} · Lorem ipsum.", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    if (moment.photo != null) Image(moment.photo.asImageBitmap(), "Ảnh vừa chụp của ${moment.author}", Modifier.fillMaxWidth().height(240.dp).clip(AppShapes.small), contentScale = ContentScale.Crop)
+                    if (moment.photo != null) Image(moment.photo.asImageBitmap(), "Photo captured by ${moment.author}", Modifier.fillMaxWidth().height(240.dp).clip(AppShapes.small), contentScale = ContentScale.Crop)
                     else MomentArtwork(moment)
                     if (moment.caption.isNotBlank()) Text(moment.caption, style = MaterialTheme.typography.bodyLarge)
                     moment.place?.let { place ->
@@ -60,14 +60,14 @@ internal fun FeedScreen(vm: FeedViewModel, onBack: () -> Unit, onCamera: () -> U
                     HorizontalDivider()
                     Row {
                         AppButton(
-                            text = if (moment.liked) "Đã thích" else "Thích",
+                            text = if (moment.liked) "Liked" else "Like",
                             onClick = {},
                             enabled = false,
                             style = AppButtonStyle.Text,
                             leadingIcon = { Icon(Lucide.Heart, null, tint = if (moment.liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
                         )
                         AppButton(
-                            text = "Bình luận (${moment.comments.size})",
+                            text = "Comments (${moment.comments.size})",
                             onClick = {},
                             enabled = false,
                             style = AppButtonStyle.Text,

@@ -12,15 +12,15 @@ import com.familyconnect.app.common.theme.AppShapes
 
 @Composable
 internal fun QRScreen(onBack: () -> Unit) {
-    AppScreenLayout("Quét mã QR", onBack) {
+    AppScreenLayout("Scan QR code", onBack) {
         item {
             Surface(Modifier.fillMaxWidth().height(260.dp), shape = AppShapes.card, color = MaterialTheme.colorScheme.primary) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Lucide.ScanLine, null, Modifier.size(100.dp))
-                    Text("Đưa mã QR vào trong khung", Modifier.padding(top = 20.dp))
+                    Text("Place the QR code inside the frame", Modifier.padding(top = 20.dp))
                 }
             }
         }
-        item { Text("Chưa có mã kết nối để quét.", style = MaterialTheme.typography.bodyMedium) }
+        item { Text("No connection code is available to scan yet.", style = MaterialTheme.typography.bodyMedium) }
     }
 }

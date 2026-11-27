@@ -6,9 +6,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 internal class SettingsViewModel @Inject constructor() : ViewModel() {
-    val title = "Cài đặt"
-    val privacyTitle = "Quyền riêng tư"
+    val title = "Settings"
+    val privacyTitle = "Privacy"
     val privacyDescription = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
-    val sharingTitle = "Chia sẻ chủ động"
+    val sharingTitle = "Sharing controls"
     val sharingDescription = "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
 }

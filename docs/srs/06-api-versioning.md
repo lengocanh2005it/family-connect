@@ -41,7 +41,7 @@ If in doubt, treat the change as breaking.
 **Server**
 - `ValidationPipe` runs with `whitelist: true` and does **not** reject unknown properties; it strips them. A newer client talking to an older server therefore still works, and mass-assignment protection is kept.
 - New request fields are optional, and omitting them keeps the previous behavior.
-- Errors use one stable envelope: `{ "code": "...", "message": "...", "details": ... }`. The `code` values are part of the contract.
+- Errors use one stable envelope: `{ "code": "...", "message": "..." }`. The `code` values are part of the contract.
 - List endpoints use **opaque cursors**, so the ordering or paging internals can change without breaking clients.
 - WebSocket hints carry an envelope with a version field, `{ "v": 1, "type": "...", ... }`. Clients ignore unknown `type` values. A hint only tells the client what to refetch; it carries no data that the client must parse.
 

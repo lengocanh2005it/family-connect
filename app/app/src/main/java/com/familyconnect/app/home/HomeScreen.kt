@@ -1,7 +1,5 @@
 package com.familyconnect.app.home
 
-<<<<<<< Updated upstream
-=======
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -9,20 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
->>>>>>> Stashed changes
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-<<<<<<< Updated upstream
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import com.composables.icons.lucide.*
-import com.familyconnect.app.common.components.AppAvatar
-=======
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,12 +21,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
->>>>>>> Stashed changes
 import com.familyconnect.app.common.components.AppIconButton
 import com.familyconnect.app.common.theme.AppShapes
 import com.familyconnect.app.common.theme.AppSpacing
-import com.familyconnect.app.home.components.MapIllustration
-import com.familyconnect.app.home.components.MapPin
 import com.familyconnect.app.model.AppButtonSize
 import com.familyconnect.app.model.AppButtonStyle
 
@@ -52,25 +37,12 @@ internal fun HomeScreen(
     onFeed: () -> Unit,
     onCamera: () -> Unit,
 ) {
-<<<<<<< Updated upstream
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
-        val mapWidth = maxWidth
-        val mapHeight = maxHeight
-        MapIllustration()
-        val positions = listOf(.16f to .34f, .65f to .43f, .22f to .58f, .66f to .56f)
-        vm.visibleMembers.forEach { member ->
-            val index = vm.mapMembers.indexOf(member)
-            val (x, y) = positions[index % positions.size]
-            MapPin(member, Modifier.offset(x = mapWidth * x, y = mapHeight * y))
-        }
-=======
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
     val isLocating = locationStatus == "Getting location…"
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
         OpenStreetMap(vm, location, Modifier.fillMaxSize())
->>>>>>> Stashed changes
         if (place != null) {
             Surface(Modifier.align(Alignment.Center), shape = AppShapes.pill, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Row(Modifier.padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
@@ -79,23 +51,6 @@ internal fun HomeScreen(
                 }
             }
         }
-<<<<<<< Updated upstream
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(AppSpacing.regular)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-                Surface(Modifier.weight(1f), shape = AppShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 8.dp) {
-                    Row(Modifier.padding(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                        AppAvatar("Lorem ipsum 08", Modifier.size(44.dp))
-                        Column(Modifier.padding(start = 12.dp, end = 8.dp)) {
-                            Text("connect", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Lorem ipsum dolor sit amet.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
-                    Icon(Lucide.Settings, "Cài đặt")
-                }
-            }
-=======
         Column(
             Modifier
                 .fillMaxSize()
@@ -129,15 +84,14 @@ internal fun HomeScreen(
                     }
                 }
             }
->>>>>>> Stashed changes
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 MapModeToggle(is3D = is3D, onToggle = vm::toggle3D, modifier = Modifier.padding(bottom = 8.dp))
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-                    AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Bản tin", Modifier.size(22.dp)) }
-                    AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Tin nhắn", Modifier.size(22.dp)) }
-                    AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Đăng bài viết", Modifier.size(28.dp)) }
+                    AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
+                    AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
+                    AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }
                 }
             }
         }
