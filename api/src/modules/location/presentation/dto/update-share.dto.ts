@@ -5,10 +5,10 @@ import { IsArray, IsIn, IsOptional, IsUUID } from "class-validator";
 export class UpdateShareDto {
   @ApiPropertyOptional({
     description: "Visibility mode.",
-    enum: ["FAMILY", "SELECTED"],
+    enum: ["FAMILY", "RECIPIENTS"],
   })
   @IsOptional()
-  @IsIn(["FAMILY", "SELECTED"])
+  @IsIn(["FAMILY", "RECIPIENTS"])
   visibilityMode?: string;
 
   @ApiPropertyOptional({

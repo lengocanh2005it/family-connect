@@ -1,15 +1,37 @@
 import { Module } from "@nestjs/common";
+import { FamilyModule } from "../family/family.module.js";
+import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
+import { AuthModule } from "../auth/auth.module.js";
 import { FamilyLocationsController } from "./presentation/family-locations.controller.js";
 import { LocationSharesController } from "./presentation/location-shares.controller.js";
+import { StartShareUseCase } from "./application/start-share.use-case.js";
+import { StopShareUseCase } from "./application/stop-share.use-case.js";
+import { LocationShareRepository } from "./application/location-share.repository.js";
+import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-share.repository.js";
 
 /**
  * Location module – composition root.
  *
- * Currently registers only the presentation layer (controllers + DTOs) so the
- * Swagger contract is visible at /docs. Use-case providers and repository
- * bindings will be added as the application/infrastructure layers are built.
+ * Dependency graph (enforced by eslint-plugin-boundaries):
+ *   presentation → application → domain
+ *   infrastructure → application / domain
+ *
+ * Cross-module dependencies:
+ *   • FamilyModule exports FamilyAccessPolicy (membership check)
+ *   • AuthModule exports JwtAuthGuard + JwtModule
+ *   • PrismaModule provides PrismaService
+ *   • SharedModule (Global) provides Clock + IdGenerator
  */
 @Module({
+  imports: [FamilyModule, PrismaModule, AuthModule],
   controllers: [LocationSharesController, FamilyLocationsController],
+  providers: [
+    StartShareUseCase,
+    StopShareUseCase,
+    {
+      provide: LocationShareRepository,
+      useClass: PrismaLocationShareRepository,
+    },
+  ],
 })
 export class LocationModule {}
