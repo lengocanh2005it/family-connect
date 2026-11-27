@@ -18,3 +18,7 @@ export class ConflictError extends DomainError {
 export class GoneError extends DomainError {
   readonly code: string = "GONE";
 }
+
+export class ValidationError extends DomainError {
+  readonly code: string = "VALIDATION_ERROR";
+}

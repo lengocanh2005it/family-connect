@@ -11,11 +11,13 @@ import {
   ForbiddenError,
   GoneError,
   NotFoundError,
+  ValidationError,
 } from "../shared/domain-error.js";
 import { AppUpdateRequiredError } from "./app-update-required.error.js";
 
 // Domain error classes keep their `code`; this map only supplies the HTTP status (docs/srs/06-technical-architecture.md 6.6).
 const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
+  [ValidationError, 400],
   [ForbiddenError, 403],
   [NotFoundError, 404],
   [ConflictError, 409],
