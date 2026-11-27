@@ -1,9 +1,9 @@
 import { JwtService } from "@nestjs/jwt";
-import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import {
   FastifyAdapter,
   NestFastifyApplication,
 } from "@nestjs/platform-fastify";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../src/app.module.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
@@ -44,7 +44,8 @@ describe("GET /v1/families/:id", () => {
 
   afterAll(async () => {
     if (app) await app.close();
-    process.env.JWT_SECRET = previousSecret;
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
   });
 
   beforeEach(async () => {
@@ -76,19 +77,16 @@ describe("GET /v1/families/:id", () => {
           family_id: fixture.familyId,
           user_id: fixture.ownerId,
           role: "OWNER",
-          status: "ACTIVE",
         },
         {
           family_id: fixture.familyId,
           user_id: fixture.memberId,
           role: "MEMBER",
-          status: "ACTIVE",
         },
         {
           family_id: fixture.otherFamilyId,
           user_id: fixture.outsiderId,
-          role: "MEMBER",
-          status: "ACTIVE",
+          role: "OWNER",
         },
       ],
     });
@@ -107,20 +105,18 @@ describe("GET /v1/families/:id", () => {
     });
   });
 
-  async function getFamily(familyId: string, profileId?: string) {
-    const headers = profileId
-      ? {
-          Authorization: `Bearer ${await signer.signAsync({ sub: profileId })}`,
-        }
-      : undefined;
-    return fetch(`${url}/v1/families/${familyId}`, { headers });
+  function getFamily(familyId: string, token?: string) {
+    return fetch(`${url}/v1/families/${familyId}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
   }
 
   it.each(["OWNER", "MEMBER"])(
     "returns the family summary to an active %s",
     async (role) => {
       const profileId = role === "OWNER" ? fixture.ownerId : fixture.memberId;
-      const response = await getFamily(fixture.familyId, profileId);
+      const token = await signer.signAsync({ sub: profileId });
+      const response = await getFamily(fixture.familyId, token);
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
@@ -132,10 +128,7 @@ describe("GET /v1/families/:id", () => {
 
   it("uses the current membership status with the same JWT", async () => {
     const token = await signer.signAsync({ sub: fixture.memberId });
-    const headers = { Authorization: `Bearer ${token}` };
-    const path = `${url}/v1/families/${fixture.familyId}`;
-
-    const activeResponse = await fetch(path, { headers });
+    const activeResponse = await getFamily(fixture.familyId, token);
     expect(activeResponse.status).toBe(200);
 
     await prisma.familyMember.update({
@@ -148,56 +141,41 @@ describe("GET /v1/families/:id", () => {
       data: { status: "INACTIVE" },
     });
 
-    const inactiveResponse = await fetch(path, { headers });
+    const inactiveResponse = await getFamily(fixture.familyId, token);
     expect(inactiveResponse.status).toBe(404);
     expect(await inactiveResponse.json()).toEqual(notFound);
   });
 
   it("returns the same not-found response for an outsider and a missing family", async () => {
-    const outsiderResponse = await getFamily(
-      fixture.familyId,
-      fixture.outsiderId
-    );
-    const missingFamilyResponse = await getFamily(
-      crypto.randomUUID(),
-      fixture.memberId
-    );
+    const outsiderToken = await signer.signAsync({ sub: fixture.outsiderId });
+    const memberToken = await signer.signAsync({ sub: fixture.memberId });
+    const missingFamilyId = "019a1234-5678-7000-8000-000000000001";
 
-    expect(outsiderResponse.status).toBe(404);
-    expect(await outsiderResponse.json()).toEqual(notFound);
-    expect(missingFamilyResponse.status).toBe(404);
-    expect(await missingFamilyResponse.json()).toEqual(notFound);
+    for (const response of [
+      await getFamily(fixture.familyId, outsiderToken),
+      await getFamily(missingFamilyId, memberToken),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(notFound);
+    }
   });
 
   it("requires a valid JWT and validates the family UUID", async () => {
-    const unauthenticated = await getFamily(fixture.familyId);
-    expect(unauthenticated.status).toBe(401);
-    expect(await unauthenticated.json()).toEqual({
-      code: "UNAUTHORIZED",
-      message: "Unauthorized",
-    });
-
     const invalidToken = await new JwtService({
-      secret: "different-test-signing-key",
+      secret: crypto.randomUUID(),
     }).signAsync({ sub: fixture.memberId });
-    const invalidCredentials = await fetch(
-      `${url}/v1/families/${fixture.familyId}`,
-      { headers: { Authorization: `Bearer ${invalidToken}` } }
-    );
-    expect(invalidCredentials.status).toBe(401);
-
     const invalidSubject = await signer.signAsync({ sub: "not-a-profile-id" });
-    const malformedCredentials = await fetch(
-      `${url}/v1/families/${fixture.familyId}`,
-      { headers: { Authorization: `Bearer ${invalidSubject}` } }
-    );
-    expect(malformedCredentials.status).toBe(401);
+    for (const token of [undefined, invalidToken, invalidSubject]) {
+      const response = await getFamily(fixture.familyId, token);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        code: "UNAUTHORIZED",
+        message: "Unauthorized",
+      });
+    }
 
-    const malformedId = await fetch(`${url}/v1/families/not-a-uuid`, {
-      headers: {
-        Authorization: `Bearer ${await signer.signAsync({ sub: fixture.memberId })}`,
-      },
-    });
+    const memberToken = await signer.signAsync({ sub: fixture.memberId });
+    const malformedId = await getFamily("not-a-uuid", memberToken);
     expect(malformedId.status).toBe(400);
     expect(await malformedId.json()).toEqual({
       code: "VALIDATION_FAILED",
