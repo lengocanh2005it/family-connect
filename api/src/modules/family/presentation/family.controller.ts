@@ -17,8 +17,8 @@ import {
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
-import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
 import { GetFamilyUseCase } from "../application/get-family.use-case.js";
+import { FamilyErrorResponseDto } from "./dto/family-error-response.dto.js";
 import { FamilyResponseDto } from "./dto/family-response.dto.js";
 
 type AuthenticatedRequest = { userId: string };
@@ -34,9 +34,18 @@ export class FamilyController {
   @ApiOperation({ summary: "Get a family the caller belongs to" })
   @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
   @ApiResponse({ status: 200, type: FamilyResponseDto })
-  @ApiBadRequestResponse({ type: ErrorResponseDto })
-  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
-  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiBadRequestResponse({
+    type: FamilyErrorResponseDto,
+    example: { code: "VALIDATION_FAILED", message: "Validation failed" },
+  })
+  @ApiUnauthorizedResponse({
+    type: FamilyErrorResponseDto,
+    example: { code: "UNAUTHORIZED", message: "Unauthorized" },
+  })
+  @ApiNotFoundResponse({
+    type: FamilyErrorResponseDto,
+    example: { code: "NOT_FOUND", message: "Not found" },
+  })
   get(
     @Param("id", new ParseUUIDPipe({ version: "4" })) familyId: string,
     @Req() request: AuthenticatedRequest

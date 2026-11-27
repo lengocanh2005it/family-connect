@@ -1,4 +1,5 @@
 import { JwtService } from "@nestjs/jwt";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import {
   FastifyAdapter,
   NestFastifyApplication,
@@ -202,5 +203,28 @@ describe("GET /v1/families/:id", () => {
       code: "VALIDATION_FAILED",
       message: "Validation failed",
     });
+  });
+
+  it("documents the endpoint error envelopes in Swagger", () => {
+    const document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().addBearerAuth().build()
+    );
+    const responses = document.paths["/v1/families/{id}"]?.get?.responses;
+    const responseExample = (status: "400" | "401" | "404") => {
+      const response = responses?.[status];
+      if (!response || "$ref" in response) return undefined;
+      return response.content?.["application/json"]?.example;
+    };
+
+    expect(responseExample("400")).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Validation failed",
+    });
+    expect(responseExample("401")).toEqual({
+      code: "UNAUTHORIZED",
+      message: "Unauthorized",
+    });
+    expect(responseExample("404")).toEqual(notFound);
   });
 });
