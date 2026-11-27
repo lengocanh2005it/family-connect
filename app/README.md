@@ -91,24 +91,6 @@ Returning from Settings refreshes the permission without reopening Settings or
 requesting access again. Revocation clears the device location marker and
 cancels pending location work. No background location permission is requested.
 
-After building the debug and test APKs, run the system permission cases on an
-API 31+ device or emulator:
-
-```sh
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
-bash scripts/test-location-permissions.sh DEVICE_SERIAL
-```
-
-The runner installs both APKs and resets **only this app's location permissions**
-before each case; it also clears the onboarding preference and signs out the
-in-memory test session. Use a development install. It checks disclosure dismissal
-and recreation, normal denial with Chat/Feed navigation, permanent denial with a
-single Settings round trip, both accuracy choices using the system dialog, and
-permission grants detected on resume from Settings. Reports are saved under
-`app/build/reports/location-permissions/`. To rerun against APKs already installed,
-set `SKIP_INSTALL=1`. Chat/Feed use the current template
-data; these checks cover navigation availability rather than backend delivery.
-
 ## Map: MapLibre + OpenFreeMap (no API key)
 
 Home uses MapLibre Native OpenGL with OpenFreeMap vector tiles, based on
