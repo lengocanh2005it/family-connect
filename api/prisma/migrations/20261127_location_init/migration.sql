@@ -11,7 +11,7 @@ CREATE TABLE "location_shares" (
     "owner_user_id" UUID NOT NULL,
     "state" "LocationShareState" NOT NULL DEFAULT 'ACTIVE',
     "visibility_mode" "LocationVisibilityMode" NOT NULL DEFAULT 'FAMILY',
-    "command_id" UUID NOT NULL,
+    "command_id" TEXT NOT NULL,
     "started_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "expires_at" TIMESTAMPTZ(6) NOT NULL,
     "revoked_at" TIMESTAMPTZ(6),
@@ -31,7 +31,7 @@ CREATE TABLE "location_share_recipients" (
 CREATE TABLE "location_samples" (
     "id" UUID NOT NULL,
     "share_id" UUID NOT NULL,
-    "client_sample_id" UUID NOT NULL,
+    "client_sample_id" TEXT NOT NULL,
     "seq" INTEGER NOT NULL,
     "lat" DOUBLE PRECISION NOT NULL,
     "lon" DOUBLE PRECISION NOT NULL,

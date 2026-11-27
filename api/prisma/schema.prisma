@@ -105,7 +105,7 @@ model LocationShare {
   state           LocationShareState       @default(ACTIVE)
   visibility_mode LocationVisibilityMode   @default(FAMILY)
   /// Idempotency key from POST /shares commandId (Section 7.4, W1-T6)
-  command_id      String                   @unique @db.Uuid
+  command_id      String                   @unique
   started_at      DateTime                 @default(now()) @db.Timestamptz(6)
   expires_at      DateTime                 @db.Timestamptz(6)
   revoked_at      DateTime?                @db.Timestamptz(6)
@@ -131,7 +131,7 @@ model LocationSample {
   id               String        @id @default(uuid()) @db.Uuid
   share_id         String        @db.Uuid
   /// Client-generated dedup key (Section 7.4, W1-T7: dedup by client_sample_id)
-  client_sample_id String        @db.Uuid
+  client_sample_id String
   /// Monotonic counter; an older seq never overwrites a newer sample (W1-T7)
   seq              Int
   lat              Float
