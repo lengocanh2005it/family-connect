@@ -6,7 +6,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,31 +28,39 @@ class HomeTemplateTest {
     }
 
     @Test fun messagesDismissAndReopen() {
-        compose.onNodeWithContentDescription("Tin nhắn").performClick()
+        var originalMap: org.maplibre.android.maps.MapView? = null
+        compose.runOnIdle { originalMap = compose.activity.window.decorView.findViewWithTag("home-map") }
+        org.junit.Assert.assertNotNull(originalMap)
+        compose.onNodeWithText("© OpenMapTiles · © OpenStreetMap contributors").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Messages").performClick()
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
         compose.onNodeWithText("Lorem ipsum 01").assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("connect").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Tin nhắn").performClick()
+        compose.runOnIdle {
+            org.junit.Assert.assertSame(originalMap, compose.activity.window.decorView.findViewWithTag("home-map"))
+        }
+        compose.onNodeWithContentDescription("Messages").performClick()
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
     }
 
     @Test fun createGroupKeepsFormButCannotSubmit() {
-        compose.onNodeWithContentDescription("Tin nhắn").performClick()
-        compose.onNodeWithContentDescription("Thêm liên hệ").performClick()
-        compose.onNodeWithText("Tạo nhóm").performClick()
-        compose.onNodeWithContentDescription("Tên nhóm *").performTextInput("Family")
+        compose.onNodeWithContentDescription("Messages").performClick()
+        compose.onNodeWithContentDescription("Add contact").performClick()
+        compose.onNodeWithText("Create group").performClick()
+        compose.onNodeWithContentDescription("Group name *").performTextInput("Family")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithText("Tạo nhóm · 1 thành viên").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Quay lại").performClick()
-        compose.onNodeWithText("Kết nối mới").assertIsDisplayed()
+        compose.onNodeWithTag("page-list").performScrollToNode(hasText("Create group · 1 member"))
+        compose.onNodeWithText("Create group · 1 member").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("New connection").assertIsDisplayed()
     }
 
     @Test fun cameraBackReturnsToFeed() {
-        compose.onNodeWithContentDescription("Bản tin").performClick()
-        compose.onNodeWithContentDescription("Đăng bài viết").performClick()
+        compose.onNodeWithContentDescription("Feed").performClick()
+        compose.onNodeWithContentDescription("Create post").performClick()
         androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithText("Bản tin").assertIsDisplayed()
+        compose.onNodeWithText("Feed").assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("connect").assertIsDisplayed()
     }

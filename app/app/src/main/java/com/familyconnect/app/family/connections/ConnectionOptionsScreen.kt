@@ -13,7 +13,7 @@ import com.familyconnect.app.common.components.AppScreenLayout
 internal fun ConnectionOptionsScreen(vm: ConnectionOptionsViewModel, onBack: () -> Unit, onCreateGroup: () -> Unit, onScanQR: () -> Unit) {
     AppScreenLayout(vm.title, onBack) {
         item { Text(vm.description, style = MaterialTheme.typography.headlineSmall) }
-        item { AppActionCard(Lucide.Users, "Tạo nhóm", "Lorem ipsum dolor sit amet, consectetur adipiscing elit.", onCreateGroup) }
-        item { AppActionCard(Lucide.QrCode, "Kết nối qua QR", "Lorem ipsum dolor sit amet, consectetur adipiscing elit.", onScanQR) }
+        item { AppActionCard(Lucide.Users, "Create group", "Lorem ipsum dolor sit amet, consectetur adipiscing elit.", onCreateGroup) }
+        item { AppActionCard(Lucide.QrCode, "Connect via QR", "Lorem ipsum dolor sit amet, consectetur adipiscing elit.", onScanQR) }
     }
 }

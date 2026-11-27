@@ -146,7 +146,7 @@ with Empty, clear the form, or report success.
 
 ### Runnable state template
 
-In a debug build, open **map → Cài đặt → Màn mẫu trạng thái**. This adds a
+In a debug build, open **map → Settings → State demo**. This adds a
 separate destination; existing map, messages, chat, feed, capture and QR routes
 keep their behavior. The entry and destination are absent from release builds.
 
@@ -165,12 +165,12 @@ The implementation lives in
 
 Try these paths:
 
-1. Open the sample and tap **Tải lỗi tạm thời** first: loading ends, the initial
+1. Open the sample and tap **Load transient error** first: loading ends, the initial
    background stays visible, and the toast offers **Retry**. Retry requests the
    same scenario and recovers to Lorem ipsum content.
-2. With content visible, tap **Tải lỗi tạm thời** again: the content remains
+2. With content visible, tap **Load transient error** again: the content remains
    behind the error toast. Retry shows loading over that content and recovers.
-3. Tap **Tải Empty** to show the example's own empty view, then **Tải Content**
+3. Tap **Load empty** to show the example's own empty view, then **Load content**
    to restore content. Toolbar Back returns to Settings, then to the map.
 
 The fake delays each request by 600 ms. Its transient-error scenario alternates

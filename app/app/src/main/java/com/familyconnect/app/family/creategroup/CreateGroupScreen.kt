@@ -21,15 +21,15 @@ internal fun CreateGroupScreen(vm: CreateGroupViewModel, onBack: () -> Unit) {
     val name by vm.name.collectAsStateWithLifecycle()
     val description by vm.description.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
-    AppScreenLayout("Tạo nhóm", onBack) {
+    AppScreenLayout("Create group", onBack) {
         item {
-            Text("Một nhóm mới,\nthêm nhiều kết nối.", style = MaterialTheme.typography.headlineSmall)
+            Text("A new group,\nmore connections.", style = MaterialTheme.typography.headlineSmall)
             Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        item { AppTextField(name, vm::updateName, "Tên nhóm *", Modifier.fillMaxWidth()) }
-        item { AppTextField(description, vm::updateDescription, "Mô tả nhóm", Modifier.fillMaxWidth(), singleLine = false, minLines = 2, maxLines = 4) }
+        item { AppTextField(name, vm::updateName, "Group name *", Modifier.fillMaxWidth()) }
+        item { AppTextField(description, vm::updateDescription, "Group description", Modifier.fillMaxWidth(), singleLine = false, minLines = 2, maxLines = 4) }
         item {
-            Text("Mời người đã liên lạc", style = MaterialTheme.typography.titleMedium)
+            Text("Invite your contacts", style = MaterialTheme.typography.titleMedium)
             Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", style = MaterialTheme.typography.bodySmall)
         }
         items(vm.contacts, key = { it.id }) { contact ->
@@ -44,9 +44,9 @@ internal fun CreateGroupScreen(vm: CreateGroupViewModel, onBack: () -> Unit) {
             }
         }
         item {
-            Text("Tạo nhóm hiện chưa khả dụng.", style = MaterialTheme.typography.bodySmall)
+            Text("Group creation is not available yet.", style = MaterialTheme.typography.bodySmall)
             AppButton(
-                text = "Tạo nhóm · ${selected.size + 1} thành viên",
+                text = "Create group · ${selected.size + 1} ${if (selected.isEmpty()) "member" else "members"}",
                 onClick = {},
                 enabled = false,
                 modifier = Modifier.fillMaxWidth(),

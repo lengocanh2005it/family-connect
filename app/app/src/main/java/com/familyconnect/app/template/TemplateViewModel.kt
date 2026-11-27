@@ -31,7 +31,7 @@ internal class TemplateViewModel @Inject constructor(
                 _state.value = previous
                 throw error
             } catch (_: Exception) {
-                _state.value = TemplateUiState.Error(previous, "Không thể tải dữ liệu. Hãy thử lại.")
+                _state.value = TemplateUiState.Error(previous, "Unable to load data. Please try again.")
             }
         }
     }

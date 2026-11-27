@@ -48,10 +48,10 @@ private fun AppChoiceChipPreview() {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AppChoiceChip(text = "Nhóm", selected = true, onClick = {})
-            AppChoiceChip(text = "Cá nhân", selected = false, onClick = {})
-            AppChoiceChip(text = "Đã chọn", selected = true, onClick = {}, enabled = false)
-            AppChoiceChip(text = "Không khả dụng", selected = false, onClick = {}, enabled = false)
+            AppChoiceChip(text = "Groups", selected = true, onClick = {})
+            AppChoiceChip(text = "Direct", selected = false, onClick = {})
+            AppChoiceChip(text = "Selected", selected = true, onClick = {}, enabled = false)
+            AppChoiceChip(text = "Unavailable", selected = false, onClick = {}, enabled = false)
         }
     }
 }
