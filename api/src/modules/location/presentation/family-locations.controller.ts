@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from "@nestjs/common";
+import { Controller, Get, Param, Req, UseGuards } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -6,13 +6,41 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
+import { JwtAuthGuard } from "../../../modules/auth/presentation/jwt-auth.guard.js";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
-import { FamilyLocationsResponseDto } from "./dto/family-locations-response.dto.js";
+import {
+  FamilyLocationsResponseDto,
+  MemberLocationDto,
+} from "./dto/family-locations-response.dto.js";
+import {
+  GetFamilyLocationsUseCase,
+  MemberLocationResult,
+} from "../application/get-family-locations.use-case.js";
+
+type AuthenticatedRequest = { userId: string };
+
+function toMemberDto(m: MemberLocationResult): MemberLocationDto {
+  const dto = new MemberLocationDto();
+  dto.userId = m.userId;
+  dto.shareId = m.shareId ?? "";
+  dto.lat = m.lat;
+  dto.lon = m.lon;
+  dto.accuracy = m.accuracy;
+  dto.capturedAt = m.capturedAt;
+  dto.receivedAt = m.receivedAt;
+  dto.freshness = m.freshness;
+  dto.accuracyLow = m.accuracyLow;
+  dto.batteryPct = m.batteryPct;
+  return dto;
+}
 
 @ApiTags("family-locations")
 @ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller("families")
 export class FamilyLocationsController {
+  constructor(private readonly getFamilyLocations: GetFamilyLocationsUseCase) {}
+
   /* GET /v1/families/:id/locations */
   @Get(":id/locations")
   @ApiOperation({ summary: "Get visible member locations for a family" })
@@ -28,16 +56,18 @@ export class FamilyLocationsController {
     type: ErrorResponseDto,
   })
   @ApiResponse({
-    status: 403,
-    description: "NOT_FAMILY_MEMBER.",
-    type: ErrorResponseDto,
-  })
-  @ApiResponse({
     status: 404,
-    description: "FAMILY_NOT_FOUND.",
+    description: "NOT_FOUND – caller is not a family member.",
     type: ErrorResponseDto,
   })
-  getFamilyLocations(@Param("id") _id: string): FamilyLocationsResponseDto {
-    throw new Error("Not implemented");
+  async getFamilyLocationsHandler(
+    @Req() req: AuthenticatedRequest,
+    @Param("id") id: string
+  ): Promise<FamilyLocationsResponseDto> {
+    const result = await this.getFamilyLocations.execute(req.userId, id);
+    const dto = new FamilyLocationsResponseDto();
+    dto.familyId = result.familyId;
+    dto.members = result.members.map(toMemberDto);
+    return dto;
   }
 }

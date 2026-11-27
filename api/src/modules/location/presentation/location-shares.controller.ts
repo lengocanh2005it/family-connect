@@ -26,6 +26,7 @@ import { ShareResponseDto } from "./dto/share-response.dto.js";
 import { UpdateShareDto } from "./dto/update-share.dto.js";
 import { StartShareUseCase } from "../application/start-share.use-case.js";
 import { StopShareUseCase } from "../application/stop-share.use-case.js";
+import { PublishLocationUseCase } from "../application/publish-location.use-case.js";
 import type { ShareRecord } from "../application/location-share.repository.js";
 
 type AuthenticatedRequest = { userId: string };
@@ -51,7 +52,8 @@ function toDto(record: ShareRecord): ShareResponseDto {
 export class LocationSharesController {
   constructor(
     private readonly startShare: StartShareUseCase,
-    private readonly stopShare: StopShareUseCase
+    private readonly stopShare: StopShareUseCase,
+    private readonly publishLocation: PublishLocationUseCase
   ) {}
 
   /* POST /v1/shares */
@@ -160,11 +162,23 @@ export class LocationSharesController {
     description: "SHARE_REVOKED / SHARE_EXPIRED.",
     type: ErrorResponseDto,
   })
-  publishLocation(
-    @Param("id") _id: string,
-    @Body() _dto: PublishLocationDto
-  ): void {
-    throw new Error("Not implemented");
+  async publishLocationHandler(
+    @Req() req: AuthenticatedRequest,
+    @Param("id") id: string,
+    @Body() dto: PublishLocationDto
+  ): Promise<void> {
+    // Returns null (stale/dedup) or SampleRecord; either way response is 204.
+    await this.publishLocation.execute({
+      callerId: req.userId,
+      shareId: id,
+      clientSampleId: dto.sampleId,
+      seq: dto.seq,
+      lat: dto.lat,
+      lon: dto.lon,
+      accuracyM: dto.accuracy,
+      capturedAt: dto.capturedAt,
+      batteryPct: dto.batteryPct,
+    });
   }
 
   /* POST /v1/shares/:id/stop */

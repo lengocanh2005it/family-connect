@@ -6,6 +6,8 @@ import { FamilyLocationsController } from "./presentation/family-locations.contr
 import { LocationSharesController } from "./presentation/location-shares.controller.js";
 import { StartShareUseCase } from "./application/start-share.use-case.js";
 import { StopShareUseCase } from "./application/stop-share.use-case.js";
+import { PublishLocationUseCase } from "./application/publish-location.use-case.js";
+import { GetFamilyLocationsUseCase } from "./application/get-family-locations.use-case.js";
 import { LocationShareRepository } from "./application/location-share.repository.js";
 import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-share.repository.js";
 
@@ -28,6 +30,8 @@ import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-
   providers: [
     StartShareUseCase,
     StopShareUseCase,
+    PublishLocationUseCase,
+    GetFamilyLocationsUseCase,
     {
       provide: LocationShareRepository,
       useClass: PrismaLocationShareRepository,
