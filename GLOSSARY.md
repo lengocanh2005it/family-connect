@@ -23,7 +23,7 @@ A family member with the OWNER role.
 _Avoid_: admin, creator
 
 **Family Membership**:
-The authoritative relationship between a profile and a family.
+The authoritative relationship between a profile and a family. An active membership grants access as a family member within the scope of that role, and an inactive membership grants no such access.
 _Avoid_: access, permission, linkage
 
 **Family Invite**:

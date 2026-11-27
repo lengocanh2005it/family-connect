@@ -8,6 +8,6 @@ import { PrismaTransactionRunner } from "./prisma-transaction.runner.js";
     PrismaService,
     { provide: TransactionRunner, useClass: PrismaTransactionRunner },
   ],
-  exports: [TransactionRunner],
+  exports: [PrismaService, TransactionRunner],
 })
 export class PrismaModule {}

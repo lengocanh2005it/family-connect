@@ -1,0 +1,20 @@
+import { Module } from "@nestjs/common";
+import { AuthModule } from "../auth/auth.module.js";
+import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
+import { FamilyAccessPolicy } from "./application/family-access.policy.js";
+import { FamilyRepository } from "./application/family.repository.js";
+import { GetFamilyUseCase } from "./application/get-family.use-case.js";
+import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
+import { FamilyController } from "./presentation/family.controller.js";
+
+@Module({
+  imports: [AuthModule, PrismaModule],
+  controllers: [FamilyController],
+  providers: [
+    FamilyAccessPolicy,
+    GetFamilyUseCase,
+    { provide: FamilyRepository, useClass: PrismaFamilyRepository },
+  ],
+  exports: [FamilyAccessPolicy],
+})
+export class FamilyModule {}
