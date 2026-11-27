@@ -73,6 +73,7 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | Endpoint | Caller | Input | Invariant |
 |---|---|---|---|
 | `POST /families` | Auth user | name, requestId | One request never produces a duplicate family |
+| `GET /families/:id` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with `{ id, name }`. Missing or invalid credentials return `401`. A malformed UUID from an authenticated caller returns `400`. |
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
 | `POST /invites/claim` | Member | token | Atomic join (transaction), resistant to replay/race |
 | `POST /invites/preview` | Auth user | token | Returns family name, inviter and expiry only for a valid invite; token in the body, never logged; rate limited |
@@ -86,6 +87,8 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `PATCH /shares/:id` | Share owner | visibility/recipients | Revokes access immediately on the server |
 | `PUT /families/:id/members/me/status` | Family member | text, emoji?, ttl | Sets only the caller's own status; the server computes `status_expires_at` |
 | `DELETE /families/:id/members/me/status` | Family member | — | Idempotent clear of the caller's own status |
+
+For `GET /families/:id` (`W1-N5`), the use case calls the Family module's `FamilyAccessPolicy` with the Profile ID from the verified JWT. A single query both checks for `ACTIVE` membership and reads the Family summary. An absent Family, absent membership or `INACTIVE` membership all return `404` with `{"code":"NOT_FOUND","message":"Not found"}`. The E2E regression test reads the same Family with the same JWT before and after changing the test membership to `INACTIVE`, and verifies the transition from `200` to that `404` response.
 
 **Architecture note:** there is no RLS. Authorization lives entirely in the NestJS layer (use case + `FamilyAccessPolicy`, see [Section 6.6](06-technical-architecture.md)), so every location/moment/chat query must filter by membership in code, and every endpoint needs a cross-family test. Sensitive business writes run inside a Prisma transaction. Secrets (JWT secret, DB URL, Firebase key) live only on the server and never go into the APK. Even if a UUID leaks, data that does not belong to the caller's family must still be unreadable.
 
