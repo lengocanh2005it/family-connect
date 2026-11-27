@@ -1,12 +1,9 @@
 import type { Type } from "@nestjs/common";
 import { getSchemaPath } from "@nestjs/swagger";
 import type {
-  ContentObject,
   OperationObject,
   ParameterObject,
-  PathItemObject,
   PathsObject,
-  ResponseObject,
 } from "@nestjs/swagger";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
 import {
@@ -26,10 +23,7 @@ export const authOpenApiModels = [
   ErrorResponseDto,
 ];
 
-function jsonContent(
-  model: Type<unknown>,
-  example?: ErrorResponseDto
-): ContentObject {
+function jsonContent(model: Type<unknown>, example?: ErrorResponseDto) {
   return {
     "application/json": {
       schema: { $ref: getSchemaPath(model) },
@@ -38,16 +32,15 @@ function jsonContent(
   };
 }
 
-function errorResponse(
-  description: string,
-  code: string,
-  message: string
-): ResponseObject {
+function errorResponse(description: string, code: string, message: string) {
   return {
     description,
     content: jsonContent(ErrorResponseDto, { code, message }),
   };
 }
+
+const unauthorized = (description: string) =>
+  errorResponse(description, "UNAUTHORIZED", "Unauthorized");
 
 const invalidInput = errorResponse(
   "The request body is invalid.",
@@ -67,21 +60,20 @@ const clientVersionHeaders: ParameterObject[] = [
   {
     name: "X-Client-Platform",
     in: "header",
+    required: true,
     description: "Android clients send android.",
     schema: { type: "string", enum: ["android"] },
   },
   {
     name: "X-Client-Version",
     in: "header",
+    required: true,
     description: "Android clients send their versionName.",
     schema: { type: "string", example: "1.0.0" },
   },
 ];
 
-function authPost(
-  model: Type<unknown>,
-  operation: OperationObject
-): PathItemObject {
+function authPost(model: Type<unknown>, operation: OperationObject) {
   return {
     post: {
       ...operation,
@@ -120,11 +112,7 @@ export const authOpenApiPaths = {
       "Each login starts an independent Auth Session with a fixed 30-day deadline.",
     responses: {
       200: issuedTokens,
-      401: errorResponse(
-        "The email is unknown or the password is incorrect.",
-        "UNAUTHORIZED",
-        "Unauthorized"
-      ),
+      401: unauthorized("The email is unknown or the password is incorrect."),
       426: upgradeRequired,
     },
   }),
@@ -135,10 +123,8 @@ export const authOpenApiPaths = {
       "A refresh token can be exchanged once. The server stores only its hash. Refresh preserves the session deadline and works after the access token expires. This route is exempt from the minimum Android version check.",
     responses: {
       200: issuedTokens,
-      401: errorResponse(
-        "The refresh token is invalid, expired, rotated, or revoked. After a rejected retry, clear both stored tokens and open sign-in.",
-        "UNAUTHORIZED",
-        "Unauthorized"
+      401: unauthorized(
+        "The refresh token is invalid, expired, rotated, or revoked. After a rejected retry, clear both stored tokens and open sign-in."
       ),
     },
   }),

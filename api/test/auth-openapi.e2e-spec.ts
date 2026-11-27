@@ -8,6 +8,13 @@ import { configureApp } from "../src/configure-app.js";
 import { createApiDocument } from "../src/configure-swagger.js";
 import { HealthController } from "../src/health.controller.js";
 
+function expectJsonSchema(body: unknown, model: string) {
+  expect(body).toHaveProperty(
+    "content.application/json.schema.$ref",
+    `#/components/schemas/${model}`
+  );
+}
+
 describe("Auth OpenAPI", () => {
   let app: NestFastifyApplication;
   let document: OpenAPIObject;
@@ -24,9 +31,7 @@ describe("Auth OpenAPI", () => {
     document = createApiDocument(app);
   });
 
-  afterAll(async () => {
-    await app?.close();
-  });
+  afterAll(() => app?.close());
 
   it.each([
     ["register", "RegisterRequestDto", ["201", "400", "409", "426"]],
@@ -38,25 +43,19 @@ describe("Auth OpenAPI", () => {
     expect(operation).toMatchObject({
       security: [],
       parameters: [
-        { name: "X-Client-Platform", in: "header" },
-        { name: "X-Client-Version", in: "header" },
+        { name: "X-Client-Platform", in: "header", required: true },
+        { name: "X-Client-Version", in: "header", required: true },
       ],
-      requestBody: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: { $ref: `#/components/schemas/${requestModel}` },
-          },
-        },
-      },
+      requestBody: { required: true },
     });
+    expectJsonSchema(operation?.requestBody, requestModel);
     expect(Object.keys(operation?.responses ?? {})).toEqual(statuses);
   });
 
   it("defines the input fields and the two success response schemas", () => {
     const schemas = document.components?.schemas;
     expect(schemas?.RegisterRequestDto).toMatchObject({
-      required: expect.arrayContaining(["email", "password", "displayName"]),
+      required: ["email", "password", "displayName"],
       properties: {
         email: { type: "string" },
         password: {
@@ -69,7 +68,7 @@ describe("Auth OpenAPI", () => {
       },
     });
     expect(schemas?.LoginRequestDto).toMatchObject({
-      required: expect.arrayContaining(["email", "password"]),
+      required: ["email", "password"],
       properties: { password: { type: "string", writeOnly: true } },
     });
     for (const schema of ["RegisterRequestDto", "LoginRequestDto"]) {
@@ -82,37 +81,23 @@ describe("Auth OpenAPI", () => {
       required: ["id"],
       properties: { id: { type: "string", format: "uuid" } },
     });
-    expect(
-      document.paths["/v1/auth/register"]?.post?.responses["201"]
-    ).toMatchObject({
-      content: {
-        "application/json": {
-          schema: { $ref: "#/components/schemas/RegisteredProfileDto" },
-        },
-      },
-    });
     expect(schemas?.AuthTokensDto).toMatchObject({
-      required: expect.arrayContaining([
-        "accessToken",
-        "refreshToken",
-        "expiresIn",
-      ]),
+      required: ["accessToken", "refreshToken", "expiresIn"],
       properties: {
         accessToken: { type: "string" },
         refreshToken: { type: "string" },
         expiresIn: { type: "integer", maximum: 900 },
       },
     });
-    for (const route of ["login", "refresh"]) {
-      expect(
-        document.paths[`/v1/auth/${route}`]?.post?.responses["200"]
-      ).toMatchObject({
-        content: {
-          "application/json": {
-            schema: { $ref: "#/components/schemas/AuthTokensDto" },
-          },
-        },
-      });
+    for (const [route, status, model] of [
+      ["register", "201", "RegisteredProfileDto"],
+      ["login", "200", "AuthTokensDto"],
+      ["refresh", "200", "AuthTokensDto"],
+    ] as const) {
+      expectJsonSchema(
+        document.paths[`/v1/auth/${route}`]?.post?.responses[status],
+        model
+      );
     }
     expect(
       document.paths["/v1/auth/logout"]?.post?.responses["204"]
@@ -127,15 +112,12 @@ describe("Auth OpenAPI", () => {
     ["login", "401", "UNAUTHORIZED"],
     ["refresh", "401", "UNAUTHORIZED"],
   ])("shows the shared error envelope for %s %s", (route, status, code) => {
-    expect(
-      document.paths[`/v1/auth/${route}`]?.post?.responses[status]
-    ).toMatchObject({
-      content: {
-        "application/json": {
-          schema: { $ref: "#/components/schemas/ErrorResponseDto" },
-          example: { code, message: expect.any(String) },
-        },
-      },
+    const response =
+      document.paths[`/v1/auth/${route}`]?.post?.responses[status];
+    expectJsonSchema(response, "ErrorResponseDto");
+    expect(response).toHaveProperty("content.application/json.example", {
+      code,
+      message: expect.any(String),
     });
   });
 });

@@ -10,10 +10,7 @@ export function createApiDocument(app: INestApplication) {
     .setTitle("FamilyConnect API")
     .setVersion("0.1")
     .addBearerAuth()
-    .addTag(
-      "auth",
-      "Auth contract for Android integration. Runtime handlers are implemented in W1-N4."
-    )
+    .addTag("auth", "Android Auth contract. Handlers follow in W1-N4.")
     .build();
   const document = SwaggerModule.createDocument(app, config, {
     extraModels: authOpenApiModels,
