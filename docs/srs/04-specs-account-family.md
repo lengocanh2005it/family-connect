@@ -9,11 +9,13 @@
 
 **Purpose:** one account that is used for every action inside the family.
 
-**Main flow:** (1) Register with email/password; (2) verify/log in; (3) edit name and avatar; (4) keep the session alive; (5) log out.
+**Main flow:** (1) Register with email, password, and display name. (2) Sign in. (3) Edit name and avatar. (4) Keep the Auth Session alive. (5) Log out.
 
-**Exceptions:** duplicate email, wrong password, unverified account, expired session, network error.
+For the internal demo, a Profile can sign in as soon as registration succeeds. Email verification is required before opening registration to the public.
 
-**Done when:** a logged-out account cannot read group data; a profile can only be edited by its owner.
+**Exceptions:** duplicate email, wrong password, expired Auth Session, network error.
+
+**Done when:** Each Auth Session can end independently. Once logout succeeds, the API rejects the session's credentials for reading Family data and refreshing tokens. Only the owner can edit a Profile.
 
 ## F02 — Family Creation & Member Management (P0)
 
