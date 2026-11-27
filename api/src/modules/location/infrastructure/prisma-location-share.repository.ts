@@ -129,12 +129,23 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       });
       return mapRecord(raw);
     } catch (err: unknown) {
-      // Prisma unique constraint violation → command_id already exists
+      // Prisma unique constraint violation → command_id already exists (P2002)
+      // OR recipient unique key violation (also P2002) if recipients contained
+      // duplicates that slipped through validation.  Map both to COMMAND_ID_CONFLICT
+      // only when the violated constraint is on command_id; otherwise re-throw.
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === "P2002"
       ) {
-        throw new Error("COMMAND_ID_CONFLICT");
+        const fields = err.meta?.["target"];
+        // If the conflict is on command_id, signal the use-case to re-fetch.
+        // Any other constraint violation (e.g. recipient PK) is re-thrown as-is.
+        if (
+          Array.isArray(fields) &&
+          (fields as string[]).includes("command_id")
+        ) {
+          throw new Error("COMMAND_ID_CONFLICT");
+        }
       }
       throw err;
     }
@@ -146,12 +157,32 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     tx?: TransactionContext
   ): Promise<ShareRecord> {
     const client = asTx(tx, this.prisma);
-    const raw = await (client as PrismaTx).locationShare.update({
-      where: { id: shareId },
+    // Atomic conditional update: only transition ACTIVE → STOPPED.
+    // updateMany with a state filter returns a count; if count === 0 the share
+    // was already stopped/expired and we return the current record unchanged,
+    // preserving the original revokedAt (idempotency contract).
+    const { count } = await (client as PrismaTx).locationShare.updateMany({
+      where: { id: shareId, state: "ACTIVE" },
       data: { state: "STOPPED", revoked_at: revokedAt },
+    });
+
+    if (count === 0) {
+      // Already stopped/expired – return the current record (no mutation).
+      const current = await (
+        client as PrismaTx
+      ).locationShare.findUniqueOrThrow({
+        where: { id: shareId },
+        select: SHARE_SELECT,
+      });
+      return mapRecord(current);
+    }
+
+    // Fetch the freshly updated record to return consistent data.
+    const updated = await (client as PrismaTx).locationShare.findUniqueOrThrow({
+      where: { id: shareId },
       select: SHARE_SELECT,
     });
-    return mapRecord(raw);
+    return mapRecord(updated);
   }
 
   async listActiveFamilyMembers(

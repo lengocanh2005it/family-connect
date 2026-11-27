@@ -281,4 +281,81 @@ describe("StartShareUseCase", () => {
       })
     ).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  // ── Security: race-condition where winning insert belongs to another user ──
+
+  it("throws NotFoundError when COMMAND_ID_CONFLICT race resolves to a different user's record", async () => {
+    // Scenario: two different users race the same commandId.
+    // User A wins the INSERT; user B's INSERT fails with COMMAND_ID_CONFLICT.
+    // On re-fetch, B must receive 404, not A's share details.
+    const userARecord = {
+      id: "user-a-share",
+      familyId: FAMILY_ID,
+      ownerUserId: "user-a", // different from CALLER_ID (user B)
+      state: "ACTIVE" as const,
+      visibilityMode: "FAMILY" as const,
+      commandId: "cmd-cross-user-race",
+      startedAt: NOW,
+      expiresAt: new Date(NOW.getTime() + 30 * 60 * 1_000),
+      revokedAt: null,
+      recipients: [],
+    };
+
+    let findCalled = 0;
+    const racingRepo = new (class extends FakeLocationShareRepository {
+      override findByCommandId(cmd: string) {
+        // First call (pre-create check): appears not to exist yet for user B
+        if (cmd === "cmd-cross-user-race" && findCalled++ === 0) {
+          return Promise.resolve(null);
+        }
+        // Second call (post-CONFLICT re-fetch): returns user A's record
+        return super.findByCommandId(cmd);
+      }
+    })();
+
+    racingRepo.addFamilyMember(FAMILY_ID, CALLER_ID);
+    // Pre-seed user A's record (the race winner)
+    racingRepo._seed(userARecord);
+
+    const { familyRepo: fr, familyAccess: fa } = buildFakeAccessPolicy();
+    fr.addMember(FAMILY_ID, CALLER_ID);
+
+    const racingUseCase = new StartShareUseCase(
+      clock,
+      new FakeIdGenerator(),
+      fa,
+      racingRepo
+    );
+
+    // User B (CALLER_ID) should get 404, not user A's share
+    await expect(
+      racingUseCase.execute({
+        callerId: CALLER_ID, // user B
+        familyId: FAMILY_ID,
+        expiresAt: expiresAtIn(30 * 60 * 1_000),
+        commandId: "cmd-cross-user-race",
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  // ── Deduplication: duplicate recipients in input ───────────────────────
+
+  it("deduplicates recipient IDs before persisting (no duplicate rows)", async () => {
+    const result = await useCase.execute({
+      callerId: CALLER_ID,
+      familyId: FAMILY_ID,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
+      commandId: "cmd-dedup-recipients",
+      // MEMBER_A appears twice
+      recipients: [MEMBER_A, MEMBER_B, MEMBER_A],
+    });
+
+    expect(result.visibilityMode).toBe("RECIPIENTS");
+    // Should contain each member exactly once
+    expect(result.recipients).toHaveLength(2);
+    expect(new Set(result.recipients).size).toBe(2);
+    expect(result.recipients).toEqual(
+      expect.arrayContaining([MEMBER_A, MEMBER_B])
+    );
+  });
 });

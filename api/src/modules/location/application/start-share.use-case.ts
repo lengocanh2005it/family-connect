@@ -91,7 +91,8 @@ export class StartShareUseCase {
         );
       }
 
-      resolvedRecipients = cmd.recipients;
+      // Deduplicate to prevent duplicate (share_id, recipient_user_id) rows on insert.
+      resolvedRecipients = [...new Set(cmd.recipients)];
     }
 
     // ── 4. Duration cap ────────────────────────────────────────────────────
@@ -115,10 +116,17 @@ export class StartShareUseCase {
     } catch (err: unknown) {
       // Race condition: another concurrent request already inserted the same
       // commandId between our findByCommandId and the create call.
-      // Re-fetch the existing record and return it (idempotent response).
+      // Apply the SAME ownership check as the non-race path: if the winning
+      // insert belongs to a different user (two users racing the same commandId),
+      // return 404 rather than leaking the other user's share.
       if (err instanceof Error && err.message === "COMMAND_ID_CONFLICT") {
         const raced = await this.shares.findByCommandId(cmd.commandId);
-        if (raced) return raced;
+        if (raced) {
+          if (raced.ownerUserId !== cmd.callerId) {
+            throw new NotFoundError("Not found");
+          }
+          return raced;
+        }
       }
       throw err;
     }
