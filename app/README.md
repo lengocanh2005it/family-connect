@@ -79,3 +79,62 @@ Existing instrumented tests live in `app/src/androidTest/java/`:
 - `FeatureViewModelTest`: form restoration and clearing the captured photo on Back.
 
 These tests do not launch or operate the external camera application.
+<<<<<<< Updated upstream
+=======
+
+## Location permission onboarding
+
+**Get location** explains foreground location access before the Android prompt.
+Both Precise and Approximate are accepted. Pressing the active location button
+turns it off, cancels pending work and removes the device marker and accuracy;
+press **Get location** again for a new fix. This does not revoke OS permission. Denying access leaves Chat and
+Moments available; permanent denial offers **Open Settings** only on tap.
+Returning from Settings refreshes the permission without reopening Settings or
+requesting access again. Revocation clears the device location marker and
+cancels pending location work. No background location permission is requested.
+
+## Map: MapLibre + OpenFreeMap (no API key)
+
+Home uses MapLibre Native OpenGL with OpenFreeMap vector tiles, based on
+OpenStreetMap/OpenMapTiles. No API key, registration or billing account is
+required for the public map service. GPS still uses Play services Location
+independently of the map renderer and does not require a Google Maps key.
+
+The local pastel style is `app/src/main/res/raw/osm_style.json`: cream land,
+mint parks, pale blue water, soft roads and soft blue-gray buildings (`#B8C5D1`). It includes local
+street/place names and prefers `name:vi` where present. Noto Sans glyphs are
+served by OpenFreeMap. Source tiles run through z14 and are overzoomed for
+closer views.
+
+### 2D / 3D buildings
+
+The **3D** chip beside **Lấy vị trí** toggles building extrusion and camera tilt
+(50 degrees in 3D, zero in 2D). It retains the current map center, zoom and bearing.
+The selected mode and camera survive navigation/rotation within the current
+Home ViewModel; they are not persisted after process death.
+
+Buildings appear from zoom 14 and grow to their source height by zoom 15.
+Heights/base use `render_height` and `render_min_height`; `hide_3d` features are
+excluded. Heights can be estimates in upstream map data, not surveyed values.
+No arbitrary height is assigned when height data is missing. This is extruded
+building geometry, not photorealistic meshes or 3D terrain. The standard location
+marker and blue accuracy area remain unchanged.
+
+The initial camera shows central Ho Chi Minh City at street scale to make the
+building mode visible, without implying it is the user's current location.
+Press **Lấy vị trí** for a foreground fix and to center on the device.
+
+The app uses an identifiable HTTP User-Agent and caches map responses respecting
+server headers. It keeps one map behind the Messages sheet. Attribution is
+visible at the bottom; preserve both OpenMapTiles and OpenStreetMap credit when
+editing styles. Public map hosting is best effort and does not provide an SLA.
+
+- Provider: https://openfreemap.org/
+- Integration: https://openfreemap.org/quick_start/
+- Attribution: https://openfreemap.org/#attribution
+- Building rendering: https://maplibre.org/maplibre-native/android/examples/styling/building-layer/
+- SDK release: https://github.com/maplibre/maplibre-native/releases/tag/android-v13.5.4
+
+OpenGL is used for compatibility across the team's devices. Offline downloads
+are not implemented; consult the provider's current terms before adding them.
+>>>>>>> Stashed changes

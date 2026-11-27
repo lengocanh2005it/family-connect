@@ -34,10 +34,17 @@ class TemplateScreenTest {
         awaitText("Chưa có dữ liệu mẫu.")
         compose.onNodeWithText("Tải Content").performClick()
         awaitText("Consectetur adipiscing elit.")
+<<<<<<< Updated upstream
         compose.onNodeWithContentDescription("Quay lại").performClick()
         awaitText("Quyền riêng tư")
         compose.onNodeWithContentDescription("Quay lại").performClick()
         awaitText("connect")
+=======
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitText("Privacy")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitUntil(5_000) { compose.onNodeWithContentDescription("Settings").isDisplayed() }
+>>>>>>> Stashed changes
     }
 
     private fun awaitText(text: String) {
