@@ -1,0 +1,9 @@
+{
+  "rootDir": ".",
+  "testRegex": ".integration-spec.ts$",
+  "preset": "ts-jest/presets/default-esm",
+  "extensionsToTreatAsEsm": [".ts"],
+  "moduleNameMapper": { "^(\\.{1,2}/.*)\\.js$": "$1" },
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "testEnvironment": "node"
+}

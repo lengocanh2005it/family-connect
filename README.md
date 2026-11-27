@@ -53,7 +53,7 @@ bun install
 bun run start:dev     # http://localhost:3000, Swagger UI at /docs
 ```
 
-Other scripts: `bun run build`, `bun run lint` (includes the architecture boundary rules), `bun run test:e2e`.
+Other scripts: `bun run build`, `bun run lint` (includes the architecture boundary rules), `bun run test:e2e`, `bun run prisma:generate`, `bun run db:migrate` (requires `DATABASE_URL`).
 
 The API is native ESM (`"type": "module"`), so relative imports in `api/src` and `api/test` must end in `.js`, for example `import { AppModule } from './app.module.js'`. Jest runs in ESM mode through `node --experimental-vm-modules`, which prints an experimental warning.
 

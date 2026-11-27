@@ -1,4 +1,3 @@
-import { ValidationPipe, VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {
   FastifyAdapter,
@@ -6,22 +5,22 @@ import {
 } from "@nestjs/platform-fastify";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module.js";
+import { configureApp } from "./configure-app.js";
+import { requireEnv } from "./infrastructure/config/require-env.js";
 import { useRealtimeAdapter } from "./modules/realtime/realtime.setup.js";
 
 async function bootstrap() {
+  requireEnv("DATABASE_URL");
+
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter()
   );
 
-  // Business endpoints are served under /v1 (see docs/srs/06-api-versioning.md). /health is version-neutral.
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
+  configureApp(app);
 
   // WebSocket hints at /v1/realtime; the JWT is checked during the handshake.
   useRealtimeAdapter(app);
-
-  // Tolerant reader: strip unknown properties instead of rejecting, so newer clients keep working.
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
   const config = new DocumentBuilder()
     .setTitle("FamilyConnect API")
