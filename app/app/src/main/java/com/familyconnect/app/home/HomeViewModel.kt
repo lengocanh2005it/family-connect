@@ -55,7 +55,6 @@ internal class HomeViewModel @Inject constructor(
     }
 
     fun updateLocationPermission(precise: Boolean, approximate: Boolean) {
-        // Nothing to turn off; keep the status (e.g. the denial message shown before ON_RESUME).
         if (!_isLocationEnabled.value) return
         if ((!precise && !approximate) || (requestedPreciseLocation && !precise)) {
             turnOffLocation()
@@ -71,6 +70,9 @@ internal class HomeViewModel @Inject constructor(
     }
 
     fun cancelLocationRequest() {
+        if (locationJob?.isActive == true) {
+            _isLocationEnabled.value = _location.value != null
+        }
         locationJob?.cancel()
         locationJob = null
         if (_locationStatus.value == "Getting location…") _locationStatus.value = null
