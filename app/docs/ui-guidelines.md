@@ -12,7 +12,7 @@ FamilyConnect uses **light mode only**, including when Android is set to dark mo
 | Default text and surface content | `#262626` | `onBackground`, `onSurface` |
 | Supporting text and icons | `#666660` | `onSurfaceVariant` |
 
-- Use the shared `FamilyConnectTheme` in `app/app/src/main/java/com/familyconnect/app/core/ui/Theme.kt`. Screens use `MaterialTheme.colorScheme` instead of repeating hex values.
+- Use the shared `FamilyConnectTheme` in `app/app/src/main/java/com/familyconnect/app/ui/theme/Theme.kt`. Screens use `MaterialTheme.colorScheme` instead of repeating hex values.
 - The root `Surface` paints the app background and provides the default content color. Components with their own semantic colors, such as buttons and errors, retain their Material 3 color roles.
 - The Android window background matches the app background, and automatic force-dark is disabled in `app/app/src/main/res/values/themes.xml`.
 - `MainActivity.kt` enables edge-to-edge drawing with dark system-bar icons for the
@@ -53,11 +53,11 @@ See the [Button Usage Guide](button-usage.md),
 [Dialog Usage Guide](dialog-usage.md), and [Top Toast Guide](toast-usage.md)
 for usage and code examples.
 
-Reusable UI lives in `app/app/src/main/java/com/familyconnect/app/common/`.
-`core/ui/Theme.kt` remains the single entry point for colors and SF Pro typography.
+Reusable UI lives in `app/app/src/main/java/com/familyconnect/app/ui/`.
+`ui/common/theme/Theme.kt` remains the single entry point for colors and SF Pro typography.
 
 All UI views/components whose names start with `App` are common components.
-Place them in `common/components/` and reuse them across screens. Reserve the
+Place them in `ui/common/components/` and reuse them across screens. Reserve the
 `App` prefix for shared components; feature-specific views use feature names.
 
 | Location | API | Usage |

@@ -23,10 +23,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.model.AppButtonSize
-import com.familyconnect.app.model.AppButtonStyle
-import com.familyconnect.app.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.model.AppButtonSize
+import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.components.AppIconButton
 
 @Composable
 fun SaveAction(onSave: () -> Unit) {

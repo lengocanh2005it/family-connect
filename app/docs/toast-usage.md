@@ -16,9 +16,9 @@ host to each screen.
 
 ```kotlin
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.model.AppToastType
-import com.familyconnect.app.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 
 @Composable
 fun ToastExample() {
@@ -66,7 +66,7 @@ toast.show("Lorem ipsum dolor sit amet.", AppToastType.Info)
 
 All types have a filled surface with **no border, shadow or gradient**. They use
 shared 12 dp corners, SF Pro typography and Lucide icons. Semantic colors live in
-`common/theme/ (`AppSpacing.kt`, `AppShapes.kt`, `AppToastColors.kt`)`; error and neutral colors come from `MaterialTheme`.
+`ui/common/theme/ (`AppSpacing.kt`, `AppShapes.kt`, `AppToastColors.kt`)`; error and neutral colors come from `MaterialTheme`.
 Do not hardcode alternative colors in feature screens.
 
 Use field validation for an input error, an inline state for a persistent issue,
@@ -79,11 +79,11 @@ critical information must remain available in the screen after it disappears.
 
 ```kotlin
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.model.AppToastAction
-import com.familyconnect.app.model.AppToastDuration
-import com.familyconnect.app.model.AppToastType
-import com.familyconnect.app.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.model.AppToastAction
+import com.familyconnect.app.ui.common.model.AppToastDuration
+import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 
 @Composable
 fun RetryToastExample(onRetry: () -> Unit) {
@@ -208,7 +208,7 @@ cancellation. Do not show a loading toast and an overlay for the same operation.
 
 ```kotlin
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppLoadingOverlay
+import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 
 @Composable
 fun BlockingProgress(isSaving: Boolean) {
