@@ -58,7 +58,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     } else if (
       exception instanceof HttpException &&
       [413, 415].includes(exception.getStatus()) &&
-      (route?.startsWith("/v1/auth/") || route === "/v1/families")
+      (route?.startsWith("/v1/auth/") ||
+        route === "/v1/me" ||
+        route === "/v1/families")
     ) {
       // Fastify can reject request bodies before DTO validation runs.
       status = 400;

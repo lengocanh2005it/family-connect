@@ -61,11 +61,21 @@ const clientVersionHeaders: ParameterObject[] = [
   },
 ];
 
+export function ApiClientVersionHeaders() {
+  return applyDecorators(
+    ...clientVersionHeaders.map((header) => ApiHeader(header))
+  );
+}
+
+export function ApiUpgradeRequiredResponse() {
+  return ApiResponse({ status: 426, ...upgradeRequired });
+}
+
 export function ApiAuthContract() {
   return applyDecorators(
     ApiTags("auth"),
     ApiExtraModels(RegisteredProfileDto, AuthTokensDto, ErrorResponseDto),
-    ...clientVersionHeaders.map((header) => ApiHeader(header))
+    ApiClientVersionHeaders()
   );
 }
 

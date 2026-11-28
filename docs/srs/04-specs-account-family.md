@@ -9,13 +9,15 @@
 
 **Purpose:** one account that is used for every action inside the family.
 
-**Main flow:** (1) Register with email, password, and display name. (2) Sign in. (3) Edit name and avatar. (4) Keep the Auth Session alive. (5) Log out.
+**Main flow:** (1) Register with email, password, and display name. (2) Sign in. (3) View your Profile and edit your display name. (4) Keep the Auth Session alive. (5) Log out.
+
+W1-N7 treats the Profile email as read-only. Avatar upload is future work.
 
 For the internal demo, a Profile can sign in as soon as registration succeeds. Email verification is required before opening registration to the public.
 
 **Exceptions:** duplicate email, wrong password, expired Auth Session, network error.
 
-**Done when:** Each Auth Session can end independently. Once logout succeeds, the API rejects the session's credentials for reading Family data and refreshing tokens. Only the owner can edit a Profile.
+**Done when:** Each Auth Session can end independently. Once logout succeeds, the API rejects the session's credentials for reading Family data and refreshing tokens. The Profile endpoints let the signed-in caller view their own Profile and change its display name.
 
 ## F02 — Family Creation & Member Management (P0)
 

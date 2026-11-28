@@ -81,6 +81,8 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `POST /auth/login` | Unauthenticated client | `email`, `password` | Starts an Auth Session and returns `200` with `{ accessToken, refreshToken, expiresIn }`. Invalid credentials return `401 UNAUTHORIZED`. |
 | `POST /auth/refresh` | Refresh token holder | `refreshToken` | Rotates the refresh token and returns `200` with `{ accessToken, refreshToken, expiresIn }`. Invalid, expired, rotated, or revoked tokens return `401 UNAUTHORIZED`. |
 | `POST /auth/logout` | Refresh token holder | `refreshToken` | Ends that Auth Session and returns `204` with an empty body. A well-formed request also returns `204` if the token matches no session or the session has already ended. |
+| `GET /me` | Profile with an active Auth Session | — | Returns `200` with the caller's `{ id, email, displayName }`. |
+| `PATCH /me` | Profile with an active Auth Session | `displayName` | Updates the caller's display name and returns `200` with the updated `{ id, email, displayName }`. |
 | `POST /families` | Profile with an active Auth Session | `name`, `requestId` (UUID) | Returns `201 { id, name }` for creation or `200 { id, name }` for a valid retry. Creates the Family, active `OWNER` membership and request record in one transaction. |
 | `GET /families` | Profile with an active Auth Session | — | Returns `200` with an array of `{ id, name, role }` for the caller's active memberships, newest joined first. An empty result is `[]`. |
 | `GET /families/:id` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with `{ id, name }`. Missing or invalid credentials return `401`. A malformed UUID from an authenticated caller returns `400`. |
@@ -108,6 +110,10 @@ The server encodes 32 cryptographically random bytes as an unpadded Base64URL re
 Each refresh token can be exchanged successfully once. Android replaces the stored pair after a successful refresh. A retry with the old token returns `401 UNAUTHORIZED` and leaves the current token valid. If Android missed the original response, it clears the stored pair and shows sign-in.
 
 A rotated refresh token still identifies its own Auth Session for logout. Once logout succeeds, the server immediately rejects that session's access and refresh credentials. See [ADR 0004](../adr/0004-end-auth-session-on-logout.md).
+
+The Profile routes (`W1-N7`) select the Profile ID from the verified access JWT and require an active Auth Session. Missing, invalid or revoked credentials return `401 UNAUTHORIZED`. Both routes follow the standard minimum-version check.
+
+`PATCH /me` requires a JSON body with a `displayName` that satisfies the registration rules, including trimming and accepting 1–60 characters after trimming. Missing or invalid names return `400 VALIDATION_FAILED`. Extra body fields such as `id` and `email` are stripped by the standard validation pipe. Only the display name is written. If two sessions update the same Profile, the last successful write determines the current name. Retrying the same name produces the same Profile state.
 
 For `GET /families/:id` (`W1-N5`), the use case calls the Family module's `FamilyAccessPolicy` with the Profile ID from the verified JWT. A single query both checks for `ACTIVE` membership and reads the Family summary. An absent Family, absent membership or `INACTIVE` membership all return `404` with `{"code":"NOT_FOUND","message":"Not found"}`. The E2E regression test reads the same Family with the same JWT before and after changing the test membership to `INACTIVE`, and verifies the transition from `200` to that `404` response.
 
