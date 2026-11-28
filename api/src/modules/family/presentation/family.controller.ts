@@ -154,8 +154,8 @@ export class FamilyController {
       throw new BadRequestException();
     }
     const { token, expiresAt } = await this.createInvite.execute(
-      familyId,
       request.userId,
+      familyId,
       body?.ttl
     );
     return { token, expiresAt: expiresAt.toISOString() };

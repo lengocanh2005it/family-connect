@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsInt, Max, Min, ValidateIf } from "class-validator";
+import { Allow } from "class-validator";
 import { familyInviteTtl } from "../../application/create-family-invite.use-case.js";
 
 export class CreateFamilyInviteDto {
@@ -10,11 +10,8 @@ export class CreateFamilyInviteDto {
     maximum: familyInviteTtl.max,
     default: familyInviteTtl.default,
   })
-  @ValidateIf((_object, value: unknown) => value !== undefined)
-  @IsInt()
-  @Min(familyInviteTtl.min)
-  @Max(familyInviteTtl.max)
-  ttl?: number;
+  @Allow()
+  ttl?: unknown;
 }
 
 export class FamilyInviteDto {

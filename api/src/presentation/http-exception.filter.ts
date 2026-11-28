@@ -12,11 +12,13 @@ import {
   GoneError,
   NotFoundError,
   UnauthorizedError,
+  ValidationError,
 } from "../shared/domain-error.js";
 import { AppUpdateRequiredError } from "./app-update-required.error.js";
 
 // Domain error classes keep their `code`; this map only supplies the HTTP status (docs/srs/06-technical-architecture.md 6.6).
 const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
+  [ValidationError, 400],
   [UnauthorizedError, 401],
   [ForbiddenError, 403],
   [NotFoundError, 404],
@@ -60,7 +62,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
       [413, 415].includes(exception.getStatus()) &&
       (route?.startsWith("/v1/auth/") ||
         route === "/v1/me" ||
-        route === "/v1/families")
+        route === "/v1/families" ||
+        route === "/v1/families/:id/invites")
     ) {
       // Fastify can reject request bodies before DTO validation runs.
       status = 400;

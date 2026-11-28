@@ -1,7 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
 import { Clock } from "../../../shared/clock.js";
-import { ForbiddenError } from "../../../shared/domain-error.js";
+import {
+  ForbiddenError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "./family-access.policy.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
@@ -29,10 +32,18 @@ export class CreateFamilyInviteUseCase {
   ) {}
 
   execute(
-    familyId: string,
     profileId: string,
-    ttl: number = familyInviteTtl.default
+    familyId: string,
+    ttl: unknown = familyInviteTtl.default
   ) {
+    if (
+      typeof ttl !== "number" ||
+      !Number.isInteger(ttl) ||
+      ttl < familyInviteTtl.min ||
+      ttl > familyInviteTtl.max
+    ) {
+      throw new ValidationError();
+    }
     return this.transactions.run(
       async (tx) => {
         const role = await this.access.requireAccessible(

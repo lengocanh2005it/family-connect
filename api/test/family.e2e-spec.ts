@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { JwtService } from "@nestjs/jwt";
 import {
   FastifyAdapter,
@@ -230,9 +231,9 @@ describe("Family API with PostgreSQL", () => {
     });
   });
 
-  it("refuses Family Invite creation by an outsider, a Member or a deactivated Owner", async () => {
-    const [outsider, member, owner] = await Promise.all(
-      [fixture.outsiderId, fixture.memberId, fixture.ownerId].map(signFor)
+  it("refuses Family Invite creation by an outsider or a Member", async () => {
+    const [outsider, member] = await Promise.all(
+      [fixture.outsiderId, fixture.memberId].map(signFor)
     );
     const forbidden = await createInvite(fixture.familyId, member);
     expect(forbidden.status).toBe(403);
@@ -241,19 +242,9 @@ describe("Family API with PostgreSQL", () => {
       message: "Family Owner required",
     });
 
-    await prisma.familyMember.update({
-      where: {
-        family_id_user_id: {
-          family_id: fixture.familyId,
-          user_id: fixture.ownerId,
-        },
-      },
-      data: { status: "INACTIVE" },
-    });
     for (const response of await Promise.all([
       createInvite(fixture.familyId, outsider),
       createInvite(crypto.randomUUID(), outsider),
-      createInvite(fixture.familyId, owner),
     ])) {
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual(notFound);
@@ -263,6 +254,42 @@ describe("Family API with PostgreSQL", () => {
         where: { family_id: fixture.familyId },
       })
     ).toBe(0);
+  });
+
+  it("refuses a Family Invite when the Owner's concurrent deactivation commits first", async () => {
+    const owner = await signFor(fixture.ownerId);
+    let request!: Promise<Response>;
+    await prisma.$transaction(async (tx) => {
+      await tx.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.ownerId,
+          },
+        },
+        data: { status: "INACTIVE" },
+      });
+      let finished = false;
+      request = createInvite(fixture.familyId, owner);
+      const markFinished = () => {
+        finished = true;
+      };
+      void request.then(markFinished, markFinished);
+      // Keep the update uncommitted until the request waits for it or finishes.
+      while (!finished) {
+        const [result] = await tx.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_locks
+            WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          ) AS blocked
+        `;
+        if (result?.blocked) break;
+        await delay(10);
+      }
+    });
+    const response = await request;
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(notFound);
   });
 
   it("validates Family Invite input and requires an Auth Session", async () => {
@@ -318,6 +345,32 @@ describe("Family API with PostgreSQL", () => {
       "content.application/json.schema.$ref",
       "#/components/schemas/FamilyInviteDto"
     );
+  });
+
+  it("maps HTTP parser failures to the Family Invite validation envelope", async () => {
+    const auth = await signFor(fixture.ownerId);
+    for (const [contentType, body] of [
+      ["application/octet-stream", "not JSON"],
+      ["application/json", JSON.stringify({ ttl: "x".repeat(1_048_576) })],
+    ] as const) {
+      const response = await fetch(
+        `${url}/v1/families/${fixture.familyId}/invites`,
+        {
+          method: "POST",
+          headers: {
+            ...clientHeaders,
+            Authorization: `Bearer ${auth}`,
+            "Content-Type": contentType,
+          },
+          body,
+        }
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Validation failed",
+      });
+    }
   });
 
   it("creates one Family and one active Owner for concurrent requests", async () => {
