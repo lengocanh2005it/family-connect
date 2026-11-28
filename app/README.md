@@ -80,6 +80,17 @@ Existing instrumented tests live in `app/src/androidTest/java/`:
 
 These tests do not launch or operate the external camera application.
 
+## Location permission onboarding
+
+**Get location** explains foreground location access before the Android prompt.
+Both Precise and Approximate are accepted. Pressing the active location button
+turns it off, cancels pending work and removes the device marker and accuracy;
+press **Get location** again for a new fix. This does not revoke OS permission. Denying access leaves Chat and
+Moments available; permanent denial offers **Open Settings** only on tap.
+Returning from Settings refreshes the permission without reopening Settings or
+requesting access again. Revocation clears the device location marker and
+cancels pending location work. No background location permission is requested.
+
 ## Map: MapLibre + OpenFreeMap (no API key)
 
 Home uses MapLibre Native OpenGL with OpenFreeMap vector tiles, based on

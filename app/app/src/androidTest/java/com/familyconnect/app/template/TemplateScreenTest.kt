@@ -37,7 +37,7 @@ class TemplateScreenTest {
         compose.onNodeWithContentDescription("Back").performClick()
         awaitText("Privacy")
         compose.onNodeWithContentDescription("Back").performClick()
-        awaitText("connect")
+        compose.waitUntil(5_000) { compose.onNodeWithContentDescription("Settings").isDisplayed() }
     }
 
     private fun awaitText(text: String) {

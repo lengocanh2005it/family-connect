@@ -24,7 +24,7 @@ class HomeTemplateTest {
     @Before fun signIn() {
         compose.runOnUiThread { compose.activity.authSession.signOut() }
         compose.onNodeWithText("Sign in").performClick()
-        compose.onNodeWithText("connect").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
     }
 
     @Test fun messagesDismissAndReopen() {
@@ -36,7 +36,7 @@ class HomeTemplateTest {
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
         compose.onNodeWithText("Lorem ipsum 01").assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithText("connect").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
         compose.runOnIdle {
             org.junit.Assert.assertSame(originalMap, compose.activity.window.decorView.findViewWithTag("home-map"))
         }
@@ -62,6 +62,6 @@ class HomeTemplateTest {
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("Feed").assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithText("connect").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
     }
 }

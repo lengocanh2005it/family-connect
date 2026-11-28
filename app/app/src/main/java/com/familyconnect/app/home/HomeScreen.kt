@@ -1,33 +1,33 @@
 package com.familyconnect.app.home
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
-import com.familyconnect.app.common.components.AppChoiceChip
-import com.familyconnect.app.common.components.AppAvatar
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.familyconnect.app.common.components.AppIconButton
-import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.common.components.LocalAppToastState
 import com.familyconnect.app.common.theme.AppShapes
 import com.familyconnect.app.common.theme.AppSpacing
 import com.familyconnect.app.model.AppButtonSize
 import com.familyconnect.app.model.AppButtonStyle
-import com.familyconnect.app.model.AppToastType
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeScreen(
     vm: HomeViewModel,
@@ -37,27 +37,10 @@ internal fun HomeScreen(
     onFeed: () -> Unit,
     onCamera: () -> Unit,
 ) {
-    val context = LocalContext.current
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
-    val toast = LocalAppToastState.current
     val isLocating = locationStatus == "Getting location…"
-    if (isLocating) {
-        DisposableEffect(toast) {
-            toast.show("Getting location…", type = AppToastType.Loading)
-            val loadingToast = toast.currentToast
-            onDispose { toast.dismiss(loadingToast) }
-        }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) vm.getCurrentLocation(grants[Manifest.permission.ACCESS_FINE_LOCATION] == true)
-        else {
-            vm.setLocationStatus(null)
-            toast.show("Location permission is not granted. You can still use the map.", type = AppToastType.Warning)
-        }
-    }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
         OpenStreetMap(vm, location, Modifier.fillMaxSize())
         if (place != null) {
@@ -68,41 +51,113 @@ internal fun HomeScreen(
                 }
             }
         }
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 0.dp, top = 0.dp, end = AppSpacing.regular, bottom = 40.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-                Surface(Modifier.weight(1f), shape = RoundedCornerShape(topStart = 0.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 0.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                    Row(Modifier.padding(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                        AppAvatar("Lorem ipsum 08", Modifier.size(44.dp))
-                        Column(Modifier.padding(start = 12.dp, end = 8.dp)) {
-                            Text("connect", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Lorem ipsum dolor sit amet.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular, bottom = 40.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                LocationChip(vm, accuracyMeters = location?.accuracy?.toInt(), modifier = Modifier.weight(1f, fill = false))
+                AppIconButton(onClick = onSettings, modifier = Modifier.padding(start = AppSpacing.medium), style = AppButtonStyle.Elevated) {
                     Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
                 }
             }
-            Spacer(Modifier.height(AppSpacing.small))
-            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = AppShapes.pill, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                    AppButton(text = "Get location", style = AppButtonStyle.Text, onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) vm.getCurrentLocation(ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
-                        else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                    })
+            locationStatus?.takeUnless { isLocating }?.let {
+                Surface(
+                    modifier = Modifier.padding(top = AppSpacing.small).widthIn(max = 280.dp),
+                    shape = AppShapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Lucide.LocateOff, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(text = it, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
-                AppChoiceChip(text = "3D", selected = is3D, onClick = vm::toggle3D)
-                location?.let { Surface(shape = AppShapes.pill, color = MaterialTheme.colorScheme.surfaceContainerLowest) { Text("±${it.accuracy.toInt()} m", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium) } }
             }
-            locationStatus?.takeUnless { isLocating }?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest, AppShapes.card).padding(8.dp)) }
             Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                MapModeToggle(is3D = is3D, onToggle = vm::toggle3D, modifier = Modifier.padding(bottom = 8.dp))
+                Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
                     AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
                     AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
                     AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }
                 }
             }
+        }
+    }
+}
+
+/** One quiet pill: the location action, plus the fix accuracy once there is one. */
+@Composable
+private fun LocationChip(vm: HomeViewModel, accuracyMeters: Int?, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.height(48.dp),
+        shape = AppShapes.pill,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LocationPermissionButton(vm, modifier = Modifier.fillMaxHeight())
+            AnimatedVisibility(
+                visible = accuracyMeters != null,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally(),
+            ) {
+                val meters = accuracyMeters ?: 0
+                Row(
+                    modifier = Modifier
+                        .padding(end = 16.dp)
+                        .clearAndSetSemantics { contentDescription = "Location accuracy: plus or minus $meters meters" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .padding(end = 10.dp)
+                            .size(width = 1.dp, height = 16.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    Text(
+                        text = "±$meters m",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Bottom-left map mode switch; shows the current mode, tapping flips it. */
+@Composable
+private fun MapModeToggle(is3D: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val mode = if (is3D) "3D" else "2D"
+    AppIconButton(
+        onClick = onToggle,
+        modifier = modifier.semantics {
+            selected = is3D
+            contentDescription = "Map view $mode. Switch to ${if (is3D) "2D" else "3D"}"
+        },
+        style = AppButtonStyle.Elevated,
+    ) {
+        AnimatedContent(targetState = mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "mapMode") {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.wrapContentSize(unbounded = true),
+            )
         }
     }
 }

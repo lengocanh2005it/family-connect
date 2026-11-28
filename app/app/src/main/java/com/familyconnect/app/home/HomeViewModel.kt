@@ -29,25 +29,50 @@ internal class HomeViewModel @Inject constructor(
     private val _locationStatus = MutableStateFlow<String?>(null)
     val locationStatus = _locationStatus.asStateFlow()
     private var locationJob: Job? = null
+    private var requestedPreciseLocation = false
+    private val _isLocationEnabled = MutableStateFlow(false)
+    val isLocationEnabled = _isLocationEnabled.asStateFlow()
 
     fun getCurrentLocation(precise: Boolean) {
         if (locationJob?.isActive == true) return
+        _isLocationEnabled.value = true
+        requestedPreciseLocation = precise
         locationJob = viewModelScope.launch {
             _locationStatus.value = "Getting location…"
             try {
                 _location.value = withTimeout(15_000) { locationSource.currentLocation(precise) }
                 _locationStatus.value = null
             } catch (_: TimeoutCancellationException) {
+                _isLocationEnabled.value = _location.value != null
                 _locationStatus.value = "Location request timed out. Try again outdoors."
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                _isLocationEnabled.value = _location.value != null
                 _locationStatus.value = error.message ?: "Unable to get your location. Check GPS and try again."
             }
         }
     }
 
+    fun updateLocationPermission(precise: Boolean, approximate: Boolean) {
+        if (!_isLocationEnabled.value) return
+        if ((!precise && !approximate) || (requestedPreciseLocation && !precise)) {
+            turnOffLocation()
+        }
+    }
+
+    fun turnOffLocation() {
+        cancelLocationRequest()
+        _isLocationEnabled.value = false
+        _location.value = null
+        _locationStatus.value = null
+        centeredLocationTime = null
+    }
+
     fun cancelLocationRequest() {
+        if (locationJob?.isActive == true) {
+            _isLocationEnabled.value = _location.value != null
+        }
         locationJob?.cancel()
         locationJob = null
         if (_locationStatus.value == "Getting location…") _locationStatus.value = null
