@@ -4,8 +4,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
-import { isUUID } from "class-validator";
+import { AccessTokenVerifier } from "../application/access-token.js";
 
 type AuthenticatedRequest = {
   headers: { authorization?: string };
@@ -14,26 +13,15 @@ type AuthenticatedRequest = {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwt: JwtService) {}
+  constructor(private readonly verifier: AccessTokenVerifier) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const token = /^Bearer (\S+)$/.exec(
-      request.headers.authorization ?? ""
-    )?.[1];
-    if (!token) throw new UnauthorizedException();
-
-    try {
-      const payload = await this.jwt.verifyAsync<{ sub?: unknown }>(token, {
-        algorithms: ["HS256"],
-      });
-      if (typeof payload.sub !== "string" || !isUUID(payload.sub, "4")) {
-        throw new UnauthorizedException();
-      }
-      request.userId = payload.sub;
-      return true;
-    } catch {
-      throw new UnauthorizedException();
-    }
+    const identity = await this.verifier.authenticate(
+      request.headers.authorization
+    );
+    if (!identity) throw new UnauthorizedException();
+    request.userId = identity.userId;
+    return true;
   }
 }

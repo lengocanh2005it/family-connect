@@ -22,12 +22,20 @@
 
 ## 12.2. Security tests
 
+- Auth use-case unit tests use in-memory fakes and a controlled clock. HTTP and Swagger checks use the mounted Auth controllers.
+- On real PostgreSQL, concurrent refreshes with the same token produce one `200` and one `401`. The replacement remains usable after the rejected retry.
+- Logout with a rotated token ends its session, invalidates any credentials issued by a racing refresh, and is safe to retry. New protected HTTP requests and WebSocket handshakes reject those credentials while a separate Auth Session works.
+- With `MIN_SUPPORTED_APP_VERSION` enabled, register and login enforce it. Refresh and logout still accept requests from an older build.
+- With two Profiles signed in on real PostgreSQL, each session reads its own Profile in `GET /v1/me`. `PATCH /v1/me` changes only the caller's display name even if the body includes the other Profile's ID, and preserves both emails. Missing or invalid names return `400`. Missing or revoked credentials return `401` for both routes. Swagger generated from the mounted controller matches the Profile contract.
+
 - A Member of group A cannot query group B's moments, location_samples or messages.
 - A Member cannot forge the `sender_id` or the `owner_user_id` of a location share.
 - A person who was not invited cannot claim a QR that was already used or has expired.
 - A revoked member cannot read new locations through the endpoint, even while still holding the old `share_id`.
 - Private media storage: photos cannot be accessed through a public URL that is not authorized.
 - Retrying with the same `client_message_id`, `client_sample_id` or `requestId` creates no duplicate record.
+- W1-N6 on real PostgreSQL: two concurrent creates with the same Profile and request ID produce `201` and `200` for one Family with one active OWNER membership. Different Profiles can use the same key independently. Changed names on an accessible retry return `409`. Retrying after dissolution or loss of membership returns `404` and creates no Family or membership.
+- W1-N6 reads include only active memberships. The member list returns identical `404` responses for absent Families and outsiders. With the same access JWT, a caller sees `200` before their membership is deactivated and `404` afterwards. Swagger generated from the mounted controllers matches the three route contracts.
 - Backward compatibility: `oasdiff breaking` against the previous release spec reports no breaking change on `/v1`; golden requests from the previous release are still accepted, and golden responses still decode in the Kotlin DTOs (Section 6.7).
 - An app build below `MIN_SUPPORTED_APP_VERSION` receives `426` with `APP_UPDATE_REQUIRED`, and cached data stays readable.
 

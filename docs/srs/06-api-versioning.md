@@ -50,6 +50,7 @@ If in doubt, treat the change as breaking.
 - **Deploy the server first, then release the app.** The server must accept the current app build and the previous one (proposal: at least N and N-1).
 - Every request carries `X-Client-Platform: android` and `X-Client-Version: <versionName>`.
 - The server has a `MIN_SUPPORTED_APP_VERSION` setting. A request from an older build gets `426 Upgrade Required` with the error code `APP_UPDATE_REQUIRED`. The app then shows an update prompt and keeps cached data readable.
+- `POST /v1/auth/refresh` and `POST /v1/auth/logout` are exempt from the minimum version check. Older app builds can still renew or end an existing Auth Session. Register and login follow the minimum version check.
 - A forced upgrade is the last resort. Prefer keeping the old behavior working.
 
 ## 6.7.5. Deprecation and sunset

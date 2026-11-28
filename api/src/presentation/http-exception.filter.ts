@@ -11,6 +11,7 @@ import {
   ForbiddenError,
   GoneError,
   NotFoundError,
+  UnauthorizedError,
   ValidationError,
 } from "../shared/domain-error.js";
 import { AppUpdateRequiredError } from "./app-update-required.error.js";
@@ -18,6 +19,7 @@ import { AppUpdateRequiredError } from "./app-update-required.error.js";
 // Domain error classes keep their `code`; this map only supplies the HTTP status (docs/srs/06-technical-architecture.md 6.6).
 const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
   [ValidationError, 400],
+  [UnauthorizedError, 401],
   [ForbiddenError, 403],
   [NotFoundError, 404],
   [ConflictError, 409],
@@ -37,9 +39,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const response = host
-      .switchToHttp()
-      .getResponse<{ status(code: number): { send(body: unknown): void } }>();
+    const http = host.switchToHttp();
+    const response = http.getResponse<{
+      status(code: number): { send(body: unknown): void };
+    }>();
+    const route = http.getRequest<{ routeOptions?: { url?: string } }>()
+      .routeOptions?.url;
     const domain = DOMAIN_STATUS.find(
       ([errorClass]) => exception instanceof errorClass
     );
@@ -52,6 +57,17 @@ export class HttpExceptionFilter implements ExceptionFilter {
     } else if (exception instanceof AppUpdateRequiredError) {
       status = 426;
       body = { code: exception.code, message: exception.message };
+    } else if (
+      exception instanceof HttpException &&
+      [413, 415].includes(exception.getStatus()) &&
+      (route?.startsWith("/v1/auth/") ||
+        route === "/v1/me" ||
+        route === "/v1/families" ||
+        route === "/v1/families/:id/invites")
+    ) {
+      // Fastify can reject request bodies before DTO validation runs.
+      status = 400;
+      body = HTTP_ENVELOPES[400]!;
     } else if (
       exception instanceof HttpException &&
       HTTP_ENVELOPES[exception.getStatus()]

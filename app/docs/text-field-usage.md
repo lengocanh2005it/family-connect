@@ -17,7 +17,7 @@ See [UI Guidelines](ui-guidelines.md) for shared styling and preview conventions
 
 Place fields inside `FamilyConnectTheme` and keep their value in screen state.
 The component calls `onValueChange`; the screen owns and updates the value.
-Import shared fields from `com.familyconnect.app.common.components`.
+Import shared fields from `com.familyconnect.app.ui.common.components`.
 Use `AppTextField` for forms, `AppPasswordField` for passwords and
 `AppSearchField` for search queries.
 
@@ -27,7 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import com.familyconnect.app.common.components.AppTextField
+import com.familyconnect.app.ui.common.components.AppTextField
 
 @Composable
 fun DisplayNameInput() {
@@ -172,8 +172,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
-import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.common.components.AppTextField
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.components.AppTextField
 
 @Composable
 fun NameForm(isSaving: Boolean, onSave: (String) -> Unit) {
@@ -228,7 +228,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import com.familyconnect.app.common.components.AppTextField
+import com.familyconnect.app.ui.common.components.AppTextField
 
 @Composable
 fun EmailInput(email: String, onEmailChange: (String) -> Unit) {
@@ -271,7 +271,7 @@ Visibility starts hidden; toggling it does not change the password value.
 
 ```kotlin
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppPasswordField
+import com.familyconnect.app.ui.common.components.AppPasswordField
 
 @Composable
 fun PasswordInput(password: String, onPasswordChange: (String) -> Unit) {
@@ -317,7 +317,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppSearchField
+import com.familyconnect.app.ui.common.components.AppSearchField
 
 @Composable
 fun ComponentSearch(query: String, onQueryChange: (String) -> Unit) {

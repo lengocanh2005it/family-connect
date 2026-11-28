@@ -1,7 +1,14 @@
-import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  SetMetadata,
+} from "@nestjs/common";
 import { AppUpdateRequiredError } from "./app-update-required.error.js";
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+/;
+const skipMinimumAppVersion = Symbol("skipMinimumAppVersion");
+export const SkipMinimumAppVersion = SetMetadata(skipMinimumAppVersion, true);
 
 function compareVersions(left: string, right: string): number {
   const parts = (value: string) =>
@@ -27,6 +34,8 @@ export class MinAppVersionGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     if (!this.minimum) return true;
+    if (Reflect.getMetadata(skipMinimumAppVersion, context.getHandler()))
+      return true;
     const request = context.switchToHttp().getRequest<VersionRequest>();
     if (request.url?.startsWith("/health")) return true;
 

@@ -4,7 +4,7 @@ Follow the existing MVVM pattern: **Screen → ViewModel**.
 The app is a flow template; design each feature's UI for its actual requirements.
 
 This example adds **About** under Settings. Paths below are relative to
-`app/app/src/main/java/com/familyconnect/app/`. The example files are not yet in the app.
+`app/app/src/main/java/com/familyconnect/app/ui/`. The example files are not yet in the app.
 
 ## 1. Create the screen and ViewModel
 
@@ -18,7 +18,7 @@ about/
 `about/AboutViewModel.kt`:
 
 ```kotlin
-package com.familyconnect.app.about
+package com.familyconnect.app.ui.about
 
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,11 +34,11 @@ internal class AboutViewModel @Inject constructor() : ViewModel() {
 `about/AboutScreen.kt`:
 
 ```kotlin
-package com.familyconnect.app.about
+package com.familyconnect.app.ui.about
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppScreenLayout
+import com.familyconnect.app.ui.common.components.AppScreenLayout
 
 @Composable
 internal fun AboutScreen(vm: AboutViewModel, onBack: () -> Unit) {
@@ -53,12 +53,12 @@ and system/keyboard insets. Add content with `item` or `items`.
 
 ## 2. Register the route
 
-In [ConnectNavHost.kt](../app/src/main/java/com/familyconnect/app/navigation/ConnectNavHost.kt),
+In [ConnectNavHost.kt](../app/src/main/java/com/familyconnect/app/ui/navigation/ConnectNavHost.kt),
 import the new types:
 
 ```kotlin
-import com.familyconnect.app.about.AboutScreen
-import com.familyconnect.app.about.AboutViewModel
+import com.familyconnect.app.ui.about.AboutScreen
+import com.familyconnect.app.ui.about.AboutViewModel
 ```
 
 Add this destination inside the existing `NavHost`:
@@ -79,7 +79,7 @@ Hilt creates the destination's VM and injects its dependencies. Keep
 In `settings/SettingsScreen.kt`, add `onAbout: () -> Unit` to the existing
 `SettingsScreen` parameters, keeping `vm: SettingsViewModel`, `onBack` and the
 optional `onTemplate` callback used by the debug state sample.
-Import `com.familyconnect.app.common.components.AppButton` and add this item
+Import `com.familyconnect.app.ui.common.components.AppButton` and add this item
 to its `AppScreenLayout` content:
 
 ```kotlin
@@ -117,9 +117,11 @@ Expected flow: `map → settings → about → Back → settings → Back → ma
   actions disabled until implemented. For API work, reuse `NetworkModule`, use
   `viewModelScope`, and expose loading/error/retry.
   Report success after server confirmation and preserve coroutine cancellation.
-- Put models in `model/`, one type per file. Put screen-only components in the
-  screen's `components/`; app-wide components belong in `common/components/`
-  with the `App` prefix. Pass data/callbacks to child components.
+- Keep screen state with its ViewModel. Put shared UI models in
+  `com.familyconnect.app.ui.common.model` and domain models in `com.familyconnect.app.model`.
+- Put screen-only components in the screen's `components/` folder. Shared
+  components use the `App` prefix and live in `com.familyconnect.app.ui.common.components`.
+  Pass data and callbacks to child components.
 
 Reuse [UI Guidelines](ui-guidelines.md) and the shared
 [buttons](button-usage.md), [fields](text-field-usage.md),
@@ -150,13 +152,14 @@ In a debug build, open **map → Settings → State demo**. This adds a
 separate destination; existing map, messages, chat, feed, capture and QR routes
 keep their behavior. The entry and destination are absent from release builds.
 
-The implementation lives in
-[`template/`](../app/src/main/java/com/familyconnect/app/template/):
+The sample screen and ViewModel live in
+[`template/`](../app/src/main/java/com/familyconnect/app/ui/template/):
 
 - `TemplateViewModel` exposes a `StateFlow<TemplateUiState>` with sealed Initial,
   Loading, Content, Empty and Error states. Loading and Error retain the last
   stable content. Concurrent load taps are ignored and cancellation is rethrown.
-- `TemplateRepository` defines the loading contract. `TemplateModule` binds it to
+- [TemplateRepository](../app/src/main/java/com/familyconnect/app/template/TemplateRepository.kt)
+  defines the loading contract. `TemplateModule` binds it to
   `FakeTemplateRepository` in the ViewModel component, so the example has no
   shared app store and makes no network requests.
 - `TemplateScreen` renders the state, uses `AppLoadingOverlay`, and owns a local
@@ -179,10 +182,10 @@ controls, not a pattern to copy into a product screen. The sample has no editabl
 form; existing form ViewModels continue to own their inputs.
 
 See
-[`TemplateViewModelTest`](../app/src/test/java/com/familyconnect/app/template/TemplateViewModelTest.kt)
+[`TemplateViewModelTest`](../app/src/test/java/com/familyconnect/app/ui/template/TemplateViewModelTest.kt)
 for state transitions, retained content, retries, duplicate requests and
 cancellation, and
-[`TemplateScreenTest`](../app/src/androidTest/java/com/familyconnect/app/template/TemplateScreenTest.kt)
+[`TemplateScreenTest`](../app/src/androidTest/java/com/familyconnect/app/ui/template/TemplateScreenTest.kt)
 for the rendered outcomes, Retry action and return to Settings/map.
 
 ## 5. Verify
@@ -209,7 +212,7 @@ From `app/`, with the Android SDK and a compatible JDK:
 
 Put local ViewModel tests in `app/src/test/java/`, using JUnit 4, MockK,
 Turbine and coroutines-test. See
-[CreateGroupViewModelTest](../app/src/test/java/com/familyconnect/app/family/creategroup/CreateGroupViewModelTest.kt)
+[CreateGroupViewModelTest](../app/src/test/java/com/familyconnect/app/ui/family/creategroup/CreateGroupViewModelTest.kt)
 for input limits, StateFlow emissions and form restoration. Run without a device:
 
 ```sh
@@ -223,7 +226,7 @@ With an emulator or device connected:
 ```
 
 For test examples, see
-[HomeTemplateTest](../app/src/androidTest/java/com/familyconnect/app/home/HomeTemplateTest.kt)
+[HomeTemplateTest](../app/src/androidTest/java/com/familyconnect/app/ui/home/HomeTemplateTest.kt)
 for navigation and
-[FeatureViewModelTest](../app/src/androidTest/java/com/familyconnect/app/mvvm/FeatureViewModelTest.kt)
+[FeatureViewModelTest](../app/src/androidTest/java/com/familyconnect/app/ui/mvvm/FeatureViewModelTest.kt)
 for state ownership and restoration.

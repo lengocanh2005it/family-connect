@@ -4,8 +4,11 @@ export type TransactionContext = {
   readonly [transactionContextBrand]?: never;
 };
 
+export type TransactionOptions = { isolationLevel: "ReadCommitted" };
+
 export abstract class TransactionRunner {
   abstract run<T>(
-    work: (transaction: TransactionContext) => Promise<T>
+    work: (transaction: TransactionContext) => Promise<T>,
+    options?: TransactionOptions
   ): Promise<T>;
 }
