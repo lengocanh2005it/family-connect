@@ -27,7 +27,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -201,11 +204,12 @@ private fun StopCard(
         when (expiry) {
             is ShareExpiry.After -> {
                 val lifecycle = LocalLifecycleOwner.current.lifecycle
-                val now by produceState(LocalTime.now(), lifecycle) {
+                var now by remember { mutableStateOf(LocalTime.now()) }
+                LaunchedEffect(lifecycle) {
                     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                         while (isActive) {
                             val current = LocalTime.now()
-                            value = current
+                            now = current
                             delay(60_000L - current.second * 1_000L - current.nano / 1_000_000L)
                         }
                     }
