@@ -157,18 +157,13 @@ describe("Auth API with PostgreSQL", () => {
       expect(
         (await me(accessToken, { displayName: "First name" })).status
       ).toBe(200);
+      const expected = { ...profile, displayName: "Last name" };
       for (const token of [second.accessToken, accessToken]) {
         const response = await me(token, { displayName: "Last name" });
         expect(response.status).toBe(200);
-        expect(await response.json()).toEqual({
-          ...profile,
-          displayName: "Last name",
-        });
+        expect(await response.json()).toEqual(expected);
+        expect(await (await me(second.accessToken)).json()).toEqual(expected);
       }
-      expect(await (await me(second.accessToken)).json()).toEqual({
-        ...profile,
-        displayName: "Last name",
-      });
     });
 
     it("rejects invalid names and missing, invalid or ended sessions", async () => {
