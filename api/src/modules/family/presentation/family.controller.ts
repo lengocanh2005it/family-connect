@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -12,8 +13,10 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -26,6 +29,7 @@ import {
 import type { FastifyReply } from "fastify";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
+import { CreateFamilyInviteUseCase } from "../application/create-family-invite.use-case.js";
 import { GetFamilyUseCase } from "../application/get-family.use-case.js";
 import {
   CreateFamilyUseCase,
@@ -34,12 +38,16 @@ import {
 } from "../application/family-management.use-cases.js";
 import { CreateFamilyDto } from "./dto/create-family.dto.js";
 import {
+  CreateFamilyInviteDto,
+  FamilyInviteDto,
+} from "./dto/family-invite.dto.js";
+import {
   FamilyMemberDto,
   FamilyResponseDto,
   MyFamilyDto,
 } from "./dto/family-response.dto.js";
 
-type AuthenticatedRequest = { userId: string };
+type AuthenticatedRequest = { userId: string; body?: unknown };
 const badRequest = {
   type: ErrorResponseDto,
   example: { code: "VALIDATION_FAILED", message: "Validation failed" },
@@ -80,7 +88,8 @@ export class FamilyController {
     private readonly getFamily: GetFamilyUseCase,
     private readonly createFamily: CreateFamilyUseCase,
     private readonly listFamilies: ListMyFamiliesUseCase,
-    private readonly listMembers: ListFamilyMembersUseCase
+    private readonly listMembers: ListFamilyMembersUseCase,
+    private readonly createInvite: CreateFamilyInviteUseCase
   ) {}
 
   @Post()
@@ -115,6 +124,41 @@ export class FamilyController {
     });
     reply.status(result.created ? 201 : 200);
     return result.family;
+  }
+
+  @Post(":id/invites")
+  @ApiOperation({
+    summary: "Create a Family Invite as the active Family Owner",
+    description:
+      "Each successful request creates a separate single-use invite.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiBody({ type: CreateFamilyInviteDto, required: false })
+  @ApiCreatedResponse({ type: FamilyInviteDto })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    example: { code: "FORBIDDEN", message: "Family Owner required" },
+  })
+  @ApiNotFoundResponse(notFound)
+  async invite(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: CreateFamilyInviteDto
+  ): Promise<FamilyInviteDto> {
+    const input = request.body;
+    if (
+      input !== undefined &&
+      (!input || typeof input !== "object" || Array.isArray(input))
+    ) {
+      throw new BadRequestException();
+    }
+    const { token, expiresAt } = await this.createInvite.execute(
+      request.userId,
+      familyId,
+      body?.ttl
+    );
+    return { token, expiresAt: expiresAt.toISOString() };
   }
 
   @Get()

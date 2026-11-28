@@ -38,3 +38,15 @@ For the internal demo, a Profile can sign in as soon as registration succeeds. E
 **Exceptions:** expired token, reused token, scanning the wrong group, entering a code when already a member, two concurrent requests, a link opened while logged out, a link opened on a device without the app (the landing page shows the code), a chat app that fetches the link to build a preview.
 
 **Done when:** joining is idempotent; the raw token is never stored in logs; the app never creates a membership by editing local state; opening a link never joins by itself, the user must confirm the family name; the code travels in the URL fragment, so the server, its logs and link-preview bots never see it.
+
+### W1-N8 — Create a Family Invite
+
+`POST /v1/families/:id/invites` accepts an optional `ttl` in whole seconds. The default is 900 seconds and the accepted range is 60–3600, inclusive. Invalid values return `400`.
+
+Only an active `OWNER` can create a Family Invite. Check role and membership status atomically with the insert. An active `MEMBER` receives `403`. A missing Family, an outsider or an inactive membership receives the same `404`.
+
+The response is `201` with `{ token, expiresAt }`, with `expiresAt` in UTC ISO 8601. The Family Invite Token contains 16 uppercase Crockford Base32 characters generated from 80 bits of cryptographically secure randomness. Store only the SHA-256 hash of the canonical token. Return the raw token only in the creation response and keep it out of logs.
+
+QR, manual entry and the link fragment use the same token. The app can display the token in four groups of four characters. When claim is implemented, it accepts lowercase input and ignores hyphens, maps `O` to `0` and maps `I` and `L` to `1` before hashing.
+
+Each successful POST creates an independent, single-use Family Invite. Retrying after a lost response creates another invite. The earlier invite can still be used until it expires or is consumed.

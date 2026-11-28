@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { JwtService } from "@nestjs/jwt";
 import {
   FastifyAdapter,
@@ -165,6 +167,211 @@ describe("Family API with PostgreSQL", () => {
       body: JSON.stringify({ requestId, name }),
     });
   }
+
+  function createInvite(familyId: string, token?: string, body?: unknown) {
+    const headers = new Headers(clientHeaders);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    return fetch(`${url}/v1/families/${familyId}/invites`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("lets an active Owner create a short-lived Family Invite", async () => {
+    const token = await signFor(fixture.ownerId);
+    const startedAt = Date.now();
+    const response = await createInvite(fixture.familyId, token);
+    expect(response.status).toBe(201);
+    const invite = await response.json();
+    expect(invite).toEqual({
+      token: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{16}$/),
+      expiresAt: expect.stringMatching(/Z$/),
+    });
+    expect(Date.parse(invite.expiresAt)).toBeGreaterThanOrEqual(
+      startedAt + 900_000
+    );
+    expect(Date.parse(invite.expiresAt)).toBeLessThanOrEqual(
+      Date.now() + 900_000
+    );
+  });
+
+  it("creates independent invites and persists only their hashes", async () => {
+    const auth = await signFor(fixture.ownerId);
+    const startedAt = Date.now();
+    const ttls = [60, 3600];
+    const responses = await Promise.all(
+      ttls.map((ttl) => createInvite(fixture.familyId, auth, { ttl }))
+    );
+    expect(responses.map(({ status }) => status)).toEqual([201, 201]);
+    const invites = await Promise.all(
+      responses.map((response) => response.json())
+    );
+    const finishedAt = Date.now();
+    expect(invites[0].token).not.toBe(invites[1].token);
+
+    const saved = await prisma.familyInvite.findMany({
+      where: { family_id: fixture.familyId },
+    });
+    expect(saved).toHaveLength(2);
+    invites.forEach(({ token, expiresAt }, index) => {
+      const ttlMs = ttls[index]! * 1_000;
+      expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(startedAt + ttlMs);
+      expect(Date.parse(expiresAt)).toBeLessThanOrEqual(finishedAt + ttlMs);
+      expect(saved).toContainEqual(
+        expect.objectContaining({
+          token_hash: createHash("sha256").update(token).digest("hex"),
+          created_by: fixture.ownerId,
+          expires_at: new Date(expiresAt),
+          used_at: null,
+          revoked_at: null,
+        })
+      );
+    });
+  });
+
+  it("refuses Family Invite creation by an outsider or a Member", async () => {
+    const [outsider, member] = await Promise.all(
+      [fixture.outsiderId, fixture.memberId].map(signFor)
+    );
+    const forbidden = await createInvite(fixture.familyId, member);
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toEqual({
+      code: "FORBIDDEN",
+      message: "Family Owner required",
+    });
+
+    for (const response of await Promise.all([
+      createInvite(fixture.familyId, outsider),
+      createInvite(crypto.randomUUID(), outsider),
+    ])) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(notFound);
+    }
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(0);
+  });
+
+  it("refuses a Family Invite when the Owner's concurrent deactivation commits first", async () => {
+    const owner = await signFor(fixture.ownerId);
+    let request!: Promise<Response>;
+    await prisma.$transaction(async (tx) => {
+      await tx.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.ownerId,
+          },
+        },
+        data: { status: "INACTIVE" },
+      });
+      let finished = false;
+      request = createInvite(fixture.familyId, owner);
+      const markFinished = () => {
+        finished = true;
+      };
+      void request.then(markFinished, markFinished);
+      // Keep the update uncommitted until the request waits for it or finishes.
+      while (!finished) {
+        const [result] = await tx.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_locks
+            WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          ) AS blocked
+        `;
+        if (result?.blocked) break;
+        await delay(10);
+      }
+    });
+    const response = await request;
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(notFound);
+  });
+
+  it("validates Family Invite input and requires an Auth Session", async () => {
+    const token = await signFor(fixture.ownerId);
+    const invalid = [
+      null,
+      [],
+      900,
+      { ttl: null },
+      { ttl: "900" },
+      { ttl: 59 },
+      { ttl: 60.5 },
+      { ttl: 3601 },
+    ];
+    for (const body of invalid) {
+      const response = await createInvite(fixture.familyId, token, body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Validation failed",
+      });
+    }
+    expect((await createInvite("bad-id", token)).status).toBe(400);
+    expect((await createInvite(fixture.familyId)).status).toBe(401);
+  });
+
+  it("publishes the Family Invite contract in Swagger", () => {
+    const document = createApiDocument(app);
+    const operation = document.paths["/v1/families/{id}/invites"]?.post;
+    expect(operation?.security).toEqual([{ bearer: [] }]);
+    expect(Object.keys(operation?.responses ?? {})).toEqual([
+      "201",
+      "400",
+      "401",
+      "403",
+      "404",
+      "426",
+    ]);
+    expect(operation?.requestBody).toMatchObject({
+      required: false,
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/CreateFamilyInviteDto" },
+        },
+      },
+    });
+    expect(document.components?.schemas?.CreateFamilyInviteDto).toMatchObject({
+      properties: {
+        ttl: { type: "integer", default: 900, minimum: 60, maximum: 3600 },
+      },
+    });
+    expect(operation?.responses["201"]).toHaveProperty(
+      "content.application/json.schema.$ref",
+      "#/components/schemas/FamilyInviteDto"
+    );
+  });
+
+  it("maps HTTP parser failures to the Family Invite validation envelope", async () => {
+    const auth = await signFor(fixture.ownerId);
+    for (const [contentType, body] of [
+      ["application/octet-stream", "not JSON"],
+      ["application/json", JSON.stringify({ ttl: "x".repeat(1_048_576) })],
+    ] as const) {
+      const response = await fetch(
+        `${url}/v1/families/${fixture.familyId}/invites`,
+        {
+          method: "POST",
+          headers: {
+            ...clientHeaders,
+            Authorization: `Bearer ${auth}`,
+            "Content-Type": contentType,
+          },
+          body,
+        }
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Validation failed",
+      });
+    }
+  });
 
   it("creates one Family and one active Owner for concurrent requests", async () => {
     const token = await signFor(fixture.ownerId);

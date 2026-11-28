@@ -3,8 +3,13 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type {
+  FamilyInviteRepository,
+  NewFamilyInvite,
+} from "../application/family-invite.repository.js";
+import type {
   CreateFamilyCommand,
   FamilyManagementRepository,
+  FamilyRole,
 } from "../application/family-management.repository.js";
 import {
   FamilyRepository,
@@ -22,9 +27,45 @@ const creationKey = ({ profileId, requestId }: CreateFamilyCommand) => ({
 
 @Injectable()
 export class PrismaFamilyRepository
-  implements FamilyRepository, FamilyManagementRepository
+  implements
+    FamilyRepository,
+    FamilyManagementRepository,
+    FamilyInviteRepository
 {
   constructor(private readonly prisma: PrismaService) {}
+
+  async lockActiveMemberRole(
+    context: TransactionContext,
+    familyId: string,
+    profileId: string
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    // Keep the invite's FK rows and the caller's active membership valid through the insert.
+    const [member] = await tx.$queryRaw<{ role: FamilyRole }[]>`
+      SELECT m.role::text AS role
+      FROM families AS f
+      JOIN profiles AS p ON p.id = ${profileId}::uuid
+      JOIN family_members AS m ON m.family_id = f.id AND m.user_id = p.id
+      WHERE f.id = ${familyId}::uuid AND m.status = 'ACTIVE'
+      FOR KEY SHARE OF f, p FOR SHARE OF m
+    `;
+    return member?.role ?? null;
+  }
+
+  async insertInvite(
+    context: TransactionContext,
+    invite: NewFamilyInvite
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyInvite.create({
+      data: {
+        family_id: invite.familyId,
+        created_by: invite.profileId,
+        token_hash: invite.tokenHash,
+        expires_at: invite.expiresAt,
+      },
+    });
+  }
 
   findForActiveMember(
     familyId: string,

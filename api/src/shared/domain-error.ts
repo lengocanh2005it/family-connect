@@ -3,6 +3,14 @@ export abstract class DomainError extends Error {
   abstract readonly code: string;
 }
 
+export class ValidationError extends DomainError {
+  readonly code = "VALIDATION_FAILED";
+
+  constructor() {
+    super("Validation failed");
+  }
+}
+
 export class UnauthorizedError extends DomainError {
   readonly code = "UNAUTHORIZED";
 
