@@ -15,12 +15,13 @@ describe("PostgreSQL transaction runner", () => {
     await prisma.$disconnect();
   });
 
-  it("has the five v0 tables with expected constraints after migrations", async () => {
+  it("has the foundation and Auth Session tables with expected constraints", async () => {
     const tables = await prisma.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_name IN
-        ('profiles', 'refresh_tokens', 'families', 'family_members', 'family_invites')`;
+        ('profiles', 'auth_sessions', 'refresh_tokens', 'families', 'family_members', 'family_invites')`;
     expect(tables.map((row) => row.table_name).sort()).toEqual([
+      "auth_sessions",
       "families",
       "family_invites",
       "family_members",
@@ -35,7 +36,7 @@ describe("PostgreSQL transaction runner", () => {
       FROM information_schema.table_constraints tc
       WHERE tc.table_schema = 'public'
         AND tc.table_name IN
-          ('profiles', 'refresh_tokens', 'families', 'family_members', 'family_invites')
+          ('profiles', 'auth_sessions', 'refresh_tokens', 'families', 'family_members', 'family_invites')
         AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE')`;
 
     const hasConstraint = (
@@ -66,7 +67,14 @@ describe("PostgreSQL transaction runner", () => {
       hasConstraint(
         "refresh_tokens",
         "FOREIGN KEY",
-        "refresh_tokens_user_id_fkey"
+        "refresh_tokens_session_id_fkey"
+      )
+    ).toBe(true);
+    expect(
+      hasConstraint(
+        "auth_sessions",
+        "FOREIGN KEY",
+        "auth_sessions_profile_id_fkey"
       )
     ).toBe(true);
     expect(
@@ -104,9 +112,9 @@ describe("PostgreSQL transaction runner", () => {
         ON tc.constraint_name = rc.constraint_name AND tc.table_schema = rc.constraint_schema
       WHERE tc.table_schema = 'public'
         AND tc.table_name IN
-          ('refresh_tokens', 'family_members', 'family_invites')
+          ('auth_sessions', 'refresh_tokens', 'family_members', 'family_invites')
         AND tc.constraint_type = 'FOREIGN KEY'`;
-    expect(cascades.length).toBeGreaterThanOrEqual(5);
+    expect(cascades.length).toBeGreaterThanOrEqual(6);
     expect(cascades.every((row) => row.delete_rule === "CASCADE")).toBe(true);
 
     const indexes = await prisma.$queryRaw<
@@ -135,7 +143,7 @@ describe("PostgreSQL transaction runner", () => {
       indexes.some(
         (row) =>
           row.tablename === "refresh_tokens" &&
-          row.indexdef.includes("(user_id)")
+          row.indexdef.includes("(session_id)")
       )
     ).toBe(true);
     expect(

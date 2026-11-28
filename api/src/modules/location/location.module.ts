@@ -18,7 +18,7 @@ import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-
  *
  * Cross-module dependencies:
  *   • FamilyModule exports FamilyAccessPolicy (membership check)
- *   • AuthModule exports JwtAuthGuard + JwtModule
+ *   • AuthModule exports JwtAuthGuard
  *   • PrismaModule provides PrismaService
  *   • SharedModule (Global) provides Clock + IdGenerator
  */

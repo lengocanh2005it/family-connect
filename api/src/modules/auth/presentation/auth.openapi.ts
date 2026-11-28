@@ -1,27 +1,15 @@
-import type { Type } from "@nestjs/common";
-import { getSchemaPath } from "@nestjs/swagger";
-import type {
-  OperationObject,
-  ParameterObject,
-  PathsObject,
-} from "@nestjs/swagger";
-import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { applyDecorators, type Type } from "@nestjs/common";
 import {
-  AuthTokensDto,
-  LoginRequestDto,
-  RefreshTokenRequestDto,
-  RegisteredProfileDto,
-  RegisterRequestDto,
-} from "./dto/auth.dto.js";
-
-export const authOpenApiModels = [
-  RegisterRequestDto,
-  LoginRequestDto,
-  RefreshTokenRequestDto,
-  RegisteredProfileDto,
-  AuthTokensDto,
-  ErrorResponseDto,
-];
+  ApiExtraModels,
+  ApiHeader,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+  getSchemaPath,
+} from "@nestjs/swagger";
+import type { OperationObject, ParameterObject } from "@nestjs/swagger";
+import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { AuthTokensDto, RegisteredProfileDto } from "./dto/auth.dto.js";
 
 function jsonContent(model: Type<unknown>, example?: ErrorResponseDto) {
   return {
@@ -73,21 +61,26 @@ const clientVersionHeaders: ParameterObject[] = [
   },
 ];
 
-function authPost(model: Type<unknown>, operation: OperationObject) {
-  return {
-    post: {
-      ...operation,
-      tags: ["auth"],
-      security: [],
-      parameters: clientVersionHeaders,
-      requestBody: { required: true, content: jsonContent(model) },
-      responses: { ...operation.responses, 400: invalidInput },
-    },
-  };
+export function ApiAuthContract() {
+  return applyDecorators(
+    ApiTags("auth"),
+    ApiExtraModels(RegisteredProfileDto, AuthTokensDto, ErrorResponseDto),
+    ...clientVersionHeaders.map((header) => ApiHeader(header))
+  );
 }
 
-export const authOpenApiPaths = {
-  "/v1/auth/register": authPost(RegisterRequestDto, {
+function authOperation({ responses, ...operation }: OperationObject) {
+  return applyDecorators(
+    ApiOperation({ ...operation, security: [] }),
+    ApiResponse({ status: 400, ...invalidInput }),
+    ...Object.entries(responses).map(([status, response]) =>
+      ApiResponse({ status: Number(status), ...response })
+    )
+  );
+}
+
+export const AuthOperation = {
+  register: authOperation({
     operationId: "register",
     summary: "Register a Profile",
     description:
@@ -105,7 +98,7 @@ export const authOpenApiPaths = {
       426: upgradeRequired,
     },
   }),
-  "/v1/auth/login": authPost(LoginRequestDto, {
+  login: authOperation({
     operationId: "login",
     summary: "Start an Auth Session",
     description:
@@ -116,7 +109,7 @@ export const authOpenApiPaths = {
       426: upgradeRequired,
     },
   }),
-  "/v1/auth/refresh": authPost(RefreshTokenRequestDto, {
+  refresh: authOperation({
     operationId: "refresh",
     summary: "Rotate an Auth Session's tokens",
     description:
@@ -124,11 +117,11 @@ export const authOpenApiPaths = {
     responses: {
       200: issuedTokens,
       401: unauthorized(
-        "The refresh token is invalid, expired, rotated, or revoked. After a rejected retry, clear both stored tokens and open sign-in."
+        "The well-formed refresh token is unknown, expired, rotated, or revoked. After a rejected retry, clear both stored tokens and open sign-in."
       ),
     },
   }),
-  "/v1/auth/logout": authPost(RefreshTokenRequestDto, {
+  logout: authOperation({
     operationId: "logout",
     summary: "End one Auth Session",
     description:
@@ -140,4 +133,4 @@ export const authOpenApiPaths = {
       },
     },
   }),
-} satisfies PathsObject;
+};

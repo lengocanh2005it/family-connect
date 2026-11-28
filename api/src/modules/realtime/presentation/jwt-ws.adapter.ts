@@ -1,10 +1,12 @@
 import { INestApplicationContext } from "@nestjs/common";
 import { WsAdapter } from "@nestjs/platform-ws";
 import type { IncomingMessage } from "node:http";
-import { WsAuthenticator, WsIdentity } from "./ws-authenticator.js";
+import type { AccessTokenVerifier } from "../../auth/application/access-token.js";
 
 /** The identity checked during the handshake, read back by the gateway on connect. */
-export type AuthenticatedRequest = IncomingMessage & { identity?: WsIdentity };
+export type AuthenticatedRequest = IncomingMessage & {
+  identity?: { userId: string };
+};
 
 type VerifyInfo = { req: AuthenticatedRequest };
 type VerifyCallback = (ok: boolean, code?: number, message?: string) => void;
@@ -17,7 +19,7 @@ type VerifyCallback = (ok: boolean, code?: number, message?: string) => void;
 export class JwtWsAdapter extends WsAdapter {
   constructor(
     app: INestApplicationContext,
-    private readonly authenticator: WsAuthenticator
+    private readonly authenticator: AccessTokenVerifier
   ) {
     super(app);
   }

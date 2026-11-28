@@ -17,7 +17,7 @@
 
 | Component | Job | Limits |
 |---|---|---|
-| Auth | Register/log in, short-lived JWT access token + refresh token, argon2 password hashing | Being logged in does not mean being allowed to see another family |
+| Auth | Register/log in, short-lived JWT access token + refresh token, Argon2id password hashing (19 MiB, 2 iterations, 1 lane) | Login verifies against a fixed dummy hash if the email is unknown and returns the same `401` as a wrong password. Family access still requires a membership check. |
 | PostgreSQL + Prisma | Families, invites, locations, posts, chats, notifications; migrations through Prisma | Foreign keys, unique constraints, transactions, timestamps |
 | Authorization | Scope data by family, participant and recipient: `FamilyAccessPolicy` is called inside use cases; `JwtAuthGuard` in the presentation layer only authenticates identity (see 6.6) | No cross-family reads, even with a guessed ID; every sensitive endpoint has an "outsider calls it" test |
 | REST endpoints | Join invite, revoke share, send message, membership changes (see 7.4) | Permission check + idempotency (`Idempotency-Key` / `clientMessageId` + unique constraint) |

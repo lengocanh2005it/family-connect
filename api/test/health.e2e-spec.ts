@@ -9,8 +9,10 @@ import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 describe("GET /health", () => {
   let app: NestFastifyApplication;
   let url: string;
+  const previousSecret = process.env.JWT_SECRET;
 
   beforeAll(async () => {
+    process.env.JWT_SECRET = crypto.randomUUID();
     const mod = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -23,7 +25,11 @@ describe("GET /health", () => {
     url = await app.getUrl();
   });
 
-  afterAll(() => app.close());
+  afterAll(async () => {
+    await app?.close();
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  });
 
   it("returns ok", async () => {
     const res = await fetch(`${url}/health`);

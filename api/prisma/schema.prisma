@@ -23,7 +23,7 @@ model Profile {
   display_name              String
   avatar_path               String?
   created_at                DateTime                 @default(now()) @db.Timestamptz(6)
-  refresh_tokens            RefreshToken[]
+  auth_sessions             AuthSession[]
   family_members            FamilyMember[]
   family_invites            FamilyInvite[]
   location_shares           LocationShare[]
@@ -31,15 +31,26 @@ model Profile {
   @@map("profiles")
 }
 
+model AuthSession {
+  id             String         @id @default(uuid()) @db.Uuid
+  profile_id     String         @db.Uuid
+  expires_at     DateTime       @db.Timestamptz(6)
+  ended_at       DateTime?      @db.Timestamptz(6)
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  profile        Profile        @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  refresh_tokens RefreshToken[]
+  @@index([profile_id])
+  @@map("auth_sessions")
+}
+
 model RefreshToken {
-  id         String    @id @default(uuid()) @db.Uuid
-  user_id    String    @db.Uuid
-  token_hash String    @unique
-  expires_at DateTime  @db.Timestamptz(6)
-  revoked_at DateTime? @db.Timestamptz(6)
-  created_at DateTime  @default(now()) @db.Timestamptz(6)
-  profile    Profile   @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  @@index([user_id])
+  id          String      @id @default(uuid()) @db.Uuid
+  session_id  String      @db.Uuid
+  token_hash  String      @unique
+  rotated_at  DateTime?   @db.Timestamptz(6)
+  created_at  DateTime    @default(now()) @db.Timestamptz(6)
+  session     AuthSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+  @@index([session_id])
   @@map("refresh_tokens")
 }
 

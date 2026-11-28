@@ -7,6 +7,13 @@ import { Test } from "@nestjs/testing";
 import { configureApp } from "../src/configure-app.js";
 import { createApiDocument } from "../src/configure-swagger.js";
 import { HealthController } from "../src/health.controller.js";
+import {
+  LoginUseCase,
+  LogoutUseCase,
+  RefreshUseCase,
+  RegisterUseCase,
+} from "../src/modules/auth/application/auth.use-cases.js";
+import { AuthController } from "../src/modules/auth/presentation/auth.controller.js";
 
 function expectJsonSchema(body: unknown, model: string) {
   expect(body).toHaveProperty(
@@ -21,7 +28,13 @@ describe("Auth OpenAPI", () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [HealthController],
+      controllers: [HealthController, AuthController],
+      providers: [
+        RegisterUseCase,
+        LoginUseCase,
+        RefreshUseCase,
+        LogoutUseCase,
+      ].map((provide) => ({ provide, useValue: {} })),
     }).compile();
     app = module.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter()
