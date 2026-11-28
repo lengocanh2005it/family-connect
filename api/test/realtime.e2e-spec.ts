@@ -7,29 +7,18 @@ import { WsAdapter } from "@nestjs/platform-ws";
 import { Test } from "@nestjs/testing";
 import WebSocket from "ws";
 import { AppModule } from "../src/app.module.js";
+import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
+import { handshakeStatus } from "./ws-handshake.js";
 
 const SECRET = "e2e-secret-not-real";
-
-/** Resolves with the HTTP status of a refused upgrade, or 101 if the socket opened. */
-function handshakeStatus(
-  url: string,
-  headers: Record<string, string>
-): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, { headers });
-    ws.on("open", () => {
-      ws.close();
-      resolve(101);
-    });
-    ws.on("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
-    ws.on("error", reject);
-  });
-}
 
 describe("WebSocket /v1/realtime", () => {
   let app: NestFastifyApplication;
   let wsUrl: string;
+  let profileId: string;
+  let sessionId: string;
+  let prisma: PrismaService;
   const signer = new JwtService({ secret: SECRET });
   const previousSecret = process.env.JWT_SECRET;
 
@@ -44,15 +33,36 @@ describe("WebSocket /v1/realtime", () => {
     useRealtimeAdapter(app);
     await app.listen(0, "127.0.0.1");
     wsUrl = (await app.getUrl()).replace(/^http/, "ws") + "/v1/realtime";
+    prisma = app.get(PrismaService);
+    profileId = crypto.randomUUID();
+    const profile = await prisma.profile.create({
+      data: {
+        id: profileId,
+        email: `${profileId}@example.test`,
+        display_name: "Realtime fixture",
+        password_hash: "fixture-only",
+        auth_sessions: {
+          create: { expires_at: new Date(Date.now() + 900_000) },
+        },
+      },
+      include: { auth_sessions: true },
+    });
+    sessionId = profile.auth_sessions[0]!.id;
   });
 
   afterAll(async () => {
-    await app.close();
-    process.env.JWT_SECRET = previousSecret;
+    if (profileId)
+      await prisma.profile.deleteMany({ where: { id: profileId } });
+    await app?.close();
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
   });
 
   it("accepts a valid JWT and answers echo with a hint", async () => {
-    const token = await signer.signAsync({ sub: "user-1" });
+    const token = await signer.signAsync(
+      { sub: profileId, sid: sessionId },
+      { expiresIn: 60 }
+    );
     const ws = new WebSocket(wsUrl, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -67,7 +77,7 @@ describe("WebSocket /v1/realtime", () => {
 
     expect(await reply).toEqual({
       event: "hint",
-      data: { type: "echo", userId: "user-1", echo: { ping: 1 } },
+      data: { type: "echo", userId: profileId, echo: { ping: 1 } },
     });
     ws.close();
   });
@@ -78,7 +88,9 @@ describe("WebSocket /v1/realtime", () => {
 
   it("refuses the upgrade with an invalid JWT", async () => {
     const forged = await new JwtService({ secret: "other-secret" }).signAsync({
-      sub: "user-1",
+      sub: profileId,
+      sid: sessionId,
+      exp: Math.floor(Date.now() / 1000) + 60,
     });
     expect(
       await handshakeStatus(wsUrl, { Authorization: `Bearer ${forged}` })
@@ -87,7 +99,8 @@ describe("WebSocket /v1/realtime", () => {
 
   it("refuses the upgrade with an expired JWT", async () => {
     const expired = await signer.signAsync({
-      sub: "user-1",
+      sub: profileId,
+      sid: sessionId,
       exp: Math.floor(Date.now() / 1000) - 60,
     });
     expect(
@@ -106,8 +119,10 @@ describe("WebSocket /v1/realtime", () => {
 describe("HintsGateway without JwtWsAdapter", () => {
   let app: NestFastifyApplication;
   let wsUrl: string;
+  const previousSecret = process.env.JWT_SECRET;
 
   beforeAll(async () => {
+    process.env.JWT_SECRET = SECRET;
     const mod = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -120,7 +135,11 @@ describe("HintsGateway without JwtWsAdapter", () => {
     wsUrl = (await app.getUrl()).replace(/^http/, "ws") + "/v1/realtime";
   });
 
-  afterAll(() => app.close());
+  afterAll(async () => {
+    await app?.close();
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  });
 
   it("closes a connection that has no verified identity", async () => {
     const ws = new WebSocket(wsUrl);

@@ -111,11 +111,24 @@ describe("GET /v1/families/:id", () => {
     });
   }
 
+  async function signFor(profileId: string) {
+    const session = await prisma.authSession.create({
+      data: {
+        profile_id: profileId,
+        expires_at: new Date(Date.now() + 60_000),
+      },
+    });
+    return signer.signAsync(
+      { sub: profileId, sid: session.id },
+      { expiresIn: 60 }
+    );
+  }
+
   it.each(["OWNER", "MEMBER"])(
     "returns the family summary to an active %s",
     async (role) => {
       const profileId = role === "OWNER" ? fixture.ownerId : fixture.memberId;
-      const token = await signer.signAsync({ sub: profileId });
+      const token = await signFor(profileId);
       const response = await getFamily(fixture.familyId, token);
 
       expect(response.status).toBe(200);
@@ -127,7 +140,7 @@ describe("GET /v1/families/:id", () => {
   );
 
   it("uses the current membership status with the same JWT", async () => {
-    const token = await signer.signAsync({ sub: fixture.memberId });
+    const token = await signFor(fixture.memberId);
     const activeResponse = await getFamily(fixture.familyId, token);
     expect(activeResponse.status).toBe(200);
 
@@ -147,8 +160,8 @@ describe("GET /v1/families/:id", () => {
   });
 
   it("returns the same not-found response for an outsider and a missing family", async () => {
-    const outsiderToken = await signer.signAsync({ sub: fixture.outsiderId });
-    const memberToken = await signer.signAsync({ sub: fixture.memberId });
+    const outsiderToken = await signFor(fixture.outsiderId);
+    const memberToken = await signFor(fixture.memberId);
     const missingFamilyId = "019a1234-5678-7000-8000-000000000001";
 
     for (const response of [
@@ -165,7 +178,16 @@ describe("GET /v1/families/:id", () => {
       secret: crypto.randomUUID(),
     }).signAsync({ sub: fixture.memberId });
     const invalidSubject = await signer.signAsync({ sub: "not-a-profile-id" });
-    for (const token of [undefined, invalidToken, invalidSubject]) {
+    const legacyToken = await signer.signAsync(
+      { sub: fixture.memberId },
+      { expiresIn: 60 }
+    );
+    for (const token of [
+      undefined,
+      invalidToken,
+      invalidSubject,
+      legacyToken,
+    ]) {
       const response = await getFamily(fixture.familyId, token);
       expect(response.status).toBe(401);
       expect(await response.json()).toEqual({
@@ -174,7 +196,7 @@ describe("GET /v1/families/:id", () => {
       });
     }
 
-    const memberToken = await signer.signAsync({ sub: fixture.memberId });
+    const memberToken = await signFor(fixture.memberId);
     const malformedId = await getFamily("not-a-uuid", memberToken);
     expect(malformedId.status).toBe(400);
     expect(await malformedId.json()).toEqual({
