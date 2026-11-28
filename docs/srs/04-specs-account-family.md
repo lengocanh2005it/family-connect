@@ -25,9 +25,9 @@ For the internal demo, a Profile can sign in as soon as registration succeeds. E
 
 **Main flow:** (1) The user chooses Create Family; (2) enters a name; (3) the backend creates the family and the OWNER transactionally; (4) view/add/remove members according to permissions; (5) any member can leave on their own, while the OWNER must transfer ownership or dissolve the group.
 
-**Exceptions:** duplicate creation from repeated taps, an Owner leaving without transferring ownership, a member removed while chatting.
+**Exceptions:** a creation request ID reused with a different name, an Owner leaving without transferring ownership, a member removed while chatting.
 
-**Done when:** cross-family reads/writes are rejected by the use case (403/404); a removed member loses access to new data as soon as the server processes the removal.
+**Done when:** Repeated taps or network retries for the same creation request produce one Family and one active OWNER membership. Cross-family access is rejected by the use case (403/404). A removed member loses access to new data as soon as the server processes the removal.
 
 ## F03 — Secure Family Invitation / Join (P0)
 

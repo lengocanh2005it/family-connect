@@ -10,6 +10,8 @@ erDiagram
     profiles ||--o{ auth_sessions : starts
     auth_sessions ||--o{ refresh_tokens : issues
     families ||--o{ family_members : has
+    profiles ||--o{ family_create_requests : submits
+    families |o--o{ family_create_requests : records
     families ||--o{ family_invites : has
     families ||--o{ saved_places : has
     profiles ||--o{ location_shares : owns
@@ -37,6 +39,7 @@ erDiagram
 | `auth_sessions` | `id PK`, Profile FK, expiry and end timestamps | One independent session per login with a fixed expiry. Logout ends only the matching session. |
 | `refresh_tokens` | `id PK`, Auth Session FK, `token_hash UNIQUE`, rotation and creation timestamps | Store only hashes. A rotated token can still identify its session for logout. |
 | `families` | `id PK`, `name`, `created_at` | Owner is the family member with the `OWNER` role |
+| `family_create_requests` | Profile ID + request ID (composite key), original normalized name, nullable Family FK | Records one creation per Profile and request. The Family reference clears on deletion. The used key survives until its Profile is deleted. |
 | `family_members` | `family_id + user_id PK`, `role (OWNER / MEMBER)`, `joined_at`, `status (ACTIVE / INACTIVE)`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
 | `family_invites` | `id PK`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by`, `created_at` | The raw code is never stored; one-time use |
 | `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
@@ -80,8 +83,10 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `POST /auth/logout` | Refresh token holder | `refreshToken` | Ends that Auth Session and returns `204` with an empty body. A well-formed request also returns `204` if the token matches no session or the session has already ended. |
 | `GET /me` | Profile with an active Auth Session | — | Returns `200` with the caller's `{ id, email, displayName }`. |
 | `PATCH /me` | Profile with an active Auth Session | `displayName` | Updates the caller's display name and returns `200` with the updated `{ id, email, displayName }`. |
-| `POST /families` | Auth user | name, requestId | One request never produces a duplicate family |
+| `POST /families` | Profile with an active Auth Session | `name`, `requestId` (UUID) | Returns `201 { id, name }` for creation or `200 { id, name }` for a valid retry. Creates the Family, active `OWNER` membership and request record in one transaction. |
+| `GET /families` | Profile with an active Auth Session | — | Returns `200` with an array of `{ id, name, role }` for the caller's active memberships, newest joined first. An empty result is `[]`. |
 | `GET /families/:id` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with `{ id, name }`. Missing or invalid credentials return `401`. A malformed UUID from an authenticated caller returns `400`. |
+| `GET /families/:id/members` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with an array of active members as `{ userId, displayName, role }`. Missing Family or absent/inactive membership returns `404 NOT_FOUND`. |
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
 | `POST /invites/claim` | Member | token | Atomic join (transaction), resistant to replay/race |
 | `POST /invites/preview` | Auth user | token | Returns family name, inviter and expiry only for a valid invite; token in the body, never logged; rate limited |
@@ -111,6 +116,14 @@ The Profile routes (`W1-N7`) select the Profile ID from the verified access JWT 
 `PATCH /me` requires a JSON body with a `displayName` that satisfies the registration rules, including trimming and accepting 1–60 characters after trimming. Missing or invalid names return `400 VALIDATION_FAILED`. Extra body fields such as `id` and `email` are stripped by the standard validation pipe. Only the display name is written. If two sessions update the same Profile, the last successful write determines the current name. Retrying the same name produces the same Profile state.
 
 For `GET /families/:id` (`W1-N5`), the use case calls the Family module's `FamilyAccessPolicy` with the Profile ID from the verified JWT. A single query both checks for `ACTIVE` membership and reads the Family summary. An absent Family, absent membership or `INACTIVE` membership all return `404` with `{"code":"NOT_FOUND","message":"Not found"}`. The E2E regression test reads the same Family with the same JWT before and after changing the test membership to `INACTIVE`, and verifies the transition from `200` to that `404` response.
+
+For W1-N6, Android generates a new `requestId` for each confirmed create action and reuses it on retry. The server trims the name and requires 1–60 characters after trimming. Invalid input returns `400 VALIDATION_FAILED`. Different create requests may use the same Family name. The creation key is scoped to the authenticated Profile, independent of its Auth Session.
+
+For a retry, the original creator must still have an active membership in the Family. A transferred Owner who remains an active Member can still retry. If the Family has been deleted or the caller's membership is absent or inactive, return `404 NOT_FOUND` before comparing the name. With an active membership, a name different from the original normalized name returns `409 REQUEST_ID_CONFLICT`. A valid retry performs no write. See [ADR 0005](../adr/0005-keep-family-creation-keys-after-dissolution.md).
+
+The Family list reports the caller's role in each Family. The member list reports each active member's role and puts the Family Owner first, then other active members by join time. The member response's `userId` is the member's Profile ID.
+
+The W1-N6 routes use the standard error envelope and Android minimum-version check. Missing, invalid or revoked credentials return `401 UNAUTHORIZED`. An authenticated caller supplying a malformed Family ID to the member endpoint receives `400 VALIDATION_FAILED`.
 
 **Architecture note:** there is no RLS. Authorization lives entirely in the NestJS layer (use case + `FamilyAccessPolicy`, see [Section 6.6](06-technical-architecture.md)), so every location/moment/chat query must filter by membership in code, and every endpoint needs a cross-family test. Sensitive business writes run inside a Prisma transaction. Secrets (JWT secret, DB URL, Firebase key) live only on the server and never go into the APK. Even if a UUID leaks, data that does not belong to the caller's family must still be unreadable.
 

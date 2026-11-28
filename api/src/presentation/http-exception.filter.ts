@@ -41,6 +41,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = http.getResponse<{
       status(code: number): { send(body: unknown): void };
     }>();
+    const route = http.getRequest<{ routeOptions?: { url?: string } }>()
+      .routeOptions?.url;
     const domain = DOMAIN_STATUS.find(
       ([errorClass]) => exception instanceof errorClass
     );
@@ -56,12 +58,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
     } else if (
       exception instanceof HttpException &&
       [413, 415].includes(exception.getStatus()) &&
-      /^\/v1\/(?:auth\/|me$)/.test(
-        http.getRequest<{ routeOptions?: { url?: string } }>().routeOptions
-          ?.url ?? ""
-      )
+      (route?.startsWith("/v1/auth/") ||
+        route === "/v1/me" ||
+        route === "/v1/families")
     ) {
-      // Fastify can reject Auth or Profile bodies before DTO validation runs.
+      // Fastify can reject request bodies before DTO validation runs.
       status = 400;
       body = HTTP_ENVELOPES[400]!;
     } else if (

@@ -34,6 +34,8 @@
 - A revoked member cannot read new locations through the endpoint, even while still holding the old `share_id`.
 - Private media storage: photos cannot be accessed through a public URL that is not authorized.
 - Retrying with the same `client_message_id`, `client_sample_id` or `requestId` creates no duplicate record.
+- W1-N6 on real PostgreSQL: two concurrent creates with the same Profile and request ID produce `201` and `200` for one Family with one active OWNER membership. Different Profiles can use the same key independently. Changed names on an accessible retry return `409`. Retrying after dissolution or loss of membership returns `404` and creates no Family or membership.
+- W1-N6 reads include only active memberships. The member list returns identical `404` responses for absent Families and outsiders. With the same access JWT, a caller sees `200` before their membership is deactivated and `404` afterwards. Swagger generated from the mounted controllers matches the three route contracts.
 - Backward compatibility: `oasdiff breaking` against the previous release spec reports no breaking change on `/v1`; golden requests from the previous release are still accepted, and golden responses still decode in the Kotlin DTOs (Section 6.7).
 - An app build below `MIN_SUPPORTED_APP_VERSION` receives `426` with `APP_UPDATE_REQUIRED`, and cached data stays readable.
 
