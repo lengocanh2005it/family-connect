@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   TransactionContext,
+  TransactionOptions,
   TransactionRunner,
 } from "../../shared/transaction-runner.js";
 import { PrismaService } from "./prisma.service.js";
@@ -11,9 +12,13 @@ export class PrismaTransactionRunner extends TransactionRunner {
     super();
   }
 
-  run<T>(work: (transaction: TransactionContext) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction((transaction) =>
-      work(transaction as unknown as TransactionContext)
+  run<T>(
+    work: (transaction: TransactionContext) => Promise<T>,
+    options?: TransactionOptions
+  ): Promise<T> {
+    return this.prisma.$transaction(
+      (transaction) => work(transaction as unknown as TransactionContext),
+      options
     );
   }
 }

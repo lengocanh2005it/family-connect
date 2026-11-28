@@ -22,6 +22,11 @@
 
 ## 12.2. Security tests
 
+- Auth use-case unit tests use in-memory fakes and a controlled clock. HTTP and Swagger checks use the mounted Auth controllers.
+- On real PostgreSQL, concurrent refreshes with the same token produce one `200` and one `401`. The replacement remains usable after the rejected retry.
+- Logout with a rotated token ends its session, invalidates any credentials issued by a racing refresh, and is safe to retry. New protected HTTP requests and WebSocket handshakes reject those credentials while a separate Auth Session works.
+- With `MIN_SUPPORTED_APP_VERSION` enabled, register and login enforce it. Refresh and logout still accept requests from an older build.
+
 - A Member of group A cannot query group B's moments, location_samples or messages.
 - A Member cannot forge the `sender_id` or the `owner_user_id` of a location share.
 - A person who was not invited cannot claim a QR that was already used or has expired.

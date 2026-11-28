@@ -143,6 +143,8 @@ Not counted in the capacity. If a task is not done by Sunday, it becomes a Monda
 | W1-N8 | P0 | 0.5 | N6 | F03: `POST /families/:id/invites`. OWNER only, random token, only the hash is stored, TTL with a server-side cap. |
 | W1-N9 | P1 | 0.5 | – | **[human] VPS and domain** (Section 11.1): decide who pays, buy the VPS and the domain by Wed 25/11, point DNS, create a non-root deploy user, SSH by key only, root and password login off, `ufw` allowing 22, 80 and 443, install Docker with the compose plugin. |
 
+W1-N4 lands in reviewable PRs in this order: Auth Session migration and persistence, use cases with unit tests, then HTTP controllers and shared session verification for protected HTTP and WebSocket handshakes. The last PR enables the four Auth endpoints together, requires `JWT_SECRET` at startup, and verifies the mounted API and session guarantees against real PostgreSQL. Keep the controller switch, generated contract, fixture updates and end-to-end tests together so the API only issues credentials once revocation is enforced.
+
 **Tuấn Anh** (7.0 baseline days)
 
 | ID | Pri | Days | Needs | Task |
