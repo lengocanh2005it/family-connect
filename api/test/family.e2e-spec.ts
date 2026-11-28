@@ -737,4 +737,63 @@ describe("Family API with PostgreSQL", () => {
     });
     expect(responseExample("404")).toEqual(notFound);
   });
+
+  function createShare(token: string, expiry?: string) {
+    return fetch(`${url}/v1/shares`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        familyId: fixture.familyId,
+        expiry,
+        commandId: crypto.randomUUID(),
+      }),
+    });
+  }
+
+  it("preserves the requested location share expiry and rejects outsiders", async () => {
+    const [owner, outsider] = await Promise.all(
+      [fixture.ownerId, fixture.outsiderId].map(signFor)
+    );
+    const expiry = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
+    const denied = await createShare(outsider, expiry);
+    expect(denied.status).toBe(404);
+    expect(await denied.json()).toEqual(notFound);
+
+    const created = await createShare(owner, expiry);
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({
+      expiresAt: expiry,
+      ownerUserId: fixture.ownerId,
+    });
+    const shares = await prisma.locationShare.findMany({
+      where: { family_id: fixture.familyId },
+      select: { expires_at: true },
+    });
+    expect(shares).toEqual([{ expires_at: new Date(expiry) }]);
+  });
+
+  it("rejects a missing, invalid or elapsed location share expiry", async () => {
+    const owner = await signFor(fixture.ownerId);
+    for (const expiry of [
+      undefined,
+      "2099-02-30T00:00:00Z",
+      new Date(0).toISOString(),
+    ]) {
+      const response = await createShare(owner, expiry);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Validation failed",
+      });
+    }
+    expect(
+      await prisma.locationShare.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(0);
+  });
 });

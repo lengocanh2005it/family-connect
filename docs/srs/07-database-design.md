@@ -90,7 +90,7 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
 | `POST /invites/claim` | Member | token | Atomic join (transaction), resistant to replay/race |
 | `POST /invites/preview` | Auth user | token | Returns family name, inviter and expiry only for a valid invite; token in the body, never logged; rate limited |
-| `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own account |
+| `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own location. A new share requires a valid future expiry, and the server stores the requested time. |
 | `PUT /shares/:id/location` | Share owner | sampleId, lat/lon, accuracy, capturedAt, seq, `batteryPct?` | Reject revoked/expired, dedup + monotonic update; `batteryPct` outside 0–100 is rejected |
 | `POST /shares/:id/stop` | Share owner | — | Idempotent revoke, stops granting access to the active sample |
 | `GET /families/:id/locations` | Family member | familyId | The server filters per-user permission; it never returns everything and filters on the client |

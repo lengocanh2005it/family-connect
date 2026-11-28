@@ -9,9 +9,7 @@
  *      (delegated to FamilyAccessPolicy → throws NotFoundError for outsiders).
  *   3. When explicit recipients are provided, every one must be an active
  *      family member; otherwise → ValidationError.
- *   4. expiresAt is required; it is capped to MAX_DURATION_MS from now.
- *      If the client's expiresAt is beyond the cap, the server silently caps it
- *      (no error – just a shorter session).
+ *   4. A new share requires a valid future expiry and preserves that time.
  *   5. commandId provides idempotency: a repeated call with the same
  *      commandId by the same user returns the existing record without creating
  *      a duplicate.  Concurrent duplicate calls are safe (upsert + re-fetch).
@@ -20,15 +18,15 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
-import { NotFoundError } from "../../../shared/domain-error.js";
+import {
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import {
   LocationShareRepository,
   ShareRecord,
 } from "./location-share.repository.js";
-
-/** Server-side cap on share duration: 1 hour. */
-export const MAX_SHARE_DURATION_MS = 60 * 60 * 1_000; // 3 600 000 ms
 
 export interface StartShareCommand {
   /** Taken from the JWT – never from the request body. */
@@ -55,8 +53,6 @@ export class StartShareUseCase {
   ) {}
 
   async execute(cmd: StartShareCommand): Promise<ShareRecord> {
-    const now = this.clock.now();
-
     // ── 1. Idempotency: return existing record if commandId already exists ──
     const existing = await this.shares.findByCommandId(cmd.commandId);
     if (existing) {
@@ -95,11 +91,12 @@ export class StartShareUseCase {
       resolvedRecipients = [...new Set(cmd.recipients)];
     }
 
-    // ── 4. Duration cap ────────────────────────────────────────────────────
-    const requestedExpiresAt = new Date(cmd.expiresAt);
-    const maxExpiresAt = new Date(now.getTime() + MAX_SHARE_DURATION_MS);
-    const effectiveExpiresAt =
-      requestedExpiresAt > maxExpiresAt ? maxExpiresAt : requestedExpiresAt;
+    // ── 4. Expiry for new shares ──────────────────────────────────────────
+    const now = this.clock.now();
+    const expiresAt = new Date(cmd.expiresAt);
+    if (Number.isNaN(expiresAt.getTime()) || expiresAt <= now) {
+      throw new ValidationError();
+    }
 
     // ── 5. Persist ─────────────────────────────────────────────────────────
     try {
@@ -108,7 +105,7 @@ export class StartShareUseCase {
         familyId: cmd.familyId,
         ownerUserId: cmd.callerId,
         commandId: cmd.commandId,
-        expiresAt: effectiveExpiresAt,
+        expiresAt,
         startedAt: now,
         visibilityMode,
         recipients: resolvedRecipients,

@@ -154,7 +154,7 @@ Review W1-N4 commits in this order: Auth Session migration and persistence, use 
 | W1-T3 | P0 | 0.5 | W1-N1 | Prisma PR for `location_shares`, `location_share_recipients`, `location_samples` (Section 7.2 names). Ngọc Anh reviews as schema gatekeeper. |
 | W1-T4 | P0 | 0.5 | – | **Location contract by Wed 25/11:** Swagger DTOs for `POST /shares`, `PATCH /shares/:id`, `PUT /shares/:id/location`, `POST /shares/:id/stop`, `GET /families/:id/locations`. |
 | W1-T5 | P0 | 0.5 | H1 | **Android CI:** `.github/workflows/android.yml` running `assembleDebug`, `lint` and `testDebugUnitTest` with a Gradle cache. Add `assembleRelease` once the release build type exists (`W4-T2`), so release-only problems such as shrinking and cleartext rules show up early. |
-| W1-T6 | P0 | 0.5 | T3, N5 | `POST /shares`: shares only the caller's own location, recipients are the whole family or a list, `commandId` makes it idempotent, an expiry is required and capped. |
+| W1-T6 | P0 | 0.5 | T3, N5 | `POST /shares`: shares only the caller's own location, recipients are the whole family or a list, `commandId` makes it idempotent, and a new share requires a future expiry that the server preserves. |
 | W1-T7 | P0 | 1.0 | T6 | `PUT /shares/:id/location`: reject revoked or expired shares, dedup by `client_sample_id`, an older `seq` never overwrites a newer sample, `received_at` from the server clock, validate coordinates and accuracy. |
 | W1-T8 | P0 | 0.5 | T6 | `POST /shares/:id/stop`: idempotent. |
 | W1-T9 | P0 | 1.0 | T7 | `GET /families/:id/locations`: recipient filter inside the use case, returns freshness, accuracy, `captured_at`, `received_at`. |

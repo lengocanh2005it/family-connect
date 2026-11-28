@@ -4,21 +4,20 @@
  * Seams under test: StartShareUseCase.execute(StartShareCommand)
  *
  * Test cases:
- *   ✓ Create a share successfully (whole family, within duration cap)
+ *   ✓ Create a share successfully for the whole family
  *   ✓ Create a share successfully with explicit recipients
  *   ✓ Outsider (non-member) gets NotFoundError (→ 404)
  *   ✓ Recipient outside the family is rejected (NotFoundError)
- *   ✓ expiresAt beyond the server cap is silently capped
- *   ✓ expiresAt within the cap is kept as-is
+ *   ✓ Preserve any valid future expiry and reject invalid or elapsed timestamps
  *   ✓ Duplicate commandId → returns existing record (idempotent)
  *   ✓ Race-condition duplicate commandId → re-fetches existing record
  */
 
-import { NotFoundError } from "../../../shared/domain-error.js";
 import {
-  StartShareUseCase,
-  MAX_SHARE_DURATION_MS,
-} from "./start-share.use-case.js";
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
+import { StartShareUseCase } from "./start-share.use-case.js";
 import {
   FakeClock,
   FakeIdGenerator,
@@ -88,7 +87,6 @@ describe("StartShareUseCase", () => {
     expect(result.visibilityMode).toBe("FAMILY");
     expect(result.recipients).toHaveLength(0);
     expect(result.commandId).toBe("cmd-001");
-    // expiresAt should equal the requested value (within cap)
     expect(result.expiresAt.toISOString()).toBe(expiry);
   });
 
@@ -137,34 +135,35 @@ describe("StartShareUseCase", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  // ── Duration cap: beyond cap is clamped ───────────────────────────────
+  it.each([2, 24 * 30])(
+    "keeps an expiry %i hours in the future",
+    async (hours) => {
+      const expiry = expiresAtIn(hours * 60 * 60 * 1_000);
+      const result = await useCase.execute({
+        callerId: CALLER_ID,
+        familyId: FAMILY_ID,
+        expiresAt: expiry,
+        commandId: "cmd-long-share",
+      });
 
-  it("caps expiresAt to MAX_SHARE_DURATION_MS when the client requests a longer duration", async () => {
-    const twoHoursFromNow = expiresAtIn(2 * 60 * 60 * 1_000); // 2h
-    const result = await useCase.execute({
-      callerId: CALLER_ID,
-      familyId: FAMILY_ID,
-      expiresAt: twoHoursFromNow,
-      commandId: "cmd-capped",
-    });
+      expect(result.expiresAt.toISOString()).toBe(expiry);
+    }
+  );
 
-    const expectedCap = new Date(NOW.getTime() + MAX_SHARE_DURATION_MS);
-    expect(result.expiresAt.getTime()).toBe(expectedCap.getTime());
-  });
-
-  // ── Duration cap: within cap is kept ──────────────────────────────────
-
-  it("keeps expiresAt as-is when within the cap", async () => {
-    const thirtyMin = expiresAtIn(30 * 60 * 1_000);
-    const result = await useCase.execute({
-      callerId: CALLER_ID,
-      familyId: FAMILY_ID,
-      expiresAt: thirtyMin,
-      commandId: "cmd-within-cap",
-    });
-
-    expect(result.expiresAt.toISOString()).toBe(thirtyMin);
-  });
+  it.each(["invalid", expiresAtIn(-1), expiresAtIn(0)])(
+    "rejects expiry %s on creation",
+    async (expiresAt) => {
+      await expect(
+        useCase.execute({
+          callerId: CALLER_ID,
+          familyId: FAMILY_ID,
+          expiresAt,
+          commandId: "cmd-invalid-expiry",
+        })
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(await shareRepo.findByCommandId("cmd-invalid-expiry")).toBeNull();
+    }
+  );
 
   // ── Idempotency: duplicate commandId ──────────────────────────────────
 
