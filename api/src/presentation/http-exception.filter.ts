@@ -56,11 +56,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
     } else if (
       exception instanceof HttpException &&
       [413, 415].includes(exception.getStatus()) &&
-      http
-        .getRequest<{ routeOptions?: { url?: string } }>()
-        .routeOptions?.url?.startsWith("/v1/auth/")
+      /^\/v1\/(?:auth\/|me$)/.test(
+        http.getRequest<{ routeOptions?: { url?: string } }>().routeOptions
+          ?.url ?? ""
+      )
     ) {
-      // Fastify can reject Auth request bodies before DTO validation runs.
+      // Fastify can reject Auth or Profile bodies before DTO validation runs.
       status = 400;
       body = HTTP_ENVELOPES[400]!;
     } else if (
