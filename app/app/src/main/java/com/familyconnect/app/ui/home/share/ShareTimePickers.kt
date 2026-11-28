@@ -38,8 +38,6 @@ import java.time.format.DateTimeFormatter
 internal val ExactDateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
 private val ShortDateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM")
 
-private const val MAX_DAYS_AHEAD = 30L
-
 @Composable
 internal fun ExactTimeRows(
     dateTime: LocalDateTime,
@@ -71,7 +69,6 @@ private fun showDatePicker(context: Context, initial: LocalDate, onPick: (LocalD
         initial.dayOfMonth,
     ).apply {
         datePicker.minDate = today.toEpochMillis()
-        datePicker.maxDate = today.plusDays(MAX_DAYS_AHEAD).toEpochMillis()
     }.show()
 }
 

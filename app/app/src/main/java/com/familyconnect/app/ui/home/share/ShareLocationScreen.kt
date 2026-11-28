@@ -27,7 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +41,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
@@ -60,6 +63,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 @Composable
 internal fun ShareLocationScreen(
@@ -195,9 +200,17 @@ private fun StopCard(
         )
         when (expiry) {
             is ShareExpiry.After -> {
-                val endsAt = remember(expiry.duration) {
-                    LocalTime.now().plusMinutes(expiry.duration.minutes).format(DateTimeFormatter.ofPattern("HH:mm"))
+                val lifecycle = LocalLifecycleOwner.current.lifecycle
+                val now by produceState(LocalTime.now(), lifecycle) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        while (isActive) {
+                            val current = LocalTime.now()
+                            value = current
+                            delay(60_000L - current.second * 1_000L - current.nano / 1_000_000L)
+                        }
+                    }
                 }
+                val endsAt = now.plusMinutes(expiry.duration.minutes).format(DateTimeFormatter.ofPattern("HH:mm"))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

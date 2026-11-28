@@ -29,7 +29,7 @@ export class CreateShareDto {
 
   @ApiProperty({
     description:
-      "ISO-8601 auto-expiry timestamp when the share automatically ends.",
+      "ISO-8601 auto-expiry timestamp when the share automatically ends. Stored as sent; there is no upper limit on the duration. The owner can stop the share at any time.",
     example: "2026-12-01T00:00:00Z",
   })
   @IsNotEmpty()
