@@ -3,6 +3,14 @@ export abstract class DomainError extends Error {
   abstract readonly code: string;
 }
 
+export class UnauthorizedError extends DomainError {
+  readonly code = "UNAUTHORIZED";
+
+  constructor() {
+    super("Unauthorized");
+  }
+}
+
 export class ForbiddenError extends DomainError {
   readonly code: string = "FORBIDDEN";
 }
