@@ -1,0 +1,88 @@
+import type { TransactionRunner } from "../../../shared/transaction-runner.js";
+import type {
+  CreateFamilyCommand,
+  FamilyManagementRepository,
+  FamilyRosterMember,
+} from "./family-management.repository.js";
+import {
+  CreateFamilyUseCase,
+  ListFamilyMembersUseCase,
+  ListMyFamiliesUseCase,
+} from "./family-management.use-cases.js";
+
+const command = { profileId: "owner", requestId: "request", name: "Family" };
+
+function setup() {
+  const families = new Map<string, { id: string; name: string }>();
+  const key = ({ profileId, requestId }: CreateFamilyCommand) =>
+    `${profileId}/${requestId}`;
+  const members: FamilyRosterMember[] = [];
+  const repository: FamilyManagementRepository = {
+    async reserveCreation(_tx, input) {
+      return !families.has(key(input));
+    },
+    async createFamily(_tx, input) {
+      const family = { id: input.requestId, name: input.name };
+      families.set(key(input), family);
+      return family;
+    },
+    async findAccessibleCreation(_tx, input) {
+      const family = families.get(key(input));
+      return family ? { family, originalName: family.name } : null;
+    },
+    async listForProfile(profileId) {
+      return profileId === command.profileId
+        ? [...families.values()].map((family) => ({ ...family, role: "OWNER" }))
+        : [];
+    },
+    async findMembersForActiveMember(_familyId, profileId) {
+      return members.some(({ userId }) => userId === profileId) ? members : [];
+    },
+  };
+  const transactions: TransactionRunner = {
+    async run(work) {
+      return work({});
+    },
+  };
+  return {
+    members,
+    create: new CreateFamilyUseCase(repository, transactions),
+    list: new ListMyFamiliesUseCase(repository),
+    roster: new ListFamilyMembersUseCase(repository),
+  };
+}
+
+it("creates once, replays the Family, and rejects different input for the same request", async () => {
+  const { create, list } = setup();
+  const family = { id: command.requestId, name: command.name };
+  await expect(create.execute(command)).resolves.toEqual({
+    family,
+    created: true,
+  });
+  await expect(create.execute(command)).resolves.toEqual({
+    family,
+    created: false,
+  });
+  await expect(
+    create.execute({ ...command, name: "Different" })
+  ).rejects.toMatchObject({ code: "REQUEST_ID_CONFLICT" });
+  await expect(list.execute(command.profileId)).resolves.toEqual([
+    { ...family, role: "OWNER" },
+  ]);
+  await expect(list.execute("outsider")).resolves.toEqual([]);
+});
+
+it("returns a roster to an active member and gives the standard error to an outsider", async () => {
+  const { roster, members } = setup();
+  members.push({
+    userId: command.profileId,
+    displayName: "Owner",
+    role: "OWNER",
+  });
+  await expect(roster.execute(command.profileId, "family")).resolves.toEqual(
+    members
+  );
+  await expect(roster.execute("outsider", "family")).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+});
