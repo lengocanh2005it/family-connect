@@ -136,7 +136,7 @@ Not counted in the capacity. If a task is not done by Sunday, it becomes a Monda
 | W1-N1 | P0 | 1.0 | – | Prisma: install, schema v0 (`profiles`, `refresh_tokens`, `families`, `family_members`, `family_invites` using the names in Section 7.2), first migration, `DATABASE_URL`, Postgres service in `docker-compose.yml` (check what exists first), a `db:migrate` script. Merge by Mon 23/11 evening, because every other backend task needs it. |
 | W1-N2 | P0 | 1.0 | – | `shared/`: `Clock`, `IdGenerator`, `TransactionRunner` (Prisma `$transaction`), `DomainError` base and the first errors, exception filter mapping to 403/404/409/410 with one JSON shape `{ code, message }`. In `main.ts`: global prefix `/v1` (`/health` stays unversioned) and a whitelisting `ValidationPipe`. Boundary lint passes. |
 | W1-N3 | P0 | 0.5 | – | **Auth contract by Tue 24/11:** Swagger DTOs for register, login, refresh, logout, and the error JSON shape. |
-| W1-N4 | P0 | 1.5 | N1, N2, N3 | Auth implementation: register, login, refresh (rotate on use, store only the hash), logout (revoke), argon2, `JwtAuthGuard`. Use-case unit tests with in-memory fakes. A second member reads this code line by line. |
+| W1-N4 | P0 | 1.5 | N1, N2, N3 | Auth implementation: register, login, refresh (rotate on use, store only the hash), logout (revoke), argon2, `JwtAuthGuard`. Exempt refresh and logout in `MinAppVersionGuard` and test with `MIN_SUPPORTED_APP_VERSION` enabled. Use-case unit tests with in-memory fakes. A second member reads this code line by line. |
 | W1-N5 | P0 | 0.5 | N1, N2 | `FamilyAccessPolicy` (membership check) and a sample `GET /families/:id` that returns 404 to outsiders. |
 | W1-N6 | P0 | 1.0 | N4, N5 | F02: `POST /families` (idempotent by `requestId`, creates the OWNER in one transaction), `GET /families` (mine), `GET /families/:id/members`. Family contract by Wed 25/11. |
 | W1-N7 | P0 | 0.5 | N4 | F01 profile: `GET /me`, `PATCH /me` (display name; email cannot be changed). Owner only. |
@@ -263,7 +263,7 @@ Not counted in the capacity. If a task is not done by Sunday, it becomes a Monda
 | W3-N7 | P1 | 1.0 | N5, N6, W2-N3 | **Android invite link handling.** Intent filters for the verified `https` link (`autoVerify`) and the `familyconnect://join` scheme. Read the code from the fragment or the query. Keep a pending code across login and register. Show a confirmation screen with the family name (from `W3-N5`) and never join without a tap. Clear the pending code on logout. A "Share invite" button on the QR screen sends the link and the code as text. ViewModel unit test for the pending-code flow. |
 | W3-N8 | P1 | 1.0 | W2-T5, W3-H6 | Android: comments sheet (add, edit, delete own) and reaction bar with counts. Optimistic update with rollback. |
 | W3-N9 | P1 | 0.5 | W2-H4, W2-T4 | Android: edit and delete your own post (reuses the Create Moment screen, confirm before delete). |
-| W3-N10 | P1 | 0.5 | W3-B7 | Android: "update required" screen on `426 APP_UPDATE_REQUIRED`. The app sends `X-App-Version`. Cached data stays readable. |
+| W3-N10 | P1 | 0.5 | W3-B7 | Android: "update required" screen on `426 APP_UPDATE_REQUIRED`. The app sends `X-Client-Platform: android` and `X-Client-Version: <versionName>`. Cached data stays readable. |
 
 **Tuấn Anh** (7.25 baseline days)
 
@@ -289,7 +289,7 @@ Not counted in the capacity. If a task is not done by Sunday, it becomes a Monda
 | W3-B4 | P1 | 0.5 | W2-B4, W2-B6 | Android: send a photo in chat (reuses the Photo Picker and upload from `W2-H4`). |
 | W3-B5 | P0 | 0.5 | – | Idempotency audit: a table of every create endpoint and its natural key (`requestId`, `clientMessageId`, `commandId`, `sampleId`). Add a generic `Idempotency-Key` only where no natural key exists. A test per endpoint: same key twice gives one record. |
 | W3-B6 | P1 | 1.0 | W2-T4, W1-B5 | Cursor sync API: `?since=<cursor>` for members, messages, moments, notifications, returning changes and tombstones so the app reconciles after being offline. **Contract by Wed 09/12.** |
-| W3-B7 | P1 | 0.5 | – | `MIN_SUPPORTED_APP_VERSION`: a guard reads `X-App-Version` and returns `426 APP_UPDATE_REQUIRED` on business routes. `/health`, `/join` and token refresh are exempt. Value from an environment variable. Test. |
+| W3-B7 | P1 | 0.5 | – | `MIN_SUPPORTED_APP_VERSION`: a guard reads `X-Client-Platform` and `X-Client-Version` and returns `426 APP_UPDATE_REQUIRED` on business routes. `/health`, `/join`, `POST /v1/auth/refresh` and `POST /v1/auth/logout` are exempt. Value from an environment variable. Test. |
 | W3-B8 | P0 | 0.5 | W2-B5 | Finish the Section 12.2 security suite: every checklist line maps to a test. Add `oasdiff breaking` to CI against the spec on `main`. |
 | W3-B9 | P0 | 1.0 | – | Reserve for integration bugs. |
 
@@ -569,7 +569,7 @@ phone --HTTPS / WSS (443)--> Caddy (automatic TLS) --> api container (port 3000)
 ### 11.4 Release APK checklist (`W4-T2`, `W4-N4`, `W4-T5`)
 
 - [ ] Generate the release keystore once. Store it outside git, with a copy in a password manager shared by two members. Losing it means a new APK cannot update the installed one.
-- [ ] `release` build type: `API_BASE_URL` is `https://<domain>/`, cleartext is off, `versionCode` and `versionName` are set, and the app sends `X-App-Version` (Section 6.7).
+- [ ] `release` build type: `API_BASE_URL` is `https://<domain>/`, cleartext is off, `versionCode` and `versionName` are set, and the app sends `X-Client-Platform: android` and `X-Client-Version: <versionName>` (Section 6.7).
 - [ ] The Google Maps key also allows the release SHA-1. Test the map on the release APK, because a wrongly restricted key shows a blank map.
 - [ ] Add the release SHA-256 fingerprint to `assetlinks.json` and redeploy (`W4-N4`).
 - [ ] `release.yml` builds and signs the APK on a `v*` tag, reading the keystore from encrypted GitHub secrets, and attaches the APK to a GitHub Release. If the repository is private, also share the APK by a link the instructor can open.

@@ -10,6 +10,9 @@ Single context. See `docs/adr/` for architectural decisions.
 A person's identity and account information in Family Connect.
 _Avoid_: user, account, person
 
+**Auth Session**:
+An independent period of signed-in access for a Profile. It starts at sign-in and ends when it expires or the Profile signs out of that session.
+
 **Family**:
 A group of profiles that share information only under explicit membership and access rules.
 _Avoid_: group, household

@@ -72,6 +72,10 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 
 | Endpoint | Caller | Input | Invariant |
 |---|---|---|---|
+| `POST /auth/register` | Unauthenticated client | `email`, `password`, `displayName` | Creates a Profile and returns `201` with `{ id }`. Duplicate email returns `409 EMAIL_ALREADY_EXISTS`. |
+| `POST /auth/login` | Unauthenticated client | `email`, `password` | Starts an Auth Session and returns `200` with `{ accessToken, refreshToken, expiresIn }`. Invalid credentials return `401 UNAUTHORIZED`. |
+| `POST /auth/refresh` | Refresh token holder | `refreshToken` | Rotates the refresh token and returns `200` with `{ accessToken, refreshToken, expiresIn }`. Invalid, expired, rotated, or revoked tokens return `401 UNAUTHORIZED`. |
+| `POST /auth/logout` | Refresh token holder | `refreshToken` | Ends that Auth Session and returns `204` with an empty body. A well-formed request also returns `204` if the token matches no session or the session has already ended. |
 | `POST /families` | Auth user | name, requestId | One request never produces a duplicate family |
 | `GET /families/:id` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with `{ id, name }`. Missing or invalid credentials return `401`. A malformed UUID from an authenticated caller returns `400`. |
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
@@ -87,6 +91,14 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `PATCH /shares/:id` | Share owner | visibility/recipients | Revokes access immediately on the server |
 | `PUT /families/:id/members/me/status` | Family member | text, emoji?, ttl | Sets only the caller's own status; the server computes `status_expires_at` |
 | `DELETE /families/:id/members/me/status` | Family member | — | Idempotent clear of the caller's own status |
+
+The four Auth routes (`W1-N3`) accept JSON request bodies. Invalid input returns `400 VALIDATION_FAILED` using the standard `{ code, message }` envelope. Register and login trim the email and convert it to lowercase. Register requires a trimmed `displayName` of 1–60 characters and a `password` of 15–128 Unicode code points. Passwords may include spaces and Unicode characters, and spaces are preserved.
+
+An Auth Session expires 30 days after login. Refresh preserves that deadline. The access token lasts at most 900 seconds and expires by the session deadline. The `expiresIn` field reports its actual lifetime in seconds from issuance. Refresh and logout use the refresh token in the body, including when the access token has expired.
+
+Each refresh token can be exchanged successfully once. Android replaces the stored pair after a successful refresh. If the server rotated the token and Android missed the response, a retry with the old token returns `401 UNAUTHORIZED` and Android clears the stored pair and shows sign-in.
+
+A rotated refresh token still identifies its own Auth Session for logout. Once logout succeeds, the server immediately rejects that session's access and refresh credentials. See [ADR 0004](../adr/0004-end-auth-session-on-logout.md).
 
 For `GET /families/:id` (`W1-N5`), the use case calls the Family module's `FamilyAccessPolicy` with the Profile ID from the verified JWT. A single query both checks for `ACTIVE` membership and reads the Family summary. An absent Family, absent membership or `INACTIVE` membership all return `404` with `{"code":"NOT_FOUND","message":"Not found"}`. The E2E regression test reads the same Family with the same JWT before and after changing the test membership to `INACTIVE`, and verifies the transition from `200` to that `404` response.
 
