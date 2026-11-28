@@ -111,18 +111,10 @@ export abstract class LocationShareRepository {
   // ── Location sample methods (W1-T7) ──────────────────────────────────────
 
   /**
-   * Find an existing sample by dedup key (share_id, client_sample_id).
-   * Returns null when no matching sample exists.
-   */
-  abstract findSampleByClientId(
-    shareId: string,
-    clientSampleId: string
-  ): Promise<SampleRecord | null>;
-
-  /**
    * Conditionally insert a new location sample.
    *
    * Rules (all must hold atomically):
+   *   - Reject a share that stopped or expired before the write.
    *   - If (shareId, clientSampleId) already exists → return the existing
    *     SampleRecord (idempotent dedup). The share's lastSeq is NOT touched.
    *   - If seq <= share.lastSeq → stale write; skip; return null.

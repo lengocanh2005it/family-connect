@@ -168,6 +168,128 @@ describe("Family API with PostgreSQL", () => {
     });
   }
 
+  function seedLocationShare() {
+    return prisma.locationShare.create({
+      data: {
+        owner_user_id: fixture.ownerId,
+        family_id: fixture.familyId,
+        command_id: crypto.randomUUID(),
+        expires_at: new Date(Date.now() + 60_000),
+      },
+    });
+  }
+
+  function publishLocation(
+    shareId: string,
+    auth: string,
+    seq: number,
+    sampleId = crypto.randomUUID()
+  ) {
+    return fetch(`${url}/v1/shares/${shareId}/location`, {
+      method: "PUT",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${auth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sampleId,
+        seq,
+        lat: 1,
+        lon: 2,
+        accuracy: 120,
+        batteryPct: 75,
+        capturedAt: new Date().toISOString(),
+      }),
+    });
+  }
+
+  it("accepts the first location sequence zero and refuses an outsider's upload", async () => {
+    const share = await seedLocationShare();
+    const owner = await signFor(fixture.ownerId);
+    const outsider = await signFor(fixture.outsiderId);
+    const unauthorized = await publishLocation(share.id, outsider, 0);
+    expect(unauthorized.status).toBe(404);
+    expect(await unauthorized.json()).toEqual(notFound);
+    expect((await publishLocation(share.id, owner, 0)).status).toBe(204);
+    expect((await publishLocation(share.id, owner, 0)).status).toBe(204);
+    expect(
+      await prisma.locationSample.count({
+        where: { share_id: share.id, seq: 0 },
+      })
+    ).toBe(1);
+  });
+
+  it.each([true, false])(
+    "stores one sample under concurrent uploads with same client ID = %s",
+    async (sameId) => {
+      const share = await seedLocationShare();
+      const owner = await signFor(fixture.ownerId);
+      const sampleId = crypto.randomUUID();
+      const responses = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          publishLocation(share.id, owner, 2, sameId ? sampleId : undefined)
+        )
+      );
+      expect(responses.map(({ status }) => status)).toEqual([
+        204, 204, 204, 204,
+      ]);
+      expect(
+        await prisma.locationSample.count({ where: { share_id: share.id } })
+      ).toBe(1);
+
+      const next = await Promise.all([
+        publishLocation(share.id, owner, 4),
+        publishLocation(share.id, owner, 3),
+      ]);
+      expect(next.map(({ status }) => status)).toEqual([204, 204]);
+      expect(
+        await prisma.locationShare.findUnique({
+          where: { id: share.id },
+          select: { last_seq: true },
+        })
+      ).toEqual({ last_seq: 4 });
+    }
+  );
+
+  it("withholds location fields after the share expires and refuses outsider reads", async () => {
+    const share = await seedLocationShare();
+    const owner = await signFor(fixture.ownerId);
+    const member = await signFor(fixture.memberId);
+    const outsider = await signFor(fixture.outsiderId);
+    const path = `/${fixture.familyId}/locations`;
+    expect((await publishLocation(share.id, owner, 1)).status).toBe(204);
+    const unauthorized = await getFamilies(path, outsider);
+    expect(unauthorized.status).toBe(404);
+    expect(await unauthorized.json()).toEqual(notFound);
+    const active = await getFamilies(path, member);
+    expect(active.status).toBe(200);
+    expect(await active.json()).toMatchObject({
+      members: [{ lat: 1, lon: 2, freshness: "FRESH" }],
+    });
+
+    await prisma.locationShare.update({
+      where: { id: share.id },
+      data: { expires_at: new Date(0) },
+    });
+    const expired = await getFamilies(path, member);
+    expect(expired.status).toBe(200);
+    expect(await expired.json()).toMatchObject({
+      members: [
+        {
+          freshness: "SHARING_OFF",
+          lat: null,
+          lon: null,
+          accuracy: null,
+          capturedAt: null,
+          receivedAt: null,
+          batteryPct: null,
+          accuracyLow: false,
+        },
+      ],
+    });
+  });
+
   function createInvite(familyId: string, token?: string, body?: unknown) {
     const headers = new Headers(clientHeaders);
     if (token) headers.set("Authorization", `Bearer ${token}`);

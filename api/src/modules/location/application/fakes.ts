@@ -135,7 +135,7 @@ export class FakeLocationShareRepository extends LocationShareRepository {
       expiresAt: data.expiresAt,
       revokedAt: null,
       recipients: data.recipients,
-      lastSeq: 0,
+      lastSeq: -1,
     };
     this._byId.set(record.id, record);
     this._byCommandId.set(record.commandId, record);
@@ -167,14 +167,6 @@ export class FakeLocationShareRepository extends LocationShareRepository {
 
   // ── Sample methods ──────────────────────────────────────────────────────
 
-  findSampleByClientId(
-    shareId: string,
-    clientSampleId: string
-  ): Promise<SampleRecord | null> {
-    const key = `${shareId}::${clientSampleId}`;
-    return Promise.resolve(this._samplesByClientId.get(key) ?? null);
-  }
-
   upsertSample(data: {
     id: string;
     shareId: string;
@@ -196,8 +188,7 @@ export class FakeLocationShareRepository extends LocationShareRepository {
 
     // Seq guard: stale seq → silently skip
     const share = this._byId.get(data.shareId);
-    const currentLastSeq = share?.lastSeq ?? 0;
-    if (data.seq <= currentLastSeq) {
+    if (!share || data.seq <= share.lastSeq) {
       return Promise.resolve(null);
     }
 
@@ -218,11 +209,9 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     this._latestSampleByShare.set(data.shareId, sample);
 
     // Update lastSeq on the share record
-    if (share) {
-      const updatedShare: ShareRecord = { ...share, lastSeq: data.seq };
-      this._byId.set(data.shareId, updatedShare);
-      this._byCommandId.set(share.commandId, updatedShare);
-    }
+    const updatedShare: ShareRecord = { ...share, lastSeq: data.seq };
+    this._byId.set(data.shareId, updatedShare);
+    this._byCommandId.set(share.commandId, updatedShare);
 
     return Promise.resolve(sample);
   }

@@ -61,14 +61,13 @@ export class GetFamilyLocationsUseCase {
     callerId: string,
     familyId: string
   ): Promise<GetFamilyLocationsResult> {
-    const now = this.clock.now();
-
     // ── 1. Membership check (throws NotFoundError for outsiders) ─────────────
     await this.familyAccess.getFamilyForActiveMember(callerId, familyId);
 
     // ── 2. Load visible shares + their latest samples ─────────────────────────
     const shareEntries: ShareWithSample[] =
       await this.shares.listFamilySharesForRecipient(familyId, callerId);
+    const now = this.clock.now();
 
     // ── 3. Build result per sharing member ───────────────────────────────────
     const members: MemberLocationResult[] = shareEntries.map((entry) => {
@@ -93,18 +92,20 @@ export class GetFamilyLocationsUseCase {
             }
           : null,
       });
+      const visibleSample =
+        status === FreshnessStatus.SHARING_OFF ? null : latestSample;
 
       return {
         userId: share.ownerUserId,
         shareId: share.id,
-        lat: latestSample?.lat ?? null,
-        lon: latestSample?.lon ?? null,
-        accuracy: latestSample?.accuracyM ?? null,
-        capturedAt: latestSample?.capturedAt.toISOString() ?? null,
-        receivedAt: latestSample?.receivedAt.toISOString() ?? null,
+        lat: visibleSample?.lat ?? null,
+        lon: visibleSample?.lon ?? null,
+        accuracy: visibleSample?.accuracyM ?? null,
+        capturedAt: visibleSample?.capturedAt.toISOString() ?? null,
+        receivedAt: visibleSample?.receivedAt.toISOString() ?? null,
         freshness: status,
         accuracyLow,
-        batteryPct: latestSample?.batteryPct ?? null,
+        batteryPct: visibleSample?.batteryPct ?? null,
       };
     });
 

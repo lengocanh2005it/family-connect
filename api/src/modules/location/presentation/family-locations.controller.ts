@@ -1,4 +1,11 @@
-import { Controller, Get, Param, Req, UseGuards } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -51,6 +58,11 @@ export class FamilyLocationsController {
     type: FamilyLocationsResponseDto,
   })
   @ApiResponse({
+    status: 400,
+    description: "VALIDATION_FAILED – invalid Family ID.",
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
     status: 401,
     description: "Missing or invalid token.",
     type: ErrorResponseDto,
@@ -62,7 +74,7 @@ export class FamilyLocationsController {
   })
   async getFamilyLocationsHandler(
     @Req() req: AuthenticatedRequest,
-    @Param("id") id: string
+    @Param("id", ParseUUIDPipe) id: string
   ): Promise<FamilyLocationsResponseDto> {
     const result = await this.getFamilyLocations.execute(req.userId, id);
     const dto = new FamilyLocationsResponseDto();

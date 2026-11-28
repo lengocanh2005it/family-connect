@@ -51,7 +51,7 @@ function buildActiveShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
     expiresAt: new Date(NOW.getTime() + 30 * 60_000), // 30 min from now
     revokedAt: null,
     recipients: [],
-    lastSeq: 0,
+    lastSeq: -1,
     ...overrides,
   };
 }

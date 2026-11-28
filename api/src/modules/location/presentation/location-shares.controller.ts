@@ -4,6 +4,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Put,
@@ -140,11 +141,13 @@ export class LocationSharesController {
   @ApiOperation({ summary: "Push a location sample to an active share" })
   @ApiParam({ name: "id", description: "Share ID", format: "uuid" })
   @ApiBody({ type: PublishLocationDto })
-  @ApiResponse({ status: 204, description: "Sample accepted." })
+  @ApiResponse({
+    status: 204,
+    description: "Sample accepted or ignored as a duplicate or stale sequence.",
+  })
   @ApiResponse({
     status: 400,
-    description:
-      "VALIDATION_ERROR / SEQ_NOT_MONOTONIC / BATTERY_PCT_OUT_OF_RANGE.",
+    description: "VALIDATION_FAILED – invalid share ID or sample data.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
@@ -154,17 +157,17 @@ export class LocationSharesController {
   })
   @ApiResponse({
     status: 404,
-    description: "SHARE_NOT_FOUND.",
+    description: "NOT_FOUND – the share is missing or belongs to someone else.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
     status: 410,
-    description: "SHARE_REVOKED / SHARE_EXPIRED.",
+    description: "GONE – the share was revoked or has expired.",
     type: ErrorResponseDto,
   })
   async publishLocationHandler(
     @Req() req: AuthenticatedRequest,
-    @Param("id") id: string,
+    @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: PublishLocationDto
   ): Promise<void> {
     // Returns null (stale/dedup) or SampleRecord; either way response is 204.
