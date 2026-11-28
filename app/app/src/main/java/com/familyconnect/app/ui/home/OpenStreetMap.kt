@@ -122,10 +122,10 @@ internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Mod
                             nativeMap.uiSettings.apply {
                                 isLogoEnabled = false
                                 isCompassEnabled = false
-                                setAttributionMargins(8, 0, 0, 8)
+                                isAttributionEnabled = false
                             }
                             nativeMap.cameraPosition = vm.mapCamera ?: CameraPosition.Builder()
-                                .target(LatLng(10.7769, 106.7009)).zoom(16.0)
+                                .target(LatLng(10.870166, 106.803530)).zoom(16.0)
                                 .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0).build()
                             nativeMap.addOnCameraIdleListener { vm.mapCamera = nativeMap.cameraPosition }
                             val style = context.resources.openRawResource(R.raw.osm_style)

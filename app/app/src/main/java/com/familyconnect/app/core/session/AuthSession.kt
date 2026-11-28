@@ -221,7 +221,6 @@ class AuthSession @Inject constructor(
                 try {
                     store.write(tokens)
                 } catch (_: IOException) {
-                    // Rotation consumed the old refresh token; retain the new pair for a storage retry.
                     snapshot = next
                     _state.value = SessionState.Unavailable
                     return@withLock RefreshOutcome.Transient
