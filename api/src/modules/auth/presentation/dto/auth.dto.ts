@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { IsEmail, IsString, Length, Matches } from "class-validator";
+import { IsEmail, IsString, Matches } from "class-validator";
+import { DisplayNameField } from "./own-profile.dto.js";
 
 const emailDescription = "Trimmed and lowercased before email validation.";
 const normalizeEmail = ({ value }: { value: unknown }) =>
@@ -26,13 +27,7 @@ export class RegisterRequestDto {
   @Matches(/^[^\uD800-\uDFFF]{15,128}(?![\s\S])/u)
   password!: string;
 
-  @ApiProperty({ description: "1–60 characters after trimming." })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === "string" ? value.trim() : value
-  )
-  @IsString()
-  @Length(1, 60)
-  @Matches(/^[^\u0000\uD800-\uDFFF]+(?![\s\S])/u)
+  @DisplayNameField()
   displayName!: string;
 }
 

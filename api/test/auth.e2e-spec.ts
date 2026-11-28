@@ -6,6 +6,7 @@ import {
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/configure-app.js";
+import { createApiDocument } from "../src/configure-swagger.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { AuthRepository } from "../src/modules/auth/application/auth.repository.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
@@ -18,6 +19,7 @@ describe("Auth API with PostgreSQL", () => {
   let prisma: PrismaService;
   let url: string;
   let email: string;
+  let otherEmail: string;
   let time: number;
   const password = " 🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂 ";
   const previousSecret = process.env.JWT_SECRET;
@@ -43,11 +45,14 @@ describe("Auth API with PostgreSQL", () => {
 
   beforeEach(() => {
     email = `${crypto.randomUUID()}@example.test`;
+    otherEmail = `${crypto.randomUUID()}@example.test`;
     time = Date.now();
   });
 
   afterEach(async () => {
-    await prisma?.profile.deleteMany({ where: { email } });
+    await prisma?.profile.deleteMany({
+      where: { email: { in: [email, otherEmail] } },
+    });
   });
 
   afterAll(async () => {
@@ -71,16 +76,16 @@ describe("Auth API with PostgreSQL", () => {
     });
   }
 
-  function register() {
+  function register(profileEmail = email) {
     return post("register", {
-      email: `  ${email.toUpperCase()} `,
+      email: `  ${profileEmail.toUpperCase()} `,
       password,
       displayName: "  Test Profile  ",
     });
   }
 
-  async function login() {
-    const result = await post("login", { email, password });
+  async function login(profileEmail = email) {
+    const result = await post("login", { email: profileEmail, password });
     expect(result.status).toBe(200);
     return (await result.json()) as AuthTokensDto;
   }
@@ -95,6 +100,151 @@ describe("Auth API with PostgreSQL", () => {
     Authorization: `Bearer ${accessToken}`,
     "X-Client-Platform": "android",
     "X-Client-Version": "2.0.0",
+  });
+
+  describe("Own Profile API", () => {
+    function me(accessToken?: string, body?: object, version = "2.0.0") {
+      const headers = new Headers({
+        "X-Client-Platform": "android",
+        "X-Client-Version": version,
+      });
+      if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+      if (body) headers.set("Content-Type", "application/json");
+      return fetch(`${url}/v1/me`, {
+        method: body ? "PATCH" : "GET",
+        headers,
+        body: body && JSON.stringify(body),
+      });
+    }
+
+    async function createProfile(profileEmail = email) {
+      const registration = await register(profileEmail);
+      expect(registration.status).toBe(201);
+      const { id } = (await registration.json()) as { id: string };
+      return { id, email: profileEmail, displayName: "Test Profile" };
+    }
+
+    it("reads and updates only the caller even if PATCH names another Profile", async () => {
+      const owner = await createProfile();
+      const other = await createProfile(otherEmail);
+      const { accessToken } = await login();
+      const otherSession = await login(otherEmail);
+      for (const [token, profile] of [
+        [accessToken, owner],
+        [otherSession.accessToken, other],
+      ] as const) {
+        const response = await me(token);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual(profile);
+      }
+
+      const updated = await me(accessToken, {
+        id: other.id,
+        email: "ignored@example.test",
+        displayName: "  New Profile name  ",
+      });
+      expect(updated.status).toBe(200);
+      const expected = { ...owner, displayName: "New Profile name" };
+      expect(await updated.json()).toEqual(expected);
+      expect(await (await me(accessToken)).json()).toEqual(expected);
+      expect(await (await me(otherSession.accessToken)).json()).toEqual(other);
+    });
+
+    it("keeps the last successful write from two active sessions", async () => {
+      const profile = await createProfile();
+      const { accessToken } = await login();
+      const second = await login();
+      expect(
+        (await me(accessToken, { displayName: "First name" })).status
+      ).toBe(200);
+      const expected = { ...profile, displayName: "Last name" };
+      for (const token of [second.accessToken, accessToken]) {
+        const response = await me(token, { displayName: "Last name" });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual(expected);
+        expect(await (await me(second.accessToken)).json()).toEqual(expected);
+      }
+    });
+
+    it("rejects invalid names and missing, invalid or ended sessions", async () => {
+      const profile = await createProfile();
+      const session = await login();
+      for (const body of [
+        {},
+        { email: otherEmail },
+        { id: profile.id },
+        { displayName: "   " },
+        { displayName: 4 },
+        { displayName: "x".repeat(61) },
+      ]) {
+        const response = await me(session.accessToken, body);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({
+          code: "VALIDATION_FAILED",
+          message: "Validation failed",
+        });
+      }
+      const nonJson = await fetch(`${url}/v1/me`, {
+        method: "PATCH",
+        headers: {
+          ...bearer(session.accessToken),
+          "Content-Type": "application/octet-stream",
+        },
+        body: "invalid Profile body",
+      });
+      expect(nonJson.status).toBe(400);
+      expect(await (await me(session.accessToken)).json()).toEqual(profile);
+      for (const body of [undefined, { displayName: "Unauthorized change" }]) {
+        expect((await me(session.accessToken, body, "1.0.0")).status).toBe(426);
+        expect((await me(undefined, body)).status).toBe(401);
+        expect((await me("invalid", body)).status).toBe(401);
+      }
+      expect((await logout(session.refreshToken)).status).toBe(204);
+      for (const body of [undefined, { displayName: "Revoked change" }]) {
+        const response = await me(session.accessToken, body);
+        expect(response.status).toBe(401);
+        expect(await response.json()).toEqual(unauthorized);
+      }
+    });
+
+    it("publishes the mounted security, request and response schemas in Swagger", () => {
+      const document = createApiDocument(app);
+      const path = document.paths["/v1/me"];
+      for (const [operation, statuses] of [
+        [path?.get, ["200", "401", "426"]],
+        [path?.patch, ["200", "400", "401", "426"]],
+      ] as const) {
+        expect(operation?.security).toEqual([{ bearer: [] }]);
+        expect(operation?.parameters).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              name: "X-Client-Platform",
+              required: true,
+            }),
+            expect.objectContaining({
+              name: "X-Client-Version",
+              required: true,
+            }),
+          ])
+        );
+        expect(Object.keys(operation?.responses ?? {})).toEqual(statuses);
+        expect(operation?.responses["200"]).toHaveProperty(
+          "content.application/json.schema.$ref",
+          "#/components/schemas/OwnProfileDto"
+        );
+      }
+      expect(path?.patch?.requestBody).toMatchObject({ required: true });
+      expect(path?.patch?.requestBody).toHaveProperty(
+        "content.application/json.schema.$ref",
+        "#/components/schemas/UpdateOwnProfileDto"
+      );
+      expect(document.components?.schemas?.UpdateOwnProfileDto).toMatchObject({
+        required: ["displayName"],
+      });
+      expect(document.components?.schemas?.OwnProfileDto).toMatchObject({
+        required: ["id", "email", "displayName"],
+      });
+    });
   });
 
   it("normalizes registration fields, preserves the password, and maps duplicate and invalid credentials", async () => {

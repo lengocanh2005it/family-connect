@@ -10,13 +10,32 @@ import {
   AuthRepository,
   type AuthSession,
 } from "../application/auth.repository.js";
+import type {
+  OwnProfile,
+  OwnProfileRepository,
+} from "../application/own-profile.use-cases.js";
+
+const profileFields = { id: true, email: true, display_name: true } as const;
+
+function toOwnProfile(
+  profile: Prisma.ProfileGetPayload<{ select: typeof profileFields }>
+): OwnProfile {
+  return {
+    id: profile.id,
+    email: profile.email,
+    displayName: profile.display_name,
+  };
+}
 
 const sessionTransaction: TransactionOptions = {
   isolationLevel: "ReadCommitted",
 };
 
 @Injectable()
-export class PrismaAuthRepository extends AuthRepository {
+export class PrismaAuthRepository
+  extends AuthRepository
+  implements OwnProfileRepository
+{
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
@@ -55,6 +74,32 @@ export class PrismaAuthRepository extends AuthRepository {
     return (
       profile && { profileId: profile.id, passwordHash: profile.password_hash }
     );
+  }
+
+  async findProfile(profileId: string) {
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: profileId },
+      select: profileFields,
+    });
+    return profile && toOwnProfile(profile);
+  }
+
+  async updateDisplayName(profileId: string, displayName: string) {
+    try {
+      const profile = await this.prisma.profile.update({
+        where: { id: profileId },
+        data: { display_name: displayName },
+        select: profileFields,
+      });
+      return toOwnProfile(profile);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025"
+      )
+        return null;
+      throw error;
+    }
   }
 
   async createSession(session: AuthSession, tokenHash: string) {
