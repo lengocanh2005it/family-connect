@@ -4,17 +4,23 @@ Open this `app/` directory in Android Studio and sync the Gradle project.
 
 ## How to add a screen
 
-Follow **Screen → ViewModel** and keep each feature under
-`app/src/main/java/com/familyconnect/app/`.
+Keep each screen and its ViewModel together under
+[`app/src/main/java/com/familyconnect/app/ui/`](app/src/main/java/com/familyconnect/app/ui/).
+Chat, family and moments use `ui/chat/`, `ui/family/` and `ui/moments/`.
+The map screen lives in `ui/home/`. Auth screens live in `ui/auth/`, the auth
+API client in `api/authapi/`, and session management in `auth/session/` under the app package.
+
+Keep each `Name.kt` and `NameImpl.kt` pair in a package named after the interface
+in lowercase. For example, `api/authapi/` contains both `AuthApi.kt` and `AuthApiImpl.kt`.
 
 1. Create a feature package, for example `about/`, containing `AboutScreen.kt`
    and `AboutViewModel.kt`. Use `@HiltViewModel` and an `@Inject constructor`
    for the ViewModel; pass it and navigation callbacks into the screen.
 2. Build the screen with `AppScreenLayout(title, onBack)`. Add scrollable
-   content with `item` or `items`, and reuse `common/components/` and
-   `common/theme/` for controls, colors and spacing.
+   content with `item` or `items`, and reuse `ui/common/components/` and
+   `ui/common/theme/` for controls, colors and spacing.
 3. Import the new screen and ViewModel in
-   [ConnectNavHost.kt](app/src/main/java/com/familyconnect/app/navigation/ConnectNavHost.kt)
+   [ConnectNavHost.kt](app/src/main/java/com/familyconnect/app/ui/navigation/ConnectNavHost.kt)
    and add a destination inside its existing `NavHost`:
 
    ```kotlin
@@ -61,7 +67,7 @@ Place ViewModel unit tests in `app/src/test/java/`.
 To run one class, for example:
 
 ```sh
-./gradlew testDebugUnitTest --tests 'com.familyconnect.app.messages.MessagesViewModelTest'
+./gradlew testDebugUnitTest --tests 'com.familyconnect.app.ui.messages.MessagesViewModelTest'
 ```
 
 Check the entry point, toolbar Back, system Back, input validation, rotation,

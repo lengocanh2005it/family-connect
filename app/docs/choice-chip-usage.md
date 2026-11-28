@@ -1,6 +1,6 @@
 # Choice Chip Usage
 
-Use `AppChoiceChip` from `common/components/AppChoiceChip.kt` for compact choices.
+Use `AppChoiceChip` from `ui/common/components/AppChoiceChip.kt` for compact choices.
 It uses the shared pill shape, SF Pro typography, a charcoal selected background
 and a white unselected background. Disabled colors and selection semantics come
 from Material 3 `FilterChip`, including its minimum 48 dp touch target.
