@@ -32,5 +32,5 @@ export abstract class FamilyManagementRepository {
   abstract findMembersForActiveMember(
     familyId: string,
     profileId: string
-  ): Promise<FamilyRosterMember[]>;
+  ): Promise<FamilyRosterMember[] | null>;
 }

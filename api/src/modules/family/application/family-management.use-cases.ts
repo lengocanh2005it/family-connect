@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
+import { ConflictError } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
+import { FamilyAccessPolicy } from "./family-access.policy.js";
 import {
   FamilyManagementRepository,
   type CreateFamilyCommand,
@@ -14,7 +15,8 @@ class RequestIdConflictError extends ConflictError {
 export class CreateFamilyUseCase {
   constructor(
     private readonly families: FamilyManagementRepository,
-    private readonly transactions: TransactionRunner
+    private readonly transactions: TransactionRunner,
+    private readonly access: FamilyAccessPolicy
   ) {}
 
   execute(command: CreateFamilyCommand) {
@@ -27,11 +29,9 @@ export class CreateFamilyUseCase {
           };
         }
 
-        const existing = await this.families.findAccessibleCreation(
-          tx,
-          command
+        const existing = await this.access.requireAccessible(
+          this.families.findAccessibleCreation(tx, command)
         );
-        if (!existing) throw new NotFoundError("Not found");
         if (existing.originalName !== command.name) {
           throw new RequestIdConflictError(
             "Request ID was used with a different name"
@@ -55,14 +55,14 @@ export class ListMyFamiliesUseCase {
 
 @Injectable()
 export class ListFamilyMembersUseCase {
-  constructor(private readonly families: FamilyManagementRepository) {}
+  constructor(
+    private readonly families: FamilyManagementRepository,
+    private readonly access: FamilyAccessPolicy
+  ) {}
 
-  async execute(profileId: string, familyId: string) {
-    const members = await this.families.findMembersForActiveMember(
-      familyId,
-      profileId
+  execute(profileId: string, familyId: string) {
+    return this.access.requireAccessible(
+      this.families.findMembersForActiveMember(familyId, profileId)
     );
-    if (members.length === 0) throw new NotFoundError("Not found");
-    return members;
   }
 }

@@ -179,6 +179,14 @@ describe("Family API with PostgreSQL", () => {
     );
     expect(first).toEqual({ id: expect.any(String), name: "Retry Family" });
     expect(second).toEqual(first);
+    expect(await prisma.family.count({ where: { name: "Retry Family" } })).toBe(
+      1
+    );
+    expect(
+      await prisma.familyMember.count({
+        where: { user_id: fixture.ownerId, role: "OWNER", status: "ACTIVE" },
+      })
+    ).toBe(2); // The fixture Family and the one created by these requests.
     expect(
       await prisma.familyMember.findMany({
         where: { family_id: first.id },
@@ -242,10 +250,27 @@ describe("Family API with PostgreSQL", () => {
     const revoked = await createFamily(token, key, "Different name");
     expect(revoked.status).toBe(404);
     expect(await revoked.json()).toEqual(notFound);
+    expect(
+      await prisma.family.count({
+        where: { name: { in: ["Transferred Family", "Different name"] } },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.familyMember.findUnique({
+        where: { family_id_user_id: formerOwner },
+        select: { role: true, status: true },
+      })
+    ).toEqual({ role: "MEMBER", status: "INACTIVE" });
     await prisma.family.delete({ where: { id: family.id } });
     const dissolved = await createFamily(token, key, "Transferred Family");
     expect(dissolved.status).toBe(404);
     expect(await dissolved.json()).toEqual(notFound);
+    expect(
+      await prisma.family.count({ where: { name: "Transferred Family" } })
+    ).toBe(0);
+    expect(
+      await prisma.familyMember.count({ where: { user_id: fixture.ownerId } })
+    ).toBe(1);
   });
 
   it("lists only the caller's active Family memberships, newest first", async () => {
@@ -290,25 +315,47 @@ describe("Family API with PostgreSQL", () => {
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual(notFound);
     }
-    await prisma.familyMember.create({
-      data: {
-        family_id: fixture.familyId,
-        user_id: fixture.outsiderId,
+    await prisma.$transaction([
+      prisma.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.ownerId,
+          },
+        },
+        data: { joined_at: new Date("2026-01-03T00:00:00Z") },
+      }),
+      prisma.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.memberId,
+          },
+        },
+        data: { joined_at: new Date("2026-01-02T00:00:00Z") },
+      }),
+      prisma.familyMember.create({
+        data: {
+          family_id: fixture.familyId,
+          user_id: fixture.outsiderId,
+          role: "MEMBER",
+          joined_at: new Date("2026-01-01T00:00:00Z"),
+        },
+      }),
+    ]);
+    const expectedRoster = [
+      { userId: fixture.ownerId, displayName: "E2E profile", role: "OWNER" },
+      {
+        userId: fixture.outsiderId,
+        displayName: "E2E profile",
         role: "MEMBER",
-        status: "INACTIVE",
       },
-    });
+      { userId: fixture.memberId, displayName: "E2E profile", role: "MEMBER" },
+    ];
     for (const token of [member, owner]) {
       const response = await getFamilies(path, token);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual([
-        { userId: fixture.ownerId, displayName: "E2E profile", role: "OWNER" },
-        {
-          userId: fixture.memberId,
-          displayName: "E2E profile",
-          role: "MEMBER",
-        },
-      ]);
+      expect(await response.json()).toEqual(expectedRoster);
     }
     await prisma.familyMember.update({
       where: {
@@ -322,6 +369,9 @@ describe("Family API with PostgreSQL", () => {
     const revoked = await getFamilies(path, member);
     expect(revoked.status).toBe(404);
     expect(await revoked.json()).toEqual(notFound);
+    expect(await (await getFamilies(path, owner)).json()).toEqual(
+      expectedRoster.slice(0, 2)
+    );
   });
 
   it("validates creation input and applies the standard version and auth guards", async () => {

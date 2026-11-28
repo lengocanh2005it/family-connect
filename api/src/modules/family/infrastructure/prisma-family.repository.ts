@@ -120,6 +120,8 @@ export class PrismaFamilyRepository
         profile: { select: { display_name: true } },
       },
     });
+    // An authorized requester has an active row in this same result.
+    if (members.length === 0) return null;
     return members.map(({ user_id, role, profile }) => ({
       userId: user_id,
       displayName: profile.display_name,

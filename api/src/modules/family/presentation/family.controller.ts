@@ -84,7 +84,11 @@ export class FamilyController {
   ) {}
 
   @Post()
-  @ApiOperation({ summary: "Create a Family and its active Owner membership" })
+  @ApiOperation({
+    summary: "Create a Family and its active Owner membership",
+    description:
+      "The request ID belongs to the caller's Profile. Retry with the original trimmed name. If the caller lost active membership or the Family was dissolved, the retry returns 404 before the name is compared.",
+  })
   @ApiCreatedResponse({ type: FamilyResponseDto })
   @ApiOkResponse({
     type: FamilyResponseDto,
@@ -114,7 +118,11 @@ export class FamilyController {
   }
 
   @Get()
-  @ApiOperation({ summary: "List the caller's active Family memberships" })
+  @ApiOperation({
+    summary: "List the caller's active Family memberships",
+    description:
+      "Newest joined first. An empty list is returned when the caller has no active memberships.",
+  })
   @ApiOkResponse({ type: [MyFamilyDto] })
   list(@Req() request: AuthenticatedRequest) {
     return this.listFamilies.execute(request.userId);
@@ -136,6 +144,8 @@ export class FamilyController {
   @Get(":id/members")
   @ApiOperation({
     summary: "List active members of a Family the caller belongs to",
+    description:
+      "Owner first, then other active members by join time. userId is the member's Profile ID.",
   })
   @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
   @ApiOkResponse({ type: [FamilyMemberDto] })

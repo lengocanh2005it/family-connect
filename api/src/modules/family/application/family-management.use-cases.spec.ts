@@ -1,4 +1,5 @@
 import type { TransactionRunner } from "../../../shared/transaction-runner.js";
+import { FamilyAccessPolicy } from "./family-access.policy.js";
 import type {
   CreateFamilyCommand,
   FamilyManagementRepository,
@@ -36,7 +37,9 @@ function setup() {
         : [];
     },
     async findMembersForActiveMember(_familyId, profileId) {
-      return members.some(({ userId }) => userId === profileId) ? members : [];
+      return members.some(({ userId }) => userId === profileId)
+        ? members
+        : null;
     },
   };
   const transactions: TransactionRunner = {
@@ -44,11 +47,16 @@ function setup() {
       return work({});
     },
   };
+  const access = new FamilyAccessPolicy({
+    async findForActiveMember() {
+      return null;
+    },
+  });
   return {
     members,
-    create: new CreateFamilyUseCase(repository, transactions),
+    create: new CreateFamilyUseCase(repository, transactions, access),
     list: new ListMyFamiliesUseCase(repository),
-    roster: new ListFamilyMembersUseCase(repository),
+    roster: new ListFamilyMembersUseCase(repository, access),
   };
 }
 
