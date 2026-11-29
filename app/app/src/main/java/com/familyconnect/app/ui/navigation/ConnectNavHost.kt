@@ -27,6 +27,8 @@ import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
 import com.familyconnect.app.ui.family.qr.QRScreen
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
+import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
+import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationScreen
@@ -133,9 +135,13 @@ internal fun ConnectNavHost() {
 @Composable
 private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onMessages: () -> Unit) {
     val vm: HomeViewModel = hiltViewModel(entry)
+    val familyVm: FamilyMapViewModel = hiltViewModel(entry)
+    val routeVm: MemberRouteViewModel = hiltViewModel(entry)
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
+        familyVm = familyVm,
+        routeVm = routeVm,
         place = place,
         onSettings = { nav.navigate("settings") },
         onMessages = onMessages,
