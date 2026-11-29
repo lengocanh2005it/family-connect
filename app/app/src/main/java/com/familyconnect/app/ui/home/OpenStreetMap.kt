@@ -1,9 +1,10 @@
-@file:Suppress("DEPRECATION")
-
 package com.familyconnect.app.ui.home
 
-import android.graphics.Color
+import android.content.Context
 import android.location.Location
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -11,35 +12,132 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.R
+import com.familyconnect.app.model.Freshness
+import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
-import org.maplibre.android.annotations.MarkerOptions
-import org.maplibre.android.annotations.PolygonOptions
+import com.familyconnect.app.ui.home.familymap.PIN_CENTER_TO_TIP
+import com.familyconnect.app.ui.home.familymap.PIN_HOLE_TO_TIP
+import com.familyconnect.app.ui.home.familymap.PIN_IMAGE
+import com.familyconnect.app.ui.home.familymap.PIN_IMAGE_ME
+import com.familyconnect.app.ui.home.familymap.SELECTED_SCALE
+import com.familyconnect.app.ui.home.familymap.SELECT_ANIMATION_MS
+import com.familyconnect.app.ui.home.familymap.firstLetter
+import com.familyconnect.app.ui.home.familymap.pinImage
+import kotlinx.coroutines.delay
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory.visibility
+import org.maplibre.android.style.expressions.Expression.eq
+import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.layers.FillExtrusionLayer
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
+import org.maplibre.android.style.layers.PropertyFactory.iconOffset
+import org.maplibre.android.style.layers.PropertyFactory.iconOpacity
+import org.maplibre.android.style.layers.PropertyFactory.iconPitchAlignment
+import org.maplibre.android.style.layers.PropertyFactory.iconSize
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.textAnchor
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
+import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.textOffset
+import org.maplibre.android.style.layers.PropertyFactory.textOpacity
+import org.maplibre.android.style.layers.PropertyFactory.textPitchAlignment
+import org.maplibre.android.style.layers.PropertyFactory.textSize
+import org.maplibre.android.style.layers.PropertyFactory.visibility
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import kotlin.math.*
 
 private const val MAP_3D_TILT_DEGREES = 30.0
+private const val MEMBER_ZOOM = 15.0
+private const val ACCURACY_ALPHA = 0.06f
+private const val ACCURACY_SELECTED_ALPHA = 0.12f
+private const val MY_ACCURACY_ALPHA = 0.10f
+private const val EARTH_RADIUS_METERS = 6_371_000.0
+private const val ME_KEY = "me"
+
+private const val PIN_SOURCE = "family-pins"
+private const val ACCURACY_SOURCE = "family-accuracy"
+private const val PIN_LAYER = "family-pins"
+private const val SELECTED_PIN_LAYER = "family-pins-selected"
+private const val ACCURACY_LAYER = "family-accuracy"
+private const val PROP_KEY = "key"
+private const val PROP_ICON = "icon"
+private const val PROP_SELECTED = "selected"
+private const val PROP_LETTER = "letter"
+private const val PROP_OPACITY = "opacity"
+private const val STALE_ALPHA = 0.7f
+private const val TEXT_SIZE = 18f
+private const val PROP_ALPHA = "alpha"
+private const val MEASURE_SOURCE = "measure-line"
+private const val MEASURE_LAYER = "measure-line"
+private const val MEASURE_ROUTE_LAYER = "measure-route"
+private const val MEASURE_LINE_WIDTH = 3f
+private val MEASURE_DASH = arrayOf(1.5f, 1.5f)
+private val MEASURE_SIDE_PADDING = 64.dp
+private val MEASURE_TOP_PADDING = 140.dp
+private val MEASURE_BOTTOM_PADDING = 340.dp
 
 @Composable
-internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Modifier = Modifier) {
+internal fun OpenStreetMap(
+    vm: HomeViewModel,
+    location: Location?,
+    modifier: Modifier = Modifier,
+    members: List<MemberPin> = emptyList(),
+    selectedUserId: String? = null,
+    onMemberClick: (String?) -> Unit = {},
+    onMapErrorChange: ((retry: (() -> Unit)?) -> Unit)? = null,
+    myName: String = "Me",
+    measurePath: List<LatLng> = emptyList(),
+    measureDashed: Boolean = true,
+) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
+    val recenterRequests by vm.recenterRequests.collectAsStateWithLifecycle()
+    val latestLocation = rememberUpdatedState(location)
+    val latestOnMemberClick = rememberUpdatedState(onMemberClick)
+    val latestOnMapErrorChange = rememberUpdatedState(onMapErrorChange)
+    val accuracyColor = MaterialTheme.colorScheme.primary.toArgb()
+    val routeColor = MaterialTheme.colorScheme.secondary.toArgb()
+    val density = LocalDensity.current
+    val selectedTarget = members.firstOrNull { it.userId == selectedUserId && it.showsOnMap }?.position()
+    val latestSelectedTarget = rememberUpdatedState(selectedTarget)
+    val hasSelectedTarget = selectedTarget != null
     var attempt by remember { mutableIntStateOf(0) }
     key(attempt) {
         val context = LocalContext.current
@@ -47,6 +145,10 @@ internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Mod
         var map by remember { mutableStateOf<MapLibreMap?>(null) }
         var hasRendered by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
+        var meSelected by remember { mutableStateOf(false) }
+        LaunchedEffect(selectedUserId) { if (selectedUserId != null) meSelected = false }
+        val selectedKey = selectedUserId ?: ME_KEY.takeIf { meSelected }
+        var grownKey by remember { mutableStateOf<String?>(null) }
         val mapView = remember(context) { MapView(context).apply { tag = "home-map"; onCreate(null) } }
         DisposableEffect(mapView, lifecycle) {
             var started = false
@@ -79,6 +181,9 @@ internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Mod
                 if (!hasRendered) error = "The map has not loaded. Check your connection and try again."
             }
         }
+        LaunchedEffect(error) {
+            latestOnMapErrorChange.value?.invoke(if (error != null) ({ attempt++ }) else null)
+        }
         LaunchedEffect(map, is3D) {
             val currentMap = map ?: return@LaunchedEffect
             currentMap.style?.getLayerAs<FillExtrusionLayer>("buildings-3d")?.setProperties(
@@ -88,22 +193,124 @@ internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Mod
                 .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0).build()
             currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
         }
-        LaunchedEffect(map, location) {
+        LaunchedEffect(map, location, members, selectedKey, myName, accuracyColor) {
             val currentMap = map ?: return@LaunchedEffect
-            currentMap.clear()
+            val style = currentMap.style ?: return@LaunchedEffect
+            val pins = buildList {
+                location?.let { fix ->
+                    add(MapPin(
+                        ME_KEY, Point.fromLngLat(fix.longitude, fix.latitude),
+                        PIN_IMAGE_ME, firstLetter(myName), 1f,
+                    ))
+                }
+                for (pin in members) {
+                    if (!pin.showsOnMap) continue
+                    val target = pin.position() ?: continue
+                    add(MapPin(
+                        pin.userId, Point.fromLngLat(target.longitude, target.latitude),
+                        PIN_IMAGE, firstLetter(pin.displayName),
+                        if (pin.freshness == Freshness.STALE) STALE_ALPHA else 1f,
+                    ))
+                }
+            }
+            style.getSourceAs<GeoJsonSource>(ACCURACY_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(buildList {
+                for (pin in members) {
+                    if (!pin.showsOnMap) continue
+                    val target = pin.position() ?: continue
+                    val accuracy = pin.accuracyMeters ?: continue
+                    val alpha = if (pin.userId == selectedUserId) ACCURACY_SELECTED_ALPHA else ACCURACY_ALPHA
+                    add(accuracyFeature(target.latitude, target.longitude, accuracy.toDouble(), alpha))
+                }
+                location?.let { add(accuracyFeature(it.latitude, it.longitude, it.accuracy.toDouble(), MY_ACCURACY_ALPHA)) }
+            }))
+            style.getLayer(ACCURACY_LAYER)?.setProperties(fillColor(accuracyColor))
+            style.getSourceAs<GeoJsonSource>(PIN_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(pins.map { pin ->
+                Feature.fromGeometry(pin.point).apply {
+                    addStringProperty(PROP_KEY, pin.key)
+                    addStringProperty(PROP_ICON, pin.icon)
+                    addStringProperty(PROP_LETTER, pin.letter)
+                    addNumberProperty(PROP_OPACITY, pin.opacity)
+                    addBooleanProperty(PROP_SELECTED, pin.key == selectedKey)
+                }
+            }))
+
             location?.let { fix ->
-                val point = LatLng(fix.latitude, fix.longitude)
-                currentMap.addPolygon(PolygonOptions().addAll(accuracyBoundary(fix))
-                    .fillColor(Color.rgb(33, 150, 243)).alpha(0.2f))
-                currentMap.addMarker(MarkerOptions().position(point).title("Your location"))
                 if (vm.centeredLocationTime != fix.elapsedRealtimeNanos) {
                     vm.centeredLocationTime = fix.elapsedRealtimeNanos
                     currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(
-                        CameraPosition.Builder(currentMap.cameraPosition).target(point).zoom(16.0)
+                        CameraPosition.Builder(currentMap.cameraPosition).target(LatLng(fix.latitude, fix.longitude)).zoom(16.0)
                             .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0).build(),
                     ))
                 }
             }
+
+            val selectedLayer = style.getLayer(SELECTED_PIN_LAYER) ?: return@LaunchedEffect
+            val animateGrow = selectedKey != null && selectedKey != grownKey && pins.any { it.key == selectedKey }
+            grownKey = selectedKey
+            if (!animateGrow) {
+                selectedLayer.setProperties(iconSize(SELECTED_SCALE), textSize(TEXT_SIZE * SELECTED_SCALE))
+                return@LaunchedEffect
+            }
+            selectedLayer.setProperties(iconSize(1f), textSize(TEXT_SIZE))
+            animate(1f, SELECTED_SCALE, animationSpec = tween(SELECT_ANIMATION_MS, easing = FastOutSlowInEasing)) { value, _ ->
+                selectedLayer.setProperties(iconSize(value), textSize(TEXT_SIZE * value))
+            }
+        }
+        LaunchedEffect(map, recenterRequests) {
+            if (recenterRequests == 0) return@LaunchedEffect
+            val currentMap = map ?: return@LaunchedEffect
+            val fix = latestLocation.value ?: return@LaunchedEffect
+            currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder(currentMap.cameraPosition)
+                    .target(LatLng(fix.latitude, fix.longitude))
+                    .zoom(max(currentMap.cameraPosition.zoom, MEMBER_ZOOM))
+                    .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0)
+                    .build(),
+            ))
+            vm.clearRecenterRequest()
+        }
+        LaunchedEffect(map, measurePath, measureDashed, routeColor) {
+            val style = map?.style ?: return@LaunchedEffect
+            val line = if (measurePath.size >= 2) {
+                listOf(Feature.fromGeometry(LineString.fromLngLats(measurePath.map {
+                    Point.fromLngLat(it.longitude, it.latitude)
+                })))
+            } else {
+                emptyList()
+            }
+            style.getSourceAs<GeoJsonSource>(MEASURE_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(line))
+            style.getLayer(MEASURE_LAYER)?.setProperties(
+                lineColor(routeColor),
+                visibility(if (measureDashed) Property.VISIBLE else Property.NONE),
+            )
+            style.getLayer(MEASURE_ROUTE_LAYER)?.setProperties(
+                lineColor(routeColor),
+                visibility(if (measureDashed) Property.NONE else Property.VISIBLE),
+            )
+        }
+        LaunchedEffect(map, measurePath.isNotEmpty(), measureDashed) {
+            val currentMap = map ?: return@LaunchedEffect
+            if (measurePath.size < 2 || measurePath.all { it == measurePath.first() }) return@LaunchedEffect
+            val bounds = LatLngBounds.Builder().includes(measurePath).build()
+            val padding = with(density) {
+                val side = MEASURE_SIDE_PADDING.roundToPx()
+                intArrayOf(side, MEASURE_TOP_PADDING.roundToPx(), side, MEASURE_BOTTOM_PADDING.roundToPx())
+            }
+            val camera = currentMap.getCameraForLatLngBounds(
+                bounds, padding, currentMap.cameraPosition.bearing, currentMap.cameraPosition.tilt,
+            ) ?: return@LaunchedEffect
+            currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
+        }
+        LaunchedEffect(map, selectedUserId, hasSelectedTarget, measurePath.isNotEmpty()) {
+            if (measurePath.isNotEmpty()) return@LaunchedEffect
+            val currentMap = map ?: return@LaunchedEffect
+            val target = latestSelectedTarget.value ?: return@LaunchedEffect
+            val camera = CameraPosition.Builder(currentMap.cameraPosition)
+                .target(target)
+                .zoom(max(currentMap.cameraPosition.zoom, MEMBER_ZOOM))
+                .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0)
+                .build()
+            currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
         }
         Box(modifier) {
             AndroidView(
@@ -128,9 +335,23 @@ internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Mod
                                 .target(LatLng(10.870166, 106.803530)).zoom(16.0)
                                 .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0).build()
                             nativeMap.addOnCameraIdleListener { vm.mapCamera = nativeMap.cameraPosition }
+                            nativeMap.addOnMapClickListener { point ->
+                                val screen = nativeMap.projection.toScreenLocation(point)
+                                val key = nativeMap.queryRenderedFeatures(screen, SELECTED_PIN_LAYER, PIN_LAYER)
+                                    .firstOrNull()?.getStringProperty(PROP_KEY)
+                                when (key) {
+                                    null -> { meSelected = false; latestOnMemberClick.value(null) }
+                                    ME_KEY -> { latestOnMemberClick.value(null); meSelected = true }
+                                    else -> latestOnMemberClick.value(key)
+                                }
+                                true
+                            }
                             val style = context.resources.openRawResource(R.raw.osm_style)
                                 .bufferedReader().use { it.readText() }
-                            nativeMap.setStyle(Style.Builder().fromJson(style)) { map = nativeMap }
+                            nativeMap.setStyle(Style.Builder().fromJson(style)) { loaded ->
+                                addFamilyLayers(loaded, context)
+                                map = nativeMap
+                            }
                         }
                     }
                 },
@@ -148,7 +369,7 @@ internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Mod
                     shadow = Shadow(color = androidx.compose.ui.graphics.Color.White, blurRadius = 3f),
                 ),
             )
-            if (!hasRendered || error != null) {
+            if ((!hasRendered || error != null) && (error == null || onMapErrorChange == null)) {
                 Surface(Modifier.align(Alignment.Center).padding(24.dp), shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(error ?: "Loading map…")
@@ -161,10 +382,73 @@ internal fun OpenStreetMap(vm: HomeViewModel, location: Location?, modifier: Mod
     }
 }
 
-private fun accuracyBoundary(fix: Location): List<LatLng> {
-    val latitude = Math.toRadians(fix.latitude)
-    val longitude = Math.toRadians(fix.longitude)
-    val distance = fix.accuracy.coerceAtLeast(0f) / 6_371_000.0
+private class MapPin(
+    val key: String,
+    val point: Point,
+    val icon: String,
+    val letter: String,
+    val opacity: Float,
+)
+
+private fun addFamilyLayers(style: Style, context: Context) {
+    style.addImage(PIN_IMAGE, pinImage(context, false))
+    style.addImage(PIN_IMAGE_ME, pinImage(context, true))
+    style.addSource(GeoJsonSource(ACCURACY_SOURCE))
+    style.addSource(GeoJsonSource(PIN_SOURCE))
+    style.addLayer(FillLayer(ACCURACY_LAYER, ACCURACY_SOURCE).withProperties(fillOpacity(get(PROP_ALPHA))))
+    style.addSource(GeoJsonSource(MEASURE_SOURCE))
+    style.addLayer(
+        LineLayer(MEASURE_LAYER, MEASURE_SOURCE).withProperties(
+            lineWidth(MEASURE_LINE_WIDTH),
+            lineDasharray(MEASURE_DASH),
+            lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    style.addLayer(
+        LineLayer(MEASURE_ROUTE_LAYER, MEASURE_SOURCE).withProperties(
+            lineWidth(MEASURE_LINE_WIDTH),
+            lineJoin(Property.LINE_JOIN_ROUND),
+            lineCap(Property.LINE_CAP_ROUND),
+            visibility(Property.NONE),
+        ),
+    )
+    fun pinLayer(id: String, selected: Boolean, size: Float) = SymbolLayer(id, PIN_SOURCE)
+        .withProperties(
+            iconImage(get(PROP_ICON)),
+            iconSize(size),
+            iconAnchor(Property.ICON_ANCHOR_CENTER),
+            iconOffset(arrayOf(0f, -PIN_CENTER_TO_TIP)),
+            iconOpacity(get(PROP_OPACITY)),
+            iconAllowOverlap(true),
+            iconIgnorePlacement(true),
+            iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
+            textField(get(PROP_LETTER)),
+            textFont(arrayOf("Noto Sans Bold")),
+            textColor(android.graphics.Color.rgb(38, 38, 38)),
+            textSize(TEXT_SIZE * size),
+            textAllowOverlap(true),
+            textIgnorePlacement(true),
+            textAnchor(Property.TEXT_ANCHOR_CENTER),
+            textPitchAlignment(Property.TEXT_PITCH_ALIGNMENT_VIEWPORT),
+            textOpacity(get(PROP_OPACITY)),
+            textOffset(arrayOf(0f, -PIN_HOLE_TO_TIP / TEXT_SIZE)),
+        )
+        .withFilter(eq(get(PROP_SELECTED), literal(selected)))
+    style.addLayer(pinLayer(PIN_LAYER, selected = false, size = 1f))
+    style.addLayer(pinLayer(SELECTED_PIN_LAYER, selected = true, size = SELECTED_SCALE))
+}
+
+private fun accuracyFeature(latitude: Double, longitude: Double, meters: Double, alpha: Float): Feature {
+    val ring = accuracyBoundary(latitude, longitude, meters).map { Point.fromLngLat(it.longitude, it.latitude) }
+    return Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))).apply { addNumberProperty(PROP_ALPHA, alpha) }
+}
+
+private fun MemberPin.position(): LatLng? = latitude?.let { lat -> longitude?.let { lon -> LatLng(lat, lon) } }
+
+private fun accuracyBoundary(latitudeDegrees: Double, longitudeDegrees: Double, meters: Double): List<LatLng> {
+    val latitude = Math.toRadians(latitudeDegrees)
+    val longitude = Math.toRadians(longitudeDegrees)
+    val distance = meters.coerceAtLeast(0.0) / EARTH_RADIUS_METERS
     return (0..64).map { index ->
         val bearing = 2 * PI * index / 64
         val lat = asin(sin(latitude) * cos(distance) + cos(latitude) * sin(distance) * cos(bearing))

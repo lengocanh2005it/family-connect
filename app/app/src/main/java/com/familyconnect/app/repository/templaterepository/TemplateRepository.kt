@@ -1,4 +1,4 @@
-package com.familyconnect.app.template
+package com.familyconnect.app.repository.templaterepository
 
 internal interface TemplateRepository {
     enum class Scenario { Content, Empty, TransientError }

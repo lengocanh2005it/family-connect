@@ -11,11 +11,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.RegisteredProfile
 import com.familyconnect.app.repository.authrepository.AuthRepository
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.familyconnect.app.ui.auth.LoginViewModel
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel

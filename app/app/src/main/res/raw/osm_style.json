@@ -208,7 +208,7 @@
       "source-layer": "transportation",
       "minzoom": 13,
       "paint": {
-        "line-color": "#DCCFC3",
+        "line-color": "#E8DED3",
         "line-width": [
           "interpolate",
           [
@@ -247,7 +247,7 @@
       "source-layer": "transportation",
       "minzoom": 13,
       "paint": {
-        "line-color": "#E5D8CB",
+        "line-color": "#FFFCF7",
         "line-width": [
           "interpolate",
           [
@@ -286,7 +286,7 @@
       "source-layer": "transportation",
       "minzoom": 11,
       "paint": {
-        "line-color": "#DCCFC3",
+        "line-color": "#E8DED3",
         "line-width": [
           "interpolate",
           [
@@ -325,7 +325,7 @@
       "source-layer": "transportation",
       "minzoom": 11,
       "paint": {
-        "line-color": "#FFFFFF",
+        "line-color": "#FFFCF7",
         "line-width": [
           "interpolate",
           [
@@ -364,7 +364,7 @@
       "source-layer": "transportation",
       "minzoom": 8,
       "paint": {
-        "line-color": "#DCCFC3",
+        "line-color": "#E8DED3",
         "line-width": [
           "interpolate",
           [
@@ -401,7 +401,7 @@
       "source-layer": "transportation",
       "minzoom": 8,
       "paint": {
-        "line-color": "#FFF3D9",
+        "line-color": "#FFFCF7",
         "line-width": [
           "interpolate",
           [
@@ -438,7 +438,7 @@
       "source-layer": "transportation",
       "minzoom": 7,
       "paint": {
-        "line-color": "#DCCFC3",
+        "line-color": "#E8DED3",
         "line-width": [
           "interpolate",
           [
@@ -475,7 +475,7 @@
       "source-layer": "transportation",
       "minzoom": 7,
       "paint": {
-        "line-color": "#FFEBCB",
+        "line-color": "#FFFCF7",
         "line-width": [
           "interpolate",
           [
@@ -512,7 +512,7 @@
       "source-layer": "transportation",
       "minzoom": 5,
       "paint": {
-        "line-color": "#DCCFC3",
+        "line-color": "#E8DED3",
         "line-width": [
           "interpolate",
           [
@@ -550,7 +550,7 @@
       "source-layer": "transportation",
       "minzoom": 5,
       "paint": {
-        "line-color": "#F7DCC6",
+        "line-color": "#FFFCF7",
         "line-width": [
           "interpolate",
           [
@@ -588,7 +588,7 @@
       "source-layer": "transportation",
       "minzoom": 4,
       "paint": {
-        "line-color": "#DCCFC3",
+        "line-color": "#E8DED3",
         "line-width": [
           "interpolate",
           [
@@ -625,7 +625,7 @@
       "source-layer": "transportation",
       "minzoom": 4,
       "paint": {
-        "line-color": "#EBCBD3",
+        "line-color": "#FFFCF7",
         "line-width": [
           "interpolate",
           [

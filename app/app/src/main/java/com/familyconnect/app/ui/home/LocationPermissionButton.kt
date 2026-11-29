@@ -51,6 +51,7 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
     val toast = LocalAppToastState.current
     var showDisclosure by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showTurnOff by rememberSaveable { mutableStateOf(false) }
     var requestPending by rememberSaveable { mutableStateOf(false) }
     var accuracy by remember { mutableStateOf<String?>(null) }
 
@@ -107,7 +108,7 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
         enabled = !requestPending,
         onClick = {
             if (vm.isLocationEnabled.value) {
-                vm.turnOffLocation()
+                showTurnOff = true
                 return@AppButton
             }
             refreshPermission()
@@ -123,6 +124,20 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
         },
     )
 
+    if (showTurnOff) {
+        AppConfirmationDialog(
+            title = "Turn off location?",
+            text = "Your position will no longer show on the map and distances to family members will stop updating. " +
+                "You can turn it back on anytime.",
+            confirmText = "Turn off",
+            destructive = true,
+            onConfirm = {
+                showTurnOff = false
+                vm.turnOffLocation()
+            },
+            onDismissRequest = { showTurnOff = false },
+        )
+    }
     if (showDisclosure) {
         AppConfirmationDialog(
             title = "Use your location?",
