@@ -1,10 +1,10 @@
-package com.familyconnect.app.template
+package com.familyconnect.app.repository.templaterepository
 
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 
-internal class FakeTemplateRepository @Inject constructor() : TemplateRepository {
+internal class TemplateRepositoryImpl @Inject constructor() : TemplateRepository {
     private var shouldFail = true
 
     override suspend fun load(scenario: TemplateRepository.Scenario): List<String> {

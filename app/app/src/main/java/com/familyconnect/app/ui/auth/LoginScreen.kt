@@ -89,7 +89,7 @@ internal fun LoginScreen(vm: LoginViewModel) {
             verticalArrangement = Arrangement.spacedBy(AppSpacing.large),
         ) {
             Image(
-                painter = painterResource(R.drawable.ig_signin),
+                painter = painterResource(R.drawable.img_signin),
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth().scale(1.2f)
             )

@@ -2,7 +2,7 @@ package com.familyconnect.app.ui.template
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.familyconnect.app.template.TemplateRepository
+import com.familyconnect.app.repository.templaterepository.TemplateRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
