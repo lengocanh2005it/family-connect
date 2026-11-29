@@ -1,13 +1,14 @@
 package com.familyconnect.app.ui.template
 
 import app.cash.turbine.test
-import com.familyconnect.app.template.TemplateRepository
-import com.familyconnect.app.template.FakeTemplateRepository
+import com.familyconnect.app.repository.templaterepository.TemplateRepository
+import com.familyconnect.app.repository.templaterepository.TemplateRepositoryImpl
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -15,7 +16,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -127,7 +127,7 @@ class TemplateViewModelTest {
     }
 
     @Test fun fakeRepositoryDemonstratesContentEmptyFailureAndRetry() = runTest(dispatcher) {
-        val fake = FakeTemplateRepository()
+        val fake = TemplateRepositoryImpl()
         assertTrue(fake.load(TemplateRepository.Scenario.Content).isNotEmpty())
         assertTrue(fake.load(TemplateRepository.Scenario.Empty).isEmpty())
         try {
