@@ -46,7 +46,6 @@ class AppLoadingOverlayTest {
         compose.waitForIdle()
         val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         try {
-            // Sample between the rounded display corners and the centered camera cutout.
             val x = expected.left + expected.width() / 3
             val reference = screenshot.getPixel(x, expected.top + expected.height() / 4)
             assertTrue("Scrim must dim the white background", android.graphics.Color.red(reference) in 180..230)

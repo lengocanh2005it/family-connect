@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.familyconnect.app.template.TemplateRepository
+import com.familyconnect.app.repository.templaterepository.TemplateRepository
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppScreenLayout

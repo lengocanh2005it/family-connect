@@ -22,6 +22,11 @@ internal class HomeViewModel @Inject constructor(
     val is3D = _is3D.asStateFlow()
     fun toggle3D() { _is3D.value = !_is3D.value }
 
+    private val _recenterRequests = MutableStateFlow(0)
+    val recenterRequests = _recenterRequests.asStateFlow()
+    fun recenterOnMe() { _recenterRequests.value++ }
+    fun clearRecenterRequest() { _recenterRequests.value = 0 }
+
     var centeredLocationTime: Long? = null
     var mapCamera: org.maplibre.android.camera.CameraPosition? = null
 

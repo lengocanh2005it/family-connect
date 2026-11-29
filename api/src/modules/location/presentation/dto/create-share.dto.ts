@@ -29,7 +29,7 @@ export class CreateShareDto {
 
   @ApiProperty({
     description:
-      "Future ISO-8601 timestamp when the share ends. The server preserves the requested time.",
+      "Future ISO-8601 timestamp when the share ends. The server preserves the requested time without a duration cap. The owner can stop sharing earlier.",
     format: "date-time",
     example: "2026-12-01T00:00:00Z",
   })

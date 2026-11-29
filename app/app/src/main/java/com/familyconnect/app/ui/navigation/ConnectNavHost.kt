@@ -27,8 +27,13 @@ import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
 import com.familyconnect.app.ui.family.qr.QRScreen
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
+import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
+import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
+import com.familyconnect.app.ui.home.share.ShareLocationScreen
+import com.familyconnect.app.ui.home.share.ShareLocationViewModel
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.model.Conversation
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
@@ -80,6 +85,18 @@ internal fun ConnectNavHost() {
             val vm: CreateGroupViewModel = hiltViewModel()
             CreateGroupScreen(vm, onBack = ::back)
         }
+        composable("share-location") {
+            val vm: ShareLocationViewModel = hiltViewModel()
+            val toast = LocalAppToastState.current
+            ShareLocationScreen(
+                vm = vm,
+                onBack = ::back,
+                onStart = {
+                    toast.show("Location sharing is coming soon.")
+                    back()
+                },
+            )
+        }
         composable("scan-qr") {
             QRScreen(onBack = ::back)
         }
@@ -118,13 +135,18 @@ internal fun ConnectNavHost() {
 @Composable
 private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onMessages: () -> Unit) {
     val vm: HomeViewModel = hiltViewModel(entry)
+    val familyVm: FamilyMapViewModel = hiltViewModel(entry)
+    val routeVm: MemberRouteViewModel = hiltViewModel(entry)
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
+        familyVm = familyVm,
+        routeVm = routeVm,
         place = place,
         onSettings = { nav.navigate("settings") },
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
         onCamera = { nav.navigate("capture") },
+        onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
     )
 }

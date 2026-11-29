@@ -17,8 +17,10 @@
         android:theme="@style/Theme.FamilyConnect">
         <activity
             android:name=".ui.MainActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:exported="false" />
+            android:exported="false"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
         <activity-alias
             android:name=".MainActivity"
             android:targetActivity=".ui.MainActivity"

@@ -13,3 +13,7 @@ annotation class AuthenticatedApi
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class SessionScope
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class OsrmApi

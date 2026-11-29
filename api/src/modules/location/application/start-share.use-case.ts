@@ -9,7 +9,8 @@
  *      (delegated to FamilyAccessPolicy → throws NotFoundError for outsiders).
  *   3. When explicit recipients are provided, every one must be an active
  *      family member; otherwise → ValidationError.
- *   4. A new share requires a valid future expiry and preserves that time.
+ *   4. A new share requires a valid future expiry and preserves that time
+ *      without a duration cap. The owner can stop sharing earlier.
  *   5. commandId provides idempotency: a repeated call with the same
  *      commandId by the same user returns the existing record without creating
  *      a duplicate.  Concurrent duplicate calls are safe (upsert + re-fetch).

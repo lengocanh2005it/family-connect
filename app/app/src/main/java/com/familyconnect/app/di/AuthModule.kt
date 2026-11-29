@@ -2,12 +2,12 @@ package com.familyconnect.app.di
 
 import com.familyconnect.app.api.auth.AuthApi
 import com.familyconnect.app.api.auth.AuthApiImpl
-import com.familyconnect.app.repository.authrepository.AuthRepository
-import com.familyconnect.app.repository.authrepository.AuthRepositoryImpl
+import com.familyconnect.app.core.network.AccessTokenProvider
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.tokenstore.TokenStore
 import com.familyconnect.app.core.session.tokenstore.TokenStoreImpl
-import com.familyconnect.app.core.network.AccessTokenProvider
+import com.familyconnect.app.repository.authrepository.AuthRepository
+import com.familyconnect.app.repository.authrepository.AuthRepositoryImpl
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
