@@ -29,6 +29,9 @@ import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
+import com.familyconnect.app.ui.home.share.ShareLocationScreen
+import com.familyconnect.app.ui.home.share.ShareLocationViewModel
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.model.Conversation
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
@@ -80,6 +83,18 @@ internal fun ConnectNavHost() {
             val vm: CreateGroupViewModel = hiltViewModel()
             CreateGroupScreen(vm, onBack = ::back)
         }
+        composable("share-location") {
+            val vm: ShareLocationViewModel = hiltViewModel()
+            val toast = LocalAppToastState.current
+            ShareLocationScreen(
+                vm = vm,
+                onBack = ::back,
+                onStart = {
+                    toast.show("Location sharing is coming soon.")
+                    back()
+                },
+            )
+        }
         composable("scan-qr") {
             QRScreen(onBack = ::back)
         }
@@ -126,5 +141,6 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
         onCamera = { nav.navigate("capture") },
+        onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
     )
 }

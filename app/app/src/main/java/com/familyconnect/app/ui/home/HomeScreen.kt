@@ -2,10 +2,10 @@ package com.familyconnect.app.ui.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +26,7 @@ import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.home.share.ShareLocationButton
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -36,11 +37,14 @@ internal fun HomeScreen(
     onMessages: () -> Unit,
     onFeed: () -> Unit,
     onCamera: () -> Unit,
+    onShareLocation: () -> Unit,
 ) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
+    val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
     val isLocating = locationStatus == "Getting location…"
+    val canShare = isLocationEnabled && location != null
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
         OpenStreetMap(vm, location, Modifier.fillMaxSize())
         if (place != null) {
@@ -62,9 +66,41 @@ internal fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                LocationChip(vm, accuracyMeters = location?.accuracy?.toInt(), modifier = Modifier.weight(1f, fill = false))
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LocationChip(vm, modifier = Modifier.weight(1f, fill = false))
+                    ShareLocationButton(
+                        visible = canShare,
+                        onClick = onShareLocation,
+                        modifier = Modifier.padding(start = AppSpacing.small),
+                    )
+                }
                 AppIconButton(onClick = onSettings, modifier = Modifier.padding(start = AppSpacing.medium), style = AppButtonStyle.Elevated) {
                     Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
+                }
+            }
+            val accuracyMeters = location?.accuracy?.toInt()
+            AnimatedVisibility(
+                visible = accuracyMeters != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                val meters = accuracyMeters ?: 0
+                Surface(
+                    modifier = Modifier.padding(top = AppSpacing.small),
+                    shape = AppShapes.pill,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Text(
+                        text = "±$meters m",
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .clearAndSetSemantics { contentDescription = "Location accuracy: plus or minus $meters meters" },
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
             locationStatus?.takeUnless { isLocating }?.let {
@@ -99,40 +135,13 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun LocationChip(vm: HomeViewModel, accuracyMeters: Int?, modifier: Modifier = Modifier) {
+private fun LocationChip(vm: HomeViewModel, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.height(48.dp),
         shape = AppShapes.pill,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LocationPermissionButton(vm, modifier = Modifier.fillMaxHeight())
-            AnimatedVisibility(
-                visible = accuracyMeters != null,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally(),
-            ) {
-                val meters = accuracyMeters ?: 0
-                Row(
-                    modifier = Modifier
-                        .padding(end = 16.dp)
-                        .clearAndSetSemantics { contentDescription = "Location accuracy: plus or minus $meters meters" },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(end = 10.dp)
-                            .size(width = 1.dp, height = 16.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
-                    Text(
-                        text = "±$meters m",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+        LocationPermissionButton(vm, modifier = Modifier.fillMaxHeight())
     }
 }
 
