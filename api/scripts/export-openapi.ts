@@ -27,7 +27,7 @@ function sortKeys(value: unknown): unknown {
 async function exportOpenApi(outputPath: string) {
   // The JWT module needs a secret to be constructed. Nothing is signed here,
   // so a placeholder is enough; a real secret from the environment is not needed.
-  process.env.JWT_SECRET ??= "openapi-export-placeholder";
+  process.env.JWT_SECRET ??= "openapi-export-placeholder-at-least-32-bytes";
   const app = await NestFactory.create(AppModule, new FastifyAdapter(), {
     logger: ["error", "warn"],
   });
