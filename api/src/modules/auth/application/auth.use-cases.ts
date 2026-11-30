@@ -130,9 +130,9 @@ export class VerifyAccessToken extends AccessTokenVerifier {
     const now = this.clock.now();
     const identity = this.jwt.verify(token, Math.floor(now.getTime() / 1000));
     if (!identity) return null;
-    const { userId, sessionId } = identity;
+    const { userId, sessionId, expiresAt } = identity;
     return (await this.repository.isActive(sessionId, userId, now))
-      ? { userId }
+      ? { userId, expiresAt: new Date(expiresAt * 1000) }
       : null;
   }
 }

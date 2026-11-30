@@ -16,6 +16,7 @@ import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
 @WebSocketGateway({ path: "/v1/realtime" })
 export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(HintsGateway.name);
+  private readonly expiryTimers = new WeakMap<WebSocket, NodeJS.Timeout>();
 
   constructor(
     private readonly connectSocket: ConnectSocketUseCase,
@@ -32,6 +33,14 @@ export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.close(1008, "Unauthorized");
       return;
     }
+    // A socket lives no longer than its access token, so an ended Auth Session stops
+    // receiving hints within one token lifetime (at most 15 minutes).
+    const expiry = setTimeout(
+      () => client.close(4001, "Token expired"),
+      request.identity.expiresAt.getTime() - Date.now()
+    );
+    expiry.unref();
+    this.expiryTimers.set(client, expiry);
     try {
       await this.connectSocket.execute(client, request.identity.userId);
     } catch (error) {
@@ -42,6 +51,7 @@ export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   handleDisconnect(client: WebSocket) {
+    clearTimeout(this.expiryTimers.get(client));
     this.hub.disconnect(client);
   }
 }

@@ -55,7 +55,7 @@ describe("Realtime rooms", () => {
   const sockets: WebSocket[] = [];
 
   /** A profile with one Auth Session, optionally ended, and its access token. */
-  async function profile(ended = false) {
+  async function profile(ended = false, tokenSeconds = 60) {
     const id = crypto.randomUUID();
     profileIds.push(id);
     const created = await prisma.profile.create({
@@ -75,7 +75,7 @@ describe("Realtime rooms", () => {
     });
     const token = await signer.signAsync(
       { sub: id, sid: created.auth_sessions[0]!.id },
-      { expiresIn: 60 }
+      { expiresIn: tokenSeconds }
     );
     return { id, token };
   }
@@ -218,5 +218,18 @@ describe("Realtime rooms", () => {
         Authorization: `Bearer ${signedOut.token}`,
       })
     ).toBe(401);
+  });
+
+  it("closes the socket with 4001 when the access token expires", async () => {
+    const member = await profile(false, 2);
+    const { ws } = await open(member.token);
+
+    const [code, reason] = await new Promise<[number, string]>((resolve) =>
+      ws.once("close", (closeCode, closeReason) =>
+        resolve([closeCode, closeReason.toString()])
+      )
+    );
+
+    expect([code, reason]).toEqual([4001, "Token expired"]);
   });
 });
