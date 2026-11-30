@@ -4,17 +4,19 @@
  * Seams under test: StartShareUseCase.execute(StartShareCommand)
  *
  * Test cases:
- *   ✓ Create a share successfully (whole family)
+ *   ✓ Create a share successfully for the whole family
  *   ✓ Create a share successfully with explicit recipients
  *   ✓ Outsider (non-member) gets NotFoundError (→ 404)
  *   ✓ Recipient outside the family is rejected (NotFoundError)
- *   ✓ A long expiresAt (days ahead) is kept as-is: no upper limit
- *   ✓ A short expiresAt is kept as-is
+ *   ✓ Preserve any valid future expiry and reject invalid or elapsed timestamps
  *   ✓ Duplicate commandId → returns existing record (idempotent)
  *   ✓ Race-condition duplicate commandId → re-fetches existing record
  */
 
-import { NotFoundError } from "../../../shared/domain-error.js";
+import {
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import { StartShareUseCase } from "./start-share.use-case.js";
 import {
   FakeClock,
@@ -133,31 +135,35 @@ describe("StartShareUseCase", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  // ── Duration: no upper limit ──────────────────────────────────────────
+  it.each([2, 24 * 30])(
+    "keeps an expiry %i hours in the future",
+    async (hours) => {
+      const expiry = expiresAtIn(hours * 60 * 60 * 1_000);
+      const result = await useCase.execute({
+        callerId: CALLER_ID,
+        familyId: FAMILY_ID,
+        expiresAt: expiry,
+        commandId: "cmd-long-share",
+      });
 
-  it("keeps a long expiresAt as requested (no upper limit on duration)", async () => {
-    const tenDaysFromNow = expiresAtIn(10 * 24 * 60 * 60 * 1_000);
-    const result = await useCase.execute({
-      callerId: CALLER_ID,
-      familyId: FAMILY_ID,
-      expiresAt: tenDaysFromNow,
-      commandId: "cmd-long",
-    });
+      expect(result.expiresAt.toISOString()).toBe(expiry);
+    }
+  );
 
-    expect(result.expiresAt.toISOString()).toBe(tenDaysFromNow);
-  });
-
-  it("keeps a short expiresAt as requested", async () => {
-    const thirtyMin = expiresAtIn(30 * 60 * 1_000);
-    const result = await useCase.execute({
-      callerId: CALLER_ID,
-      familyId: FAMILY_ID,
-      expiresAt: thirtyMin,
-      commandId: "cmd-short",
-    });
-
-    expect(result.expiresAt.toISOString()).toBe(thirtyMin);
-  });
+  it.each(["invalid", expiresAtIn(-1), expiresAtIn(0)])(
+    "rejects expiry %s on creation",
+    async (expiresAt) => {
+      await expect(
+        useCase.execute({
+          callerId: CALLER_ID,
+          familyId: FAMILY_ID,
+          expiresAt,
+          commandId: "cmd-invalid-expiry",
+        })
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(await shareRepo.findByCommandId("cmd-invalid-expiry")).toBeNull();
+    }
+  );
 
   // ── Idempotency: duplicate commandId ──────────────────────────────────
 

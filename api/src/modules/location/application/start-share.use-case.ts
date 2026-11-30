@@ -9,8 +9,8 @@
  *      (delegated to FamilyAccessPolicy → throws NotFoundError for outsiders).
  *   3. When explicit recipients are provided, every one must be an active
  *      family member; otherwise → ValidationError.
- *   4. expiresAt is required and stored as requested; there is no upper limit
- *      on the share duration. The owner can stop the share at any time.
+ *   4. A new share requires a valid future expiry and preserves that time
+ *      without a duration cap. The owner can stop sharing earlier.
  *   5. commandId provides idempotency: a repeated call with the same
  *      commandId by the same user returns the existing record without creating
  *      a duplicate.  Concurrent duplicate calls are safe (upsert + re-fetch).
@@ -19,7 +19,10 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
-import { NotFoundError } from "../../../shared/domain-error.js";
+import {
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import {
   LocationShareRepository,
@@ -51,8 +54,6 @@ export class StartShareUseCase {
   ) {}
 
   async execute(cmd: StartShareCommand): Promise<ShareRecord> {
-    const now = this.clock.now();
-
     // ── 1. Idempotency: return existing record if commandId already exists ──
     const existing = await this.shares.findByCommandId(cmd.commandId);
     if (existing) {
@@ -91,8 +92,12 @@ export class StartShareUseCase {
       resolvedRecipients = [...new Set(cmd.recipients)];
     }
 
-    // ── 4. Expiry (no upper limit) ─────────────────────────────────────────
+    // ── 4. Expiry for new shares ──────────────────────────────────────────
+    const now = this.clock.now();
     const expiresAt = new Date(cmd.expiresAt);
+    if (Number.isNaN(expiresAt.getTime()) || expiresAt <= now) {
+      throw new ValidationError();
+    }
 
     // ── 5. Persist ─────────────────────────────────────────────────────────
     try {

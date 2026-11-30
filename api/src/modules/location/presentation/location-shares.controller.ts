@@ -70,7 +70,8 @@ export class LocationSharesController {
   })
   @ApiResponse({
     status: 400,
-    description: "VALIDATION_ERROR – missing or malformed fields.",
+    description:
+      "VALIDATION_FAILED – invalid input or expiry is not in the future.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
