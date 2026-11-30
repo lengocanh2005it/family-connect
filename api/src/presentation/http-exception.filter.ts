@@ -11,7 +11,9 @@ import {
   ForbiddenError,
   GoneError,
   NotFoundError,
+  PayloadTooLargeError,
   UnauthorizedError,
+  UnsupportedMediaTypeError,
   ValidationError,
 } from "../shared/domain-error.js";
 import { AppUpdateRequiredError } from "./app-update-required.error.js";
@@ -24,6 +26,8 @@ const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
   [NotFoundError, 404],
   [ConflictError, 409],
   [GoneError, 410],
+  [PayloadTooLargeError, 413],
+  [UnsupportedMediaTypeError, 415],
 ];
 
 // Contract codes from issue #75. Every other failure is 500 INTERNAL_SERVER_ERROR.
