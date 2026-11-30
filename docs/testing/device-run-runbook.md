@@ -8,6 +8,29 @@ Step-by-step script for running the end-to-end flows ([05-e2e-flows.md](../srs/0
 
 A step marked **(needs #N)** depends on a feature that was not on `main` when this runbook was written. If that issue is still open on the day of the run, mark the test `blocked` and name the issue. Do not try to work around it.
 
+### Status of the needed issues (1 Dec 2026)
+
+Checked against `main`, the open pull requests and the issue tracker. *In review* means the code exists in an open PR with green CI (all of Văn Bảo's PRs also pass together on the integration branch #161); it is usable on the day of the run only once merged and deployed. `<!-- PENDING: … -->` marks what was not built. Re-check this table the day before each run.
+
+| Issue | Feature | Status on 1 Dec | Used by |
+|---|---|---|---|
+| #16 | Register in the app | In review (#119) | T01 |
+| #18 | Create a family in the app | Screen on `main`; not wired to the API <!-- PENDING: #18 wiring --> | T01, Flow A |
+| #19 | QR invite and join | Invite creation API on `main`; claim and scan not built <!-- PENDING: #19 --> | T01, Flow A |
+| #21 | Start and stop sharing from the app | API on `main`; the share screen uses local data <!-- PENDING: #21 wiring --> | T02, T03, T11, T15, Flow B |
+| #22 | Map reads `/locations` | API on `main`; the map reads local sample data <!-- PENDING: #22 wiring --> | T02, T14, Flow B, Flow E |
+| #23 | Choose recipients | API on `main` (`recipients`); app not built <!-- PENDING: #23 app --> | T02 step 5 |
+| #27 | Group chat | API in review (#78-#123, #142); app in review (#130-#143) | T04, T06, T09, T13, Flow D |
+| #28 | Realtime hints | API in review (#120-#128, #142); app in review (#135-#137, #143) | Flow A step 1 (optional) |
+| #30 | Remove a member | Not built <!-- PENDING: #30 --> | T10, Flow D step 2 |
+| #32-#36 | Photo storage, moments, feed, comments, reactions | Not built <!-- PENDING: #32-#36 --> | T04 step 4, T08, Flow C |
+| #38-#41 | Room cache, outbox, drafts, offline UI | Not built <!-- PENDING: #38-#41 --> | T05, T06, Flow B step 4, Flow D |
+| #42 | Location in chat | API in review (#150); app shows the bubble (#162); the send button and map preview (W3-T5) are not built <!-- PENDING: W3-T5 --> | T09 |
+| #44, #45 | Saved places, check-in | Not built <!-- PENDING: #44, #45 --> | T07 |
+| #50 | Permission revoke recovery | Not built <!-- PENDING: #50 --> | T04 |
+| — | Demo seed (`seed:demo`, [demo-seed.md](demo-seed.md)) | In review (#153); it creates accounts, families and a share, not chat or notifications | Section 1.2 |
+| — | Server-side share expiry | On `main` (#97) | T15, Flow E |
+
 ## 1. Preparation (about 20 minutes)
 
 ### 1.1 Devices and build
@@ -203,7 +226,7 @@ Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or devi
 
 ### T09: A sends coordinates in the chat
 
-**Needs:** #42 (location in chat), #27.
+**Needs:** #42 (location in chat), #27. The server side is already tested (`chat-message-types.e2e-spec.ts`, #150): the snapshot is stored once, never updated, and a changed resend gets `409`. If the send button (W3-T5) is missing, send the snapshot from the laptop as in T13 with `"type":"LOCATION","location":{"lat":10.7746,"lon":106.6925,"accuracy":15,"capturedAt":"<now, ISO>"}`, then do steps 2–3 on phone B, and note it in the result.
 
 1. Phone A: in the family chat, send a location snapshot. → A location bubble is shown. Screenshot `s1_A`.
 2. Phone B: tap the bubble. → The map opens at that point, with the time it was taken. Screenshot `s2_B`.
@@ -257,10 +280,11 @@ Save all output as `T12_api.txt`.
 
 ### T13: The same `client_message_id` sent twice
 
-**Needs:** #27 (group chat API). Runs from the laptop. Check the exact paths in Swagger.
+**Needs:** #27 (group chat API, in review: #122). Runs from the laptop. The paths below match the chat controller; Swagger at `<api>/docs` is the reference.
 
 1. `CONV=$(call $MEMBER $API/v1/families/$FAMILY_A/conversations/group | head -1 | jq -r .id)`
-2. `ID=$(uuidgen)`, then send twice: `call $MEMBER -X POST $API/v1/conversations/$CONV/messages -H 'content-type: application/json' -d "{\"clientMessageId\":\"$ID\",\"body\":\"T13\"}"`. → The first and second responses carry the same message `id`.
+2. `ID=$(uuidgen)`, then send twice: `call $MEMBER -X POST $API/v1/conversations/$CONV/messages -H 'content-type: application/json' -d "{\"clientMessageId\":\"$ID\",\"body\":\"T13\"}"`. → `HTTP 201` both times, and both responses carry the same message `id`.
+3a. Same `ID`, another body (`"body":"T13 changed"`). → `HTTP 409` with `"code":"CLIENT_MESSAGE_ID_REUSED"`, and nothing new is stored.
 3. `call $MEMBER $API/v1/conversations/$CONV/messages`. → Exactly one `T13` message.
 4. Phone B: open the chat. → One `T13` bubble. Screenshot `s4_B`.
 
