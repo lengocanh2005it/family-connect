@@ -91,6 +91,11 @@ whatever cursor it sends.
   back as a change of every membership of that profile.
 - **Not realtime.** WebSocket hints still tell an open screen to refetch; sync
   is for catching up after being offline.
+- **Reading messages marks the chat read.** Every successful call to
+  `messages/changes` counts as opening that conversation for the caller: its
+  unread `GROUP_MESSAGES` / `DM_RECEIVED` Inbox rows become read, as with the
+  first page of `messages` ([notification port](notification-port.md)). An
+  open chat that catches up here leaves no unread row behind.
 
 ## How a resource plugs in (server)
 

@@ -1,4 +1,5 @@
 import { NotFoundError } from "../../../shared/domain-error.js";
+import type { NotificationPort } from "../../notifications/application/notification.port.js";
 import { SyncCursors, SyncPosition } from "../../../shared/sync-cursor.js";
 import type { ConversationAccessPolicy } from "./chat.use-cases.js";
 import type {
@@ -41,10 +42,17 @@ function setup() {
     },
   } as unknown as ConversationAccessPolicy;
   const cursors = new SyncCursors("secret", { now: async () => NOW });
+  const opened: { recipientId: string; conversationId: string }[] = [];
+  const notifications = {
+    async conversationOpened(recipientId: string, conversationId: string) {
+      opened.push({ recipientId, conversationId });
+    },
+  } as unknown as NotificationPort;
   return {
     members,
     calls,
-    sync: new SyncMessagesUseCase(repository, access, cursors),
+    opened,
+    sync: new SyncMessagesUseCase(repository, access, cursors, notifications),
   };
 }
 
@@ -65,11 +73,22 @@ it("pages through clock-equal messages by id", async () => {
 });
 
 it("hides the conversation from a non-member before reading the cursor", async () => {
-  const { sync, members, calls } = setup();
+  const { sync, members, calls, opened } = setup();
   members.clear();
 
   await expect(
     sync.execute(ALICE, CONVERSATION, { since: "not-a-cursor" })
   ).rejects.toBeInstanceOf(NotFoundError);
   expect(calls).toEqual([]);
+  expect(opened).toEqual([]);
+});
+
+it("marks the conversation read for the caller, since an open chat catches up here", async () => {
+  const { sync, opened } = setup();
+
+  await sync.execute(ALICE, CONVERSATION, {});
+
+  expect(opened).toEqual([
+    { recipientId: ALICE, conversationId: CONVERSATION },
+  ]);
 });
