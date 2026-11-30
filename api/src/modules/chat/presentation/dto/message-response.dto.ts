@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { LocationSnapshotDto } from "./location-snapshot.dto.js";
 import { MESSAGE_TYPES } from "./send-message.dto.js";
+import { SyncPageDto } from "../../../../shared/sync.dto.js";
 
 /** A stored message. `id` and `createdAt` are assigned by the server. */
 export class MessageResponseDto {
@@ -67,4 +68,14 @@ export class MessagePageResponseDto {
     nullable: true,
   })
   nextCursor!: string | null;
+}
+
+/** GET /v1/conversations/:id/messages/changes – one page of the message stream. */
+export class MessageChangesResponseDto extends SyncPageDto {
+  @ApiProperty({
+    type: [MessageResponseDto],
+    description:
+      "Messages sent or changed since the cursor, oldest change first. Upsert by id. A deleted message only appears in `tombstones`, without its body.",
+  })
+  changes!: MessageResponseDto[];
 }

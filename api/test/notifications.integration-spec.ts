@@ -161,6 +161,15 @@ describe("NotificationPort with PostgreSQL", () => {
     });
     const transactions = new PrismaTransactionRunner(prisma);
     await transactions.run((tx) => port.entityDeleted(moment, tx));
-    expect(await rows()).toEqual([]);
+    // Soft deleted (sync sends a tombstone) and the dedup key released.
+    expect(await rows({ deleted_at: null })).toEqual([]);
+    const deleted = await rows();
+    expect(deleted.length).toBeGreaterThan(0);
+    for (const row of deleted) {
+      expect(row).toMatchObject({
+        deleted_at: expect.any(Date),
+        dedup_key: null,
+      });
+    }
   });
 });

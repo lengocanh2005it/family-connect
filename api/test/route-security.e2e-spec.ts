@@ -67,6 +67,10 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/notifications": { exempt: "The caller's own inbox." },
   "GET /v1/notifications/unread-count": { exempt: "The caller's own inbox." },
   "POST /v1/notifications/read-all": { exempt: "The caller's own inbox." },
+  "GET /v1/notifications/changes": {
+    exempt:
+      "The caller's own inbox; the cursor is bound to the caller (another user's gives 400).",
+  },
 
   "GET /v1/families/:id": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}` }),
@@ -78,6 +82,11 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/invites`,
       body: {},
+    }),
+  },
+  "GET /v1/families/:id/members/changes": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/members/changes`,
     }),
   },
   "GET /v1/families/:id/locations": {
@@ -131,6 +140,11 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/conversations/:id/messages": {
     request: ({ conversationId }) => ({
       path: `/v1/conversations/${conversationId}/messages`,
+    }),
+  },
+  "GET /v1/conversations/:id/messages/changes": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages/changes`,
     }),
   },
   "POST /v1/conversations/:id/messages": {

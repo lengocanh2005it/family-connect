@@ -16,6 +16,8 @@ import {
   OpenDirectConversationUseCase,
 } from "./application/direct-conversation.use-cases.js";
 import { MediaAccess } from "./application/media-access.port.js";
+import { MessageChangesRepository } from "./application/message-changes.repository.js";
+import { SyncMessagesUseCase } from "./application/sync-messages.use-case.js";
 import { PrismaChatRepository } from "./infrastructure/prisma-chat.repository.js";
 import { UnavailableMediaAccess } from "./infrastructure/unavailable-media-access.js";
 import { ChatController } from "./presentation/chat.controller.js";
@@ -35,9 +37,11 @@ import { ChatController } from "./presentation/chat.controller.js";
     OpenDirectConversationUseCase,
     ListDirectConversationsUseCase,
     ListMemberConversationsUseCase,
+    SyncMessagesUseCase,
     { provide: ChatRepository, useClass: PrismaChatRepository },
     // TODO(#32): the media module's adapter replaces this stand-in.
     { provide: MediaAccess, useClass: UnavailableMediaAccess },
+    { provide: MessageChangesRepository, useExisting: ChatRepository },
   ],
   exports: [ListMemberConversationsUseCase],
 })
