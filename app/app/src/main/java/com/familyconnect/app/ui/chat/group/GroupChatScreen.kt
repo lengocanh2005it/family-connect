@@ -1,0 +1,101 @@
+package com.familyconnect.app.ui.chat.group
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Send
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.model.ChatMessage
+import com.familyconnect.app.ui.chat.components.ChatMessageBubble
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.components.AppHeader
+import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppLoadingOverlay
+import com.familyconnect.app.ui.common.components.AppTextField
+import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.theme.AppSpacing
+
+@Composable
+internal fun GroupChatScreen(vm: GroupChatViewModel, onBack: () -> Unit) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val draft by vm.draft.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
+        AppHeader("Family chat", onBack)
+        when (val current = state) {
+            GroupChatUiState.Loading -> AppLoadingOverlay(isLoading = true)
+            is GroupChatUiState.Failed -> Column(
+                Modifier.fillMaxSize().padding(AppSpacing.screen),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.medium, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(current.error.chatMessage(), style = MaterialTheme.typography.bodyLarge)
+                AppButton("Try again", vm::load)
+            }
+            is GroupChatUiState.Ready -> {
+                Messages(current, vm, Modifier.weight(1f))
+                val sendable = draft.isNotBlank() && draft.trim().length <= GroupChatViewModel.MAX_BODY
+                Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
+                    AppTextField(draft, vm::updateDraft, "Message your family", Modifier.weight(1f), singleLine = false, maxLines = 4)
+                    AppIconButton(onClick = vm::send, enabled = sendable) { Icon(Lucide.Send, "Send message") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Messages(state: GroupChatUiState.Ready, vm: GroupChatViewModel, modifier: Modifier) {
+    // reverseLayout keeps the newest message at the bottom and in view.
+    LazyColumn(
+        modifier.fillMaxWidth(),
+        reverseLayout = true,
+        contentPadding = PaddingValues(AppSpacing.regular),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+    ) {
+        items(state.messages.asReversed(), key = { "${it.senderId}:${it.clientMessageId}" }) { item ->
+            // Unique: the server is idempotent on (sender, clientMessageId).
+            val mine = item.senderId == state.myUserId
+            Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.fillMaxWidth()) {
+                ChatMessageBubble(ChatMessage(state.conversationId, item.body ?: "This message type is not supported yet.", mine))
+                when (item.status) {
+                    DeliveryStatus.Sent -> Unit
+                    DeliveryStatus.Pending -> Text("Sending…", style = MaterialTheme.typography.labelSmall)
+                    DeliveryStatus.Failed -> AppButton("Not sent. Tap to retry", { vm.retry(item.clientMessageId) }, style = AppButtonStyle.Text)
+                }
+            }
+        }
+        if (state.messages.isEmpty() && state.olderCursor == null) item { Text("No messages yet. Say hello!") }
+        if (state.olderCursor != null) item {
+            AppButton(
+                if (state.olderFailed) "Could not load. Try again" else "Load older messages",
+                vm::loadOlder,
+                style = AppButtonStyle.Text,
+                isLoading = state.loadingOlder,
+            )
+        }
+    }
+}
+
+private fun ApiError.chatMessage(): String = when (this) {
+    ApiError.Network -> "Cannot reach the server. Check your connection and try again."
+    is ApiError.Unexpected -> if (status == 404) "This family chat is not available." else "Unable to open the chat."
+    else -> "Unable to open the chat."
+}
