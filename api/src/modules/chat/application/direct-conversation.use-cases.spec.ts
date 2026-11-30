@@ -3,6 +3,8 @@ import {
   ValidationError,
 } from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { FamilyManagementRepository } from "../../family/application/family-management.repository.js";
+import { ListMyFamiliesUseCase } from "../../family/application/family-management.use-cases.js";
 import {
   FamilyRepository,
   FamilySummary,
@@ -12,12 +14,19 @@ import {
   ConversationRecord,
   DirectConversationRecord,
   MessageRecord,
+  NewTextMessage,
+  StoredMessage,
 } from "./chat.repository.js";
-import { ConversationAccessPolicy } from "./chat.use-cases.js";
+import {
+  ConversationAccessPolicy,
+  ListMemberConversationsUseCase,
+  SendMessageUseCase,
+} from "./chat.use-cases.js";
 import {
   ListDirectConversationsUseCase,
   OpenDirectConversationUseCase,
 } from "./direct-conversation.use-cases.js";
+import { fakeChatPorts } from "./fake-ports.js";
 
 class FakeFamilies extends FamilyRepository {
   readonly active = new Set<string>();
@@ -93,8 +102,34 @@ class FakeDirectChat extends ChatRepository {
     throw new Error("unused");
   }
 
-  insertMessageOnce(): Promise<MessageRecord> {
-    throw new Error("unused");
+  listParticipantIds(conversationId: string): Promise<string[]> {
+    return Promise.resolve(
+      [...this.participants]
+        .filter(([key, left]) => key.startsWith(`${conversationId}:`) && !left)
+        .map(([key]) => key.split(":")[1])
+    );
+  }
+
+  listForMember(
+    userId: string,
+    familyIds: string[]
+  ): Promise<ConversationRecord[]> {
+    return Promise.resolve(
+      this.conversations
+        .filter((c) => familyIds.includes(c.familyId))
+        .filter((c) => this.participants.get(`${c.id}:${userId}`) === false)
+    );
+  }
+
+  // Idempotency is covered in chat.use-cases.spec.ts.
+  insertMessageOnce(message: NewTextMessage): Promise<StoredMessage> {
+    const stored: MessageRecord = {
+      ...message,
+      id: "00000000-0000-4000-8000-000000000001",
+      type: "TEXT",
+      createdAt: new Date(0),
+    };
+    return Promise.resolve({ message: stored, created: true });
   }
 
   listMessages(): Promise<MessageRecord[]> {
@@ -111,12 +146,22 @@ function setup() {
     families.active.add(`${FAMILY}:${user}`);
   const chat = new FakeDirectChat();
   const policy = new FamilyAccessPolicy(families);
+  const access = new ConversationAccessPolicy(chat, policy);
+  const ports = fakeChatPorts();
   return {
     families,
     chat,
-    open: new OpenDirectConversationUseCase(chat, policy),
+    ports,
+    open: new OpenDirectConversationUseCase(chat, policy, ports.rooms),
     list: new ListDirectConversationsUseCase(chat, policy),
-    access: new ConversationAccessPolicy(chat, policy),
+    access,
+    send: new SendMessageUseCase(
+      chat,
+      access,
+      ports.transactions,
+      ports.notifications,
+      ports.hints
+    ),
   };
 }
 
@@ -131,6 +176,16 @@ describe("OpenDirectConversationUseCase", () => {
     expect(fromAlice).toMatchObject({ type: "DIRECT", peerUserId: BOB });
     expect(fromBob.peerUserId).toBe(ALICE);
     expect(chat.conversations).toHaveLength(1);
+  });
+
+  it("puts both participants' connected sockets in the conversation room", async () => {
+    const { open, ports } = setup();
+
+    const dm = await open.execute(ALICE, FAMILY, BOB);
+
+    expect(ports.joined).toEqual([
+      { conversationId: dm.id, familyId: FAMILY, profileIds: [ALICE, BOB] },
+    ]);
   });
 
   it("rejects a conversation with yourself", async () => {
@@ -212,5 +267,52 @@ describe("ListDirectConversationsUseCase", () => {
     await expect(list.execute(MALLORY, FAMILY)).rejects.toBeInstanceOf(
       NotFoundError
     );
+  });
+});
+
+describe("Sending a direct message", () => {
+  it("notifies the other participant with DM_RECEIVED", async () => {
+    const { open, send, ports } = setup();
+    const dm = await open.execute(ALICE, FAMILY, BOB);
+
+    const message = await send.execute({
+      callerId: ALICE,
+      conversationId: dm.id,
+      clientMessageId: "cmid-1",
+      body: "hi",
+    });
+
+    expect(ports.notified).toEqual([
+      {
+        type: "DM_RECEIVED",
+        familyId: FAMILY,
+        actorId: ALICE,
+        entityId: message.id,
+        parentId: dm.id,
+        recipientIds: [BOB],
+        occurredAt: message.createdAt,
+      },
+    ]);
+  });
+});
+
+describe("ListMemberConversationsUseCase", () => {
+  it("lists conversations only in the profile's active families", async () => {
+    const { open, chat, families } = setup();
+    families.active.add(`family-2:${ALICE}`);
+    families.active.add(`family-2:${BOB}`);
+    const dm = await open.execute(ALICE, FAMILY, BOB);
+    await open.execute(ALICE, "family-2", BOB);
+    await open.execute(BOB, FAMILY, CAROL);
+    const myFamilies = new ListMyFamiliesUseCase({
+      listForProfile: () =>
+        Promise.resolve([{ id: FAMILY, name: "Family", role: "MEMBER" }]),
+    } as unknown as FamilyManagementRepository);
+
+    const list = new ListMemberConversationsUseCase(chat, myFamilies);
+
+    expect(await list.execute(ALICE)).toEqual([
+      { conversationId: dm.id, familyId: FAMILY },
+    ]);
   });
 });
