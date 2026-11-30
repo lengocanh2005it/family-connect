@@ -10,7 +10,7 @@ These rules come from the work plan (`docs/srs/10-work-plan.md`, section 2). The
 
 ### Security
 
-- **Every sensitive endpoint has an outsider test**: a user from another family gets `404`. Whoever writes the endpoint writes the test.
+- **Every sensitive endpoint has an outsider test**: a user from another family gets `404`. Whoever writes the endpoint writes the test, and adds the route to `ROUTES` in `api/test/route-security.e2e-spec.ts` (an outsider case, or an exemption with a reason); CI fails on a route with no entry.
 - **A security test must be able to fail.** For every outsider or revocation test, the reviewer breaks the rule once (for example, removes the membership check) and confirms the test goes red. A test that passes on broken code is worthless.
 - **Security-critical code is read line by line by a second person**, never merged on a green CI alone: auth, `FamilyAccessPolicy`, invite claim, revocation, media access, WebSocket rooms, idempotency, token refresh and secrets.
 - **No secrets and no real data in prompts.** Never paste the Maps key, JWT secret, database password or release keystore into an agent. Use test accounts and synthetic coordinates only.

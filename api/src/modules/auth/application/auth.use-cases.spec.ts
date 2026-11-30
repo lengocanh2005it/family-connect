@@ -47,7 +47,9 @@ function setup() {
     },
     async endSession(key) {
       const token = tokens.get(key);
-      if (token) sessions.delete(token.sessionId);
+      if (!token) return null;
+      sessions.delete(token.sessionId);
+      return token.sessionId;
     },
     async isActive(sessionId, profileId, now) {
       const session = sessions.get(sessionId);
@@ -61,7 +63,8 @@ function setup() {
   );
   const hasher = { hash: async (raw: string) => `hash:${raw}`, verify };
   const codec: AccessTokenCodec = {
-    sign: (identity) => JSON.stringify(identity),
+    sign: (identity, issuedAt, expiresIn) =>
+      JSON.stringify({ ...identity, expiresAt: issuedAt + expiresIn }),
     verify: (token) => JSON.parse(token),
   };
   const clock = { now: () => new Date(time) };
@@ -70,7 +73,8 @@ function setup() {
     next: () => `session-${++id}`,
   });
   const refresh = new RefreshUseCase(repo, codec, clock);
-  const logout = new LogoutUseCase(repo);
+  const disconnectSession = jest.fn();
+  const logout = new LogoutUseCase(repo, { disconnectSession });
   const verifier = new VerifyAccessToken(repo, codec, clock);
   const service = {
     refresh: refresh.execute.bind(refresh),
@@ -82,6 +86,7 @@ function setup() {
   const password = " a test phrase ";
   return {
     service,
+    disconnectSession,
     verify,
     tokens,
     email,
@@ -130,7 +135,11 @@ describe("Auth use cases", () => {
     });
     await expect(
       service.authenticate(`Bearer ${replacement.accessToken}`)
-    ).resolves.toEqual({ userId: "profile" });
+    ).resolves.toEqual({
+      userId: "profile",
+      sessionId: expect.any(String),
+      expiresAt: expect.any(Date),
+    });
     advance(5 * seconds);
     await expect(
       service.refresh(replacement.refreshToken)
@@ -138,7 +147,7 @@ describe("Auth use cases", () => {
   });
 
   it("logs out the session identified by an old token and leaves another login active", async () => {
-    const { register, login, service } = setup();
+    const { register, login, service, disconnectSession } = setup();
     await register();
     const original = await login();
     const other = await login();
@@ -153,6 +162,14 @@ describe("Auth use cases", () => {
     });
     await expect(
       service.authenticate(`Bearer ${other.accessToken}`)
-    ).resolves.toEqual({ userId: "profile" });
+    ).resolves.toEqual({
+      userId: "profile",
+      sessionId: "session-2",
+      expiresAt: expect.any(Date),
+    });
+    expect(disconnectSession.mock.calls).toEqual([
+      ["session-1"],
+      ["session-1"],
+    ]);
   });
 });

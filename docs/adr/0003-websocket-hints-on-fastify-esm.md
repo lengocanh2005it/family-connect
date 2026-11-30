@@ -32,3 +32,9 @@ Use WebSocket hints as planned (W2-B2, W3-B3). The polling fallback is not neede
 - **W1-N4:** Require `JWT_SECRET` at API startup. HTTP and WebSocket handshakes share the Auth module's access-token verification port. A new handshake requires an active Auth Session.
 - **The echo shape is not the hint contract.** It sends back what the client sent. Real hints carry ids only, with nothing sensitive in the payload (W2-B2).
 - **W2-B2:** implement rooms per family or conversation, membership checks, and room exits when membership ends. Stop hint delivery on open sockets when their Auth Session ends or expires, or when the access token expires. Caddy forwards the upgrade in W2-N6.
+
+## Hint contract
+
+The connection, close codes and hint payloads the Android client codes against are in [`docs/contracts/realtime-hints.md`](../contracts/realtime-hints.md) (W2-B2, W3-B3).
+
+W2-B2 replaced the spike's `echo` with this contract: a socket joins its rooms on connect, receives `{"event":"ready"}`, and then only id-only hints. Other modules publish through the `HintPublisher` port; revocation calls `FamilyRoomEviction`.
