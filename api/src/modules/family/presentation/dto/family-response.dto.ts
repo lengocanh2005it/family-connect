@@ -1,4 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { SyncPageDto } from "../../../../shared/sync.dto.js";
 import {
   familyRoles,
   type FamilyRole,
@@ -26,4 +27,14 @@ export class FamilyMemberDto {
 
   @ApiProperty({ enum: familyRoles, enumName: "FamilyRole" })
   role!: FamilyRole;
+}
+
+/** GET /v1/families/:id/members/changes – one page of the member stream. */
+export class FamilyMemberChangesDto extends SyncPageDto {
+  @ApiProperty({
+    type: [FamilyMemberDto],
+    description:
+      "Active members added or changed since the cursor (role, name). Upsert by userId. Tombstone ids are userIds.",
+  })
+  changes!: FamilyMemberDto[];
 }

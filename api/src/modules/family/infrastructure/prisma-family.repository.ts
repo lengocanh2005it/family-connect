@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { SyncPosition } from "../../../shared/sync-cursor.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type {
   FamilyInviteRepository,
@@ -15,6 +16,10 @@ import {
   FamilyRepository,
   FamilySummary,
 } from "../application/family.repository.js";
+import type {
+  MemberChange,
+  MemberChangesRepository,
+} from "../application/member-changes.repository.js";
 
 const familySummary = { id: true, name: true } as const;
 const activeMembership = (profileId: string) => ({
@@ -30,7 +35,8 @@ export class PrismaFamilyRepository
   implements
     FamilyRepository,
     FamilyManagementRepository,
-    FamilyInviteRepository
+    FamilyInviteRepository,
+    MemberChangesRepository
 {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -167,6 +173,43 @@ export class PrismaFamilyRepository
       userId: user_id,
       displayName: profile.display_name,
       role,
+    }));
+  }
+
+  async listMemberChanges(
+    familyId: string,
+    after: SyncPosition | null,
+    limit: number
+  ): Promise<MemberChange[]> {
+    const rows = await this.prisma.familyMember.findMany({
+      where: {
+        family_id: familyId,
+        ...(after
+          ? {
+              OR: [
+                { updated_at: { gt: after.updatedAt } },
+                { updated_at: after.updatedAt, user_id: { gt: after.id } },
+              ],
+            }
+          : { status: "ACTIVE" }),
+      },
+      orderBy: [{ updated_at: "asc" }, { user_id: "asc" }],
+      take: limit,
+      select: {
+        user_id: true,
+        role: true,
+        status: true,
+        updated_at: true,
+        profile: { select: { display_name: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.user_id,
+      updatedAt: row.updated_at,
+      displayName: row.profile.display_name,
+      role: row.role,
+      // No left_at column yet: the change that made it INACTIVE is the removal.
+      deletedAt: row.status === "ACTIVE" ? null : row.updated_at,
     }));
   }
 }
