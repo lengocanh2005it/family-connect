@@ -1,6 +1,7 @@
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { PrismaTransactionRunner } from "../src/infrastructure/prisma/prisma-transaction.runner.js";
 import { NotificationService } from "../src/modules/notifications/application/notification.service.js";
+import { PrismaNotificationInboxRepository } from "../src/modules/notifications/infrastructure/prisma-notification-inbox.repository.js";
 import { PrismaNotificationRepository } from "../src/modules/notifications/infrastructure/prisma-notification.repository.js";
 import { SystemClock } from "../src/shared/clock.js";
 
@@ -8,6 +9,7 @@ describe("NotificationPort with PostgreSQL", () => {
   const prisma = new PrismaService();
   const port = new NotificationService(
     new PrismaNotificationRepository(prisma),
+    new PrismaNotificationInboxRepository(prisma),
     new SystemClock()
   );
   const ids = {
@@ -136,11 +138,7 @@ describe("NotificationPort with PostgreSQL", () => {
       recipientIds: [ids.anh],
     };
     await port.notify(message);
-    // What the read use case (W3-B1) does: mark read and release the key.
-    await prisma.notification.updateMany({
-      where: { recipient_id: ids.anh, entity_id: conversation },
-      data: { read_at: new Date(), dedup_key: null },
-    });
+    await port.conversationOpened(ids.anh, conversation);
     await port.notify(message);
     const written = await rows();
     expect(written.map((r) => [r.count, r.read_at === null])).toEqual([

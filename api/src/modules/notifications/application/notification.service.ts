@@ -6,6 +6,7 @@ import {
   NotificationPort,
   NotifyCommand,
 } from "./notification.port.js";
+import { NotificationInboxRepository } from "./notification-inbox.repository.js";
 import { NotificationRepository } from "./notification.repository.js";
 
 // Dedup key per recipient: (event type, entity). The recipient is the other half of the unique index.
@@ -18,6 +19,7 @@ export const dedupKey = (
 export class NotificationService extends NotificationPort {
   constructor(
     private readonly notifications: NotificationRepository,
+    private readonly inbox: NotificationInboxRepository,
     private readonly clock: Clock
   ) {
     super();
@@ -46,6 +48,19 @@ export class NotificationService extends NotificationPort {
         dedupKey: dedupKey(command.type, command.entityId),
         collapse: command.type === "GROUP_MESSAGES",
       },
+      transaction
+    );
+  }
+
+  conversationOpened(
+    recipientId: string,
+    conversationId: string,
+    transaction?: TransactionContext
+  ): Promise<void> {
+    return this.inbox.markConversationRead(
+      recipientId,
+      conversationId,
+      this.clock.now(),
       transaction
     );
   }

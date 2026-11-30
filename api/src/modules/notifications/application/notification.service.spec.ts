@@ -10,7 +10,7 @@ function setup() {
   return {
     repository,
     clock,
-    port: new NotificationService(repository, clock),
+    port: new NotificationService(repository, repository, clock),
   };
 }
 
