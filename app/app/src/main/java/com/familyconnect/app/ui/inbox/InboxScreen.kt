@@ -28,6 +28,7 @@ import com.familyconnect.app.ui.common.components.AppToastContainer
 import com.familyconnect.app.ui.common.components.rememberAppToastState
 import com.familyconnect.app.ui.common.formatting.toDisplayDateTime
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,6 +36,7 @@ import com.familyconnect.app.ui.common.theme.AppSpacing
 internal fun InboxScreen(vm: InboxViewModel, onBack: () -> Unit, onOpen: (InboxTarget) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val toast = rememberAppToastState()
+    FollowRealtimeEffect(vm) { vm.followRealtime() }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {

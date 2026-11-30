@@ -40,6 +40,7 @@ import com.familyconnect.app.ui.inbox.UnreadBadgeViewModel
 import com.familyconnect.app.model.InboxTarget
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
@@ -155,6 +156,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         badgeVm.refresh()
         onPauseOrDispose {}
     }
+    FollowRealtimeEffect(badgeVm) { badgeVm.followRealtime() }
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
