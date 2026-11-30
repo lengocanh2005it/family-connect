@@ -14,6 +14,11 @@ CREATE INDEX "messages_conversation_id_updated_at_id_idx" ON "messages"("convers
 UPDATE "family_members" SET "updated_at" = "joined_at";
 UPDATE "messages" SET "updated_at" = "created_at";
 
+-- updated_at is stamped by the database clock, the clock sync cursors are
+-- measured on (SyncClock). Every INSERT is stamped, even when the writer sends
+-- a value: Prisma fills @default(now()) from the API server's clock, and a
+-- server running behind the database would put new rows behind cursors
+-- already handed out, so clients would never receive them.
 -- Every UPDATE moves the row past existing sync cursors (W3-B6), whichever
 -- code path wrote it. An UPDATE that sets a new updated_at itself keeps it.
 -- clock_timestamp() rather than now(), so a slow transaction does not stamp
@@ -21,16 +26,19 @@ UPDATE "messages" SET "updated_at" = "created_at";
 CREATE FUNCTION "sync_touch_updated_at"() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW."updated_at" IS NOT DISTINCT FROM OLD."updated_at" THEN
+  IF TG_OP = 'INSERT' THEN
+    NEW."updated_at" := date_trunc('milliseconds', clock_timestamp());
+  ELSIF NEW."updated_at" IS NOT DISTINCT FROM OLD."updated_at" THEN
     NEW."updated_at" := date_trunc('milliseconds', clock_timestamp());
   END IF;
   RETURN NEW;
 END $$;
 
-CREATE TRIGGER "family_members_sync_touch" BEFORE UPDATE ON "family_members"
+CREATE TRIGGER "family_members_sync_touch"
+BEFORE INSERT OR UPDATE ON "family_members"
 FOR EACH ROW EXECUTE FUNCTION "sync_touch_updated_at"();
 
-CREATE TRIGGER "messages_sync_touch" BEFORE UPDATE ON "messages"
+CREATE TRIGGER "messages_sync_touch" BEFORE INSERT OR UPDATE ON "messages"
 FOR EACH ROW EXECUTE FUNCTION "sync_touch_updated_at"();
 
 -- A member's display name comes from the profile, so a rename touches every
