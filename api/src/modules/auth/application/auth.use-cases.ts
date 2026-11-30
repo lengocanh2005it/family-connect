@@ -7,6 +7,7 @@ import {
 } from "../../../shared/domain-error.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
 import { AccessTokenCodec, AccessTokenVerifier } from "./access-token.js";
+import { SessionDisconnector } from "../../realtime/application/hint-publisher.js";
 import { AuthRepository, type AuthSession } from "./auth.repository.js";
 import { PasswordHasher } from "./password-hasher.js";
 
@@ -107,10 +108,15 @@ export class RefreshUseCase {
 
 @Injectable()
 export class LogoutUseCase {
-  constructor(private readonly repository: AuthRepository) {}
+  constructor(
+    private readonly repository: AuthRepository,
+    private readonly sockets: SessionDisconnector
+  ) {}
 
-  execute(refreshToken: string) {
-    return this.repository.endSession(hashToken(refreshToken));
+  async execute(refreshToken: string) {
+    const sessionId = await this.repository.endSession(hashToken(refreshToken));
+    // Open WebSockets were authorized at the handshake only; close them now.
+    if (sessionId) this.sockets.disconnectSession(sessionId);
   }
 }
 
@@ -132,7 +138,7 @@ export class VerifyAccessToken extends AccessTokenVerifier {
     if (!identity) return null;
     const { userId, sessionId, expiresAt } = identity;
     return (await this.repository.isActive(sessionId, userId, now))
-      ? { userId, expiresAt: new Date(expiresAt * 1000) }
+      ? { userId, sessionId, expiresAt: new Date(expiresAt * 1000) }
       : null;
   }
 }

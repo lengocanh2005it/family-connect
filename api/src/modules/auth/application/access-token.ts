@@ -4,7 +4,11 @@ export interface AccessIdentity {
 }
 
 /** `expiresAt` is when the access token expires; the realtime gateway closes the socket then. */
-export type AuthenticatedProfile = { userId: string; expiresAt: Date };
+export type AuthenticatedProfile = {
+  userId: string;
+  sessionId: string;
+  expiresAt: Date;
+};
 
 export abstract class AccessTokenVerifier {
   abstract authenticate(

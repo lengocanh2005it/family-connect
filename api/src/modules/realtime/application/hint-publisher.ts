@@ -13,6 +13,11 @@ export abstract class HintPublisher {
   abstract publishToProfiles(profileIds: string[], hint: ProfileHint): void;
 }
 
+/** Port for sign-out: closes the open sockets of an Auth Session after it has ended. */
+export abstract class SessionDisconnector {
+  abstract disconnectSession(sessionId: string): void;
+}
+
 /** Port for revocation (W2-N5): call after the membership is inactive in the database. */
 export abstract class FamilyRoomEviction {
   abstract evictFromFamily(profileId: string, familyId: string): void;

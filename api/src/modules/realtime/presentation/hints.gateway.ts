@@ -42,7 +42,8 @@ export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     expiry.unref();
     this.expiryTimers.set(client, expiry);
     try {
-      await this.connectSocket.execute(client, request.identity.userId);
+      const { userId, sessionId } = request.identity;
+      await this.connectSocket.execute(client, userId, sessionId);
     } catch (error) {
       this.logger.error(`Could not load realtime rooms: ${String(error)}`);
       this.hub.disconnect(client);
