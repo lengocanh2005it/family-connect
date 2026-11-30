@@ -1,5 +1,7 @@
 import { Injectable } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type { SyncPosition } from "../../../shared/sync-cursor.js";
 import {
   ChatRepository,
@@ -8,6 +10,7 @@ import {
   MessagePosition,
   MessageRecord,
   NewTextMessage,
+  StoredMessage,
 } from "../application/chat.repository.js";
 import type {
   MessageChange,
@@ -70,6 +73,12 @@ export class PrismaChatRepository
 {
   constructor(private readonly prisma: PrismaService) {
     super();
+  }
+
+  private client(transaction?: TransactionContext) {
+    return transaction
+      ? (transaction as unknown as Prisma.TransactionClient)
+      : this.prisma;
   }
 
   async findOrCreateGroup(familyId: string): Promise<ConversationRecord> {
@@ -171,9 +180,43 @@ export class PrismaChatRepository
     );
   }
 
-  async insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
+  async listParticipantIds(
+    conversationId: string,
+    transaction?: TransactionContext
+  ): Promise<string[]> {
+    const rows = await this.client(transaction).conversationMember.findMany({
+      where: { conversation_id: conversationId, left_at: null },
+      select: { user_id: true },
+    });
+    return rows.map(({ user_id }) => user_id);
+  }
+
+  async listForMember(
+    userId: string,
+    familyIds: string[]
+  ): Promise<ConversationRecord[]> {
+    if (familyIds.length === 0) return [];
+    // Group chats have no member rows: access follows family membership.
+    const rows = await this.prisma.conversation.findMany({
+      where: {
+        family_id: { in: familyIds },
+        OR: [
+          { type: "GROUP" },
+          { members: { some: { user_id: userId, left_at: null } } },
+        ],
+      },
+      select: conversationFields,
+    });
+    return rows.map(toConversation);
+  }
+
+  async insertMessageOnce(
+    message: NewTextMessage,
+    transaction?: TransactionContext
+  ): Promise<StoredMessage> {
+    const client = this.client(transaction);
     // Same pattern as the group: UNIQUE(sender_id, client_message_id) decides.
-    await this.prisma.message.createMany({
+    const { count } = await client.message.createMany({
       data: {
         conversation_id: message.conversationId,
         sender_id: message.senderId,
@@ -183,17 +226,16 @@ export class PrismaChatRepository
       },
       skipDuplicates: true,
     });
-    return toMessage(
-      await this.prisma.message.findUniqueOrThrow({
-        where: {
-          sender_id_client_message_id: {
-            sender_id: message.senderId,
-            client_message_id: message.clientMessageId,
-          },
+    const stored = await client.message.findUniqueOrThrow({
+      where: {
+        sender_id_client_message_id: {
+          sender_id: message.senderId,
+          client_message_id: message.clientMessageId,
         },
-        select: messageFields,
-      })
-    );
+      },
+      select: messageFields,
+    });
+    return { message: toMessage(stored), created: count === 1 };
   }
 
   async listMessages(

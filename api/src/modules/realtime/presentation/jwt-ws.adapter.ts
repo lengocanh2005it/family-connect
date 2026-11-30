@@ -1,11 +1,14 @@
 import { INestApplicationContext } from "@nestjs/common";
 import { WsAdapter } from "@nestjs/platform-ws";
 import type { IncomingMessage } from "node:http";
-import type { AccessTokenVerifier } from "../../auth/application/access-token.js";
+import type {
+  AccessTokenVerifier,
+  AuthenticatedProfile,
+} from "../../auth/application/access-token.js";
 
 /** The identity checked during the handshake, read back by the gateway on connect. */
 export type AuthenticatedRequest = IncomingMessage & {
-  identity?: { userId: string };
+  identity?: AuthenticatedProfile;
 };
 
 type VerifyInfo = { req: AuthenticatedRequest };

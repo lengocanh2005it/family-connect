@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ValidationError } from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { ConversationRooms } from "../../realtime/application/hint-publisher.js";
 import { directPairKey } from "../domain/direct-pair-key.js";
 import { ChatRepository, DirectConversationRecord } from "./chat.repository.js";
 
@@ -9,7 +10,8 @@ import { ChatRepository, DirectConversationRecord } from "./chat.repository.js";
 export class OpenDirectConversationUseCase {
   constructor(
     private readonly chat: ChatRepository,
-    private readonly families: FamilyAccessPolicy
+    private readonly families: FamilyAccessPolicy,
+    private readonly rooms: ConversationRooms
   ) {}
 
   async execute(
@@ -29,6 +31,11 @@ export class OpenDirectConversationUseCase {
       directPairKey(callerId, peerUserId),
       [callerId, peerUserId]
     );
+    // Both participants hear the conversation without reconnecting.
+    this.rooms.joinConversation(conversation.id, familyId, [
+      callerId,
+      peerUserId,
+    ]);
     return { ...conversation, peerUserId };
   }
 }

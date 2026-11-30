@@ -1,3 +1,5 @@
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
+
 export type ConversationType = "GROUP" | "DIRECT";
 
 export type ConversationRecord = {
@@ -27,6 +29,9 @@ export type NewTextMessage = {
   clientMessageId: string;
   body: string;
 };
+
+/** `created` is false when an earlier send already stored this message. */
+export type StoredMessage = { message: MessageRecord; created: boolean };
 
 /** A point in history ordered by (createdAt, id), both descending. */
 export type MessagePosition = { createdAt: Date; id: string };
@@ -60,11 +65,29 @@ export abstract class ChatRepository {
     userId: string
   ): Promise<DirectConversationRecord[]>;
 
+  /** Participants of a DIRECT conversation who have not left. */
+  abstract listParticipantIds(
+    conversationId: string,
+    transaction?: TransactionContext
+  ): Promise<string[]>;
+
+  /**
+   * The group chats of `familyIds` and the user's DIRECT conversations in them
+   * that the user has not left. The caller passes active families only.
+   */
+  abstract listForMember(
+    userId: string,
+    familyIds: string[]
+  ): Promise<ConversationRecord[]>;
+
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and
    * returns the stored row either way. Concurrent duplicates store one row.
    */
-  abstract insertMessageOnce(message: NewTextMessage): Promise<MessageRecord>;
+  abstract insertMessageOnce(
+    message: NewTextMessage,
+    transaction?: TransactionContext
+  ): Promise<StoredMessage>;
 
   /** Messages strictly older than `before`, newest first. */
   abstract listMessages(
