@@ -55,6 +55,17 @@ export abstract class NotificationPort {
     transaction?: TransactionContext
   ): Promise<void>;
 
+  /**
+   * Chat calls this when the recipient opens a conversation: their notifications
+   * for it (the GROUP_MESSAGES row, DMs inside it) become read, and the next
+   * group message starts a new row.
+   */
+  abstract conversationOpened(
+    recipientId: string,
+    conversationId: string,
+    transaction?: TransactionContext
+  ): Promise<void>;
+
   /** Removes notifications whose entity or parent was deleted, so the inbox never points at it. */
   abstract entityDeleted(
     entityId: string,
