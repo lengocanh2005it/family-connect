@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import {
+  ConversationRooms,
   FamilyRoomEviction,
   HintPublisher,
   SessionDisconnector,
@@ -11,7 +12,11 @@ import {
   type Hint,
   type ProfileHint,
 } from "./hint.js";
-import { conversationRoom, familyRoom } from "./realtime-memberships.js";
+import {
+  conversationRoom,
+  familyRoom,
+  type ConversationMembership,
+} from "./realtime-memberships.js";
 
 export interface HintSocket {
   send(data: string): void;
@@ -30,12 +35,14 @@ type Connection = {
 @Injectable()
 export class RealtimeHub
   extends HintPublisher
-  implements FamilyRoomEviction, SessionDisconnector
+  implements ConversationRooms, FamilyRoomEviction, SessionDisconnector
 {
   private readonly logger = new Logger(RealtimeHub.name);
   private readonly connections = new Map<HintSocket, Connection>();
   private readonly rooms = new Map<string, Set<HintSocket>>();
   private readonly byProfile = new Map<string, Set<HintSocket>>();
+  /** Conversation room -> its family, so leaving a family leaves its chats too. */
+  private readonly conversationFamilies = new Map<string, string>();
 
   /** Called before the rooms load, so an eviction during the load is remembered. */
   register(socket: HintSocket, profileId: string, sessionId: string) {
@@ -48,16 +55,43 @@ export class RealtimeHub
     this.add(this.byProfile, profileId, socket);
   }
 
-  /** Returns false when the socket disconnected while its rooms were loading. */
-  join(socket: HintSocket, rooms: string[]): boolean {
+  /**
+   * Returns false when the socket disconnected while its rooms were loading.
+   * A conversation room is joined only together with its family room.
+   */
+  join(
+    socket: HintSocket,
+    familyIds: string[],
+    conversations: ConversationMembership[]
+  ): boolean {
     const connection = this.connections.get(socket);
     if (!connection) return false;
-    for (const room of rooms) {
-      if (connection.evicted.has(room)) continue;
-      connection.rooms.add(room);
-      this.add(this.rooms, room, socket);
+    for (const familyId of familyIds) {
+      this.enter(socket, connection, familyRoom(familyId));
+    }
+    for (const { conversationId, familyId } of conversations) {
+      const room = conversationRoom(conversationId);
+      this.conversationFamilies.set(room, familyId);
+      if (connection.rooms.has(familyRoom(familyId))) {
+        this.enter(socket, connection, room);
+      }
     }
     return true;
+  }
+
+  joinConversation(
+    conversationId: string,
+    familyId: string,
+    profileIds?: readonly string[]
+  ) {
+    const room = conversationRoom(conversationId);
+    this.conversationFamilies.set(room, familyId);
+    const only = profileIds && new Set(profileIds);
+    for (const socket of this.rooms.get(familyRoom(familyId)) ?? []) {
+      const connection = this.connections.get(socket)!;
+      if (only && !only.has(connection.profileId)) continue;
+      this.enter(socket, connection, room);
+    }
   }
 
   disconnect(socket: HintSocket) {
@@ -76,13 +110,22 @@ export class RealtimeHub
     }
   }
 
+  /** Leaves the family room and every conversation room of that family. */
   evictFromFamily(profileId: string, familyId: string) {
     const room = familyRoom(familyId);
     for (const socket of this.byProfile.get(profileId) ?? []) {
       const connection = this.connections.get(socket)!;
       connection.evicted.add(room);
-      connection.rooms.delete(room);
-      this.remove(this.rooms, room, socket);
+      for (const joined of [...connection.rooms]) {
+        if (
+          joined !== room &&
+          this.conversationFamilies.get(joined) !== familyId
+        ) {
+          continue;
+        }
+        connection.rooms.delete(joined);
+        this.remove(this.rooms, joined, socket);
+      }
     }
   }
 
@@ -109,6 +152,12 @@ export class RealtimeHub
       // Hints are best-effort; a failed hint must not fail the caller's request.
       this.logger.error(`Dropped ${hint.type} hint: ${String(error)}`);
     }
+  }
+
+  private enter(socket: HintSocket, connection: Connection, room: string) {
+    if (connection.evicted.has(room)) return;
+    connection.rooms.add(room);
+    this.add(this.rooms, room, socket);
   }
 
   private add<K>(map: Map<K, Set<HintSocket>>, key: K, socket: HintSocket) {

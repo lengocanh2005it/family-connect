@@ -35,6 +35,12 @@ interface Ids {
   familyId: string;
   /** An active location share owned by Family A's Owner. */
   shareId: string;
+  /** Another active Member of Family A. */
+  peerId: string;
+  /** Family A's group conversation. */
+  conversationId: string;
+  /** A notification in the inbox of Family A's Owner. */
+  notificationId: string;
 }
 
 interface ClientRequest {
@@ -58,6 +64,9 @@ const ROUTES: Record<string, RouteEntry> = {
   "PATCH /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
   "POST /v1/families": { exempt: "Creates a new Family owned by the caller." },
   "GET /v1/families": { exempt: "Lists only the caller's own Families." },
+  "GET /v1/notifications": { exempt: "The caller's own inbox." },
+  "GET /v1/notifications/unread-count": { exempt: "The caller's own inbox." },
+  "POST /v1/notifications/read-all": { exempt: "The caller's own inbox." },
 
   "GET /v1/families/:id": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}` }),
@@ -103,6 +112,38 @@ const ROUTES: Record<string, RouteEntry> = {
   "POST /v1/shares/:id/stop": {
     request: ({ shareId }) => ({ path: `/v1/shares/${shareId}/stop` }),
   },
+  "GET /v1/families/:id/conversations/group": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/conversations/group`,
+    }),
+  },
+  "GET /v1/families/:id/conversations/direct": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/conversations/direct`,
+    }),
+  },
+  "POST /v1/families/:id/conversations/direct": {
+    request: ({ familyId, peerId }) => ({
+      path: `/v1/families/${familyId}/conversations/direct`,
+      body: { userId: peerId },
+    }),
+  },
+  "GET /v1/conversations/:id/messages": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages`,
+    }),
+  },
+  "POST /v1/conversations/:id/messages": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages`,
+      body: { clientMessageId: crypto.randomUUID(), body: "Synthetic text" },
+    }),
+  },
+  "POST /v1/notifications/:id/read": {
+    request: ({ notificationId }) => ({
+      path: `/v1/notifications/${notificationId}/read`,
+    }),
+  },
 };
 
 /** Every `METHOD url` Fastify mounts, without the HEAD twins of GET routes. */
@@ -126,7 +167,13 @@ function withoutHeadTwins(routes: string[]): string[] {
 
 /** Ids nobody created, as a client guessing them would send. */
 function guessedIds(): Ids {
-  return { familyId: crypto.randomUUID(), shareId: crypto.randomUUID() };
+  return {
+    familyId: crypto.randomUUID(),
+    shareId: crypto.randomUUID(),
+    peerId: crypto.randomUUID(),
+    conversationId: crypto.randomUUID(),
+    notificationId: crypto.randomUUID(),
+  };
 }
 
 /** True when `path` fills the `:params` of the registered `pattern`. */
@@ -160,10 +207,14 @@ describe("Route security table (T12)", () => {
     }).toEqual({ missingFromTable: [], stale: [] });
   });
 
-  /** Family A with an Owner holding an active share; Family B outside it. */
+  /**
+   * Family A with an Owner holding an active share, a group chat and an inbox
+   * row, and a second Member; Family B outside it.
+   */
   async function arrangeFamilyA() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
-    const family = await createFamily(api.prisma, { owner });
+    const peer = await createUser(api.prisma, { displayName: "Member A" });
+    const family = await createFamily(api.prisma, { owner, members: [peer] });
     const share = await api.prisma.locationShare.create({
       data: {
         family_id: family.id,
@@ -172,10 +223,30 @@ describe("Route security table (T12)", () => {
         expires_at: new Date(Date.now() + 3_600_000),
       },
     });
+    const conversation = await api.prisma.conversation.create({
+      data: { family_id: family.id, type: "GROUP", group_family_id: family.id },
+    });
+    const notification = await api.prisma.notification.create({
+      data: {
+        recipient_id: owner.id,
+        family_id: family.id,
+        event_type: "MEMBER_JOINED",
+        entity_type: "PROFILE",
+        entity_id: peer.id,
+        actor_id: peer.id,
+        latest_at: new Date(),
+      },
+    });
     const outsider = await createUser(api.prisma, { displayName: "Owner B" });
     await createFamily(api.prisma, { owner: outsider });
     return {
-      ids: { familyId: family.id, shareId: share.id } satisfies Ids,
+      ids: {
+        familyId: family.id,
+        shareId: share.id,
+        peerId: peer.id,
+        conversationId: conversation.id,
+        notificationId: notification.id,
+      } satisfies Ids,
       memberToken: await loginAs(api.url, owner),
       outsiderToken: await loginAs(api.url, outsider),
     };
