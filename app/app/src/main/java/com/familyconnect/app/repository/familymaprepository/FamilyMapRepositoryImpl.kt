@@ -24,8 +24,13 @@ internal class FamilyMapRepositoryImpl @Inject constructor(
     private val api: FamilyApi,
 ) : FamilyMapRepository {
     override suspend fun loadMembers(): List<MemberPin> {
+        val (me, families) = coroutineScope {
+            val me = async { api.me() }
+            val families = async { api.myFamilies() }
+            me.await().orThrow() to families.await().orThrow()
+        }
         // GET /v1/families is newest-joined first; there is no family picker yet, so use the first one.
-        val family = api.myFamilies().orThrow().firstOrNull() ?: return emptyList()
+        val family = families.firstOrNull() ?: return emptyList()
         return coroutineScope {
             val roster = async { api.members(family.id) }
             val locations = async { api.locations(family.id) }
@@ -35,7 +40,7 @@ internal class FamilyMapRepositoryImpl @Inject constructor(
             if (rosterResult.isNotFound() || locationsResult.isNotFound()) {
                 emptyList()
             } else {
-                mergeFamilyMap(rosterResult.orThrow(), locationsResult.orThrow().members)
+                mergeFamilyMap(rosterResult.orThrow(), locationsResult.orThrow().members, selfId = me.id)
             }
         }
     }
@@ -44,8 +49,13 @@ internal class FamilyMapRepositoryImpl @Inject constructor(
 /**
  * Members with a visible share get the server's freshness; members without one are [Freshness.NOT_SHARING].
  * A pin only gets coordinates when the server sent both and sharing is not off.
+ * The signed-in user ([selfId]) is marked [MemberPin.isSelf] and listed first, as the F05 member list shows.
  */
-internal fun mergeFamilyMap(roster: List<FamilyMemberDto>, locations: List<MemberLocationDto>): List<MemberPin> {
+internal fun mergeFamilyMap(
+    roster: List<FamilyMemberDto>,
+    locations: List<MemberLocationDto>,
+    selfId: String,
+): List<MemberPin> {
     val bestByUser = locations.groupBy { it.userId }.mapValues { (_, shares) -> shares.minBy { it.rank() } }
     val rosterIds = roster.mapTo(HashSet()) { it.userId }
     val members = roster.map { member ->
@@ -54,7 +64,10 @@ internal fun mergeFamilyMap(roster: List<FamilyMemberDto>, locations: List<Membe
     }
     // A sharer missing from the roster (joined between the two calls) is still shown; the server allowed it.
     val extra = bestByUser.filterKeys { it !in rosterIds }.values.map { it.toPin(UNKNOWN_MEMBER_NAME) }
-    return members + extra
+    // sortedByDescending is stable, so everyone else keeps the server's roster order.
+    return (members + extra)
+        .map { if (it.userId == selfId) it.copy(isSelf = true) else it }
+        .sortedByDescending { it.isSelf }
 }
 
 internal fun MemberLocationDto.toPin(displayName: String): MemberPin {
@@ -69,6 +82,8 @@ internal fun MemberLocationDto.toPin(displayName: String): MemberPin {
         receivedAt = receivedAt?.toInstantOrNull()?.takeIf { status != Freshness.SHARING_OFF },
         freshness = status,
         batteryPct = batteryPct?.takeIf { status != Freshness.SHARING_OFF },
+        // The server's ACCURACY_LOW flag is the only rule; the app does not compare metres itself.
+        isLowAccuracy = accuracyLow && visible,
     )
 }
 

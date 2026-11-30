@@ -9,6 +9,16 @@ private const val USER_ID_PREFIX = "00000000-0000-4000-8000-00000000000"
 /** Synthetic members for `@Preview` only. The app loads real members from the API. */
 internal val PreviewMembers: List<MemberPin> = listOf(
     MemberPin(
+        userId = USER_ID_PREFIX + "1",
+        displayName = "Bao",
+        latitude = 10.776,
+        longitude = 106.700,
+        accuracyMeters = 8f,
+        receivedAt = Instant.parse("2026-11-30T09:30:10Z"),
+        freshness = Freshness.FRESH,
+        isSelf = true,
+    ),
+    MemberPin(
         userId = USER_ID_PREFIX + "2",
         displayName = "Mom",
         latitude = 10.788,
@@ -26,6 +36,7 @@ internal val PreviewMembers: List<MemberPin> = listOf(
         accuracyMeters = 150f,
         receivedAt = Instant.parse("2026-11-30T09:29:40Z"),
         freshness = Freshness.FRESH,
+        isLowAccuracy = true,
     ),
     MemberPin(
         userId = USER_ID_PREFIX + "4",

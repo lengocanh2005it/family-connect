@@ -7,6 +7,7 @@ import com.familyconnect.app.dto.FamilyLocationsResponse
 import com.familyconnect.app.dto.FamilyMemberDto
 import com.familyconnect.app.dto.MemberLocationDto
 import com.familyconnect.app.dto.MyFamilyDto
+import com.familyconnect.app.dto.OwnProfileDto
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
 import java.time.Instant
@@ -32,7 +33,7 @@ class FamilyMapRepositoryImplTest {
 
         assertEquals(listOf(ANNA, BINH, CHI), members.map { it.userId })
         assertEquals(
-            MemberPin(ANNA, "Anna", 10.78, 106.70, 12.5f, Instant.parse("2026-12-01T09:30:02Z"), Freshness.FRESH, 72),
+            MemberPin(ANNA, "Anna", 10.78, 106.70, 12.5f, Instant.parse("2026-12-01T09:30:02Z"), Freshness.FRESH, 72, isSelf = true),
             members[0],
         )
         assertEquals(Freshness.STALE, members[1].freshness)
@@ -51,10 +52,47 @@ class FamilyMapRepositoryImplTest {
 
         val (anna, binh) = repository.loadMembers()
 
-        assertEquals(MemberPin(ANNA, "Anna", freshness = Freshness.SHARING_OFF), anna)
+        assertEquals(MemberPin(ANNA, "Anna", freshness = Freshness.SHARING_OFF, isSelf = true), anna)
         assertFalse(anna.showsOnMap)
         assertEquals(MemberPin(BINH, "Binh", freshness = Freshness.UNKNOWN), binh)
         assertFalse(binh.showsOnMap)
+    }
+
+    @Test fun lowAccuracyComesOnlyFromTheServerFlag() = runTest {
+        api.locations = ok(
+            location(ANNA, "FRESH", lat = 1.0, lon = 2.0, accuracy = 150.0, accuracyLow = false),
+            location(BINH, "FRESH", lat = 1.0, lon = 2.0, accuracy = 50.0, accuracyLow = true),
+            location(CHI, "SHARING_OFF", accuracy = 500.0, accuracyLow = true),
+        )
+
+        val (anna, binh, chi) = repository.loadMembers()
+
+        assertFalse(anna.isLowAccuracy)
+        assertTrue(binh.isLowAccuracy)
+        assertFalse(chi.isLowAccuracy)
+    }
+
+    @Test fun signedInUserIsMarkedYouAndListedFirst() = runTest {
+        api.me = ApiResult.Success(OwnProfileDto(CHI, "chi@example.test", "Chi"))
+
+        val members = repository.loadMembers()
+
+        assertEquals(listOf(CHI, ANNA, BINH), members.map { it.userId })
+        assertTrue(members[0].isSelf)
+        assertEquals("You", members[0].label)
+        assertEquals("Chi", members[0].displayName)
+        assertEquals(listOf("Anna", "Binh"), members.drop(1).map { it.label })
+        assertFalse(members.drop(1).any { it.isSelf })
+    }
+
+    @Test fun profileFailureThrows() = runTest {
+        api.me = ApiResult.Failure(ApiError.Network)
+        try {
+            repository.loadMembers()
+            fail("expected FamilyMapLoadException")
+        } catch (error: FamilyMapLoadException) {
+            assertEquals(ApiError.Network, error.error)
+        }
     }
 
     @Test fun unknownFreshnessFromANewerServerIsNeverLive() = runTest {
@@ -106,6 +144,7 @@ class FamilyMapRepositoryImplTest {
         accuracy: Double? = null,
         receivedAt: String? = null,
         battery: Int? = null,
+        accuracyLow: Boolean = (accuracy ?: 0.0) > 100,
     ) = MemberLocationDto(
         userId = userId,
         shareId = "share-$userId",
@@ -115,11 +154,12 @@ class FamilyMapRepositoryImplTest {
         capturedAt = receivedAt,
         receivedAt = receivedAt,
         freshness = freshness,
-        accuracyLow = (accuracy ?: 0.0) > 100,
+        accuracyLow = accuracyLow,
         batteryPct = battery,
     )
 
     private class FakeFamilyApi : FamilyApi {
+        var me: ApiResult<OwnProfileDto> = ApiResult.Success(OwnProfileDto(ANNA, "anna@example.test", "Anna"))
         var families: ApiResult<List<MyFamilyDto>> =
             ApiResult.Success(listOf(MyFamilyDto("family-1", "Nguyen", "MEMBER"), MyFamilyDto("family-2", "Old", "OWNER")))
         var members: ApiResult<List<FamilyMemberDto>> = ApiResult.Success(
@@ -128,6 +168,7 @@ class FamilyMapRepositoryImplTest {
         var locations: ApiResult<FamilyLocationsResponse> = ApiResult.Success(FamilyLocationsResponse("family-1", emptyList()))
         var requestedFamilyId: String? = null
 
+        override suspend fun me() = me
         override suspend fun myFamilies() = families
         override suspend fun members(familyId: String) = members.also { requestedFamilyId = familyId }
         override suspend fun locations(familyId: String) = locations.also { requestedFamilyId = familyId }

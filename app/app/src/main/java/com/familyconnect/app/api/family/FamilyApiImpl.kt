@@ -5,6 +5,7 @@ import com.familyconnect.app.di.AuthenticatedApi
 import com.familyconnect.app.dto.FamilyLocationsResponse
 import com.familyconnect.app.dto.FamilyMemberDto
 import com.familyconnect.app.dto.MyFamilyDto
+import com.familyconnect.app.dto.OwnProfileDto
 import javax.inject.Inject
 import kotlinx.serialization.json.Json
 import retrofit2.Response
@@ -13,6 +14,9 @@ import retrofit2.http.GET
 import retrofit2.http.Path
 
 internal interface FamilyService {
+    @GET("v1/me")
+    suspend fun me(): Response<OwnProfileDto>
+
     @GET("v1/families")
     suspend fun myFamilies(): Response<List<MyFamilyDto>>
 
@@ -28,6 +32,8 @@ class FamilyApiImpl @Inject constructor(
     private val json: Json,
 ) : FamilyApi {
     private val service = retrofit.create(FamilyService::class.java)
+
+    override suspend fun me() = json.apiCall { service.me() }
 
     override suspend fun myFamilies() = json.apiCall { service.myFamilies() }
 

@@ -2,6 +2,13 @@ package com.familyconnect.app.dto
 
 import kotlinx.serialization.Serializable
 
+/**
+ * `GET /v1/me` (`OwnProfileDto`). The map only needs `id` to mark the signed-in user.
+ * PR #130 adds the same shape as `OwnProfileResponse` for chat; merge the two once both land.
+ */
+@Serializable
+data class OwnProfileDto(val id: String, val email: String, val displayName: String)
+
 /** `GET /v1/families` item (`MyFamilyDto`). `role` is `OWNER` or `MEMBER`. */
 @Serializable
 data class MyFamilyDto(val id: String, val name: String, val role: String)

@@ -85,7 +85,7 @@ private fun MemberRow(
         AppAvatar(pin.displayName, dimmed.size(RowLeadingSize))
         Column(dimmed.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = pin.displayName,
+                text = pin.label,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
