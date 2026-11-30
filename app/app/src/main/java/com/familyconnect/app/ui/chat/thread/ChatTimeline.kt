@@ -35,7 +35,7 @@ internal data class ChatItem(
                     ChatContent.Location(ChatLocation(snapshot.lat, snapshot.lon, snapshot.accuracy, capturedAt))
                 }
             }
-            MessageType.PHOTO -> ChatContent.Photo
+            MessageType.PHOTO -> message.mediaId?.let { ChatContent.Photo(it) }
             else -> null
         } ?: ChatContent.Unsupported
     }

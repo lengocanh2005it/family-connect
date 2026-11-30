@@ -14,7 +14,8 @@ data class ChatLocation(val lat: Double, val lon: Double, val accuracyMeters: Do
 internal sealed interface ChatContent {
     data class Text(val body: String) : ChatContent
     data class Location(val location: ChatLocation) : ChatContent
-    data object Photo : ChatContent
+    /** A photo (F18). [mediaId] is null while this device is still uploading it. */
+    data class Photo(val mediaId: String?) : ChatContent
     data object Unsupported : ChatContent
 }
 

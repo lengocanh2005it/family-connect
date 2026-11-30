@@ -32,6 +32,18 @@ interface ChatRepository {
     /** Sends a LOCATION message (F18). Same idempotency as [send]: retry with the same [clientMessageId]. */
     suspend fun sendLocation(conversationId: String, clientMessageId: String, location: ChatLocation): ApiResult<MessageResponse>
 
+    /**
+     * Uploads [jpeg] to the private storage of the family that owns [conversationId] (#32) and
+     * returns the media id to send. The server strips EXIF/GPS.
+     */
+    suspend fun uploadPhoto(conversationId: String, jpeg: ByteArray): ApiResult<String>
+
+    /** Sends a PHOTO message (F18) for an uploaded [mediaId]. Same idempotency as [send]. */
+    suspend fun sendPhoto(conversationId: String, clientMessageId: String, mediaId: String): ApiResult<MessageResponse>
+
+    /** The bytes of a chat photo, through the authenticated client. Recent photos are cached in memory. */
+    suspend fun photo(mediaId: String): ApiResult<ByteArray>
+
     /** One page, newest first. Pass the previous page's `nextCursor` for older messages. */
     suspend fun messages(conversationId: String, cursor: String?): ApiResult<MessagePageResponse>
 

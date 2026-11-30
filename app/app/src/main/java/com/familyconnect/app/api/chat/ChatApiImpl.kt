@@ -5,6 +5,7 @@ import com.familyconnect.app.di.AuthenticatedApi
 import com.familyconnect.app.dto.ConversationResponse
 import com.familyconnect.app.dto.DirectConversationResponse
 import com.familyconnect.app.dto.FamilyMemberResponse
+import com.familyconnect.app.dto.MediaResponse
 import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
@@ -12,13 +13,24 @@ import com.familyconnect.app.dto.MyFamilyResponse
 import com.familyconnect.app.dto.OpenDirectConversationRequest
 import com.familyconnect.app.dto.OwnProfileResponse
 import com.familyconnect.app.dto.SendMessageRequest
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -60,6 +72,13 @@ internal interface ChatService {
         @Query("since") since: String?,
         @Query("limit") limit: Int?,
     ): Response<MessageChangesResponse>
+
+    @Multipart
+    @POST("v1/families/{id}/media")
+    suspend fun uploadMedia(@Path("id") familyId: String, @Part file: MultipartBody.Part): Response<MediaResponse>
+
+    @GET("v1/media/{id}")
+    suspend fun media(@Path("id") mediaId: String): Response<ResponseBody>
 }
 
 class ChatApiImpl @Inject constructor(
@@ -89,4 +108,22 @@ class ChatApiImpl @Inject constructor(
 
     override suspend fun messageChanges(conversationId: String, since: String?, limit: Int?) =
         json.apiCall { service.messageChanges(conversationId, since, limit) }
+
+    override suspend fun uploadMedia(familyId: String, bytes: ByteArray, mimeType: String): ApiResult<MediaResponse> {
+        // The server detects the type from the bytes; the name and part type are informational.
+        val part = MultipartBody.Part.createFormData("file", "photo.jpg", bytes.toRequestBody(mimeType.toMediaType()))
+        return json.apiCall { service.uploadMedia(familyId, part) }
+    }
+
+    override suspend fun media(mediaId: String): ApiResult<ByteArray> =
+        when (val result = json.apiCall { service.media(mediaId) }) {
+            is ApiResult.Failure -> result
+            is ApiResult.Success -> withContext(Dispatchers.IO) {
+                try {
+                    ApiResult.Success(result.value.use { it.bytes() })
+                } catch (_: IOException) {
+                    ApiResult.Failure(ApiError.Network)
+                }
+            }
+        }
 }

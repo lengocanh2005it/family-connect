@@ -191,6 +191,109 @@ class ChatThreadViewModelTest {
         assertEquals(DeliveryStatus.Sent, vm.ready.messages.single().status)
     }
 
+    @Test fun sendPhotoUploadsThenSendsAPhotoMessageWithTheMediaId() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = viewModel(repository)
+        runCurrent()
+        val jpeg = byteArrayOf(1, 2, 3)
+
+        vm.state.test {
+            skipItems(1)
+            vm.sendPhoto(jpeg)
+            val pending = (awaitItem() as ChatThreadUiState.Ready).messages.single()
+            assertEquals(DeliveryStatus.Pending, pending.status)
+            assertEquals(ChatContent.Photo(null), pending.content)
+            runCurrent()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertEquals(listOf(jpeg.toList()), repository.uploads.map { it.toList() })
+        val sent = repository.sent.single()
+        assertEquals("media-1", sent.mediaId)
+        val stored = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Sent, stored.status)
+        assertEquals(ChatContent.Photo("media-1"), stored.content)
+        assertEquals(sent.clientMessageId, stored.clientMessageId)
+    }
+
+    @Test fun failedUploadIsRetriedWithTheSameClientMessageId() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { uploadResult = { ApiResult.Failure(ApiError.Network) } }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.sendPhoto(byteArrayOf(7))
+        runCurrent()
+        val failed = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Failed, failed.status)
+        assertTrue(repository.sent.isEmpty())
+
+        repository.uploadResult = { n -> ApiResult.Success("media-$n") }
+        vm.retry(failed.clientMessageId)
+        runCurrent()
+
+        assertEquals(2, repository.uploads.size)
+        assertEquals(listOf(failed.clientMessageId), repository.sent.map { it.clientMessageId })
+        assertEquals(DeliveryStatus.Sent, vm.ready.messages.single().status)
+    }
+
+    @Test fun failedPhotoSendIsRetriedWithoutUploadingAgain() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val succeed = repository.sendResult
+        repository.sendResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.sendPhoto(byteArrayOf(7))
+        runCurrent()
+        val failed = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Failed, failed.status)
+        assertEquals(ChatContent.Photo("media-1"), failed.content)
+
+        repository.sendResult = succeed
+        vm.retry(failed.clientMessageId)
+        runCurrent()
+
+        assertEquals(1, repository.uploads.size)
+        assertEquals(listOf("media-1", "media-1"), repository.sent.map { it.mediaId })
+        assertEquals(1, repository.sent.distinct().size)
+        assertEquals(DeliveryStatus.Sent, vm.ready.messages.single().status)
+    }
+
+    @Test fun anEmptyOrOversizePhotoIsNotSent() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.sendPhoto(ByteArray(0))
+        vm.sendPhoto(ByteArray(ChatThreadViewModel.MAX_PHOTO_BYTES + 1))
+        runCurrent()
+        assertTrue(vm.ready.messages.isEmpty())
+        assertTrue(repository.uploads.isEmpty())
+    }
+
+    @Test fun photosAreFetchedOnceAndAFailedFetchCanBeRetried() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { photoResult = { ApiResult.Failure(ApiError.Network) } }
+        val vm = viewModel(repository)
+        runCurrent()
+
+        vm.photos.test {
+            assertEquals(emptyMap<String, PhotoLoad>(), awaitItem())
+            vm.loadPhoto("media-9")
+            assertEquals(PhotoLoad.Loading, awaitItem()["media-9"])
+            runCurrent()
+            assertEquals(PhotoLoad.Failed, awaitItem()["media-9"])
+
+            repository.photoResult = { ApiResult.Success(byteArrayOf(4, 2)) }
+            vm.loadPhoto("media-9")
+            assertEquals(PhotoLoad.Loading, awaitItem()["media-9"])
+            runCurrent()
+            val loaded = awaitItem()["media-9"] as PhotoLoad.Loaded
+            assertEquals(listOf<Byte>(4, 2), loaded.bytes.toList())
+
+            vm.loadPhoto("media-9")
+            runCurrent()
+            expectNoEvents()
+        }
+        assertEquals(listOf("media-9", "media-9"), repository.photoFetches)
+    }
+
     @Test fun locationOutsideTheContractRangesIsNotSent() = runTest(dispatcher) {
         val repository = FakeChatRepository()
         val vm = viewModel(repository)

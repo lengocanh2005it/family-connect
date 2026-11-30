@@ -37,12 +37,13 @@ class ChatTimelineTest {
             listOf(
                 message("a", "2026-12-01T10:00:01Z", body = "hi"),
                 message("b", "2026-12-01T10:00:02Z", type = "LOCATION", body = null, location = snapshot),
-                message("c", "2026-12-01T10:00:03Z", type = "PHOTO", body = null),
+                message("c", "2026-12-01T10:00:03Z", type = "PHOTO", body = null, mediaId = "media-c"),
                 message("d", "2026-12-01T10:00:04Z", type = "VOICE", body = null),
                 // A payload missing for its type, or a capture time that does not parse.
                 message("e", "2026-12-01T10:00:05Z", type = "LOCATION", body = null),
                 message("f", "2026-12-01T10:00:06Z", type = "LOCATION", body = null, location = snapshot.copy(capturedAt = "soon")),
                 message("g", "2026-12-01T10:00:07Z", type = "TEXT", body = null),
+                message("h", "2026-12-01T10:00:08Z", type = "PHOTO", body = null),
             ),
         ).map { it.content }
 
@@ -50,7 +51,8 @@ class ChatTimelineTest {
             listOf(
                 ChatContent.Text("hi"),
                 ChatContent.Location(ChatLocation(12.5, 100.25, 15.0, Instant.parse("2026-12-01T08:59:00Z"))),
-                ChatContent.Photo,
+                ChatContent.Photo("media-c"),
+                ChatContent.Unsupported,
                 ChatContent.Unsupported,
                 ChatContent.Unsupported,
                 ChatContent.Unsupported,

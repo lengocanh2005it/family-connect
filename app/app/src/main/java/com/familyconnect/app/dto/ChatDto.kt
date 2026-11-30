@@ -63,6 +63,21 @@ data class MessageResponse(
     val createdAt: String,
     /** The snapshot for LOCATION, null for other types. */
     val location: LocationSnapshotDto? = null,
+    /** The photo for PHOTO, null for other types. Download it with `GET /v1/media/{mediaId}` (bearer token). */
+    val mediaId: String? = null,
+)
+
+/** `MediaResponseDto` of `POST /v1/families/{id}/media` (#32). The file has no public URL. */
+@Serializable
+data class MediaResponse(
+    val id: String,
+    val familyId: String,
+    val uploaderId: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val width: Int,
+    val height: Int,
+    val createdAt: String,
 )
 
 @Serializable
