@@ -40,4 +40,11 @@ class ChatTimelineTest {
         val merged = ChatTimeline.merge(listOf(pending), listOf(message("old", "2020-01-01T00:00:00Z")))
         assertEquals(listOf("old", null), merged.map { it.serverId })
     }
+
+    @Test fun removeDropsTombstonedMessagesButKeepsLocalRows() {
+        val pending = ChatItem("client-1", "hi", ME, DeliveryStatus.Pending)
+        val current = ChatTimeline.merge(listOf(pending), listOf(message("a", "2026-12-01T10:00:01Z"), message("b", "2026-12-01T10:00:02Z")))
+        val removed = ChatTimeline.remove(current, setOf("a", "unknown"))
+        assertEquals(listOf("b", null), removed.map { it.serverId })
+    }
 }
