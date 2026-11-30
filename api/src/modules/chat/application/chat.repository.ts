@@ -7,6 +7,10 @@ export type ConversationRecord = {
   createdAt: Date;
 };
 
+export type DirectConversationRecord = ConversationRecord & {
+  peerUserId: string;
+};
+
 export type MessageRecord = {
   id: string;
   conversationId: string;
@@ -32,6 +36,29 @@ export abstract class ChatRepository {
   abstract findOrCreateGroup(familyId: string): Promise<ConversationRecord>;
 
   abstract findConversation(id: string): Promise<ConversationRecord | null>;
+
+  /**
+   * Returns the DIRECT conversation of the pair in the family, creating it
+   * once even when both users open it at the same time. Both users become
+   * participants again if one had left.
+   */
+  abstract findOrCreateDirect(
+    familyId: string,
+    pairKey: string,
+    userIds: [string, string]
+  ): Promise<ConversationRecord>;
+
+  /** True when the user is a participant who has not left. */
+  abstract isActiveParticipant(
+    conversationId: string,
+    userId: string
+  ): Promise<boolean>;
+
+  /** The user's DIRECT conversations in the family they have not left. */
+  abstract listDirectForUser(
+    familyId: string,
+    userId: string
+  ): Promise<DirectConversationRecord[]>;
 
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and

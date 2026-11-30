@@ -3,6 +3,7 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import {
   ChatRepository,
   ConversationRecord,
+  DirectConversationRecord,
   MessagePosition,
   MessageRecord,
   NewTextMessage,
@@ -84,6 +85,82 @@ export class PrismaChatRepository extends ChatRepository {
       select: conversationFields,
     });
     return row && toConversation(row);
+  }
+
+  async findOrCreateDirect(
+    familyId: string,
+    pairKey: string,
+    userIds: [string, string]
+  ): Promise<ConversationRecord> {
+    // Same pattern as the group, on UNIQUE(family_id, direct_pair_key).
+    await this.prisma.conversation.createMany({
+      data: { family_id: familyId, type: "DIRECT", direct_pair_key: pairKey },
+      skipDuplicates: true,
+    });
+    const row = await this.prisma.conversation.findUniqueOrThrow({
+      where: {
+        family_id_direct_pair_key: {
+          family_id: familyId,
+          direct_pair_key: pairKey,
+        },
+      },
+      select: conversationFields,
+    });
+    await this.prisma.conversationMember.createMany({
+      data: userIds.map((user_id) => ({ conversation_id: row.id, user_id })),
+      skipDuplicates: true,
+    });
+    // Both users were just verified active, so a past leave no longer applies.
+    await this.prisma.conversationMember.updateMany({
+      where: {
+        conversation_id: row.id,
+        user_id: { in: userIds },
+        left_at: { not: null },
+      },
+      data: { left_at: null },
+    });
+    return toConversation(row);
+  }
+
+  async isActiveParticipant(
+    conversationId: string,
+    userId: string
+  ): Promise<boolean> {
+    const count = await this.prisma.conversationMember.count({
+      where: {
+        conversation_id: conversationId,
+        user_id: userId,
+        left_at: null,
+      },
+    });
+    return count === 1;
+  }
+
+  async listDirectForUser(
+    familyId: string,
+    userId: string
+  ): Promise<DirectConversationRecord[]> {
+    const rows = await this.prisma.conversation.findMany({
+      where: {
+        family_id: familyId,
+        type: "DIRECT",
+        members: { some: { user_id: userId, left_at: null } },
+      },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      select: {
+        ...conversationFields,
+        members: {
+          where: { user_id: { not: userId } },
+          select: { user_id: true },
+        },
+      },
+    });
+    return rows.flatMap(({ members, ...row }) =>
+      members.map((peer) => ({
+        ...toConversation(row),
+        peerUserId: peer.user_id,
+      }))
+    );
   }
 
   async insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
