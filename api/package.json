@@ -20,6 +20,7 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "test:integration": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-integration.json",
+    "seed:demo": "bun scripts/seed-demo.ts",
     "prepare": "node -e \"require('fs').existsSync('node_modules/husky') && require('child_process').execSync('husky api/.husky', {stdio:'inherit', cwd:'..'})\""
   },
   "jest": {
