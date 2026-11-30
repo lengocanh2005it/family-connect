@@ -19,7 +19,11 @@ export { MAX_MEDIA_BYTES };
 export type UploadMediaCommand = {
   callerId: string;
   familyId: string;
-  bytes: Uint8Array;
+  /**
+   * Reads the uploaded file. Called only after the membership check, so an
+   * outsider gets 404 whatever they sent and their body is never buffered.
+   */
+  readFile: () => Promise<Uint8Array>;
 };
 
 /**
@@ -38,8 +42,9 @@ export class UploadMediaUseCase {
   ) {}
 
   async execute(command: UploadMediaCommand): Promise<MediaRecord> {
-    const { callerId, familyId, bytes } = command;
+    const { callerId, familyId } = command;
     await this.familyAccess.getFamilyForActiveMember(callerId, familyId);
+    const bytes = await command.readFile();
 
     if (bytes.byteLength > MAX_MEDIA_BYTES)
       throw new PayloadTooLargeError("Photo is larger than 10 MB");

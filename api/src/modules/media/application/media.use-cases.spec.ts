@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { Readable } from "node:stream";
 import {
   NotFoundError,
@@ -119,7 +120,7 @@ describe("UploadMediaUseCase", () => {
     const result = await upload.execute({
       callerId: ALICE,
       familyId: FAMILY,
-      bytes: JPEG,
+      readFile: async () => JPEG,
     });
 
     expect(sanitizer.calls).toEqual([{ bytes: JPEG, type: "image/jpeg" }]);
@@ -135,12 +136,14 @@ describe("UploadMediaUseCase", () => {
     });
   });
 
-  it("returns 404 to someone outside the family and stores nothing", async () => {
+  it("returns 404 to someone outside the family without reading their file", async () => {
     const { upload, storage, sanitizer } = setup();
+    const readFile = jest.fn(async () => JPEG);
 
     await expect(
-      upload.execute({ callerId: OUTSIDER, familyId: FAMILY, bytes: JPEG })
+      upload.execute({ callerId: OUTSIDER, familyId: FAMILY, readFile })
     ).rejects.toBeInstanceOf(NotFoundError);
+    expect(readFile).not.toHaveBeenCalled();
     expect(sanitizer.calls).toHaveLength(0);
     expect(storage.files.size).toBe(0);
   });
@@ -151,7 +154,11 @@ describe("UploadMediaUseCase", () => {
     big.set(JPEG);
 
     await expect(
-      upload.execute({ callerId: ALICE, familyId: FAMILY, bytes: big })
+      upload.execute({
+        callerId: ALICE,
+        familyId: FAMILY,
+        readFile: async () => big,
+      })
     ).rejects.toBeInstanceOf(PayloadTooLargeError);
     expect(storage.files.size).toBe(0);
   });
@@ -161,7 +168,11 @@ describe("UploadMediaUseCase", () => {
     const gif = new TextEncoder().encode("GIF89a....");
 
     await expect(
-      upload.execute({ callerId: ALICE, familyId: FAMILY, bytes: gif })
+      upload.execute({
+        callerId: ALICE,
+        familyId: FAMILY,
+        readFile: async () => gif,
+      })
     ).rejects.toBeInstanceOf(UnsupportedMediaTypeError);
     expect(storage.files.size).toBe(0);
   });
@@ -171,7 +182,11 @@ describe("UploadMediaUseCase", () => {
     media.failNextCreate = true;
 
     await expect(
-      upload.execute({ callerId: ALICE, familyId: FAMILY, bytes: JPEG })
+      upload.execute({
+        callerId: ALICE,
+        familyId: FAMILY,
+        readFile: async () => JPEG,
+      })
     ).rejects.toThrow("db down");
     expect(storage.files.size).toBe(0);
   });
@@ -183,7 +198,7 @@ describe("GetMediaUseCase", () => {
     const { id } = await upload.execute({
       callerId: ALICE,
       familyId: FAMILY,
-      bytes: JPEG,
+      readFile: async () => JPEG,
     });
 
     const download = await get.execute(BOB, id);
@@ -198,7 +213,7 @@ describe("GetMediaUseCase", () => {
     const { id, storageKey } = await upload.execute({
       callerId: ALICE,
       familyId: FAMILY,
-      bytes: JPEG,
+      readFile: async () => JPEG,
     });
 
     await expect(get.execute(OUTSIDER, id)).rejects.toBeInstanceOf(

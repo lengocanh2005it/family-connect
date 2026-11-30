@@ -274,6 +274,21 @@ describe("Media API with PostgreSQL", () => {
       ).toBe(0);
     });
 
+    it("get 404 on upload whatever body they send", async () => {
+      const res = await fetch(`${url}/v1/families/${ids.familyId}/media`, {
+        method: "POST",
+        headers: {
+          ...clientHeaders,
+          Authorization: `Bearer ${await tokenFor(ids.outsiderId)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ file: "not a photo" }),
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual(notFound);
+    });
+
     it("get 404 on a family photo, the same as for an unknown id", async () => {
       const created = await upload(
         ids.familyId,
