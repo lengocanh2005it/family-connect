@@ -140,13 +140,17 @@ internal class ChatThreadViewModel @Inject constructor(
     /**
      * Reads `messages/changes` from [syncCursor] while `hasMore`. With a cursor, each page is applied
      * as it arrives (upserts merged, tombstones removed) and the cursor moves with it. Without one,
-     * the pages form a snapshot of every live message, which replaces the stored rows once complete
-     * (so a message deleted before it is dropped too) and leaves nothing older to load.
+     * the pages form a snapshot of every live message, which replaces the rows stored before it
+     * started once complete (so a message deleted before it is dropped too) and leaves nothing older
+     * to load. Local pending/failed rows and rows confirmed while it was in flight are kept.
      * `SYNC_CURSOR_INVALID` drops the cursor and reloads the first page; any other failure changes
      * nothing, and the next hint or resume tries again from the same cursor.
      */
     private suspend fun catchUp() = catchUpLock.withLock {
-        if (_state.value !is ChatThreadUiState.Ready) return@withLock
+        val ready = _state.value as? ChatThreadUiState.Ready ?: return@withLock
+        // Stored rows from before a snapshot that it does not list were deleted. Rows stored while
+        // it was in flight (this device's own sends) are newer than it and must stay.
+        val storedBefore = ready.messages.mapNotNullTo(HashSet()) { it.serverId }
         var since = syncCursor
         val snapshot = if (since == null) LinkedHashMap<String, MessageResponse>() else null
         do {
@@ -169,8 +173,8 @@ internal class ChatThreadViewModel @Inject constructor(
         } while (page.hasMore)
         if (snapshot != null) {
             updateReady {
-                val local = it.messages.filter { item -> item.serverId == null }
-                it.copy(messages = ChatTimeline.merge(local, snapshot.values.toList()), olderCursor = null)
+                val kept = it.messages.filter { item -> item.serverId == null || item.serverId !in storedBefore }
+                it.copy(messages = ChatTimeline.merge(kept, snapshot.values.toList()), olderCursor = null)
             }
             syncCursor = since
         }

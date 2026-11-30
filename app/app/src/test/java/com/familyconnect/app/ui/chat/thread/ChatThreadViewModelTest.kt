@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -281,6 +282,44 @@ class ChatThreadViewModelTest {
         runCurrent()
         assertEquals(listOf("b", null), vm.ready.messages.map { it.serverId })
         assertEquals(DeliveryStatus.Pending, vm.ready.messages.last().status)
+    }
+
+    @Test fun ownMessageConfirmedWhileTheFirstSnapshotIsInFlightNeverDisappears() = runTest(dispatcher) {
+        val sendResponse = CompletableDeferred<ApiResult<MessageResponse>>()
+        val snapshotResponse = CompletableDeferred<ApiResult<MessageChangesResponse>>()
+        val repository = FakeChatRepository().apply {
+            // "b" is deleted on the server before the snapshot: it must go, the own message must stay.
+            pages[null] = page(message("b", "2026-12-01T10:00:02Z"), message("a", "2026-12-01T10:00:01Z"))
+            sendResult = { sendResponse.await() }
+            changes[null] = { snapshotResponse.await() }
+        }
+        val vm = viewModel(repository)
+        backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+
+        vm.state.test {
+            skipItems(1)
+            vm.updateDraft("on my way")
+            vm.send()
+            val own = (awaitItem() as ChatThreadUiState.Ready).messages.last().clientMessageId
+            realtime.hint(messageHint(CONVERSATION, "other"))
+            runCurrent()
+            assertEquals(listOf<String?>(null), repository.sinces)
+
+            sendResponse.complete(ApiResult.Success(message("mine", "2026-12-01T10:00:05Z", ME, own, "on my way")))
+            runCurrent()
+            snapshotResponse.complete(changes(message("a", "2026-12-01T10:00:01Z"), next = "s1")())
+            runCurrent()
+
+            val states = cancelAndConsumeRemainingEvents()
+                .filterIsInstance<app.cash.turbine.Event.Item<ChatThreadUiState>>()
+                .map { it.value as ChatThreadUiState.Ready }
+            assertTrue(states.isNotEmpty())
+            states.forEach { state -> assertTrue(state.messages.any { it.clientMessageId == own }) }
+            assertEquals(listOf("a", "mine"), states.last().messages.map { it.serverId })
+        }
+        assertEquals(listOf("a", "mine"), vm.ready.messages.map { it.serverId })
+        assertEquals(DeliveryStatus.Sent, vm.ready.messages.last().status)
     }
 
     @Test fun hintForAShownMessageFetchesNothing() = runTest(dispatcher) {
