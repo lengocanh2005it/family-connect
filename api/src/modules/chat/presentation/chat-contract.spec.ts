@@ -9,6 +9,7 @@ import { createApiDocument } from "../../../configure-swagger.js";
 import { AccessTokenVerifier } from "../../auth/application/access-token.js";
 import {
   GetGroupConversationUseCase,
+  ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
 import { ChatController } from "./chat.controller.js";
@@ -24,6 +25,7 @@ describe("chat contract in Swagger", () => {
       providers: [
         GetGroupConversationUseCase,
         SendMessageUseCase,
+        ListMessagesUseCase,
         AccessTokenVerifier,
       ].map((provide) => ({ provide, useValue: {} })),
     }).compile();

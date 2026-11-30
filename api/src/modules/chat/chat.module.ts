@@ -6,6 +6,7 @@ import { ChatRepository } from "./application/chat.repository.js";
 import {
   ConversationAccessPolicy,
   GetGroupConversationUseCase,
+  ListMessagesUseCase,
   SendMessageUseCase,
 } from "./application/chat.use-cases.js";
 import { PrismaChatRepository } from "./infrastructure/prisma-chat.repository.js";
@@ -22,6 +23,7 @@ import { ChatController } from "./presentation/chat.controller.js";
     ConversationAccessPolicy,
     GetGroupConversationUseCase,
     SendMessageUseCase,
+    ListMessagesUseCase,
     { provide: ChatRepository, useClass: PrismaChatRepository },
   ],
 })

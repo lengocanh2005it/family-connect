@@ -1,4 +1,7 @@
-import { NotFoundError } from "../../../shared/domain-error.js";
+import {
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import {
   FamilyRepository,
@@ -7,6 +10,7 @@ import {
 import {
   ChatRepository,
   ConversationRecord,
+  MessagePosition,
   MessageRecord,
   NewTextMessage,
 } from "./chat.repository.js";
@@ -14,6 +18,7 @@ import {
   ClientMessageIdReusedError,
   ConversationAccessPolicy,
   GetGroupConversationUseCase,
+  ListMessagesUseCase,
   SendMessageUseCase,
 } from "./chat.use-cases.js";
 
@@ -69,11 +74,28 @@ class FakeChat extends ChatRepository {
         ...message,
         id: `00000000-0000-4000-8000-${String(this.tick).padStart(12, "0")}`,
         type: "TEXT",
-        createdAt: new Date(this.tick * 1000),
+        // Two messages share each timestamp so the id tie-break is exercised.
+        createdAt: new Date(Math.ceil(this.tick / 2) * 1000),
       };
       this.messages.push(stored);
     }
     return Promise.resolve(stored);
+  }
+
+  listMessages(
+    conversationId: string,
+    before: MessagePosition | null,
+    limit: number
+  ): Promise<MessageRecord[]> {
+    const key = (m: { createdAt: Date; id: string }) =>
+      `${m.createdAt.toISOString()}|${m.id}`;
+    return Promise.resolve(
+      this.messages
+        .filter((m) => m.conversationId === conversationId)
+        .filter((m) => !before || key(m) < key(before))
+        .sort((a, b) => key(b).localeCompare(key(a)))
+        .slice(0, limit)
+    );
   }
 }
 
@@ -92,6 +114,7 @@ function setup() {
     chat,
     getGroup: new GetGroupConversationUseCase(chat, policy),
     send: new SendMessageUseCase(chat, access),
+    list: new ListMessagesUseCase(chat, access),
   };
 }
 
@@ -197,5 +220,68 @@ describe("SendMessageUseCase", () => {
     families.active.delete(`${FAMILY}:${ALICE}`);
 
     await expect(send(useCase, group.id)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("ListMessagesUseCase", () => {
+  async function withMessages(count: number) {
+    const ctx = setup();
+    const group = await ctx.getGroup.execute(ALICE, FAMILY);
+    for (let i = 1; i <= count; i += 1) {
+      await ctx.send.execute({
+        callerId: ALICE,
+        conversationId: group.id,
+        clientMessageId: `cmid-${i}`,
+        body: `m${i}`,
+      });
+    }
+    return { ...ctx, group };
+  }
+
+  it("pages newest first and follows the cursor without gaps or repeats", async () => {
+    const { list, group } = await withMessages(5);
+
+    const first = await list.execute(ALICE, group.id, { limit: 2 });
+    const second = await list.execute(ALICE, group.id, {
+      limit: 2,
+      cursor: first.nextCursor!,
+    });
+    const last = await list.execute(ALICE, group.id, {
+      limit: 2,
+      cursor: second.nextCursor!,
+    });
+
+    expect(
+      [...first.items, ...second.items, ...last.items].map((m) => m.body)
+    ).toEqual(["m5", "m4", "m3", "m2", "m1"]);
+    expect(last.nextCursor).toBeNull();
+  });
+
+  it("returns a null cursor when one page holds everything", async () => {
+    const { list, group } = await withMessages(2);
+
+    const page = await list.execute(ALICE, group.id, {});
+
+    expect(page.items).toHaveLength(2);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it.each(["garbage", Buffer.from('{"t":"x","id":1}').toString("base64url")])(
+    "rejects a malformed cursor %#",
+    async (cursor) => {
+      const { list, group } = await withMessages(1);
+
+      await expect(
+        list.execute(ALICE, group.id, { cursor })
+      ).rejects.toBeInstanceOf(ValidationError);
+    }
+  );
+
+  it("hides the history from an outsider", async () => {
+    const { list, group } = await withMessages(1);
+
+    await expect(list.execute(OUTSIDER, group.id, {})).rejects.toBeInstanceOf(
+      NotFoundError
+    );
   });
 });

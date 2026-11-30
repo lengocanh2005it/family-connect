@@ -141,6 +141,49 @@ describe("Family group chat (F16, T13)", () => {
     });
   });
 
+  it("pages history newest first and follows nextCursor to the end", async () => {
+    const { group, aliceToken, bobToken } = await chatRoom();
+    for (let i = 1; i <= 5; i += 1) {
+      await send(i % 2 ? aliceToken : bobToken, group.id, {
+        clientMessageId: crypto.randomUUID(),
+        body: `m${i}`,
+      });
+    }
+
+    const bodies: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const query: string = cursor ? `&cursor=${cursor}` : "";
+      const response = await call(
+        bobToken,
+        `/conversations/${group.id}/messages?limit=2${query}`
+      );
+      expect(response.status).toBe(200);
+      const page = (await response.json()) as {
+        items: { body: string }[];
+        nextCursor: string | null;
+      };
+      bodies.push(...page.items.map((m) => m.body));
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor);
+
+    expect(bodies).toEqual(["m5", "m4", "m3", "m2", "m1"]);
+    expect(pages).toBe(3);
+  });
+
+  it("rejects a cursor the server did not issue", async () => {
+    const { group, aliceToken } = await chatRoom();
+
+    const response = await call(
+      aliceToken,
+      `/conversations/${group.id}/messages?cursor=not-a-cursor`
+    );
+
+    expect(response.status).toBe(400);
+  });
+
   it("hides every chat route from a user of another family", async () => {
     const { family, group, aliceToken, malloryToken } = await chatRoom();
     await send(aliceToken, group.id, {
@@ -157,36 +200,39 @@ describe("Family group chat (F16, T13)", () => {
         body: "let me in",
       })
     );
+    await expectOutsider404(
+      await call(malloryToken, `/conversations/${group.id}/messages`)
+    );
     expect(await api.prisma.message.count()).toBe(1);
   });
 
   it("hides the chat from a member once their membership is inactive", async () => {
     const { family, group, bob, bobToken } = await chatRoom();
-    const groupPath = `/families/${family.id}/conversations/group`;
-    expect((await call(bobToken, groupPath)).status).toBe(200);
+    const history = `/conversations/${group.id}/messages`;
+    expect((await call(bobToken, history)).status).toBe(200);
 
     await api.prisma.familyMember.update({
       where: { family_id_user_id: { family_id: family.id, user_id: bob.id } },
       data: { status: "INACTIVE" },
     });
 
-    await expectOutsider404(await call(bobToken, groupPath));
+    await expectOutsider404(
+      await call(bobToken, `/families/${family.id}/conversations/group`)
+    );
     await expectOutsider404(
       await send(bobToken, group.id, {
         clientMessageId: crypto.randomUUID(),
         body: "still here?",
       })
     );
+    await expectOutsider404(await call(bobToken, history));
   });
 
   it("answers an unknown conversation exactly like a hidden one", async () => {
     const { aliceToken } = await chatRoom();
 
     await expectOutsider404(
-      await send(aliceToken, crypto.randomUUID(), {
-        clientMessageId: crypto.randomUUID(),
-        body: "anyone?",
-      })
+      await call(aliceToken, `/conversations/${crypto.randomUUID()}/messages`)
     );
   });
 

@@ -24,6 +24,9 @@ export type NewTextMessage = {
   body: string;
 };
 
+/** A point in history ordered by (createdAt, id), both descending. */
+export type MessagePosition = { createdAt: Date; id: string };
+
 export abstract class ChatRepository {
   /** Returns the family group, creating it once even under concurrent calls. */
   abstract findOrCreateGroup(familyId: string): Promise<ConversationRecord>;
@@ -35,4 +38,11 @@ export abstract class ChatRepository {
    * returns the stored row either way. Concurrent duplicates store one row.
    */
   abstract insertMessageOnce(message: NewTextMessage): Promise<MessageRecord>;
+
+  /** Messages strictly older than `before`, newest first. */
+  abstract listMessages(
+    conversationId: string,
+    before: MessagePosition | null,
+    limit: number
+  ): Promise<MessageRecord[]>;
 }
