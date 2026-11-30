@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { SyncPosition } from "../../../shared/sync-cursor.js";
 import {
   ChatRepository,
   ConversationRecord,
@@ -8,6 +9,10 @@ import {
   MessageRecord,
   NewTextMessage,
 } from "../application/chat.repository.js";
+import type {
+  MessageChange,
+  MessageChangesRepository,
+} from "../application/message-changes.repository.js";
 
 const conversationFields = {
   id: true,
@@ -59,7 +64,10 @@ const toMessage = (row: MessageRow): MessageRecord => ({
 });
 
 @Injectable()
-export class PrismaChatRepository extends ChatRepository {
+export class PrismaChatRepository
+  extends ChatRepository
+  implements MessageChangesRepository
+{
   constructor(private readonly prisma: PrismaService) {
     super();
   }
@@ -209,5 +217,33 @@ export class PrismaChatRepository extends ChatRepository {
       select: messageFields,
     });
     return rows.map(toMessage);
+  }
+
+  async listMessageChanges(
+    conversationId: string,
+    after: SyncPosition | null,
+    limit: number
+  ): Promise<MessageChange[]> {
+    const rows = await this.prisma.message.findMany({
+      where: {
+        conversation_id: conversationId,
+        ...(after
+          ? {
+              OR: [
+                { updated_at: { gt: after.updatedAt } },
+                { updated_at: after.updatedAt, id: { gt: after.id } },
+              ],
+            }
+          : { deleted_at: null }),
+      },
+      orderBy: [{ updated_at: "asc" }, { id: "asc" }],
+      take: limit,
+      select: { ...messageFields, updated_at: true, deleted_at: true },
+    });
+    return rows.map((row) => ({
+      ...toMessage(row),
+      updatedAt: row.updated_at,
+      deletedAt: row.deleted_at,
+    }));
   }
 }
