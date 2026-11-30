@@ -101,6 +101,46 @@ describe("Message sync (W3-B6, F21)", () => {
     );
   });
 
+  type InboxRow = { type: string; count: number; readAt: string | null };
+  const unread = async (token: string) => {
+    const response = await client.call(token, "/notifications");
+    const { items } = (await response.json()) as { items: InboxRow[] };
+    return items.filter((row) => row.readAt === null);
+  };
+
+  it("marks the chat read for a member who catches up through changes", async () => {
+    const { sync, call } = client;
+    const { alice, home, group, aliceToken, bobToken, carolToken } =
+      await chatRoom();
+    const dm = (await (
+      await call(
+        bobToken,
+        `/families/${home.id}/conversations/direct`,
+        "POST",
+        {
+          userId: alice.id,
+        }
+      )
+    ).json()) as { id: string };
+    // Bob has both chats open: he holds a cursor for each.
+    const groupCursor = (await sync(bobToken, changes(group.id))).nextCursor;
+    const dmCursor = (await sync(bobToken, changes(dm.id))).nextCursor;
+
+    await send(aliceToken, group.id, "dinner?");
+    await send(aliceToken, group.id, "at 7");
+    await send(aliceToken, dm.id, "psst");
+    // The hints make his open chats catch up.
+    const caughtUp = await sync(bobToken, changes(group.id), groupCursor);
+    await sync(bobToken, changes(dm.id), dmCursor);
+
+    expect(caughtUp.changes.map((m) => m.body)).toEqual(["dinner?", "at 7"]);
+    expect(await unread(bobToken)).toEqual([]);
+    // Carol only reads her inbox: the group row stays collapsed and unread.
+    expect(await unread(carolToken)).toEqual([
+      expect.objectContaining({ type: "GROUP_MESSAGES", count: 2 }),
+    ]);
+  });
+
   it("returns 404 to an outsider and to a removed member", async () => {
     const { call, sync, deactivate } = client;
     const { bob, home, group, bobToken, malloryToken } = await chatRoom();
