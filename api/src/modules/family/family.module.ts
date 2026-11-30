@@ -13,6 +13,8 @@ import {
 } from "./application/family-management.use-cases.js";
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
+import { MemberChangesRepository } from "./application/member-changes.repository.js";
+import { SyncFamilyMembersUseCase } from "./application/sync-members.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
 import { FamilyController } from "./presentation/family.controller.js";
 
@@ -26,10 +28,12 @@ import { FamilyController } from "./presentation/family.controller.js";
     ListFamilyMembersUseCase,
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
+    SyncFamilyMembersUseCase,
     { provide: Clock, useClass: SystemClock },
     { provide: FamilyRepository, useClass: PrismaFamilyRepository },
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
     { provide: FamilyInviteRepository, useExisting: FamilyRepository },
+    { provide: MemberChangesRepository, useExisting: FamilyRepository },
   ],
   exports: [FamilyAccessPolicy, ListMyFamiliesUseCase],
 })
