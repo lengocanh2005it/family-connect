@@ -7,7 +7,7 @@
 
 - It follows the live demo (SRS Section 14, steps 1–10). Step 10 (an account from another family is rejected) leads straight into slide 2. <!-- VERIFY: final deck order with W5-H3, W5-N2, W5-T4 -->
 - Section 14 sets no time budget per part. Proposed: about **5 minutes** for these 6 slides (about 50 seconds each). <!-- VERIFY: agree the time split at the rehearsal -->
-- Questions Q1, Q2, Q5 and Q6 of Section 15 are answered from slides 5 and 2; keep those slides one click away during the Q&A.
+- Questions L1, L2, O1 and S1 of Section 15 (numbering from #154) are answered from slides 5 and 2; keep those slides one click away during the Q&A.
 
 ---
 
