@@ -7,10 +7,12 @@ import {
   MarkAllNotificationsReadUseCase,
   MarkNotificationReadUseCase,
 } from "./application/inbox.use-cases.js";
+import { NotificationChangesRepository } from "./application/notification-changes.repository.js";
 import { NotificationInboxRepository } from "./application/notification-inbox.repository.js";
 import { NotificationPort } from "./application/notification.port.js";
 import { NotificationRepository } from "./application/notification.repository.js";
 import { NotificationService } from "./application/notification.service.js";
+import { SyncNotificationsUseCase } from "./application/sync-notifications.use-case.js";
 import { PrismaNotificationInboxRepository } from "./infrastructure/prisma-notification-inbox.repository.js";
 import { PrismaNotificationRepository } from "./infrastructure/prisma-notification.repository.js";
 import { NotificationsController } from "./presentation/notifications.controller.js";
@@ -24,10 +26,15 @@ import { NotificationsController } from "./presentation/notifications.controller
     MarkNotificationReadUseCase,
     MarkAllNotificationsReadUseCase,
     CountUnreadNotificationsUseCase,
+    SyncNotificationsUseCase,
     { provide: NotificationRepository, useClass: PrismaNotificationRepository },
     {
       provide: NotificationInboxRepository,
       useClass: PrismaNotificationInboxRepository,
+    },
+    {
+      provide: NotificationChangesRepository,
+      useExisting: NotificationInboxRepository,
     },
     { provide: NotificationPort, useClass: NotificationService },
   ],
