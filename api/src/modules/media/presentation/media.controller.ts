@@ -138,11 +138,10 @@ export class MediaController {
     @Req() req: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) familyId: string
   ): Promise<MediaResponseDto> {
-    const bytes = await readPhoto(req);
     const media = await this.uploadMedia.execute({
       callerId: req.userId,
       familyId,
-      bytes,
+      readFile: () => readPhoto(req),
     });
     return toDto(media);
   }
