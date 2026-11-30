@@ -31,10 +31,10 @@ import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
+import com.familyconnect.app.ui.messages.OpenChat
 import com.familyconnect.app.ui.home.share.ShareLocationScreen
 import com.familyconnect.app.ui.home.share.ShareLocationViewModel
 import com.familyconnect.app.ui.common.components.LocalAppToastState
-import com.familyconnect.app.model.Conversation
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
@@ -46,8 +46,8 @@ import com.familyconnect.app.ui.settings.SettingsViewModel
 internal fun ConnectNavHost() {
     val nav = rememberNavController()
     fun back() { nav.popBackStack() }
-    fun openChat(conversation: Conversation) {
-        nav.navigate("chat/${Uri.encode(conversation.id)}?${ChatThreadViewModel.TITLE}=${Uri.encode(conversation.name)}") {
+    fun openChat(chat: OpenChat) {
+        nav.navigate("chat/${Uri.encode(chat.conversationId)}?${ChatThreadViewModel.TITLE}=${Uri.encode(chat.title)}") {
             popUpTo("map")
             launchSingleTop = true
         }
@@ -66,7 +66,7 @@ internal fun ConnectNavHost() {
             MapDestination(nav, entry, onMessages = { showMessages = true })
             if (showMessages) {
                 val vm: MessagesViewModel = hiltViewModel()
-                MessagesScreen(vm, onDismiss = { showMessages = false }, onAdd = {
+                MessagesScreen(vm, onDismiss = { showMessages = false }, onCreateOrJoin = {
                     showMessages = false
                     nav.navigate("connections")
                 }, onChat = {

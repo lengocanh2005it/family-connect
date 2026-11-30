@@ -1,61 +1,68 @@
 package com.familyconnect.app.ui.messages.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import com.familyconnect.app.ui.common.components.AppActionCard
 import com.familyconnect.app.ui.common.components.AppAvatar
-import com.familyconnect.app.ui.common.components.AppIconButton
-import com.familyconnect.app.ui.common.components.AppSearchField
 import com.familyconnect.app.ui.common.components.AppChoiceChip
 import com.familyconnect.app.ui.common.theme.AppSpacing
-import com.familyconnect.app.model.Conversation
+import com.familyconnect.app.ui.messages.DirectRow
+import com.familyconnect.app.ui.messages.MemberRow
+import com.familyconnect.app.ui.messages.MessagesUiState
 
 @Composable
 internal fun MessageList(
-    conversations: List<Conversation>,
-    groups: Boolean,
-    query: String,
-    onGroupsChange: (Boolean) -> Unit,
-    onQueryChange: (String) -> Unit,
-    onAdd: () -> Unit,
-    onChat: (Conversation) -> Unit,
+    state: MessagesUiState.Ready,
+    onFamily: (String) -> Unit,
+    onGroup: () -> Unit,
+    onDirect: (DirectRow) -> Unit,
+    onMember: (MemberRow) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
-        Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            AppChoiceChip(text = "Groups", selected = groups, onClick = { onGroupsChange(true) })
-            AppChoiceChip(text = "Direct", selected = !groups, onClick = { onGroupsChange(false) })
+    if (state.families.size > 1) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = AppSpacing.small), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            state.families.forEach { AppChoiceChip(it.name, it.id == state.family.id, { onFamily(it.id) }) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppSearchField(query, onQueryChange, "Search conversations", Modifier.weight(1f), leadingIcon = { Icon(Lucide.Search, null) })
-            AppIconButton(onClick = onAdd) { Icon(Lucide.Plus, "Add contact") }
+    }
+    if (state.openFailed) Text("Could not open the chat. Try again.", color = MaterialTheme.colorScheme.error)
+    LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").heightIn(min = 220.dp, max = 480.dp), contentPadding = PaddingValues(vertical = AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        item { ConversationRow(state.family.name, "Family group chat", Lucide.Users, onGroup) }
+        item { Section("Direct messages") }
+        if (state.directs.isEmpty()) item { Text("No direct messages yet.", style = MaterialTheme.typography.bodySmall) }
+        items(state.directs, key = { it.conversationId }) { ConversationRow(it.name, "Direct message", Lucide.MessageCircle) { onDirect(it) } }
+        if (state.members.isNotEmpty()) item { Section("Start a chat") }
+        items(state.members, key = { it.userId }) {
+            ConversationRow(it.name, if (state.opening) "Opening…" else "Send a direct message", Lucide.Plus) { onMember(it) }
         }
-        LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").heightIn(min = 220.dp, max = 420.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            if (conversations.isEmpty()) item { Text("No matching conversations yet.") }
-            items(conversations, key = { it.id }) { conversation ->
-                AppActionCard(onClick = { onChat(conversation) }) {
-                    Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-                        AppAvatar(conversation.name, Modifier.size(50.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
-                            Text(conversation.name, fontWeight = FontWeight.SemiBold)
-                            Text(conversation.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (groups) Text("Lorem ipsum.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Icon(Lucide.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
-                    }
-                }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, Modifier.padding(top = AppSpacing.small), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun ConversationRow(name: String, detail: String, icon: ImageVector, onClick: () -> Unit) {
+    AppActionCard(onClick = onClick) {
+        Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+            AppAvatar(name, Modifier.size(44.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
         }
     }
 }
