@@ -80,6 +80,11 @@ const ROUTES: Record<string, RouteEntry> = {
       body: {},
     }),
   },
+  "GET /v1/families/:id/members/changes": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/members/changes`,
+    }),
+  },
   "GET /v1/families/:id/locations": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/locations` }),
   },
@@ -131,6 +136,11 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/conversations/:id/messages": {
     request: ({ conversationId }) => ({
       path: `/v1/conversations/${conversationId}/messages`,
+    }),
+  },
+  "GET /v1/conversations/:id/messages/changes": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages/changes`,
     }),
   },
   "POST /v1/conversations/:id/messages": {
