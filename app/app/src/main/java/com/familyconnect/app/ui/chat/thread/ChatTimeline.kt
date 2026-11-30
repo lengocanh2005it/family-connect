@@ -1,4 +1,4 @@
-package com.familyconnect.app.ui.chat.group
+package com.familyconnect.app.ui.chat.thread
 
 import com.familyconnect.app.dto.MessageResponse
 import java.time.Instant

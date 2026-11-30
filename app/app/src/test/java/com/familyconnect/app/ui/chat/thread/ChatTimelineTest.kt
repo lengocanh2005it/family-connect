@@ -1,4 +1,4 @@
-package com.familyconnect.app.ui.chat.group
+package com.familyconnect.app.ui.chat.thread
 
 import com.familyconnect.app.testing.ME
 import com.familyconnect.app.testing.message

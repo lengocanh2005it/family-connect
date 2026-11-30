@@ -1,12 +1,23 @@
 package com.familyconnect.app.repository.chatrepository
 
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.DirectConversationResponse
+import com.familyconnect.app.dto.FamilyMemberResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
+import com.familyconnect.app.dto.MyFamilyResponse
 
 interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
+    suspend fun families(): ApiResult<List<MyFamilyResponse>>
+    suspend fun members(familyId: String): ApiResult<List<FamilyMemberResponse>>
     suspend fun groupConversationId(familyId: String): ApiResult<String>
+
+    /** The caller's DMs in [familyId], newest first. */
+    suspend fun directConversations(familyId: String): ApiResult<List<DirectConversationResponse>>
+
+    /** Get-or-create the one DM with [userId]; returns its conversation id. */
+    suspend fun openDirectConversation(familyId: String, userId: String): ApiResult<String>
     suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageResponse>
 
     /** One page, newest first. Pass the previous page's `nextCursor` for older messages. */
