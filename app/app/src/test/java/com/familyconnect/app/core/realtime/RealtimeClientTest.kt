@@ -3,8 +3,12 @@ package com.familyconnect.app.core.realtime
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.AccessTokenProvider
 import java.io.IOException
+import java.net.InetAddress
+import java.net.Socket
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +36,9 @@ class RealtimeClientTest {
     private val server = MockWebServer()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tokens = FakeTokens()
+    private val sockets = TrackingSocketFactory()
     private val client = RealtimeClient(
-        http = OkHttpClient(),
+        http = OkHttpClient.Builder().socketFactory(sockets).build(),
         url = server.url("/v1/realtime"),
         tokens = tokens,
         scope = scope,
@@ -62,25 +67,23 @@ class RealtimeClientTest {
 
     @Test fun reconnectsAfterNetworkLoss() = runBlocking {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        // The network drops: the server side dies without a close frame.
         server.enqueue(upgrade { it.send(READY) })
-        val port = server.port
+        server.enqueue(upgrade { it.send(READY) })
         val readies = Channel<RefetchReason>(Channel.UNLIMITED)
         val collector = launch(Dispatchers.IO) {
             client.refetchAll.onSubscription { client.connect() }.collect { readies.send(it) }
         }
 
-        withTimeout(TIMEOUT) { readies.receive() }
-        server.shutdown() // the network drops: open sockets die without a close frame
-        val restarted = MockWebServer().apply { enqueue(upgrade { it.send(READY) }) }
-        restarted.start(port)
-
         try {
             assertEquals(RefetchReason.Ready, withTimeout(TIMEOUT) { readies.receive() })
-            assertEquals(1, restarted.requestCount)
+            // The network drops: the TCP connection dies without a close frame.
+            sockets.closeAll()
+            assertEquals(RefetchReason.Ready, withTimeout(TIMEOUT) { readies.receive() })
+            assertEquals(3, server.requestCount)
             assertEquals(0, tokens.refreshCalls)
         } finally {
             collector.cancel()
-            restarted.shutdown()
         }
     }
 
@@ -154,6 +157,24 @@ class RealtimeClientTest {
             }
         },
     )
+
+    /** Remembers the client's sockets so a test can cut the network under them. */
+    private class TrackingSocketFactory : SocketFactory() {
+        private val created = CopyOnWriteArrayList<Socket>()
+        private val delegate = getDefault()
+
+        fun closeAll() = created.forEach { it.close() }
+
+        private fun track(socket: Socket) = socket.also { created += it }
+
+        override fun createSocket(): Socket = track(delegate.createSocket())
+        override fun createSocket(host: String, port: Int): Socket = track(delegate.createSocket(host, port))
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+            track(delegate.createSocket(host, port, localHost, localPort))
+        override fun createSocket(host: InetAddress, port: Int): Socket = track(delegate.createSocket(host, port))
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+            track(delegate.createSocket(address, port, localAddress, localPort))
+    }
 
     private class FakeTokens : AccessTokenProvider {
         @Volatile private var token: AccessToken? = AccessToken("a", 1, 0)
