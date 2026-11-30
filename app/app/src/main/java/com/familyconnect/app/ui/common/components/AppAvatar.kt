@@ -31,13 +31,15 @@ fun AppAvatar(text: String, modifier: Modifier = Modifier.size(44.dp)) {
 
 
 /**
- * Up to two initials: the first letter of the first two words made only of letters and digits, so
- * "Owner A (demo)" gives "OA". Falls back to the first letter or digit anywhere, then "?".
+ * Up to two initials: the first letters of the first and the last word made only of letters and
+ * digits. Vietnamese names put the given name last, so "Lê Văn Bảo" gives "LB"; punctuated words
+ * are skipped, so "Owner A (demo)" gives "OA". Falls back to the first letter or digit, then "?".
  */
 internal fun avatarInitials(name: String): String {
     // NFC, so a Vietnamese letter typed with a combining accent counts as one letter.
     val text = Normalizer.normalize(name, Normalizer.Form.NFC)
     val words = text.split(Regex("\\s+")).filter { word -> word.isNotEmpty() && word.all(Char::isLetterOrDigit) }
-    val initials = words.take(2).joinToString("") { it.first().uppercase() }
+    val picked = if (words.size > 1) listOf(words.first(), words.last()) else words
+    val initials = picked.joinToString("") { it.first().uppercase() }
     return initials.ifEmpty { text.firstOrNull(Char::isLetterOrDigit)?.uppercase() ?: "?" }
 }

@@ -5,10 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AvatarInitialsTest {
-    @Test fun firstLettersOfTheFirstTwoWordsMadeOfLettersOrDigits() {
+    @Test fun firstLettersOfTheFirstAndLastWordsMadeOfLettersOrDigits() {
         assertEquals("OA", avatarInitials("Owner A (demo)"))
-        assertEquals("LV", avatarInitials("Lê Văn Bảo"))
+        assertEquals("LB", avatarInitials("Lê Văn Bảo"))
         assertEquals("M2", avatarInitials("  mom   2nd "))
+        assertEquals("NA", avatarInitials("Nguyễn Thị Ngọc Anh"))
         assertEquals("B", avatarInitials("Bảo"))
     }
 
