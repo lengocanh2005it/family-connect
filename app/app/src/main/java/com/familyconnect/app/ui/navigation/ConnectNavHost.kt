@@ -20,6 +20,8 @@ import com.familyconnect.app.ui.template.TemplateScreen
 import com.familyconnect.app.ui.template.TemplateViewModel
 import com.familyconnect.app.ui.chat.ChatScreen
 import com.familyconnect.app.ui.chat.ChatViewModel
+import com.familyconnect.app.ui.chat.group.GroupChatScreen
+import com.familyconnect.app.ui.chat.group.GroupChatViewModel
 import com.familyconnect.app.ui.family.connections.ConnectionOptionsScreen
 import com.familyconnect.app.ui.family.connections.ConnectionOptionsViewModel
 import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
@@ -107,6 +109,14 @@ internal fun ConnectNavHost() {
             val vm: ChatViewModel = hiltViewModel()
             if (vm.conversation != null) ChatScreen(vm, onBack = ::back)
             else LaunchedEffect(entry) { back() }
+        }
+        // Group chat for one family. Not linked yet: the app has no family list to open it from.
+        composable(
+            "family/{familyId}/chat",
+            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+        ) {
+            val vm: GroupChatViewModel = hiltViewModel()
+            GroupChatScreen(vm, onBack = ::back)
         }
         composable("feed") {
             val vm: FeedViewModel = hiltViewModel()
