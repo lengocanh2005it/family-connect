@@ -94,9 +94,14 @@ model FamilyMember {
   status_text       String?
   status_emoji      String?
   status_expires_at DateTime?          @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6). A database trigger sets it on every update, also
+  /// when the member's profile name changes. Millisecond precision so a cursor
+  /// built from a JS Date matches exactly.
+  updated_at        DateTime           @default(now()) @db.Timestamptz(3)
   family            Family             @relation(fields: [family_id], references: [id], onDelete: Cascade)
   profile           Profile            @relation(fields: [user_id], references: [id], onDelete: Cascade)
   @@id([family_id, user_id])
+  @@index([family_id, updated_at, user_id])
   @@map("family_members")
 }
 
@@ -243,10 +248,13 @@ model Message {
   /// Millisecond precision so a cursor built from a JS Date matches exactly.
   created_at        DateTime     @default(now()) @db.Timestamptz(3)
   deleted_at        DateTime?    @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6), set by a database trigger on every update.
+  updated_at        DateTime     @default(now()) @db.Timestamptz(3)
   conversation      Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
   sender            Profile      @relation(fields: [sender_id], references: [id], onDelete: Cascade)
   @@unique([sender_id, client_message_id])
   @@index([conversation_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([conversation_id, updated_at, id])
   @@map("messages")
 }
 
