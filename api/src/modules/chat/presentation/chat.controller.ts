@@ -90,6 +90,7 @@ const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
     accuracy: message.location.accuracy,
     capturedAt: message.location.capturedAt.toISOString(),
   },
+  mediaId: message.mediaId,
   createdAt: message.createdAt.toISOString(),
 });
 
@@ -192,7 +193,7 @@ export class ChatController {
   @ApiOperation({
     summary: "Send a text, location or photo message (F16, F18)",
     description:
-      "`type` picks the payload: TEXT (the default) needs `body`, LOCATION needs `location`, PHOTO needs `mediaId`. A location is a one-off snapshot: it is stored as sent and never updated, and it never starts live tracking. PHOTO is rejected with 400 VALIDATION_FAILED until media storage (#32) exists. Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A new message (not a retry) sends the `message.created` hint to every socket in the conversation, the sender's included, and `notification.created` to each member whose inbox changed: one collapsed GROUP_MESSAGES row per member for the group chat, DM_RECEIVED for the other participant of a direct conversation.",
+      "`type` picks the payload: TEXT (the default) needs `body`, LOCATION needs `location`, PHOTO needs `mediaId`. A location is a one-off snapshot: it is stored as sent and never updated, and it never starts live tracking. PHOTO needs a `mediaId` the caller uploaded to this conversation's family with POST /v1/families/{id}/media; any other media id gets 404. Readers download it with GET /v1/media/{mediaId}. Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A new message (not a retry) sends the `message.created` hint to every socket in the conversation, the sender's included, and `notification.created` to each member whose inbox changed: one collapsed GROUP_MESSAGES row per member for the group chat, DM_RECEIVED for the other participant of a direct conversation.",
   })
   @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
   @ApiCreatedResponse({
@@ -202,8 +203,8 @@ export class ChatController {
   })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    400: "VALIDATION_FAILED, also for coordinates out of range, a capturedAt more than 5 minutes ahead of the server clock, and any PHOTO until #32.",
-    404: NOT_FOUND,
+    400: "VALIDATION_FAILED, also for coordinates out of range and a capturedAt more than 5 minutes ahead of the server clock.",
+    404: `${NOT_FOUND} Also for a PHOTO whose mediaId the caller did not upload to this family.`,
     409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different type or payload. A stored snapshot is never changed.",
   })
   async sendMessage(

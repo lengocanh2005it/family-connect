@@ -3,6 +3,7 @@ import type {
   LocationContent,
   LocationSnapshot,
   MessageType,
+  PhotoContent,
   TextContent,
 } from "../domain/message-content.js";
 
@@ -29,15 +30,16 @@ export type MessageRecord = {
   body: string | null;
   /** Set for LOCATION, null otherwise. */
   location: LocationSnapshot | null;
+  /** Set for PHOTO, null otherwise. Download via GET /v1/media/:id. */
+  mediaId: string | null;
   createdAt: Date;
 };
 
-/** PHOTO is not stored yet: it waits for media storage (#32). */
 export type NewMessage = {
   conversationId: string;
   senderId: string;
   clientMessageId: string;
-  content: TextContent | LocationContent;
+  content: TextContent | LocationContent | PhotoContent;
 };
 
 /** `created` is false when an earlier send already stored this message. */

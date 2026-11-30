@@ -54,7 +54,7 @@ function matches(message: MessageRecord, content: MessageContent): boolean {
         sameSnapshot(message.location, content.location)
       );
     case "PHOTO":
-      return false;
+      return message.mediaId === content.mediaId;
   }
 }
 
@@ -166,9 +166,6 @@ export class SendMessageUseCase {
         command.callerId,
         conversation.familyId
       );
-      // TODO(#32): store the media reference in attachment_path. Until media
-      // storage exists, no PHOTO message is stored.
-      throw new ValidationError("Photo messages are not available yet");
     }
     if (
       content.type === "LOCATION" &&

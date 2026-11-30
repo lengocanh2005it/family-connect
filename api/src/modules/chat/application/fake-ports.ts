@@ -1,4 +1,5 @@
 import type { Clock } from "../../../shared/clock.js";
+import { NotFoundError } from "../../../shared/domain-error.js";
 import type {
   TransactionContext,
   TransactionRunner,
@@ -31,6 +32,7 @@ export function toRecord(
     type: content.type,
     body: content.type === "TEXT" ? content.body : null,
     location: content.type === "LOCATION" ? content.location : null,
+    mediaId: content.type === "PHOTO" ? content.mediaId : null,
     createdAt,
   };
 }
@@ -55,6 +57,7 @@ export function fakeChatPorts() {
   }[] = [];
   let pending: NotifyCommand[] = [];
   let failNotify = false;
+  let refuseMedia = false;
 
   const transactions: TransactionRunner = {
     async run(work) {
@@ -89,11 +92,14 @@ export function fakeChatPorts() {
       joined.push({ conversationId, familyId, profileIds });
     },
   };
-  // Accepts every media id; the adapter that rejects is tested on its own.
+  // Accepts every media id unless told to refuse, as the real adapter does
+  // for media the caller did not upload to this family.
   const media: MediaAccess = {
     assertAttachable(mediaId, uploaderId, familyId) {
       mediaChecks.push({ mediaId, uploaderId, familyId });
-      return Promise.resolve();
+      return refuseMedia
+        ? Promise.reject(new NotFoundError("Not found"))
+        : Promise.resolve();
     },
   };
   const clock: Clock = { now: () => NOW };
@@ -111,6 +117,9 @@ export function fakeChatPorts() {
     joined,
     failNotifications() {
       failNotify = true;
+    },
+    refuseMedia() {
+      refuseMedia = true;
     },
   };
 }

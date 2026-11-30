@@ -36,6 +36,7 @@ const messageFields = {
   type: true,
   body: true,
   location_snapshot: true,
+  attachment_path: true,
   created_at: true,
 } as const;
 
@@ -54,6 +55,8 @@ type MessageRow = {
   type: MessageType;
   body: string | null;
   location_snapshot: Prisma.JsonValue;
+  /** For PHOTO: the media id (#32). The file itself stays in media storage. */
+  attachment_path: string | null;
   created_at: Date;
 };
 
@@ -85,6 +88,18 @@ const fromStoredSnapshot = (
   };
 };
 
+/** The columns each message type fills. */
+const toStoredContent = (content: NewMessage["content"]) => {
+  switch (content.type) {
+    case "TEXT":
+      return { body: content.body };
+    case "LOCATION":
+      return { location_snapshot: toStoredSnapshot(content.location) };
+    case "PHOTO":
+      return { attachment_path: content.mediaId };
+  }
+};
+
 const toConversation = (row: ConversationRow): ConversationRecord => ({
   id: row.id,
   familyId: row.family_id,
@@ -100,6 +115,7 @@ const toMessage = (row: MessageRow): MessageRecord => ({
   type: row.type,
   body: row.body,
   location: fromStoredSnapshot(row.location_snapshot),
+  mediaId: row.type === "PHOTO" ? row.attachment_path : null,
   createdAt: row.created_at,
 });
 
@@ -260,9 +276,7 @@ export class PrismaChatRepository
         sender_id: message.senderId,
         client_message_id: message.clientMessageId,
         type: content.type,
-        ...(content.type === "TEXT"
-          ? { body: content.body }
-          : { location_snapshot: toStoredSnapshot(content.location) }),
+        ...toStoredContent(content),
       },
       skipDuplicates: true,
     });

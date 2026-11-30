@@ -17,7 +17,7 @@ const SNAPSHOT = {
   capturedAt: new Date(Date.now() - 60_000).toISOString(),
 };
 
-describe("Location and photo messages (F18, T09)", () => {
+describe("Location messages (F18, T09)", () => {
   let api: TestApp;
 
   beforeAll(async () => {
@@ -164,22 +164,6 @@ describe("Location and photo messages (F18, T09)", () => {
     await expectOutsider404(
       await call(malloryToken, messages, locationMessage())
     );
-    expect(await api.prisma.message.count()).toBe(0);
-  });
-
-  it("rejects a photo until media storage exists (#32)", async () => {
-    const { aliceToken, malloryToken, messages } = await chatRoom();
-    const photo = {
-      clientMessageId: crypto.randomUUID(),
-      type: "PHOTO",
-      mediaId: crypto.randomUUID(),
-    };
-
-    const response = await call(aliceToken, messages, photo);
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ code: "VALIDATION_FAILED" });
-    await expectOutsider404(await call(malloryToken, messages, photo));
     expect(await api.prisma.message.count()).toBe(0);
   });
 });

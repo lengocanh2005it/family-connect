@@ -28,6 +28,7 @@ import {
   expectOutsider404,
   loginAs,
   startTestApp,
+  uploadPhoto,
   type TestApp,
 } from "./support/index.js";
 
@@ -41,6 +42,8 @@ interface Ids {
   conversationId: string;
   /** A notification in the inbox of Family A's Owner. */
   notificationId: string;
+  /** A photo Family A's Owner uploaded to Family A. */
+  mediaId: string;
 }
 
 interface ClientRequest {
@@ -153,6 +156,16 @@ const ROUTES: Record<string, RouteEntry> = {
       body: { clientMessageId: crypto.randomUUID(), body: "Synthetic text" },
     }),
   },
+  "POST /v1/families/:id/media": {
+    // A JSON body: the control gets 415, an outsider 404 before the body is read.
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/media`,
+      body: {},
+    }),
+  },
+  "GET /v1/media/:id": {
+    request: ({ mediaId }) => ({ path: `/v1/media/${mediaId}` }),
+  },
   "POST /v1/notifications/:id/read": {
     request: ({ notificationId }) => ({
       path: `/v1/notifications/${notificationId}/read`,
@@ -187,6 +200,7 @@ function guessedIds(): Ids {
     peerId: crypto.randomUUID(),
     conversationId: crypto.randomUUID(),
     notificationId: crypto.randomUUID(),
+    mediaId: crypto.randomUUID(),
   };
 }
 
@@ -253,6 +267,9 @@ describe("Route security table (T12)", () => {
     });
     const outsider = await createUser(api.prisma, { displayName: "Owner B" });
     await createFamily(api.prisma, { owner: outsider });
+    const memberToken = await loginAs(api.url, owner);
+    const uploaded = await uploadPhoto(api.url, memberToken, family.id);
+    const { id: mediaId } = (await uploaded.json()) as { id: string };
     return {
       ids: {
         familyId: family.id,
@@ -260,8 +277,9 @@ describe("Route security table (T12)", () => {
         peerId: peer.id,
         conversationId: conversation.id,
         notificationId: notification.id,
+        mediaId,
       } satisfies Ids,
-      memberToken: await loginAs(api.url, owner),
+      memberToken,
       outsiderToken: await loginAs(api.url, outsider),
     };
   }

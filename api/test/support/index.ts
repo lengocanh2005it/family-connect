@@ -7,6 +7,7 @@ export {
   type TestUser,
 } from "./fixtures.js";
 export { expectOutsider404, loginAs, NOT_FOUND_BODY } from "./http.js";
+export { tinyJpeg, uploadPhoto } from "./media.js";
 export {
   clientHeaders,
   startTestApp,

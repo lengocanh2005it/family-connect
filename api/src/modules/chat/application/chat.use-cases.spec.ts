@@ -461,21 +461,58 @@ describe("SendMessageUseCase", () => {
     });
   });
 
-  describe("a photo (contract only until #32)", () => {
+  describe("a photo (F18, #42)", () => {
     const photo: MessageContent = { type: "PHOTO", mediaId: "media-1" };
 
-    it("asks media storage whether the caller may attach it, then rejects", async () => {
+    it("stores a reference to media the caller uploaded to this family", async () => {
       const { getGroup, send: useCase, chat, ports } = setup();
       const group = await getGroup.execute(ALICE, FAMILY);
 
-      await expect(
-        send(useCase, group.id, { content: photo })
-      ).rejects.toBeInstanceOf(ValidationError);
+      const message = await send(useCase, group.id, { content: photo });
+
       expect(ports.mediaChecks).toEqual([
         { mediaId: "media-1", uploaderId: ALICE, familyId: FAMILY },
       ]);
+      expect(message).toMatchObject({
+        type: "PHOTO",
+        mediaId: "media-1",
+        body: null,
+        location: null,
+        senderId: ALICE,
+      });
+      expect(chat.messages).toHaveLength(1);
+      expect(ports.notified.map(({ type }) => type)).toEqual([
+        "GROUP_MESSAGES",
+      ]);
+    });
+
+    it("stores nothing when media storage refuses the id", async () => {
+      const { getGroup, send: useCase, chat, ports } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+      ports.refuseMedia();
+
+      await expect(
+        send(useCase, group.id, { content: photo })
+      ).rejects.toBeInstanceOf(NotFoundError);
       expect(chat.messages).toHaveLength(0);
       expect(ports.notified).toEqual([]);
+      expect(ports.published).toEqual([]);
+    });
+
+    it("returns the stored photo on a retry, and 409 for another photo under the same key", async () => {
+      const { getGroup, send: useCase, chat } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      const first = await send(useCase, group.id, { content: photo });
+      const retry = await send(useCase, group.id, { content: photo });
+
+      expect(retry).toEqual(first);
+      await expect(
+        send(useCase, group.id, {
+          content: { type: "PHOTO", mediaId: "media-2" },
+        })
+      ).rejects.toBeInstanceOf(ClientMessageIdReusedError);
+      expect(chat.messages).toHaveLength(1);
     });
 
     it("returns not found to an outsider without asking media storage", async () => {

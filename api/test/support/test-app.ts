@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   FastifyAdapter,
   NestFastifyApplication,
@@ -34,9 +37,12 @@ export interface TestAppOptions {
 export async function startTestApp(
   options: TestAppOptions = {}
 ): Promise<TestApp> {
+  // Each app stores uploaded photos in its own throwaway directory.
+  const mediaDir = await mkdtemp(join(tmpdir(), "fc-e2e-media-"));
   const env = {
     JWT_SECRET: crypto.randomUUID(),
     MIN_SUPPORTED_APP_VERSION: clientHeaders["X-Client-Version"],
+    MEDIA_STORAGE_DIR: mediaDir,
     ...options.env,
   };
   const previous = Object.fromEntries(
@@ -59,6 +65,7 @@ export async function startTestApp(
     url: await app.getUrl(),
     async close() {
       await app.close();
+      await rm(mediaDir, { recursive: true, force: true });
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;

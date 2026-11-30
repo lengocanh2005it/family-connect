@@ -46,8 +46,7 @@ export class SendMessageDto {
   clientMessageId!: string;
 
   @ApiPropertyOptional({
-    description:
-      "Message type. Omit it for a text message, as before F18. PHOTO is in the contract but rejected with 400 until media storage (#32) exists.",
+    description: "Message type. Omit it for a text message, as before F18.",
     enum: MESSAGE_TYPES,
     default: "TEXT",
   })
@@ -81,7 +80,7 @@ export class SendMessageDto {
 
   @ApiPropertyOptional({
     description:
-      "Required for PHOTO: the id of media the caller uploaded to this family (#32).",
+      "Required for PHOTO: the id returned by POST /v1/families/{id}/media, uploaded by the caller to this conversation's family.",
     format: "uuid",
   })
   @ValidateIf(isType("PHOTO"))

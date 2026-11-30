@@ -19,6 +19,7 @@ const at = (iso: string, id: string): MessageChange => ({
   type: "TEXT",
   body: "hi",
   location: null,
+  mediaId: null,
   createdAt: new Date(iso),
   updatedAt: new Date(iso),
   deletedAt: null,

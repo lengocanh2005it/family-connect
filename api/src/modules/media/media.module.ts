@@ -3,6 +3,7 @@ import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
 import { GetMediaUseCase } from "./application/get-media.use-case.js";
+import { MediaAttachments } from "./application/media-attachments.js";
 import {
   FileStorage,
   ImageSanitizer,
@@ -25,9 +26,12 @@ import { MediaController } from "./presentation/media.controller.js";
   providers: [
     UploadMediaUseCase,
     GetMediaUseCase,
+    MediaAttachments,
     { provide: MediaRepository, useClass: PrismaMediaRepository },
     { provide: FileStorage, useClass: LocalDiskFileStorage },
     { provide: ImageSanitizer, useClass: SharpImageSanitizer },
   ],
+  // Chat (and later Moments) check ownership through this, never the tables.
+  exports: [MediaAttachments],
 })
 export class MediaModule {}

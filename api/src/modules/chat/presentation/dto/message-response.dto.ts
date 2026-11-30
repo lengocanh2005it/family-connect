@@ -26,7 +26,7 @@ export class MessageResponseDto {
 
   @ApiProperty({
     description:
-      "Which payload the message carries. PHOTO messages are not stored until media storage (#32) exists. Clients must tolerate unknown values.",
+      "Which payload the message carries. Clients must tolerate unknown values.",
     enum: MESSAGE_TYPES,
     example: "TEXT",
   })
@@ -47,6 +47,15 @@ export class MessageResponseDto {
     nullable: true,
   })
   location!: LocationSnapshotDto | null;
+
+  @ApiProperty({
+    description:
+      "The photo for PHOTO, null for other types. Download it with GET /v1/media/{mediaId} (bearer token, family members only); there is no public URL.",
+    type: String,
+    format: "uuid",
+    nullable: true,
+  })
+  mediaId!: string | null;
 
   @ApiProperty({
     description: "Server time (ISO-8601). Order and merge by this and `id`.",
