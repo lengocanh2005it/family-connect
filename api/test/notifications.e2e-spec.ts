@@ -14,7 +14,7 @@ import {
 } from "../src/modules/notifications/application/notification.port.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 
-const SECRET = "w3-b1-test-secret";
+const SECRET = "w3-b1-test-secret-at-least-32-bytes";
 const notFound = { code: "NOT_FOUND", message: "Not found" };
 
 describe("Notifications API with PostgreSQL", () => {
