@@ -1,0 +1,37 @@
+package com.familyconnect.app.ui.auth
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AuthFieldRulesTest {
+    @Test fun emailIsTrimmedAndLowercasedLikeTheServer() {
+        assertEquals("a.b@example.com", AuthFieldRules.normalizeEmail("  A.B@Example.COM\t"))
+        assertEquals(AuthFieldError.EmailRequired, AuthFieldRules.emailError(""))
+        assertEquals(AuthFieldError.EmailInvalid, AuthFieldRules.emailError("a@b"))
+        assertEquals(AuthFieldError.EmailInvalid, AuthFieldRules.emailError("a b@example.com"))
+        assertEquals(null, AuthFieldRules.emailError("a@example.com"))
+    }
+
+    @Test fun displayNameAllowsOneToSixtyCharactersAfterTrimming() {
+        assertEquals(AuthFieldError.DisplayNameRequired, AuthFieldRules.displayNameError(""))
+        assertEquals(null, AuthFieldRules.displayNameError("A"))
+        assertEquals(null, AuthFieldRules.displayNameError("x".repeat(60)))
+        assertEquals(AuthFieldError.DisplayNameTooLong, AuthFieldRules.displayNameError("x".repeat(61)))
+        assertEquals(AuthFieldError.DisplayNameInvalid, AuthFieldRules.displayNameError("a\u0000b"))
+        assertEquals(AuthFieldError.DisplayNameInvalid, AuthFieldRules.displayNameError("a\uD800b"))
+    }
+
+    @Test fun passwordCountsUnicodeCodePointsAndKeepsSpaces() {
+        assertEquals(AuthFieldError.PasswordTooShort, AuthFieldRules.passwordError("x".repeat(14)))
+        assertEquals(null, AuthFieldRules.passwordError("x".repeat(15)))
+        assertEquals(null, AuthFieldRules.passwordError(" ".repeat(15)))
+        assertEquals(null, AuthFieldRules.passwordError("x".repeat(128)))
+        assertEquals(AuthFieldError.PasswordTooLong, AuthFieldRules.passwordError("x".repeat(129)))
+        // 15 emoji are 30 UTF-16 units but 15 code points; 8 emoji are 16 units but too short.
+        assertEquals(null, AuthFieldRules.passwordError("😀".repeat(15)))
+        assertEquals(AuthFieldError.PasswordTooShort, AuthFieldRules.passwordError("😀".repeat(8)))
+        assertEquals(null, AuthFieldRules.passwordError("😀".repeat(128)))
+        assertEquals(AuthFieldError.PasswordTooLong, AuthFieldRules.passwordError("😀".repeat(129)))
+        assertEquals(AuthFieldError.PasswordInvalid, AuthFieldRules.passwordError("x".repeat(20) + "\uDE00"))
+    }
+}
