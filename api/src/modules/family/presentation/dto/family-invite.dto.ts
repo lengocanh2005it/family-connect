@@ -24,3 +24,15 @@ export class FamilyInviteDto {
   @ApiProperty({ type: String, format: "date-time" })
   expiresAt!: string;
 }
+
+export class ClaimFamilyInviteDto {
+  @ApiProperty({
+    type: String,
+    description:
+      "Family Invite Token from the QR or typed by hand. Case, hyphens and spaces are ignored; O reads as 0 and I or L as 1.",
+    example: "0123-4567-89AB-CDEF",
+    maxLength: 64,
+  })
+  @Allow()
+  token!: unknown;
+}
