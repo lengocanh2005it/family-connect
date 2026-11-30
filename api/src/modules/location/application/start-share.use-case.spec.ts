@@ -9,17 +9,22 @@
  *   ✓ Outsider (non-member) gets NotFoundError (→ 404)
  *   ✓ Recipient outside the family is rejected (NotFoundError)
  *   ✓ Preserve any valid future expiry and reject invalid or elapsed timestamps
- *   ✓ Duplicate commandId → returns existing record (idempotent)
+ *   ✓ Duplicate commandId + same body → returns existing record (idempotent)
+ *   ✓ Duplicate commandId + changed body → ConflictError COMMAND_ID_CONFLICT
+ *   ✓ Duplicate commandId after the caller lost membership → NotFoundError
  *   ✓ Race-condition duplicate commandId → re-fetches existing record
  */
 
 import {
+  ConflictError,
   NotFoundError,
   ValidationError,
 } from "../../../shared/domain-error.js";
 import { StartShareUseCase } from "./start-share.use-case.js";
+import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import {
   FakeClock,
+  FakeFamilyRepository,
   FakeIdGenerator,
   FakeLocationShareRepository,
   buildFakeAccessPolicy,
@@ -36,9 +41,10 @@ const OUTSIDER_ID = "user-outsider";
 
 function buildUseCase(
   shareRepo: FakeLocationShareRepository,
-  clock: FakeClock
+  clock: FakeClock,
+  familyRepo = buildFakeAccessPolicy().familyRepo
 ) {
-  const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+  const familyAccess = new FamilyAccessPolicy(familyRepo);
   // Seed family memberships
   familyRepo.addMember(FAMILY_ID, CALLER_ID);
   familyRepo.addMember(FAMILY_ID, MEMBER_A);
@@ -62,12 +68,14 @@ function expiresAtIn(ms: number, from: Date = NOW): string {
 describe("StartShareUseCase", () => {
   let clock: FakeClock;
   let shareRepo: FakeLocationShareRepository;
+  let familyRepo: FakeFamilyRepository;
   let useCase: StartShareUseCase;
 
   beforeEach(() => {
     clock = new FakeClock(NOW);
     shareRepo = new FakeLocationShareRepository();
-    useCase = buildUseCase(shareRepo, clock);
+    familyRepo = new FakeFamilyRepository();
+    useCase = buildUseCase(shareRepo, clock, familyRepo);
   });
 
   // ── Happy path: whole family ───────────────────────────────────────────
@@ -167,25 +175,70 @@ describe("StartShareUseCase", () => {
 
   // ── Idempotency: duplicate commandId ──────────────────────────────────
 
-  it("returns the existing share when called again with the same commandId", async () => {
-    const expiry = expiresAtIn(30 * 60 * 1_000);
-    const first = await useCase.execute({
+  it("returns the existing share when called again with the same body", async () => {
+    const original = {
       callerId: CALLER_ID,
       familyId: FAMILY_ID,
-      expiresAt: expiry,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
       commandId: "cmd-idempotent",
-    });
+      recipients: [MEMBER_A, MEMBER_B],
+    };
+    const first = await useCase.execute(original);
 
-    // Second call – same commandId
+    // The retry arrives after the expiry passed, with recipients reordered and
+    // repeated. It is still the same command, so it replays the stored share.
+    clock.advance(31 * 60 * 1_000);
     const second = await useCase.execute({
-      callerId: CALLER_ID,
-      familyId: FAMILY_ID,
-      expiresAt: expiresAtIn(45 * 60 * 1_000), // different expiry ignored
-      commandId: "cmd-idempotent",
+      ...original,
+      recipients: [MEMBER_B, MEMBER_A, MEMBER_B],
     });
 
-    expect(second.id).toBe(first.id);
-    expect(second.expiresAt.getTime()).toBe(first.expiresAt.getTime());
+    expect(second).toEqual(first);
+  });
+
+  it.each([
+    ["familyId", { familyId: "fam-other" }],
+    ["expiry", { expiresAt: expiresAtIn(45 * 60 * 1_000) }],
+    ["recipients", { recipients: [MEMBER_A] }],
+    ["recipients removed", { recipients: undefined }],
+  ])(
+    "rejects the same commandId with a changed %s (409 COMMAND_ID_CONFLICT)",
+    async (_field, change) => {
+      const original = {
+        callerId: CALLER_ID,
+        familyId: FAMILY_ID,
+        expiresAt: expiresAtIn(30 * 60 * 1_000),
+        commandId: "cmd-changed",
+        recipients: [MEMBER_A, MEMBER_B],
+      };
+      await useCase.execute(original);
+
+      const retry = useCase.execute({ ...original, ...change });
+
+      await expect(retry).rejects.toBeInstanceOf(ConflictError);
+      await expect(retry).rejects.toMatchObject({
+        code: "COMMAND_ID_CONFLICT",
+      });
+    }
+  );
+
+  it("returns NotFoundError on replay after the caller lost membership", async () => {
+    const command = {
+      callerId: CALLER_ID,
+      familyId: FAMILY_ID,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
+      commandId: "cmd-left-family",
+    };
+    await useCase.execute(command);
+    familyRepo.removeMember(FAMILY_ID, CALLER_ID);
+
+    // Membership is checked before the body, so a changed body is also 404.
+    await expect(useCase.execute(command)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+    await expect(
+      useCase.execute({ ...command, familyId: "fam-other" })
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   // ── Idempotency: race-condition concurrent duplicate ──────────────────

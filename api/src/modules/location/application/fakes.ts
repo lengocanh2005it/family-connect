@@ -67,6 +67,10 @@ export class FakeFamilyRepository extends FamilyRepository {
     this._members.get(familyId)!.add(userId);
   }
 
+  removeMember(familyId: string, userId: string): void {
+    this._members.get(familyId)?.delete(userId);
+  }
+
   findForActiveMember(
     familyId: string,
     profileId: string
