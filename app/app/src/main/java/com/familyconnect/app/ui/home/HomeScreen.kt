@@ -54,6 +54,8 @@ internal fun HomeScreen(
     onFeed: () -> Unit,
     onCamera: () -> Unit,
     onShareLocation: () -> Unit,
+    unreadCount: Int = 0,
+    onInbox: () -> Unit = {},
 ) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
@@ -143,6 +145,7 @@ internal fun HomeScreen(
                     modifier = Modifier.padding(start = AppSpacing.medium),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
                 ) {
+                    InboxButton(unreadCount, onInbox)
                     AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
                         Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
                     }
@@ -282,6 +285,18 @@ private fun MapActions(
             AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
             AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
             AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun InboxButton(unreadCount: Int, onClick: () -> Unit) {
+    val label = if (unreadCount > 0) "Inbox, $unreadCount unread" else "Inbox"
+    BadgedBox(badge = {
+        if (unreadCount > 0) Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
+    }) {
+        AppIconButton(onClick = onClick, style = AppButtonStyle.Elevated) {
+            Icon(Lucide.Bell, label, modifier = Modifier.size(24.dp))
         }
     }
 }

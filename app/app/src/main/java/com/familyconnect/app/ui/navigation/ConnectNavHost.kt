@@ -34,6 +34,11 @@ import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.messages.OpenChat
 import com.familyconnect.app.ui.home.share.ShareLocationScreen
 import com.familyconnect.app.ui.home.share.ShareLocationViewModel
+import com.familyconnect.app.ui.inbox.InboxScreen
+import com.familyconnect.app.ui.inbox.InboxViewModel
+import com.familyconnect.app.ui.inbox.UnreadBadgeViewModel
+import com.familyconnect.app.model.InboxTarget
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
@@ -97,6 +102,10 @@ internal fun ConnectNavHost() {
                 },
             )
         }
+        composable("inbox") {
+            val vm: InboxViewModel = hiltViewModel()
+            InboxScreen(vm, onBack = ::back, onOpen = { openInboxTarget(nav, it) })
+        }
         composable("scan-qr") {
             QRScreen(onBack = ::back)
         }
@@ -140,6 +149,12 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
     val vm: HomeViewModel = hiltViewModel(entry)
     val familyVm: FamilyMapViewModel = hiltViewModel(entry)
     val routeVm: MemberRouteViewModel = hiltViewModel(entry)
+    val badgeVm: UnreadBadgeViewModel = hiltViewModel(entry)
+    val unreadCount by badgeVm.count.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(badgeVm) {
+        badgeVm.refresh()
+        onPauseOrDispose {}
+    }
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
@@ -151,5 +166,21 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onFeed = { nav.navigate("feed") },
         onCamera = { nav.navigate("capture") },
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
+        unreadCount = unreadCount,
+        onInbox = { nav.navigate("inbox") { launchSingleTop = true } },
     )
+}
+
+/** Opens what an Inbox row points at. Rows stay in the back stack so Back returns to the Inbox. */
+private fun openInboxTarget(nav: NavHostController, target: InboxTarget) {
+    when (target) {
+        is InboxTarget.Conversation -> nav.navigate("chat/${Uri.encode(target.conversationId)}")
+        // TODO(F19): scroll to target.momentId and open its comments once the feed loads moments from the API.
+        is InboxTarget.Moment -> nav.navigate("feed")
+        // TODO(F19): open the check-in on the map once check-ins have a destination.
+        is InboxTarget.CheckIn -> nav.popBackStack("map", inclusive = false)
+        // TODO(F19): open the member's profile once a profile screen exists.
+        is InboxTarget.Member -> nav.popBackStack("map", inclusive = false)
+        InboxTarget.None -> Unit
+    }
 }
