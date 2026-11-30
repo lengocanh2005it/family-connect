@@ -10,6 +10,7 @@ import {
 import {
   ChatRepository,
   ConversationRecord,
+  DirectConversationRecord,
   MessagePosition,
   MessageRecord,
   NewTextMessage,
@@ -56,6 +57,19 @@ class FakeChat extends ChatRepository {
       this.conversations.push(group);
     }
     return Promise.resolve(group);
+  }
+
+  // DIRECT conversations are covered in direct-conversation.use-cases.spec.ts.
+  findOrCreateDirect(): Promise<ConversationRecord> {
+    throw new Error("unused");
+  }
+
+  isActiveParticipant(): Promise<boolean> {
+    throw new Error("unused");
+  }
+
+  listDirectForUser(): Promise<DirectConversationRecord[]> {
+    throw new Error("unused");
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {

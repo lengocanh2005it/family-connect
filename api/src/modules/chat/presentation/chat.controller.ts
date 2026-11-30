@@ -22,6 +22,7 @@ import {
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   ConversationRecord,
+  DirectConversationRecord,
   MessageRecord,
 } from "../application/chat.repository.js";
 import {
@@ -29,13 +30,21 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
+import {
+  ListDirectConversationsUseCase,
+  OpenDirectConversationUseCase,
+} from "../application/direct-conversation.use-cases.js";
 import { ApiErrorResponses } from "./api-error-responses.js";
-import { ConversationResponseDto } from "./dto/conversation-response.dto.js";
+import {
+  ConversationResponseDto,
+  DirectConversationResponseDto,
+} from "./dto/conversation-response.dto.js";
 import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {
   MessagePageResponseDto,
   MessageResponseDto,
 } from "./dto/message-response.dto.js";
+import { OpenDirectConversationDto } from "./dto/open-direct-conversation.dto.js";
 import { SendMessageDto } from "./dto/send-message.dto.js";
 
 const AUTH_AND_VALIDATION = {
@@ -57,6 +66,13 @@ const toConversationDto = (
   createdAt: conversation.createdAt.toISOString(),
 });
 
+const toDirectDto = (
+  conversation: DirectConversationRecord
+): DirectConversationResponseDto => ({
+  ...toConversationDto(conversation),
+  peerUserId: conversation.peerUserId,
+});
+
 const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
   id: message.id,
   conversationId: message.conversationId,
@@ -75,7 +91,9 @@ export class ChatController {
   constructor(
     private readonly getGroup: GetGroupConversationUseCase,
     private readonly sendMessages: SendMessageUseCase,
-    private readonly listMessagesUseCase: ListMessagesUseCase
+    private readonly listMessagesUseCase: ListMessagesUseCase,
+    private readonly openDirect: OpenDirectConversationUseCase,
+    private readonly listDirect: ListDirectConversationsUseCase
   ) {}
 
   /* GET /v1/families/:id/conversations/group */
@@ -96,6 +114,48 @@ export class ChatController {
     @Param("id", ParseUUIDPipe) familyId: string
   ): Promise<ConversationResponseDto> {
     return toConversationDto(await this.getGroup.execute(req.userId, familyId));
+  }
+
+  /* POST /v1/families/:id/conversations/direct */
+  @Post("families/:id/conversations/direct")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Open a direct conversation with another member (F17)",
+    description:
+      "Get-or-create: one DIRECT conversation per pair of users in a family, so two members opening it at once get the same conversation. Both must be active members.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiOkResponse({ type: DirectConversationResponseDto })
+  @ApiErrorResponses({
+    ...AUTH_AND_VALIDATION,
+    400: "VALIDATION_FAILED, also when userId is the caller.",
+    404: "NOT_FOUND. Also returned when the caller or the other user is not an active member.",
+  })
+  async openDirectConversation(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Body() dto: OpenDirectConversationDto
+  ): Promise<DirectConversationResponseDto> {
+    return toDirectDto(
+      await this.openDirect.execute(req.userId, familyId, dto.userId)
+    );
+  }
+
+  /* GET /v1/families/:id/conversations/direct */
+  @Get("families/:id/conversations/direct")
+  @ApiOperation({
+    summary: "List the caller's direct conversations in a family",
+    description: "Conversations the caller has not left, newest first.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiOkResponse({ type: [DirectConversationResponseDto] })
+  @ApiErrorResponses({ ...AUTH_AND_VALIDATION, 404: NOT_FOUND })
+  async listDirectConversations(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) familyId: string
+  ): Promise<DirectConversationResponseDto[]> {
+    const list = await this.listDirect.execute(req.userId, familyId);
+    return list.map(toDirectDto);
   }
 
   /* POST /v1/conversations/:id/messages */

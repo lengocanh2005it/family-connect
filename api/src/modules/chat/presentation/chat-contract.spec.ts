@@ -12,6 +12,10 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
+import {
+  ListDirectConversationsUseCase,
+  OpenDirectConversationUseCase,
+} from "../application/direct-conversation.use-cases.js";
 import { ChatController } from "./chat.controller.js";
 
 describe("chat contract in Swagger", () => {
@@ -26,6 +30,8 @@ describe("chat contract in Swagger", () => {
         GetGroupConversationUseCase,
         SendMessageUseCase,
         ListMessagesUseCase,
+        OpenDirectConversationUseCase,
+        ListDirectConversationsUseCase,
         AccessTokenVerifier,
       ].map((provide) => ({ provide, useValue: {} })),
     }).compile();
@@ -45,6 +51,12 @@ describe("chat contract in Swagger", () => {
     ).toBeDefined();
     expect(doc.paths["/v1/conversations/{id}/messages"]?.post).toBeDefined();
     expect(doc.paths["/v1/conversations/{id}/messages"]?.get).toBeDefined();
+    expect(
+      doc.paths["/v1/families/{id}/conversations/direct"]?.post
+    ).toBeDefined();
+    expect(
+      doc.paths["/v1/families/{id}/conversations/direct"]?.get
+    ).toBeDefined();
   });
 
   it("never lets the client name the sender", () => {
