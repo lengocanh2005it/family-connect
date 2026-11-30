@@ -100,7 +100,9 @@ describe("Moments: post (W2-T4) with PostgreSQL", () => {
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual(notFound);
     }
-    expect(await f.prisma.moment.count()).toBe(0);
+    expect(
+      await f.prisma.moment.count({ where: { family_id: familyId } })
+    ).toBe(0);
   });
 
   it("keeps a moment's photo from outsiders and from members who left", async () => {
