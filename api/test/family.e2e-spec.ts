@@ -13,7 +13,7 @@ import { configureApp } from "../src/configure-app.js";
 import { createApiDocument } from "../src/configure-swagger.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 
-const SECRET = "w1-n5-test-secret";
+const SECRET = "w1-n5-test-secret-at-least-32-bytes";
 const notFound = { code: "NOT_FOUND", message: "Not found" };
 
 describe("Family API with PostgreSQL", () => {
