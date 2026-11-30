@@ -28,7 +28,7 @@ import {
 import { SendMessageDto } from "./dto/send-message.dto.js";
 
 const AUTH_AND_VALIDATION = {
-  400: "VALIDATION_ERROR.",
+  400: "VALIDATION_FAILED.",
   401: "Missing or invalid token.",
 };
 const HIDDEN_FROM_OUTSIDERS =
@@ -95,7 +95,7 @@ export class ChatController {
   @ApiOkResponse({ type: MessagePageResponseDto })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    400: "VALIDATION_ERROR / INVALID_CURSOR.",
+    400: "VALIDATION_FAILED / INVALID_CURSOR.",
     404: CONVERSATION_NOT_FOUND,
   })
   listMessages(

@@ -4,6 +4,7 @@ import {
 } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../src/app.module.js";
+import { configureApp } from "../src/configure-app.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 
 describe("GET /health", () => {
@@ -19,6 +20,7 @@ describe("GET /health", () => {
     app = mod.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter()
     );
+    configureApp(app);
     useRealtimeAdapter(app);
     // real listener + fetch: fastify's app.inject pulls an ESM-only dep that Jest can't load
     await app.listen(0, "127.0.0.1");
@@ -35,5 +37,23 @@ describe("GET /health", () => {
     const res = await fetch(`${url}/health`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "ok" });
+  });
+
+  it("does not expose chat contract handlers before membership authorization exists", async () => {
+    const conversationId = crypto.randomUUID();
+    const clientMessageId = crypto.randomUUID();
+    const requests = [
+      fetch(`${url}/v1/families/${crypto.randomUUID()}/conversations/group`),
+      fetch(`${url}/v1/conversations/${conversationId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientMessageId, body: "hello" }),
+      }),
+      fetch(`${url}/v1/conversations/${conversationId}/messages`),
+    ];
+
+    expect(
+      (await Promise.all(requests)).map((response) => response.status)
+    ).toEqual([404, 404, 404]);
   });
 });

@@ -1,10 +1,11 @@
-import { VersioningType } from "@nestjs/common";
 import {
   FastifyAdapter,
   NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
-import { DocumentBuilder, OpenAPIObject, SwaggerModule } from "@nestjs/swagger";
+import { OpenAPIObject } from "@nestjs/swagger";
+import { configureApp } from "../../../configure-app.js";
+import { createApiDocument } from "../../../configure-swagger.js";
 import { ChatModule } from "../chat.module.js";
 
 describe("chat contract in Swagger", () => {
@@ -18,9 +19,9 @@ describe("chat contract in Swagger", () => {
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter()
     );
-    app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
+    configureApp(app);
     await app.init();
-    doc = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    doc = createApiDocument(app);
   });
 
   afterAll(() => app.close());
@@ -41,5 +42,23 @@ describe("chat contract in Swagger", () => {
       "body",
       "clientMessageId",
     ]);
+  });
+
+  it("documents the validation codes returned by the HTTP filter", () => {
+    const sendValidation =
+      doc.paths["/v1/conversations/{id}/messages"]?.post?.responses["400"];
+    const listValidation =
+      doc.paths["/v1/conversations/{id}/messages"]?.get?.responses["400"];
+
+    expect(
+      sendValidation && "description" in sendValidation
+        ? sendValidation.description
+        : ""
+    ).toContain("VALIDATION_FAILED");
+    expect(
+      listValidation && "description" in listValidation
+        ? listValidation.description
+        : ""
+    ).toContain("VALIDATION_FAILED");
   });
 });
