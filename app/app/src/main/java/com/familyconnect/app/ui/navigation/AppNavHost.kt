@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -19,6 +22,8 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.auth.SessionUnavailableScreen
 import com.familyconnect.app.core.session.SessionState
+
+private const val REGISTERED_EMAIL = "registeredEmail"
 
 @Composable
 fun AppNavHost(state: SessionState, onRetry: () -> Unit) {
@@ -41,8 +46,19 @@ private fun SessionNavHost(isAuthenticated: Boolean) {
             if (isAuthenticated) {
                 composable("home") { ConnectNavHost() }
             } else {
-                composable("login") {
+                composable("login") { entry ->
                     val vm: LoginViewModel = hiltViewModel()
+                    // Hilt gives LoginViewModel its own SavedStateHandle, not the entry's one,
+                    // so the email set by Register is handed over here, once.
+                    val registeredEmail by entry.savedStateHandle
+                        .getStateFlow<String?>(REGISTERED_EMAIL, null)
+                        .collectAsStateWithLifecycle()
+                    LaunchedEffect(registeredEmail) {
+                        registeredEmail?.let {
+                            vm.updateEmail(it)
+                            entry.savedStateHandle.remove<String>(REGISTERED_EMAIL)
+                        }
+                    }
                     LoginScreen(vm, onSignUp = { nav.navigate("register") { launchSingleTop = true } })
                 }
                 composable("register") {
@@ -52,8 +68,7 @@ private fun SessionNavHost(isAuthenticated: Boolean) {
                         vm,
                         onBack = { nav.popBackStack() },
                         onRegistered = { email ->
-                            // LoginViewModel reads "email" from this entry's SavedStateHandle.
-                            nav.previousBackStackEntry?.savedStateHandle?.set("email", email)
+                            nav.previousBackStackEntry?.savedStateHandle?.set(REGISTERED_EMAIL, email)
                             nav.popBackStack()
                             toast.show("Account created. Sign in to continue.", type = AppToastType.Success)
                         },
