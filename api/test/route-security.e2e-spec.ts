@@ -80,6 +80,11 @@ const ROUTES: Record<string, RouteEntry> = {
       body: {},
     }),
   },
+  "GET /v1/families/:id/members/changes": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/members/changes`,
+    }),
+  },
   "GET /v1/families/:id/locations": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/locations` }),
   },
