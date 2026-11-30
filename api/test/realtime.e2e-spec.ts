@@ -34,6 +34,10 @@ describe("WebSocket /v1/realtime", () => {
     await app.listen(0, "127.0.0.1");
     wsUrl = (await app.getUrl()).replace(/^http/, "ws") + "/v1/realtime";
     prisma = app.get(PrismaService);
+  });
+
+  // The e2e harness empties the database before each test, so seed per test.
+  beforeEach(async () => {
     profileId = crypto.randomUUID();
     const profile = await prisma.profile.create({
       data: {
@@ -51,8 +55,6 @@ describe("WebSocket /v1/realtime", () => {
   });
 
   afterAll(async () => {
-    if (profileId)
-      await prisma.profile.deleteMany({ where: { id: profileId } });
     await app?.close();
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
