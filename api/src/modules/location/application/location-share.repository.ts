@@ -26,10 +26,31 @@ export interface ShareRecord {
   readonly revokedAt: Date | null;
   /** Populated only when visibilityMode === "RECIPIENTS" */
   readonly recipients: string[];
+  /** Last accepted monotonic seq for this share (0 = nothing received yet). */
+  readonly lastSeq: number;
 }
 
 export interface FamilyMemberRecord {
   readonly userId: string;
+}
+
+export interface SampleRecord {
+  readonly id: string;
+  readonly shareId: string;
+  readonly clientSampleId: string;
+  readonly seq: number;
+  readonly lat: number;
+  readonly lon: number;
+  readonly accuracyM: number;
+  readonly capturedAt: Date;
+  readonly receivedAt: Date;
+  readonly batteryPct: number | null;
+}
+
+export interface ShareWithSample {
+  readonly share: ShareRecord;
+  /** Most recent accepted sample, or null if none received yet. */
+  readonly latestSample: SampleRecord | null;
 }
 
 // ── Port ──────────────────────────────────────────────────────────────────
@@ -52,7 +73,7 @@ export abstract class LocationShareRepository {
    * The caller is responsible for supplying a transaction context when
    * idempotency requires atomicity.
    *
-   * Throws ConflictError when the commandId already exists (race condition).
+   * Throws Error("COMMAND_ID_CONFLICT") when the commandId already exists.
    */
   abstract create(
     data: {
@@ -86,4 +107,49 @@ export abstract class LocationShareRepository {
   abstract listActiveFamilyMembers(
     familyId: string
   ): Promise<FamilyMemberRecord[]>;
+
+  // ── Location sample methods (W1-T7) ──────────────────────────────────────
+
+  /**
+   * Conditionally insert a new location sample.
+   *
+   * Rules (all must hold atomically):
+   *   - Reject a share that stopped or expired before the write.
+   *   - If (shareId, clientSampleId) already exists → return the existing
+   *     SampleRecord (idempotent dedup). The share's lastSeq is NOT touched.
+   *   - If seq <= share.lastSeq → stale write; skip; return null.
+   *   - Otherwise → insert the sample and update share.last_seq to seq;
+   *     return the new SampleRecord.
+   *
+   * Never overwrites a newer sample with an older seq.
+   */
+  abstract upsertSample(data: {
+    id: string;
+    shareId: string;
+    clientSampleId: string;
+    seq: number;
+    lat: number;
+    lon: number;
+    accuracyM: number;
+    capturedAt: Date;
+    receivedAt: Date;
+    batteryPct?: number;
+  }): Promise<SampleRecord | null>;
+
+  /**
+   * Return shares + latest sample visible to the caller inside a family.
+   *
+   * Filtering rules (enforced server-side, never on the client):
+   *   - share.family_id === familyId
+   *   - share.state === "ACTIVE"
+   *   - share.visibilityMode === "FAMILY"
+   *     OR callerId ∈ location_share_recipients for that share
+   *
+   * Returns one entry per sharing member (latestSample is null if no sample
+   * has been received yet for that share).
+   */
+  abstract listFamilySharesForRecipient(
+    familyId: string,
+    callerId: string
+  ): Promise<ShareWithSample[]>;
 }

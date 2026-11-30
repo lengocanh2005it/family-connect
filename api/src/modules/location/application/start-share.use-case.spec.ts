@@ -204,6 +204,7 @@ describe("StartShareUseCase", () => {
       expiresAt: new Date(NOW.getTime() + 30 * 60 * 1_000),
       revokedAt: null,
       recipients: [],
+      lastSeq: 0,
     };
 
     // Build a repo that simulates the race condition:
@@ -262,6 +263,7 @@ describe("StartShareUseCase", () => {
       expiresAt: new Date(NOW.getTime() + 30 * 60 * 1_000),
       revokedAt: null,
       recipients: [],
+      lastSeq: 0,
     };
     shareRepo._seed(anotherUsersRecord);
 
@@ -292,6 +294,7 @@ describe("StartShareUseCase", () => {
       expiresAt: new Date(NOW.getTime() + 30 * 60 * 1_000),
       revokedAt: null,
       recipients: [],
+      lastSeq: 0,
     };
 
     let findCalled = 0;

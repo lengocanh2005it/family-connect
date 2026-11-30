@@ -15,7 +15,9 @@ import { FamilyAccessPolicy } from "../../family/application/family-access.polic
 import {
   FamilyMemberRecord,
   LocationShareRepository,
+  SampleRecord,
   ShareRecord,
+  ShareWithSample,
 } from "./location-share.repository.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 
@@ -83,6 +85,11 @@ export class FakeLocationShareRepository extends LocationShareRepository {
   /** familyId → Set of active memberIds (mirrors FakeFamilyRepository) */
   private readonly _familyMembers: Map<string, Set<string>> = new Map();
 
+  /** samples: keyed by `${shareId}::${clientSampleId}` */
+  private readonly _samplesByClientId: Map<string, SampleRecord> = new Map();
+  /** latest sample per shareId */
+  private readonly _latestSampleByShare: Map<string, SampleRecord> = new Map();
+
   /** Seed a family member into the repo for listActiveFamilyMembers. */
   addFamilyMember(familyId: string, userId: string): void {
     if (!this._familyMembers.has(familyId)) {
@@ -128,6 +135,7 @@ export class FakeLocationShareRepository extends LocationShareRepository {
       expiresAt: data.expiresAt,
       revokedAt: null,
       recipients: data.recipients,
+      lastSeq: -1,
     };
     this._byId.set(record.id, record);
     this._byCommandId.set(record.commandId, record);
@@ -157,10 +165,92 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     return Promise.resolve([...set].map((userId) => ({ userId })));
   }
 
+  // ── Sample methods ──────────────────────────────────────────────────────
+
+  upsertSample(data: {
+    id: string;
+    shareId: string;
+    clientSampleId: string;
+    seq: number;
+    lat: number;
+    lon: number;
+    accuracyM: number;
+    capturedAt: Date;
+    receivedAt: Date;
+    batteryPct?: number;
+  }): Promise<SampleRecord | null> {
+    // Dedup: same clientSampleId already exists → return existing (idempotent)
+    const dedupKey = `${data.shareId}::${data.clientSampleId}`;
+    const existing = this._samplesByClientId.get(dedupKey);
+    if (existing) {
+      return Promise.resolve(existing);
+    }
+
+    // Seq guard: stale seq → silently skip
+    const share = this._byId.get(data.shareId);
+    if (!share || data.seq <= share.lastSeq) {
+      return Promise.resolve(null);
+    }
+
+    // Insert sample and update lastSeq atomically
+    const sample: SampleRecord = {
+      id: data.id,
+      shareId: data.shareId,
+      clientSampleId: data.clientSampleId,
+      seq: data.seq,
+      lat: data.lat,
+      lon: data.lon,
+      accuracyM: data.accuracyM,
+      capturedAt: data.capturedAt,
+      receivedAt: data.receivedAt,
+      batteryPct: data.batteryPct ?? null,
+    };
+    this._samplesByClientId.set(dedupKey, sample);
+    this._latestSampleByShare.set(data.shareId, sample);
+
+    // Update lastSeq on the share record
+    const updatedShare: ShareRecord = { ...share, lastSeq: data.seq };
+    this._byId.set(data.shareId, updatedShare);
+    this._byCommandId.set(share.commandId, updatedShare);
+
+    return Promise.resolve(sample);
+  }
+
+  listFamilySharesForRecipient(
+    familyId: string,
+    callerId: string
+  ): Promise<ShareWithSample[]> {
+    const result: ShareWithSample[] = [];
+    for (const share of this._byId.values()) {
+      if (share.familyId !== familyId) continue;
+      if (share.state !== "ACTIVE") continue;
+
+      // Recipient filter
+      const visible =
+        share.visibilityMode === "FAMILY" ||
+        share.recipients.includes(callerId);
+      if (!visible) continue;
+
+      const latestSample = this._latestSampleByShare.get(share.id) ?? null;
+      result.push({ share, latestSample });
+    }
+    return Promise.resolve(result);
+  }
+
   /** Test helper: directly insert a pre-built record (bypass create logic). */
   _seed(record: ShareRecord): void {
     this._byId.set(record.id, record);
     this._byCommandId.set(record.commandId, record);
+  }
+
+  /** Test helper: directly seed a sample record. */
+  _seedSample(sample: SampleRecord): void {
+    const key = `${sample.shareId}::${sample.clientSampleId}`;
+    this._samplesByClientId.set(key, sample);
+    const existing = this._latestSampleByShare.get(sample.shareId);
+    if (!existing || sample.seq > existing.seq) {
+      this._latestSampleByShare.set(sample.shareId, sample);
+    }
   }
 }
 

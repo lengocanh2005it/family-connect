@@ -36,6 +36,7 @@ function makeActiveShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
     expiresAt: new Date(NOW.getTime() + 50 * 60 * 1_000),
     revokedAt: null,
     recipients: [],
+    lastSeq: 0,
     ...overrides,
   };
 }
