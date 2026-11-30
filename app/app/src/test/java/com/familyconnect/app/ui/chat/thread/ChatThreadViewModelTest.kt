@@ -441,4 +441,55 @@ class ChatThreadViewModelTest {
         runCurrent()
         assertEquals(emptyList<String?>(), repository.sinces)
     }
+
+    @Test fun groupChatLabelsTheFirstBubbleOfEachRunFromAnotherMember() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply {
+            groupNames = { ApiResult.Success(mapOf(ME to "Me", "anh" to "Anh", "bao" to "Bảo")) }
+            pages[null] = page(
+                message("e", "2026-12-01T10:00:05Z", senderId = "anh"),
+                message("d", "2026-12-01T10:00:04Z", senderId = ME),
+                message("c", "2026-12-01T10:00:03Z", senderId = "bao"),
+                message("b", "2026-12-01T10:00:02Z", senderId = "anh"),
+                message("a", "2026-12-01T10:00:01Z", senderId = "anh"),
+            )
+        }
+        val vm = viewModel(repository)
+        vm.state.test {
+            assertEquals(ChatThreadUiState.Loading, awaitItem())
+            assertNull((awaitItem() as ChatThreadUiState.Ready).senderNames)
+            val named = awaitItem() as ChatThreadUiState.Ready
+            assertEquals(listOf("Anh", null, "Bảo", null, "Anh"), named.senderLabels)
+        }
+        assertEquals(listOf(false), repository.nameLoads)
+    }
+
+    @Test fun directChatShowsNoSenderLabels() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply {
+            pages[null] = page(message("a", "2026-12-01T10:00:01Z", senderId = "anh"))
+        }
+        val vm = viewModel(repository)
+        runCurrent()
+        assertEquals(listOf<String?>(null), vm.ready.senderLabels)
+    }
+
+    @Test fun anUnknownSenderRefetchesTheMembersOnceThenIsAFormerMember() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply {
+            // "chi" joined after the cached list was read.
+            groupNames = { refresh -> ApiResult.Success(if (refresh) mapOf("anh" to "Anh", "chi" to "Chi") else mapOf("anh" to "Anh")) }
+            pages[null] = page(message("a", "2026-12-01T10:00:01Z", senderId = "anh"))
+        }
+        val vm = syncedThread(
+            repository,
+            message("a", "2026-12-01T10:00:01Z", senderId = "anh"),
+            message("b", "2026-12-01T10:00:02Z", senderId = "chi"),
+        )
+        assertEquals(listOf(false, true), repository.nameLoads)
+        assertEquals(listOf("Anh", "Chi"), vm.ready.senderLabels)
+
+        repository.changes["s1"] = changes(message("c", "2026-12-01T10:00:03Z", senderId = "gone"), next = "s2")
+        realtime.hint(messageHint(CONVERSATION, "c"))
+        runCurrent()
+        assertEquals(listOf(false, true), repository.nameLoads)
+        assertEquals(listOf("Anh", "Chi", ChatTimeline.FORMER_MEMBER), vm.ready.senderLabels)
+    }
 }

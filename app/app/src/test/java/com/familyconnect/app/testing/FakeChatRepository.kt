@@ -57,6 +57,17 @@ internal class FakeChatRepository : ChatRepository {
 
     override suspend fun groupConversationId(familyId: String): ApiResult<String> = ApiResult.Success("group-$familyId")
 
+    /** Names returned by [groupMemberNames] for its `refresh` flag; null (a DM) by default. */
+    var groupNames: (refresh: Boolean) -> ApiResult<Map<String, String>?> = { ApiResult.Success(null) }
+
+    /** The `refresh` flag of every groupMemberNames call, in order. */
+    val nameLoads = mutableListOf<Boolean>()
+
+    override suspend fun groupMemberNames(conversationId: String, refresh: Boolean): ApiResult<Map<String, String>?> {
+        nameLoads += refresh
+        return groupNames(refresh)
+    }
+
     override suspend fun directConversations(familyId: String) = directList(familyId)
 
     override suspend fun openDirectConversation(familyId: String, userId: String): ApiResult<String> {

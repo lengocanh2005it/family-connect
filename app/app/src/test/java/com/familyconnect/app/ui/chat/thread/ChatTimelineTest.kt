@@ -10,6 +10,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChatTimelineTest {
+    @Test fun senderLabelsMarkEachRunOfIncomingGroupMessagesOnce() {
+        val items = ChatTimeline.merge(
+            emptyList(),
+            listOf(
+                message("a", "2026-12-01T10:00:01Z", senderId = "anh"),
+                message("b", "2026-12-01T10:00:02Z", senderId = "anh"),
+                message("c", "2026-12-01T10:00:03Z", senderId = ME),
+                message("d", "2026-12-01T10:00:04Z", senderId = "anh"),
+                message("e", "2026-12-01T10:00:05Z", senderId = "left"),
+            ),
+        )
+
+        assertEquals(
+            listOf("Anh", null, null, "Anh", ChatTimeline.FORMER_MEMBER),
+            ChatTimeline.senderLabels(items, ME, mapOf("anh" to "Anh")),
+        )
+        // A DM has no names: no labels.
+        assertEquals(List(5) { null }, ChatTimeline.senderLabels(items, ME, null))
+    }
+
     @Test fun eachMessageTypeMapsToItsContentAndUnknownTypesNeverCrash() {
         val snapshot = LocationSnapshotDto(12.5, 100.25, 15.0, "2026-12-01T08:59:00.000Z")
         val contents = ChatTimeline.merge(

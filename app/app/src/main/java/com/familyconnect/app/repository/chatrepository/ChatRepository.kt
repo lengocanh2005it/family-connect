@@ -15,6 +15,13 @@ interface ChatRepository {
     suspend fun members(familyId: String): ApiResult<List<FamilyMemberResponse>>
     suspend fun groupConversationId(familyId: String): ApiResult<String>
 
+    /**
+     * Display names by user id of the family whose group chat is [conversationId], or null when it is
+     * not the group chat of one of the caller's families (a DM). Members are cached per family: [members]
+     * refreshes the cache, and [refresh] refetches them here.
+     */
+    suspend fun groupMemberNames(conversationId: String, refresh: Boolean = false): ApiResult<Map<String, String>?>
+
     /** The caller's DMs in [familyId], newest first. */
     suspend fun directConversations(familyId: String): ApiResult<List<DirectConversationResponse>>
 

@@ -61,6 +61,24 @@ internal object ChatTimeline {
         return stored.values.sortedWith(serverOrder) + local
     }
 
+    const val FORMER_MEMBER = "Former member"
+
+    /**
+     * The sender name to show above each item of [items] (same order, oldest first), or null for none.
+     * Only in a group chat ([names] not null): above an incoming message whose previous message has
+     * another sender, so a run from one sender is labelled once. A sender no longer in [names] is a
+     * former member.
+     */
+    fun senderLabels(items: List<ChatItem>, myUserId: String, names: Map<String, String>?): List<String?> =
+        items.mapIndexed { index, item ->
+            val sender = item.senderId
+            when {
+                names == null || sender == null || sender == myUserId -> null
+                index > 0 && items[index - 1].senderId == sender -> null
+                else -> names[sender] ?: FORMER_MEMBER
+            }
+        }
+
     /** Drops the stored messages with these server ids (sync tombstones). Unknown ids are ignored. */
     fun remove(current: List<ChatItem>, serverIds: Set<String>): List<ChatItem> =
         if (serverIds.isEmpty()) current else current.filter { it.serverId == null || it.serverId !in serverIds }

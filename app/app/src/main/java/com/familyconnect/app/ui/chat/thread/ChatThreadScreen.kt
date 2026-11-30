@@ -73,10 +73,20 @@ private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, on
         contentPadding = PaddingValues(AppSpacing.regular),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
     ) {
-        items(state.messages.asReversed(), key = { "${it.senderId}:${it.clientMessageId}" }) { item ->
+        val rows = state.messages.zip(state.senderLabels).asReversed()
+        items(rows, key = { (item, _) -> "${item.senderId}:${item.clientMessageId}" }) { (item, senderLabel) ->
             // Unique: the server is idempotent on (sender, clientMessageId).
             val mine = item.senderId == state.myUserId
             Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.fillMaxWidth()) {
+                // Group chats only: who wrote the first bubble of each run.
+                if (senderLabel != null) {
+                    Text(
+                        senderLabel,
+                        Modifier.padding(start = AppSpacing.small, bottom = AppSpacing.small),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
                 ChatMessageBubble(ChatMessage(state.conversationId, item.content, mine), onOpenLocation)
                 when (item.status) {
                     DeliveryStatus.Sent -> Unit
