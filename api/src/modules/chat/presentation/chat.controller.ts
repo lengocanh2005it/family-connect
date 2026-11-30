@@ -4,7 +4,6 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  NotImplementedException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -27,6 +26,7 @@ import {
 } from "../application/chat.repository.js";
 import {
   GetGroupConversationUseCase,
+  ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
 import { ApiErrorResponses } from "./api-error-responses.js";
@@ -74,7 +74,8 @@ const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
 export class ChatController {
   constructor(
     private readonly getGroup: GetGroupConversationUseCase,
-    private readonly sendMessages: SendMessageUseCase
+    private readonly sendMessages: SendMessageUseCase,
+    private readonly listMessagesUseCase: ListMessagesUseCase
   ) {}
 
   /* GET /v1/families/:id/conversations/group */
@@ -144,11 +145,19 @@ export class ChatController {
     400: "VALIDATION_FAILED, also for a cursor the server did not issue.",
     404: NOT_FOUND,
   })
-  listMessages(
-    @Param("id", ParseUUIDPipe) _conversationId: string,
-    @Query() _query: ListMessagesQueryDto
-  ): MessagePageResponseDto {
-    // Paged history follows in the next stacked PR (W1-B5 part 2).
-    throw new NotImplementedException();
+  async listMessages(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) conversationId: string,
+    @Query() query: ListMessagesQueryDto
+  ): Promise<MessagePageResponseDto> {
+    const page = await this.listMessagesUseCase.execute(
+      req.userId,
+      conversationId,
+      query
+    );
+    return {
+      items: page.items.map(toMessageDto),
+      nextCursor: page.nextCursor,
+    };
   }
 }
