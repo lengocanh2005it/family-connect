@@ -50,6 +50,8 @@ await this.notifications.notify(
 - **Group chat collapse.** `GROUP_MESSAGES` keeps one unread row per recipient per conversation: each call adds 1 to `count`, sets the actor and keeps the latest `latest_at`. Reading the row (opening the chat, or marking it read in the Inbox) clears its `dedup_key`, so the next message starts a new row.
 - **Opening a chat.** When a member opens a conversation (group or DM), chat calls `conversationOpened(memberId, conversationId, transaction?)`. Every unread row whose entity or parent is that conversation becomes read.
 - **Deleted targets.** When you delete something that may have notifications (comment, moment, check-in, message, conversation), call `entityDeleted(id, transaction)`. It removes rows whose `entity_id` **or** `parent_id` is that id. Rows also go away with the family or the recipient (FK cascade).
+- **Realtime hint.** After the write commits (your transaction, if you passed one), each recipient whose row was created or collapsed gets `notification.created` with the row id on their profile room ([realtime hints](realtime-hints.md)). A dedup no-op sends nothing.
+- **Chat.** Chat calls `notify` inside the send transaction, so a failed write is retried with the message. Reading the first page of `GET /v1/conversations/{id}/messages` counts as opening the conversation.
 
 ## Table `notifications`
 

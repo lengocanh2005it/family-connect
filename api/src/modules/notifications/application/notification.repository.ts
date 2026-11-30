@@ -19,13 +19,16 @@ export type NotificationWrite = {
   collapse: boolean;
 };
 
+/** A row that was inserted or collapsed into; dedup no-ops are left out. */
+export type RecordedNotification = { id: string; recipientId: string };
+
 export abstract class NotificationRepository {
   // Writes only for active members of the family, never for the actor,
   // and at most one row per (recipient, dedupKey).
   abstract record(
     write: NotificationWrite,
     transaction?: TransactionContext
-  ): Promise<void>;
+  ): Promise<RecordedNotification[]>;
 
   abstract deleteForEntity(
     entityId: string,
