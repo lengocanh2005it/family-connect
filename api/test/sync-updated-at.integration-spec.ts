@@ -54,6 +54,7 @@ describe("Sync updated_at stamping (W3-B6)", () => {
         client_message_id: crypto.randomUUID(),
         body: "hi",
         // What Prisma sends when the API server's clock is an hour behind.
+        created_at: hourAgo(),
         updated_at: hourAgo(),
       },
     });
@@ -64,6 +65,7 @@ describe("Sync updated_at stamping (W3-B6)", () => {
     expect(message.updated_at.getTime()).toBeLessThanOrEqual(
       (await databaseNow()).getTime() + 1
     );
+    expect(message.created_at).toEqual(message.updated_at);
   });
 
   it("stamps a new membership with the database clock, whatever the API sends", async () => {
