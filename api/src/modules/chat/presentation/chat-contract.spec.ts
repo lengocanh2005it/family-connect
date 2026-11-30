@@ -71,6 +71,43 @@ describe("chat contract in Swagger", () => {
     expect(Object.keys(schema.properties).sort()).toEqual([
       "body",
       "clientMessageId",
+      "location",
+      "mediaId",
+      "type",
+    ]);
+  });
+
+  it("keeps old text clients valid: only clientMessageId is required", () => {
+    const schema = doc.components?.schemas?.SendMessageDto as {
+      required?: string[];
+      properties: Record<string, { enum?: string[]; default?: string }>;
+    };
+    expect(schema.required).toEqual(["clientMessageId"]);
+    expect(schema.properties.type).toMatchObject({
+      enum: ["TEXT", "LOCATION", "PHOTO"],
+      default: "TEXT",
+    });
+  });
+
+  it("returns the typed payload of every message", () => {
+    const message = doc.components?.schemas?.MessageResponseDto as {
+      required: string[];
+      properties: Record<string, { enum?: string[] }>;
+    };
+    const snapshot = doc.components?.schemas?.LocationSnapshotDto as {
+      required: string[];
+    };
+    expect(message.properties.type?.enum).toEqual([
+      "TEXT",
+      "LOCATION",
+      "PHOTO",
+    ]);
+    expect(message.required).toContain("location");
+    expect(snapshot.required.sort()).toEqual([
+      "accuracy",
+      "capturedAt",
+      "lat",
+      "lon",
     ]);
   });
 
