@@ -152,15 +152,16 @@ export class PrismaAuthRepository
   }
 
   async endSession(tokenHash: string) {
-    await this.transactions.run(async (context) => {
+    return this.transactions.run(async (context) => {
       const tx = context as unknown as Prisma.TransactionClient;
       const sessionId = await this.lockSession(tx, tokenHash);
-      if (!sessionId) return;
+      if (!sessionId) return null;
       const now = this.clock.now();
       await tx.authSession.updateMany({
         where: { id: sessionId, ended_at: null, expires_at: { gt: now } },
         data: { ended_at: now },
       });
+      return sessionId;
     }, sessionTransaction);
   }
 

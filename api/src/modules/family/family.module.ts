@@ -31,6 +31,6 @@ import { FamilyController } from "./presentation/family.controller.js";
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
     { provide: FamilyInviteRepository, useExisting: FamilyRepository },
   ],
-  exports: [FamilyAccessPolicy],
+  exports: [FamilyAccessPolicy, ListMyFamiliesUseCase],
 })
 export class FamilyModule {}
