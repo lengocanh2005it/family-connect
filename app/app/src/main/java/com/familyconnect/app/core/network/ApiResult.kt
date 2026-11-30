@@ -14,6 +14,8 @@ sealed interface ApiResult<out T> {
 sealed interface ApiError {
     data class Validation(val message: String?) : ApiError
     data object EmailAlreadyExists : ApiError
+    /** Unknown, expired, used or revoked Family Invite. The server does not say which. */
+    data object InviteUnavailable : ApiError
     data object Unauthorized : ApiError
     data object AppUpdateRequired : ApiError
     data object Network : ApiError
@@ -45,6 +47,7 @@ fun Json.apiError(status: Int, rawBody: String?): ApiError {
         status == 426 -> ApiError.AppUpdateRequired
         status == 400 && body?.code == "VALIDATION_FAILED" -> ApiError.Validation(body.message)
         status == 409 && body?.code == "EMAIL_ALREADY_EXISTS" -> ApiError.EmailAlreadyExists
+        status == 410 && body?.code == "INVITE_UNAVAILABLE" -> ApiError.InviteUnavailable
         else -> ApiError.Unexpected(status, body?.code)
     }
 }

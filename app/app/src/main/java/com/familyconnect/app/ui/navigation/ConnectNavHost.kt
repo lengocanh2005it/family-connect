@@ -24,6 +24,8 @@ import com.familyconnect.app.ui.family.connections.ConnectionOptionsScreen
 import com.familyconnect.app.ui.family.connections.ConnectionOptionsViewModel
 import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
+import com.familyconnect.app.ui.family.join.JoinFamilyScreen
+import com.familyconnect.app.ui.family.join.JoinFamilyViewModel
 import com.familyconnect.app.ui.family.qr.QRScreen
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
@@ -79,7 +81,7 @@ internal fun ConnectNavHost() {
             val vm: ConnectionOptionsViewModel = hiltViewModel()
             ConnectionOptionsScreen(vm, onBack = ::back, onCreateGroup = {
                 nav.navigate("create-group")
-            }, onScanQR = { nav.navigate("scan-qr") })
+            }, onScanQR = { nav.navigate("scan-qr") }, onJoinWithCode = { nav.navigate("join-family") })
         }
         composable("create-group") {
             val vm: CreateGroupViewModel = hiltViewModel()
@@ -96,6 +98,14 @@ internal fun ConnectNavHost() {
                     back()
                 },
             )
+        }
+        composable("join-family") {
+            val vm: JoinFamilyViewModel = hiltViewModel()
+            val toast = LocalAppToastState.current
+            JoinFamilyScreen(vm, onBack = ::back, onJoined = { family ->
+                toast.show("You're in ${family.name}.")
+                nav.popBackStack("map", inclusive = false)
+            })
         }
         composable("scan-qr") {
             QRScreen(onBack = ::back)
