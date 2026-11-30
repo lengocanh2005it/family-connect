@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
-import { requireEnv } from "../../infrastructure/config/require-env.js";
+import { requireSecret } from "../../infrastructure/config/require-env.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import {
   AccessTokenCodec,
@@ -31,7 +31,7 @@ import { OwnProfileController } from "./presentation/own-profile.controller.js";
   imports: [
     PrismaModule,
     JwtModule.registerAsync({
-      useFactory: () => ({ secret: requireEnv("JWT_SECRET") }),
+      useFactory: () => ({ secret: requireSecret("JWT_SECRET") }),
     }),
   ],
   controllers: [AuthController, OwnProfileController],
