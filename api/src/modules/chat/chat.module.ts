@@ -1,4 +1,6 @@
-import { Module } from "@nestjs/common";
+import { Module, OnModuleInit } from "@nestjs/common";
+import { AttachmentAccessRegistry } from "../media/application/attachment-access.js";
+import { ChatAttachmentAccess } from "./application/chat-attachment-access.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
@@ -38,6 +40,7 @@ import { ChatController } from "./presentation/chat.controller.js";
   controllers: [ChatController],
   providers: [
     ConversationAccessPolicy,
+    ChatAttachmentAccess,
     GetGroupConversationUseCase,
     SendMessageUseCase,
     ListMessagesUseCase,
@@ -51,4 +54,14 @@ import { ChatController } from "./presentation/chat.controller.js";
   ],
   exports: [ListMemberConversationsUseCase],
 })
-export class ChatModule {}
+export class ChatModule implements OnModuleInit {
+  constructor(
+    private readonly attachmentRegistry: AttachmentAccessRegistry,
+    private readonly chatAttachments: ChatAttachmentAccess
+  ) {}
+
+  // Media downloads of chat photos follow conversation membership (#42).
+  onModuleInit(): void {
+    this.attachmentRegistry.register(this.chatAttachments);
+  }
+}

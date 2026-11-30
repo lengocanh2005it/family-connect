@@ -74,6 +74,10 @@ class FakeChat extends ChatRepository {
     throw new Error("unused");
   }
 
+  listConversationsWithMedia(): Promise<string[]> {
+    throw new Error("unused");
+  }
+
   listDirectForUser(): Promise<DirectConversationRecord[]> {
     throw new Error("unused");
   }

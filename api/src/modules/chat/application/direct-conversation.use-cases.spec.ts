@@ -72,6 +72,10 @@ class FakeDirectChat extends ChatRepository {
     return Promise.resolve(found);
   }
 
+  listConversationsWithMedia(): Promise<string[]> {
+    throw new Error("unused");
+  }
+
   isActiveParticipant(conversationId: string, userId: string) {
     return Promise.resolve(
       this.participants.get(`${conversationId}:${userId}`) === false

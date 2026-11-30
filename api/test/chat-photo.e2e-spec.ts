@@ -33,14 +33,18 @@ describe("Photo messages (F18, W3-B4)", () => {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-  /** Alice and Bob share a family; Alice also owns a second one; Mallory has her own. */
+  /**
+   * Alice, Bob and Carol share a family; Alice also owns a second one;
+   * Mallory has her own.
+   */
   async function chatRoom() {
     const alice = await createUser(api.prisma, { displayName: "Alice" });
     const bob = await createUser(api.prisma, { displayName: "Bob" });
+    const carol = await createUser(api.prisma, { displayName: "Carol" });
     const mallory = await createUser(api.prisma, { displayName: "Mallory" });
     const family = await createFamily(api.prisma, {
       owner: alice,
-      members: [bob],
+      members: [bob, carol],
     });
     const aliceOther = await createFamily(api.prisma, { owner: alice });
     await createFamily(api.prisma, { owner: mallory });
@@ -50,10 +54,12 @@ describe("Photo messages (F18, W3-B4)", () => {
     ).json()) as { id: string };
     return {
       alice,
+      bob,
       family,
       aliceOther,
       aliceToken,
       bobToken: await loginAs(api.url, bob),
+      carolToken: await loginAs(api.url, carol),
       malloryToken: await loginAs(api.url, mallory),
       messages: `/conversations/${group.id}/messages`,
     };
@@ -135,5 +141,60 @@ describe("Photo messages (F18, W3-B4)", () => {
     );
     await expectOutsider404(await call(malloryToken, `/media/${mediaId}`));
     expect(await api.prisma.message.count()).toBe(1);
+  });
+
+  describe("a photo sent in a DM (#42: only conversation members read it)", () => {
+    async function dmPhoto() {
+      const room = await chatRoom();
+      const dm = (await (
+        await call(
+          room.aliceToken,
+          `/families/${room.family.id}/conversations/direct`,
+          { userId: room.bob.id }
+        )
+      ).json()) as { id: string };
+      const mediaId = await upload(room.aliceToken, room.family.id);
+      const sent = await call(
+        room.aliceToken,
+        `/conversations/${dm.id}/messages`,
+        photoMessage(mediaId)
+      );
+      expect(sent.status).toBe(201);
+      return { ...room, dm, mediaId };
+    }
+
+    it("lets both participants download it", async () => {
+      const { aliceToken, bobToken, mediaId } = await dmPhoto();
+
+      expect((await call(aliceToken, `/media/${mediaId}`)).status).toBe(200);
+      expect((await call(bobToken, `/media/${mediaId}`)).status).toBe(200);
+    });
+
+    it("hides it from a third family member who knows its id", async () => {
+      const { carolToken, mediaId } = await dmPhoto();
+
+      await expectOutsider404(await call(carolToken, `/media/${mediaId}`));
+    });
+
+    it("hides it from a participant who left the DM", async () => {
+      const { aliceToken, bob, bobToken, dm, mediaId } = await dmPhoto();
+      await api.prisma.conversationMember.update({
+        where: {
+          conversation_id_user_id: { conversation_id: dm.id, user_id: bob.id },
+        },
+        data: { left_at: new Date() },
+      });
+
+      await expectOutsider404(await call(bobToken, `/media/${mediaId}`));
+      expect((await call(aliceToken, `/media/${mediaId}`)).status).toBe(200);
+    });
+  });
+
+  it("keeps a photo attached to nothing for its uploader only", async () => {
+    const { family, aliceToken, bobToken } = await chatRoom();
+    const mediaId = await upload(aliceToken, family.id);
+
+    expect((await call(aliceToken, `/media/${mediaId}`)).status).toBe(200);
+    await expectOutsider404(await call(bobToken, `/media/${mediaId}`));
   });
 });

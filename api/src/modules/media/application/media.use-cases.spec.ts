@@ -11,6 +11,11 @@ import {
   FakeIdGenerator,
 } from "../../location/application/fakes.js";
 import { MAX_MEDIA_BYTES, type ImageMimeType } from "../domain/image-type.js";
+import {
+  AttachmentAccess,
+  AttachmentAccessRegistry,
+  type AttachmentVerdict,
+} from "./attachment-access.js";
 import { GetMediaUseCase } from "./get-media.use-case.js";
 import {
   CleanImage,
@@ -109,8 +114,9 @@ function setup() {
     sanitizer,
     new FakeIdGenerator()
   );
-  const get = new GetMediaUseCase(policy, media, storage);
-  return { media, storage, sanitizer, upload, get };
+  const registry = new AttachmentAccessRegistry();
+  const get = new GetMediaUseCase(policy, media, storage, registry);
+  return { media, storage, sanitizer, upload, get, registry };
 }
 
 describe("UploadMediaUseCase", () => {
@@ -192,37 +198,76 @@ describe("UploadMediaUseCase", () => {
   });
 });
 
+/** An attaching module that answers the same verdict for every reader but [except]. */
+class FixedAccess extends AttachmentAccess {
+  constructor(
+    private readonly verdict: AttachmentVerdict,
+    private readonly except?: { userId: string; verdict: AttachmentVerdict }
+  ) {
+    super();
+  }
+
+  canRead(_mediaId: string, userId: string) {
+    return Promise.resolve(
+      this.except?.userId === userId ? this.except.verdict : this.verdict
+    );
+  }
+}
+
 describe("GetMediaUseCase", () => {
-  it("streams the photo to any active member of its family", async () => {
-    const { upload, get } = setup();
-    const { id } = await upload.execute({
+  async function uploaded(ctx: ReturnType<typeof setup>) {
+    return ctx.upload.execute({
       callerId: ALICE,
       familyId: FAMILY,
       readFile: async () => JPEG,
     });
+  }
 
-    const download = await get.execute(BOB, id);
+  it("streams an unattached photo to its uploader only", async () => {
+    const ctx = setup();
+    const { id } = await uploaded(ctx);
+
+    const download = await ctx.get.execute(ALICE, id);
 
     expect(download.mimeType).toBe("image/jpeg");
     expect(download.sizeBytes).toBe(CLEAN.byteLength);
     expect(await readAll(download.content)).toEqual(Buffer.from(CLEAN));
+    await expect(ctx.get.execute(BOB, id)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+  });
+
+  it("lets the attaching module decide once the photo is attached", async () => {
+    const ctx = setup();
+    const { id } = await uploaded(ctx);
+    ctx.registry.register(new FixedAccess("NOT_ATTACHED"));
+    ctx.registry.register(
+      new FixedAccess("DENIED", { userId: BOB, verdict: "ALLOWED" })
+    );
+
+    await expect(ctx.get.execute(BOB, id)).resolves.toMatchObject({
+      mimeType: "image/jpeg",
+    });
+    // Attached somewhere Alice may not look: not even the uploader.
+    await expect(ctx.get.execute(ALICE, id)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
   });
 
   it("returns 404 to an outsider, an unknown id and a missing file alike", async () => {
-    const { upload, get, storage } = setup();
-    const { id, storageKey } = await upload.execute({
-      callerId: ALICE,
-      familyId: FAMILY,
-      readFile: async () => JPEG,
-    });
+    const ctx = setup();
+    const { id, storageKey } = await uploaded(ctx);
+    ctx.registry.register(new FixedAccess("ALLOWED"));
 
-    await expect(get.execute(OUTSIDER, id)).rejects.toBeInstanceOf(
+    await expect(ctx.get.execute(OUTSIDER, id)).rejects.toBeInstanceOf(
       NotFoundError
     );
-    await expect(get.execute(ALICE, "nope")).rejects.toBeInstanceOf(
+    await expect(ctx.get.execute(ALICE, "nope")).rejects.toBeInstanceOf(
       NotFoundError
     );
-    await storage.remove(storageKey);
-    await expect(get.execute(ALICE, id)).rejects.toBeInstanceOf(NotFoundError);
+    await ctx.storage.remove(storageKey);
+    await expect(ctx.get.execute(ALICE, id)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
   });
 });

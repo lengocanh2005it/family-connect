@@ -192,6 +192,15 @@ export class PrismaChatRepository
     return toConversation(row);
   }
 
+  async listConversationsWithMedia(mediaId: string): Promise<string[]> {
+    const rows = await this.prisma.message.findMany({
+      where: { type: "PHOTO", attachment_path: mediaId, deleted_at: null },
+      select: { conversation_id: true },
+      distinct: ["conversation_id"],
+    });
+    return rows.map((row) => row.conversation_id);
+  }
+
   async isActiveParticipant(
     conversationId: string,
     userId: string
