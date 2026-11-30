@@ -36,3 +36,5 @@ Use WebSocket hints as planned (W2-B2, W3-B3). The polling fallback is not neede
 ## Hint contract
 
 The connection, close codes and hint payloads the Android client codes against are in [`docs/contracts/realtime-hints.md`](../contracts/realtime-hints.md) (W2-B2, W3-B3).
+
+W2-B2 replaced the spike's `echo` with this contract: a socket joins its rooms on connect, receives `{"event":"ready"}`, and then only id-only hints. Other modules publish through the `HintPublisher` port; revocation calls `FamilyRoomEviction`.
