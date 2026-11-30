@@ -247,6 +247,7 @@ model Message {
   /// Coordinate/time snapshot for LOCATION (F18), never a live share.
   location_snapshot Json?
   /// Millisecond precision so a cursor built from a JS Date matches exactly.
+  /// Stamped by a database trigger (database clock) on insert.
   created_at        DateTime     @default(now()) @db.Timestamptz(3)
   deleted_at        DateTime?    @db.Timestamptz(6)
   /// Sync cursor key (W3-B6), stamped by a database trigger (database clock)

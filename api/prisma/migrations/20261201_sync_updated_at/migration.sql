@@ -38,8 +38,21 @@ CREATE TRIGGER "family_members_sync_touch"
 BEFORE INSERT OR UPDATE ON "family_members"
 FOR EACH ROW EXECUTE FUNCTION "sync_touch_updated_at"();
 
-CREATE TRIGGER "messages_sync_touch" BEFORE INSERT OR UPDATE ON "messages"
+CREATE TRIGGER "messages_sync_touch" BEFORE UPDATE ON "messages"
 FOR EACH ROW EXECUTE FUNCTION "sync_touch_updated_at"();
+
+-- A new message is stamped once by the database clock: created_at orders the
+-- history and updated_at starts equal to it, whatever the writer sends.
+CREATE FUNCTION "messages_stamp_insert"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW."created_at" := date_trunc('milliseconds', clock_timestamp());
+  NEW."updated_at" := NEW."created_at";
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER "messages_stamp_insert" BEFORE INSERT ON "messages"
+FOR EACH ROW EXECUTE FUNCTION "messages_stamp_insert"();
 
 -- A member's display name comes from the profile, so a rename touches every
 -- membership of that profile.
