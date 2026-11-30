@@ -2,91 +2,128 @@ package com.familyconnect.app.ui.messages
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
-import com.familyconnect.app.testing.nextTestText
-import kotlin.random.Random
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.DirectConversationResponse
+import com.familyconnect.app.dto.FamilyMemberResponse
+import com.familyconnect.app.dto.MyFamilyResponse
+import com.familyconnect.app.testing.FakeChatRepository
+import com.familyconnect.app.testing.ME
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MessagesViewModelTest {
-    @Test
-    fun categoryEmitsChangesAndKeepsGroupsSeparateFromPeople() = runTest {
-        val vm = MessagesViewModel(SavedStateHandle())
-        val groupIds = vm.conversations.map { it.id }.toSet()
-        assertTrue(groupIds.isNotEmpty())
-        assertTrue(vm.conversations.all { it.isGroup })
-        vm.groups.test {
-            assertTrue(awaitItem())
-            vm.selectGroups(false)
-            assertFalse(awaitItem())
-            assertTrue(vm.conversations.isNotEmpty())
-            assertTrue(vm.conversations.none { it.isGroup || it.id in groupIds })
-            vm.selectGroups(false)
-            expectNoEvents()
-            vm.selectGroups(true)
-            assertTrue(awaitItem())
-            assertEquals(groupIds, vm.conversations.map { it.id }.toSet())
+    private val dispatcher = StandardTestDispatcher()
+    @get:Rule val mainDispatcherRule = object : TestWatcher() {
+        override fun starting(description: Description) { Dispatchers.setMain(dispatcher) }
+        override fun finished(description: Description) { Dispatchers.resetMain() }
+    }
+
+    private val home = MyFamilyResponse("family-1", "Home", "OWNER")
+    private val grandma = MyFamilyResponse("family-2", "Grandma's", "MEMBER")
+
+    private fun member(id: String, name: String) = FamilyMemberResponse(id, name, "MEMBER")
+    private fun dm(id: String, peer: String) = DirectConversationResponse(id, "family-1", "DIRECT", "2026-12-01T10:00:00Z", peer)
+
+    private fun repository() = FakeChatRepository().apply {
+        familyList = ApiResult.Success(listOf(home, grandma))
+        memberList = { listOf(member(ME, "Me"), member("mom", "Mom"), member("dad", "Dad")).let { ApiResult.Success(it) } }
+        directList = { ApiResult.Success(listOf(dm("dm-mom", "mom"), dm("dm-gone", "left"))) }
+    }
+
+    private fun MessagesViewModel.loaded(): MessagesUiState.Ready { load(); dispatcher.scheduler.runCurrent(); return state.value as MessagesUiState.Ready }
+
+    @Test fun showsTheFirstFamilyGroupThenDmsThenMembersWithoutADm() = runTest(dispatcher) {
+        val vm = MessagesViewModel(SavedStateHandle(), repository())
+        vm.state.test {
+            assertEquals(MessagesUiState.Loading, awaitItem())
+            vm.load()
+            val ready = awaitItem() as MessagesUiState.Ready
+            assertEquals(home.id, ready.family.id)
+            assertEquals(2, ready.families.size)
+            assertEquals("group-family-1", ready.groupConversationId)
+            assertEquals(listOf(DirectRow("dm-mom", "Mom"), DirectRow("dm-gone", "Former member")), ready.directs)
+            assertEquals(listOf(MemberRow("dad", "Dad")), ready.members)
         }
     }
 
-    @Test
-    fun randomCaseInsensitiveSubstringsKeepTheMatchingConversation() {
-        val random = Random(1203)
-        val vm = MessagesViewModel(SavedStateHandle())
-        for (groups in listOf(true, false)) {
-            vm.selectGroups(groups)
-            vm.updateQuery("")
-            val candidates = vm.conversations
-            assertTrue(candidates.isNotEmpty())
-            repeat(40) { iteration ->
-                val target = candidates[random.nextInt(candidates.size)]
-                val start = random.nextInt(target.name.length)
-                val end = random.nextInt(start + 1, target.name.length + 1)
-                val query = target.name.substring(start, end).map {
-                    if (random.nextBoolean()) it.uppercaseChar() else it.lowercaseChar()
-                }.joinToString("")
-                vm.updateQuery(query)
-                assertTrue("seed=1203 iteration=$iteration query=$query", vm.conversations.any { it.id == target.id })
-                assertTrue(vm.conversations.all { it.isGroup == groups })
-            }
-        }
+    @Test fun noFamilyShowsTheEmptyState() = runTest(dispatcher) {
+        val vm = MessagesViewModel(SavedStateHandle(), FakeChatRepository())
+        vm.load()
+        runCurrent()
+        assertEquals(MessagesUiState.NoFamily, vm.state.value)
     }
 
-    @Test
-    fun unmatchedQueryEmitsEmptyResultsAndClearingRestoresThem() = runTest {
-        val vm = MessagesViewModel(SavedStateHandle())
-        val originalIds = vm.conversations.map { it.id }
-        val random = Random(1204)
-        vm.query.test {
-            assertEquals("", awaitItem())
-            repeat(20) { index ->
-                val query = "unmatched-$index-${random.nextTestText(20)}"
-                vm.updateQuery(query)
-                assertEquals(query, awaitItem())
-                assertTrue(vm.conversations.isEmpty())
-            }
-            vm.updateQuery("")
-            assertEquals("", awaitItem())
-            assertEquals(originalIds, vm.conversations.map { it.id })
-        }
+    @Test fun anyFailedCallFailsTheLoadAndCanBeRetried() = runTest(dispatcher) {
+        val repository = repository().apply { directList = { ApiResult.Failure(ApiError.Network) } }
+        val vm = MessagesViewModel(SavedStateHandle(), repository)
+        vm.load()
+        runCurrent()
+        assertEquals(MessagesUiState.Failed(ApiError.Network), vm.state.value)
+        repository.directList = { ApiResult.Success(emptyList()) }
+        vm.load()
+        runCurrent()
+        assertEquals(emptyList<DirectRow>(), (vm.state.value as MessagesUiState.Ready).directs)
     }
 
-    @Test
-    fun recreationKeepsFiltersAndFreshInstanceStartsWithDefaults() {
+    @Test fun selectingAFamilyLoadsItsChatsAndIsRemembered() = runTest(dispatcher) {
         val state = SavedStateHandle()
-        val vm = MessagesViewModel(state)
-        vm.selectGroups(false)
-        val target = vm.conversations.last()
-        vm.updateQuery(target.name)
+        val vm = MessagesViewModel(state, repository())
+        vm.loaded()
+        vm.selectFamily(grandma.id)
+        runCurrent()
+        assertEquals("group-family-2", (vm.state.value as MessagesUiState.Ready).groupConversationId)
+        assertEquals(grandma.id, MessagesViewModel(state, repository()).loaded().family.id)
+    }
 
-        val restored = MessagesViewModel(state)
-        assertFalse(restored.groups.value)
-        assertEquals(target.name, restored.query.value)
-        assertEquals(listOf(target.id), restored.conversations.map { it.id })
-        val fresh = MessagesViewModel(SavedStateHandle())
-        assertTrue(fresh.groups.value)
-        assertEquals("", fresh.query.value)
+    @Test fun openingTheGroupOrADmEmitsItsConversation() = runTest(dispatcher) {
+        val vm = MessagesViewModel(SavedStateHandle(), repository())
+        val ready = vm.loaded()
+        vm.openChat.test {
+            vm.openGroup()
+            assertEquals(OpenChat("group-family-1", "Home"), awaitItem())
+            vm.openDirect(ready.directs.first())
+            assertEquals(OpenChat("dm-mom", "Mom"), awaitItem())
+        }
+    }
+
+    @Test fun startingADmGetsOrCreatesItOnceThenOpensIt() = runTest(dispatcher) {
+        val response = CompletableDeferred<ApiResult<String>>()
+        val repository = repository().apply { openDirect = { _, _ -> response.await() } }
+        val vm = MessagesViewModel(SavedStateHandle(), repository)
+        val dad = vm.loaded().members.single()
+        vm.openChat.test {
+            vm.startDirect(dad)
+            vm.startDirect(dad)
+            runCurrent()
+            assertEquals(true, (vm.state.value as MessagesUiState.Ready).opening)
+            response.complete(ApiResult.Success("dm-dad"))
+            assertEquals(OpenChat("dm-dad", "Dad"), awaitItem())
+        }
+        assertEquals(listOf("family-1" to "dad"), repository.opened)
+        assertEquals(false, (vm.state.value as MessagesUiState.Ready).opening)
+    }
+
+    @Test fun aFailedDmStartShowsAnError() = runTest(dispatcher) {
+        val repository = repository().apply { openDirect = { _, _ -> ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) } }
+        val vm = MessagesViewModel(SavedStateHandle(), repository)
+        val dad = vm.loaded().members.single()
+        vm.startDirect(dad)
+        runCurrent()
+        val ready = vm.state.value as MessagesUiState.Ready
+        assertEquals(true, ready.openFailed)
+        assertEquals(false, ready.opening)
     }
 }

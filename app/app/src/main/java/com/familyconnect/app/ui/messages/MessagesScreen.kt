@@ -3,17 +3,21 @@ package com.familyconnect.app.ui.messages
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.composables.icons.lucide.*
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.messages.components.MessageList
-import com.familyconnect.app.model.Conversation
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onAdd: () -> Unit, onChat: (Conversation) -> Unit) {
-    val groups by vm.groups.collectAsStateWithLifecycle()
-    val query by vm.query.collectAsStateWithLifecycle()
+internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onCreateOrJoin: () -> Unit, onChat: (OpenChat) -> Unit) {
+    val state by vm.state.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var isClosing by remember { mutableStateOf(false) }
@@ -31,18 +35,40 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onAdd:
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        MessageList(
-            conversations = vm.conversations,
-            groups = groups,
-            query = query,
-            onGroupsChange = vm::selectGroups,
-            onQueryChange = vm::updateQuery,
-            onAdd = { closeAndContinue(onAdd) },
-            onChat = { conversation -> closeAndContinue { onChat(conversation) } },
-        )
+    LaunchedEffect(vm) { vm.load() }
+    LaunchedEffect(vm) { vm.openChat.collect { chat -> closeAndContinue { onChat(chat) } } }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
+            Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            when (val current = state) {
+                MessagesUiState.Loading -> Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                is MessagesUiState.Failed -> Notice(current.error.messagesText(), "Try again", vm::load)
+                MessagesUiState.NoFamily -> Notice(
+                    "Chat opens once you are in a family. Create one or join with an invite.",
+                    "Create or join a family",
+                ) { closeAndContinue(onCreateOrJoin) }
+                is MessagesUiState.Ready -> MessageList(current, vm::selectFamily, vm::openGroup, vm::openDirect, vm::startDirect)
+            }
+        }
     }
+}
+
+@Composable
+private fun Notice(text: String, action: String, onAction: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = AppSpacing.large),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+        AppButton(action, onAction)
+    }
+}
+
+private fun ApiError.messagesText(): String = when (this) {
+    ApiError.Network -> "Cannot reach the server. Check your connection and try again."
+    else -> "Unable to load your conversations."
 }
