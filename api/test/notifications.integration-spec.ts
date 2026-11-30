@@ -3,6 +3,7 @@ import { PrismaTransactionRunner } from "../src/infrastructure/prisma/prisma-tra
 import { NotificationService } from "../src/modules/notifications/application/notification.service.js";
 import { PrismaNotificationInboxRepository } from "../src/modules/notifications/infrastructure/prisma-notification-inbox.repository.js";
 import { PrismaNotificationRepository } from "../src/modules/notifications/infrastructure/prisma-notification.repository.js";
+import { RealtimeHub } from "../src/modules/realtime/application/realtime-hub.js";
 import { SystemClock } from "../src/shared/clock.js";
 
 describe("NotificationPort with PostgreSQL", () => {
@@ -10,7 +11,9 @@ describe("NotificationPort with PostgreSQL", () => {
   const port = new NotificationService(
     new PrismaNotificationRepository(prisma),
     new PrismaNotificationInboxRepository(prisma),
-    new SystemClock()
+    new SystemClock(),
+    new PrismaTransactionRunner(prisma),
+    new RealtimeHub()
   );
   const ids = {
     family: crypto.randomUUID(),

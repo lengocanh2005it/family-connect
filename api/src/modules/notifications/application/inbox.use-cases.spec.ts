@@ -8,6 +8,7 @@ import {
 } from "./inbox.use-cases.js";
 import type { NotifyCommand } from "./notification.port.js";
 import { NotificationService } from "./notification.service.js";
+import { RealtimeHub } from "../../realtime/application/realtime-hub.js";
 
 const family = "family";
 
@@ -17,7 +18,13 @@ function setup() {
   repository.displayNames.set("bao", "Bảo");
   const clock = new FixedClock();
   const tick = () => (clock.current = new Date(clock.current.getTime() + 1000));
-  const port = new NotificationService(repository, repository, clock);
+  const port = new NotificationService(
+    repository,
+    repository,
+    clock,
+    { run: (work) => work({}), afterCommit: (_t, callback) => callback() },
+    new RealtimeHub()
+  );
   return {
     repository,
     tick,

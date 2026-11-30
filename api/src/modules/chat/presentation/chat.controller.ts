@@ -164,7 +164,7 @@ export class ChatController {
   @ApiOperation({
     summary: "Send a text message",
     description:
-      "Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A WebSocket hint tells other members to refetch.",
+      "Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A new message (not a retry) sends the `message.created` hint to every socket in the conversation, the sender's included, and `notification.created` to each member whose inbox changed: one collapsed GROUP_MESSAGES row per member for the group chat, DM_RECEIVED for the other participant of a direct conversation.",
   })
   @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
   @ApiCreatedResponse({
@@ -196,7 +196,7 @@ export class ChatController {
   @ApiOperation({
     summary: "List message history",
     description:
-      "Newest first, ordered by createdAt then id. Follow nextCursor for older messages.",
+      "Newest first, ordered by createdAt then id. Follow nextCursor for older messages. Reading the first page (no cursor) opens the conversation: the caller's inbox rows for it become read, and the next group message starts a new row.",
   })
   @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
   @ApiOkResponse({ type: MessagePageResponseDto })

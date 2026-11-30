@@ -14,6 +14,7 @@ import {
   MessagePosition,
   MessageRecord,
   NewTextMessage,
+  StoredMessage,
 } from "./chat.repository.js";
 import {
   ClientMessageIdReusedError,
@@ -22,6 +23,7 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "./chat.use-cases.js";
+import { fakeChatPorts } from "./fake-ports.js";
 
 class FakeFamilies extends FamilyRepository {
   readonly active = new Set<string>();
@@ -72,16 +74,25 @@ class FakeChat extends ChatRepository {
     throw new Error("unused");
   }
 
+  listParticipantIds(): Promise<string[]> {
+    throw new Error("unused");
+  }
+
+  listForMember(): Promise<ConversationRecord[]> {
+    throw new Error("unused");
+  }
+
   findConversation(id: string): Promise<ConversationRecord | null> {
     return Promise.resolve(this.conversations.find((c) => c.id === id) ?? null);
   }
 
-  insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
+  insertMessageOnce(message: NewTextMessage): Promise<StoredMessage> {
     let stored = this.messages.find(
       (m) =>
         m.senderId === message.senderId &&
         m.clientMessageId === message.clientMessageId
     );
+    const created = !stored;
     if (!stored) {
       this.tick += 1;
       stored = {
@@ -93,7 +104,7 @@ class FakeChat extends ChatRepository {
       };
       this.messages.push(stored);
     }
-    return Promise.resolve(stored);
+    return Promise.resolve({ message: stored, created });
   }
 
   listMessages(
@@ -123,12 +134,20 @@ function setup() {
   const chat = new FakeChat();
   const policy = new FamilyAccessPolicy(families);
   const access = new ConversationAccessPolicy(chat, policy);
+  const ports = fakeChatPorts();
   return {
     families,
     chat,
-    getGroup: new GetGroupConversationUseCase(chat, policy),
-    send: new SendMessageUseCase(chat, access),
-    list: new ListMessagesUseCase(chat, access),
+    ports,
+    getGroup: new GetGroupConversationUseCase(chat, policy, ports.rooms),
+    send: new SendMessageUseCase(
+      chat,
+      access,
+      ports.transactions,
+      ports.notifications,
+      ports.hints
+    ),
+    list: new ListMessagesUseCase(chat, access, ports.notifications),
   };
 }
 
@@ -144,12 +163,23 @@ describe("GetGroupConversationUseCase", () => {
   });
 
   it("hides the family from an outsider and creates nothing", async () => {
-    const { getGroup, chat } = setup();
+    const { getGroup, chat, ports } = setup();
 
     await expect(getGroup.execute(OUTSIDER, FAMILY)).rejects.toBeInstanceOf(
       NotFoundError
     );
     expect(chat.conversations).toHaveLength(0);
+    expect(ports.joined).toEqual([]);
+  });
+
+  it("puts the family's connected sockets in the group room", async () => {
+    const { getGroup, ports } = setup();
+
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    expect(ports.joined).toEqual([
+      { conversationId: group.id, familyId: FAMILY, profileIds: undefined },
+    ]);
   });
 });
 
@@ -235,6 +265,63 @@ describe("SendMessageUseCase", () => {
 
     await expect(send(useCase, group.id)).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it("hints the conversation room with ids only after the message is stored", async () => {
+    const { getGroup, send: useCase, ports } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    const message = await send(useCase, group.id);
+
+    expect(ports.published).toEqual([
+      {
+        conversationId: group.id,
+        hint: {
+          type: "message.created",
+          familyId: FAMILY,
+          conversationId: group.id,
+          messageId: message.id,
+          occurredAt: message.createdAt,
+        },
+      },
+    ]);
+  });
+
+  it("adds the message to the family's collapsed GROUP_MESSAGES row", async () => {
+    const { getGroup, send: useCase, ports } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    const message = await send(useCase, group.id);
+
+    expect(ports.notified).toEqual([
+      {
+        type: "GROUP_MESSAGES",
+        familyId: FAMILY,
+        actorId: ALICE,
+        entityId: group.id,
+        occurredAt: message.createdAt,
+      },
+    ]);
+  });
+
+  it("neither hints nor notifies again on an idempotent replay", async () => {
+    const { getGroup, send: useCase, ports } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    await send(useCase, group.id);
+    await send(useCase, group.id);
+
+    expect(ports.published).toHaveLength(1);
+    expect(ports.notified).toHaveLength(1);
+  });
+
+  it("does not hint when the transaction fails", async () => {
+    const { getGroup, send: useCase, ports } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+    ports.failNotifications();
+
+    await expect(send(useCase, group.id)).rejects.toThrow("notify failed");
+    expect(ports.published).toEqual([]);
+  });
 });
 
 describe("ListMessagesUseCase", () => {
@@ -291,11 +378,23 @@ describe("ListMessagesUseCase", () => {
     }
   );
 
-  it("hides the history from an outsider", async () => {
-    const { list, group } = await withMessages(1);
+  it("hides the history from an outsider and opens nothing", async () => {
+    const { list, group, ports } = await withMessages(1);
 
     await expect(list.execute(OUTSIDER, group.id, {})).rejects.toBeInstanceOf(
       NotFoundError
     );
+    expect(ports.opened).toEqual([]);
+  });
+
+  it("marks the conversation opened when the first page is read, not older pages", async () => {
+    const { list, group, ports } = await withMessages(3);
+
+    const first = await list.execute(ALICE, group.id, { limit: 2 });
+    await list.execute(ALICE, group.id, { cursor: first.nextCursor! });
+
+    expect(ports.opened).toEqual([
+      { recipientId: ALICE, conversationId: group.id },
+    ]);
   });
 });

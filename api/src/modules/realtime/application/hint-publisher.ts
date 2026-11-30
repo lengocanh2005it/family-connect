@@ -22,3 +22,17 @@ export abstract class SessionDisconnector {
 export abstract class FamilyRoomEviction {
   abstract evictFromFamily(profileId: string, familyId: string): void;
 }
+
+/**
+ * Port for chat: call when a conversation is created or reopened, so sockets that
+ * connected earlier hear it without reconnecting. Only sockets already in the
+ * family room join, so an evicted or outside profile never does.
+ */
+export abstract class ConversationRooms {
+  /** Omit `profileIds` for the group chat (every active member of the family). */
+  abstract joinConversation(
+    conversationId: string,
+    familyId: string,
+    profileIds?: readonly string[]
+  ): void;
+}

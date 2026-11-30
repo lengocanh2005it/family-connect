@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 import {
+  ConversationRooms,
   FamilyRoomEviction,
   HintPublisher,
   SessionDisconnector,
@@ -7,21 +8,23 @@ import {
 import { RealtimeHub } from "./application/realtime-hub.js";
 
 /**
- * Global so any module can inject `HintPublisher`, `FamilyRoomEviction` or
- * `SessionDisconnector` without importing `RealtimeModule`, which imports
- * `FamilyModule` (that would be a cycle once revocation in the family module
- * calls `FamilyRoomEviction`).
+ * Global so any module can inject `HintPublisher`, `ConversationRooms`,
+ * `FamilyRoomEviction` or `SessionDisconnector` without importing
+ * `RealtimeModule`, which imports `FamilyModule` and `ChatModule` (a cycle,
+ * since chat publishes hints and family revocation calls `FamilyRoomEviction`).
  */
 @Global()
 @Module({
   providers: [
     RealtimeHub,
+    { provide: ConversationRooms, useExisting: RealtimeHub },
     { provide: HintPublisher, useExisting: RealtimeHub },
     { provide: FamilyRoomEviction, useExisting: RealtimeHub },
     { provide: SessionDisconnector, useExisting: RealtimeHub },
   ],
   exports: [
     RealtimeHub,
+    ConversationRooms,
     HintPublisher,
     FamilyRoomEviction,
     SessionDisconnector,

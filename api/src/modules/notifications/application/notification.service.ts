@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
-import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import {
+  TransactionRunner,
+  type TransactionContext,
+} from "../../../shared/transaction-runner.js";
+import { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import {
   ENTITY_TYPE_BY_EVENT,
   NotificationPort,
@@ -20,7 +24,9 @@ export class NotificationService extends NotificationPort {
   constructor(
     private readonly notifications: NotificationRepository,
     private readonly inbox: NotificationInboxRepository,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly transactions: TransactionRunner,
+    private readonly hints: HintPublisher
   ) {
     super();
   }
@@ -35,7 +41,8 @@ export class NotificationService extends NotificationPort {
         )
       : null;
     if (recipientIds?.length === 0) return;
-    await this.notifications.record(
+    const occurredAt = command.occurredAt ?? this.clock.now();
+    const recorded = await this.notifications.record(
       {
         familyId: command.familyId,
         actorId: command.actorId,
@@ -44,12 +51,22 @@ export class NotificationService extends NotificationPort {
         entityId: command.entityId,
         parentId: command.parentId ?? null,
         recipientIds,
-        latestAt: command.occurredAt ?? this.clock.now(),
+        latestAt: occurredAt,
         dedupKey: dedupKey(command.type, command.entityId),
         collapse: command.type === "GROUP_MESSAGES",
       },
       transaction
     );
+    // Ids only, and only once the rows are visible to the refetch.
+    this.transactions.afterCommit(transaction, () => {
+      for (const { id, recipientId } of recorded) {
+        this.hints.publishToProfiles([recipientId], {
+          type: "notification.created",
+          notificationId: id,
+          occurredAt,
+        });
+      }
+    });
   }
 
   conversationOpened(
