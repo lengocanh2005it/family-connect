@@ -14,7 +14,7 @@ import {
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 import { handshakeStatus } from "./ws-handshake.js";
 
-const SECRET = "e2e-secret-not-real";
+const SECRET = "e2e-secret-not-real-at-least-32-bytes";
 const at = new Date("2026-12-02T08:30:00.000Z");
 
 type Frame = { event: string; data?: Record<string, string> };
