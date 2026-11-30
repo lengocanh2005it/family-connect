@@ -1,0 +1,39 @@
+import { Module, OnModuleInit } from "@nestjs/common";
+import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
+import { AuthModule } from "../auth/auth.module.js";
+import { FamilyModule } from "../family/family.module.js";
+import { AttachmentAccessRegistry } from "../media/application/attachment-access.js";
+import { MediaModule } from "../media/media.module.js";
+import { CreateMomentUseCase } from "./application/create-moment.use-case.js";
+import { MomentAttachmentAccess } from "./application/moment-attachment-access.js";
+import { MomentRepository } from "./application/moment.repository.js";
+import { PhotoOwnership } from "./application/photo-ownership.port.js";
+import { MediaModulePhotos } from "./infrastructure/media-module-photos.js";
+import { PrismaMomentRepository } from "./infrastructure/prisma-moment.repository.js";
+import { MomentsController } from "./presentation/moments.controller.js";
+
+/**
+ * Moments composition root (F11–F14). Membership comes from FamilyModule's
+ * FamilyAccessPolicy; photos come from MediaModule through ports.
+ */
+@Module({
+  imports: [AuthModule, FamilyModule, MediaModule, PrismaModule],
+  controllers: [MomentsController],
+  providers: [
+    CreateMomentUseCase,
+    MomentAttachmentAccess,
+    { provide: MomentRepository, useClass: PrismaMomentRepository },
+    { provide: PhotoOwnership, useClass: MediaModulePhotos },
+  ],
+})
+export class MomentsModule implements OnModuleInit {
+  constructor(
+    private readonly attachmentRegistry: AttachmentAccessRegistry,
+    private readonly momentAttachments: MomentAttachmentAccess
+  ) {}
+
+  // A moment's photos are readable by its family's active members (F11).
+  onModuleInit(): void {
+    this.attachmentRegistry.register(this.momentAttachments);
+  }
+}
