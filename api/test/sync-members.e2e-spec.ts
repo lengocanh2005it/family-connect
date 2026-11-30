@@ -46,8 +46,22 @@ describe("Member sync (W3-B6, F21)", () => {
 
   it("pages one member at a time through rows written at the same instant", async () => {
     const { sync, family } = client;
-    // createFamily inserts all memberships in one transaction: equal updated_at.
     const { alice, bob, carol, home, aliceToken } = await family();
+    // The insert trigger stamps each row with its own clock_timestamp(), so
+    // tie them with one UPDATE to a shared time later than every row (a value
+    // that differs from each row's own, so the trigger keeps it).
+    await api.prisma.$executeRaw`
+      UPDATE family_members
+      SET updated_at = (
+        SELECT max(updated_at) + interval '1 millisecond'
+        FROM family_members WHERE family_id = ${home.id}::uuid
+      )
+      WHERE family_id = ${home.id}::uuid`;
+    const stamps = await api.prisma.familyMember.findMany({
+      where: { family_id: home.id },
+      select: { updated_at: true },
+    });
+    expect(new Set(stamps.map((m) => m.updated_at.getTime())).size).toBe(1);
 
     const seen: string[] = [];
     let since: string | undefined;
