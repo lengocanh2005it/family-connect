@@ -1,12 +1,12 @@
 # Slides: Testing, Results, Limits and Future Work
 
 > Content for W5-B4 (issue #67). Author: Văn Bảo. Source chapters: `docs/report/testing-and-results.md` and `docs/report/limits-and-future-work.md` (W5-B2, PR #147).
-> Placeholders `TBD (W4-B2 / W5-B1 device run)` are filled from the real-device runs. Items marked `<!-- VERIFY -->` are re-checked before the rehearsal.
+> Placeholders `TBD (W4-B2 / W5-B1 device run)` are filled from the real-device runs. Automated numbers are from CI on 30 Nov 2026 (testing chapter, Section 3.1) and are replaced by the final `main` run. `<!-- PENDING: … -->` marks what waits for a device run or for work that is not done yet.
 
 ## Where this part sits in the defense
 
-- It follows the live demo (SRS Section 14, steps 1–10). Step 10 (an account from another family is rejected) leads straight into slide 2. <!-- VERIFY: final deck order with W5-H3, W5-N2, W5-T4 -->
-- Section 14 sets no time budget per part. Proposed: about **5 minutes** for these 6 slides (about 50 seconds each). <!-- VERIFY: agree the time split at the rehearsal -->
+- It follows the live demo (SRS Section 14, steps 1–10). Step 10 (an account from another family is rejected) leads straight into slide 2. <!-- PENDING: final deck order once the other parts of the deck exist (W5-H3, W5-N2, W5-T4) -->
+- Section 14 sets no time budget per part. Proposed: about **5 minutes** for these 6 slides (about 50 seconds each). The rehearsal plan (`docs/defense/rehearsal-plan.md`, #154) times this block and the team confirms or changes the split there.
 - Questions L1, L2, O1 and S1 of Section 15 (numbering from #154) are answered from slides 5 and 2; keep those slides one click away during the Q&A.
 
 ---
@@ -49,14 +49,14 @@
 
 **Visual:** left, a sequence diagram of two identical sends meeting at the unique index; right, a before/after bar: 15/300 failures before, 0/1000 after.
 
-**Speaker notes:** Mobile networks drop requests, so the app retries. Every create command carries a key chosen by the client, and the database refuses a second row with the same key. Our tests fire identical requests at the same moment and count the rows. Writing these tests found a real defect: under a race, location sharing answered 500 instead of returning the existing share. The second story is a flaky test. It failed about once in ten runs. Instead of retrying it, we found the cause: the server closed the connection while a large upload was still in progress, so the phone would see a network reset instead of a clear error. We fixed the server, not the test.
+**Speaker notes:** Mobile networks drop requests, so the app retries. Every create command carries a key chosen by the client, and the database refuses a second row with the same key. Our tests fire identical requests at the same moment and count the rows. Writing these tests found a real defect: under a race, location sharing answered 500 instead of returning the existing share. The second story is a flaky test. It failed about once in ten runs. Instead of retrying it, we found the cause: the server closed the connection while a large upload was still in progress, so the phone would see a network reset instead of a clear error. We fixed the server, not the test. Two more flaky tests turned out to be real bugs too: two clocks disagreeing in the sync code, and two threads racing to close the app's WebSocket.
 
 ---
 
 ## Slide 4. Results
 
-- Automated: TBD unit, TBD integration, TBD end-to-end, all passing <!-- VERIFY: from final CI; 173 / 12 / 168 on 1 Dec -->
-- No breaking API change on `/v1` (`oasdiff`) <!-- VERIFY -->
+- Automated: 234 unit, 19 integration, 202 end-to-end API tests and 162 Android tests, all passing (integration branch, 30 Nov). Update from the final `main` run.
+- Every change checked for breaking API changes (`oasdiff`) and against recorded responses decoded by the app (golden contracts) <!-- PENDING: release:check against the previous release runs on the v1.0.0 release day -->
 - Real devices: TBD of 15 scenarios passed (W4-B2 / W5-B1 device run)
 - Devices: TBD (W4-B2 / W5-B1 device run)
 - Failures found and fixed: TBD (W4-B2 / W5-B1 device run)
@@ -67,14 +67,14 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
 
-**Speaker notes:** These are the numbers from the final run on the production server with version 1.0.0. [Read the counts.] On real phones we ran the fifteen mandatory scenarios from the test plan. [Say how many passed, name any failure and its fix.] We do not claim a latency figure here; the measured capture-to-display times are in the pervasive computing part.
+**Speaker notes:** These are the numbers from the final run on the production server with version 1.0.0. [Read the counts.] All of these run on every pull request; on release day we also compare the API with the previous release, and the app decodes recorded server responses with its own data classes. On real phones we ran the fifteen mandatory scenarios from the test plan. [Say how many passed, name any failure and its fix.] We do not claim a latency figure here; the measured capture-to-display times are in the pervasive computing part.
 
 ---
 
 ## Slide 5. Honest limits
 
 - One server instance holds all live connections
-- No protection against brute force yet (rate limiting, #124) <!-- VERIFY: still open -->
+- No protection against brute force yet (rate limiting, #124, open)
 - No push when the app is closed; it catches up on open
 - Android limits background location; we share in the foreground only
 - A revoked member's phone keeps its old cache until it reconnects
@@ -90,9 +90,9 @@
 - Rate limiting before any public release
 - Live updates across several servers (shared bus)
 - Push notifications when the app is closed
-- Photo and location messages in chat (F18) <!-- VERIFY: still not built -->
+- Photo messages in chat (location snapshots are built)
 - Background sharing (F24) after a policy study
 
 **Visual:** a short roadmap arrow with the five items in this order, grouped as "before release" (first item) and "next version" (the rest).
 
-**Speaker notes:** The order follows risk. Rate limiting comes first because it protects accounts. Scaling live updates and push notifications improve the experience but do not change the security model, because the phone always fetches data through the same checked API. Photo messages reuse the private storage we built for Moments. Background sharing is last because it needs a study of Android foreground-service rules and Google Play policy, and consent rules if children use the app.
+**Speaker notes:** The order follows risk. Rate limiting comes first because it protects accounts. Scaling live updates and push notifications improve the experience but do not change the security model, because the phone always fetches data through the same checked API. Location snapshots in chat are already built; photo messages will reuse the private storage built for Moments. Background sharing is last because it needs a study of Android foreground-service rules and Google Play policy, and consent rules if children use the app.
