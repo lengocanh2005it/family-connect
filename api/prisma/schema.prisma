@@ -33,6 +33,7 @@ model Profile {
   messages                  Message[]
   notifications_received    Notification[]           @relation("NotificationRecipient")
   notifications_caused      Notification[]           @relation("NotificationActor")
+  saved_places              SavedPlace[]
   @@map("profiles")
 }
 
@@ -69,6 +70,7 @@ model Family {
   location_shares LocationShare[]
   conversations   Conversation[]
   notifications   Notification[]
+  saved_places    SavedPlace[]
   @@map("families")
 }
 
@@ -299,4 +301,36 @@ model Notification {
   @@index([entity_id])
   @@index([parent_id])
   @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// Saved places (W3-T1, F08)
+// ---------------------------------------------------------------------------
+
+enum SavedPlaceVisibility {
+  PRIVATE
+  SHARED
+}
+
+/// A point picked on the map (no GPS needed). PRIVATE is visible to its creator only.
+model SavedPlace {
+  id         String               @id @default(uuid()) @db.Uuid
+  family_id  String               @db.Uuid
+  created_by String               @db.Uuid
+  /// Client-generated idempotency key: a retried create returns the stored place.
+  request_id String               @db.Uuid
+  name       String
+  /// Trimmed, lower-case name. One creator cannot have two places with the same name in a family.
+  name_key   String
+  lat        Float
+  lon        Float
+  visibility SavedPlaceVisibility
+  created_at DateTime             @default(now()) @db.Timestamptz(3)
+  updated_at DateTime             @default(now()) @updatedAt @db.Timestamptz(3)
+  family     Family               @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  creator    Profile              @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  @@unique([created_by, request_id])
+  @@unique([family_id, created_by, name_key])
+  @@index([family_id])
+  @@map("saved_places")
 }
