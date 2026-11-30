@@ -200,6 +200,37 @@ describe("Golden contract responses (#158)", () => {
     );
   });
 
+  it("location message: send, history page, changes", async () => {
+    const { aliceToken, bobToken, group } = await seed();
+    const path = `/conversations/${group.id}/messages`;
+    await send(aliceToken, group.id, "Where are you?");
+    // The cursor stops at a real row, so only the location is a change.
+    const snapshot = await client.sync(bobToken, `${path}/changes`);
+    // Synthetic coordinates only, captured a minute ago (no future fixes).
+    await golden(
+      "message-send-location",
+      await call(aliceToken, path, "POST", {
+        clientMessageId: crypto.randomUUID(),
+        type: "LOCATION",
+        location: {
+          lat: 12.5,
+          lon: 100.25,
+          accuracy: 15,
+          capturedAt: new Date(Date.now() - 60_000).toISOString(),
+        },
+      }),
+      201
+    );
+    // One page with a TEXT and a LOCATION message side by side.
+    await golden("messages-page-location", await call(bobToken, path), 200);
+    const query = new URLSearchParams({ since: snapshot.nextCursor });
+    await golden(
+      "message-changes-location",
+      await call(bobToken, `${path}/changes?${query}`),
+      200
+    );
+  });
+
   it("direct conversations: open and list", async () => {
     const { bob, family, aliceToken } = await seed();
     await golden(
@@ -312,6 +343,18 @@ describe("Golden contract responses (#158)", () => {
           password: TEST_PASSWORD,
           displayName: "Again",
         }),
+        409
+      );
+    });
+
+    it("409 CLIENT_MESSAGE_ID_REUSED", async () => {
+      const { aliceToken, group } = await seed();
+      const path = `/conversations/${group.id}/messages`;
+      const clientMessageId = crypto.randomUUID();
+      await call(aliceToken, path, "POST", { clientMessageId, body: "one" });
+      await golden(
+        "error-409-client-message-id-reused",
+        await call(aliceToken, path, "POST", { clientMessageId, body: "two" }),
         409
       );
     });

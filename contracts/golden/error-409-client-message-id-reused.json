@@ -1,0 +1,4 @@
+{
+  "code": "CLIENT_MESSAGE_ID_REUSED",
+  "message": "clientMessageId was already used for a different message"
+}
