@@ -28,8 +28,12 @@ const notification: NotificationCreatedHint = {
 
 class FakeSocket implements HintSocket {
   readonly frames: unknown[] = [];
+  closedWith?: [number, string];
   send(data: string) {
     this.frames.push(JSON.parse(data));
+  }
+  close(code: number, reason: string) {
+    this.closedWith = [code, reason];
   }
   hints() {
     return this.frames.filter((f) => (f as { event: string }).event === "hint");
@@ -77,8 +81,8 @@ describe("RealtimeHub", () => {
     const { hub, connect } = setup();
     const ana = new FakeSocket();
     const ben = new FakeSocket();
-    await connect.execute(ana, ANA);
-    await connect.execute(ben, BEN);
+    await connect.execute(ana, ANA, "ana-phone");
+    await connect.execute(ben, BEN, "ben-phone");
 
     hub.publishToFamily(FAMILY, moment(FAMILY));
 
@@ -99,7 +103,7 @@ describe("RealtimeHub", () => {
   it("sends ready once the socket is in its rooms", async () => {
     const { connect } = setup();
     const ana = new FakeSocket();
-    await connect.execute(ana, ANA);
+    await connect.execute(ana, ANA, "ana-phone");
     expect(ana.frames).toEqual([{ event: "ready" }]);
   });
 
@@ -107,8 +111,8 @@ describe("RealtimeHub", () => {
     const { hub, connect } = setup();
     const ana = new FakeSocket();
     const ben = new FakeSocket();
-    await connect.execute(ana, ANA);
-    await connect.execute(ben, BEN);
+    await connect.execute(ana, ANA, "ana-phone");
+    await connect.execute(ben, BEN, "ben-phone");
 
     hub.publishToConversation(CONVERSATION, {
       type: "message.created",
@@ -130,9 +134,9 @@ describe("RealtimeHub", () => {
     const phone = new FakeSocket();
     const tablet = new FakeSocket();
     const ben = new FakeSocket();
-    await connect.execute(phone, ANA);
-    await connect.execute(tablet, ANA);
-    await connect.execute(ben, BEN);
+    await connect.execute(phone, ANA, "ana-phone");
+    await connect.execute(tablet, ANA, "ana-tablet");
+    await connect.execute(ben, BEN, "ben-phone");
 
     hub.evictFromFamily(ANA, FAMILY);
     hub.publishToFamily(FAMILY, moment(FAMILY));
@@ -150,7 +154,7 @@ describe("RealtimeHub", () => {
     const { hub, connect } = setup(new FakeFamilies({ [ANA]: [FAMILY] }, gate));
     const ana = new FakeSocket();
 
-    const connecting = connect.execute(ana, ANA);
+    const connecting = connect.execute(ana, ANA, "ana-phone");
     hub.evictFromFamily(ANA, FAMILY);
     release();
     await connecting;
@@ -164,7 +168,7 @@ describe("RealtimeHub", () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const { hub, connect } = setup(new FakeFamilies({ [ANA]: [FAMILY] }, gate));
     const loading = new FakeSocket();
-    const connecting = connect.execute(loading, ANA);
+    const connecting = connect.execute(loading, ANA, "ana-phone");
     hub.disconnect(loading);
     release();
     await connecting;
@@ -173,5 +177,21 @@ describe("RealtimeHub", () => {
     hub.publishToProfiles([ANA], notification);
 
     expect(loading.frames).toEqual([]);
+  });
+
+  it("closes and forgets only the sockets of an ended Auth Session", async () => {
+    const { hub, connect } = setup();
+    const phone = new FakeSocket();
+    const tablet = new FakeSocket();
+    await connect.execute(phone, ANA, "ana-phone");
+    await connect.execute(tablet, ANA, "ana-tablet");
+
+    hub.disconnectSession("ana-phone");
+    hub.publishToFamily(FAMILY, moment(FAMILY));
+
+    expect(phone.closedWith).toEqual([4001, "Session ended"]);
+    expect(phone.hints()).toEqual([]);
+    expect(tablet.closedWith).toBeUndefined();
+    expect(tablet.hints()).toHaveLength(1);
   });
 });

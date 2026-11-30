@@ -4,9 +4,11 @@ import {
   NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
+import { createHash } from "node:crypto";
 import WebSocket from "ws";
 import { AppModule } from "../src/app.module.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
+import { LogoutUseCase } from "../src/modules/auth/application/auth.use-cases.js";
 import {
   FamilyRoomEviction,
   HintPublisher,
@@ -55,7 +57,7 @@ describe("Realtime rooms", () => {
   const sockets: WebSocket[] = [];
 
   /** A profile with one Auth Session, optionally ended, and its access token. */
-  async function profile(ended = false) {
+  async function profile(ended = false, tokenSeconds = 60) {
     const id = crypto.randomUUID();
     profileIds.push(id);
     const created = await prisma.profile.create({
@@ -73,11 +75,12 @@ describe("Realtime rooms", () => {
       },
       include: { auth_sessions: true },
     });
+    const sessionId = created.auth_sessions[0]!.id;
     const token = await signer.signAsync(
-      { sub: id, sid: created.auth_sessions[0]!.id },
-      { expiresIn: 60 }
+      { sub: id, sid: sessionId },
+      { expiresIn: tokenSeconds }
     );
-    return { id, token };
+    return { id, sessionId, token };
   }
 
   async function family(
@@ -218,5 +221,37 @@ describe("Realtime rooms", () => {
         Authorization: `Bearer ${signedOut.token}`,
       })
     ).toBe(401);
+  });
+
+  it("closes the socket with 4001 when the access token expires", async () => {
+    const member = await profile(false, 2);
+    const { ws } = await open(member.token);
+
+    const [code, reason] = await new Promise<[number, string]>((resolve) =>
+      ws.once("close", (closeCode, closeReason) =>
+        resolve([closeCode, closeReason.toString()])
+      )
+    );
+
+    expect([code, reason]).toEqual([4001, "Token expired"]);
+  });
+
+  it("closes the socket with 4001 when its Auth Session is logged out", async () => {
+    const member = await profile();
+    const refreshToken = crypto.randomUUID();
+    await prisma.refreshToken.create({
+      data: {
+        session_id: member.sessionId,
+        token_hash: createHash("sha256").update(refreshToken).digest("hex"),
+      },
+    });
+    const { ws } = await open(member.token);
+    const closed = new Promise<[number, string]>((resolve) =>
+      ws.once("close", (code, reason) => resolve([code, reason.toString()]))
+    );
+
+    await app.get(LogoutUseCase).execute(refreshToken);
+
+    expect(await closed).toEqual([4001, "Session ended"]);
   });
 });

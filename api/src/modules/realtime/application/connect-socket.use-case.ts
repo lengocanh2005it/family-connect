@@ -16,8 +16,8 @@ export class ConnectSocketUseCase {
     private readonly conversations: ConversationMemberships
   ) {}
 
-  async execute(socket: HintSocket, profileId: string) {
-    this.hub.register(socket, profileId);
+  async execute(socket: HintSocket, profileId: string, sessionId: string) {
+    this.hub.register(socket, profileId, sessionId);
     const [familyIds, conversationIds] = await Promise.all([
       this.families.listActiveFamilyIds(profileId),
       this.conversations.listActiveConversationIds(profileId),

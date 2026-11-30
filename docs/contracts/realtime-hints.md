@@ -30,6 +30,7 @@ Rooms are fixed when the socket connects. A family joined later is picked up on 
 |---|---|---|
 | Missing, forged or expired token, or the Auth Session has ended | HTTP `401` on the upgrade; no socket opens | Refresh the token (`POST /v1/auth/refresh`) once, then reconnect. If refresh fails, the user is signed out. |
 | The access token expires while connected | Close `4001` `Token expired` | Refresh the token, then reconnect. |
+| The Auth Session is signed out while connected | Close `4001` `Session ended` | Same as above: the refresh fails, so the user is signed out on this device. |
 | The server could not load the socket's rooms | Close `1011` | Reconnect with backoff. |
 | The server restarts | Close `1001`, or the connection drops | Reconnect with backoff. |
 | Server misconfiguration (no identity on the socket) | Close `1008` | Reconnect with backoff; report it. |

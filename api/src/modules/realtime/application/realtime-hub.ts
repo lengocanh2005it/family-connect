@@ -1,5 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { FamilyRoomEviction, HintPublisher } from "./hint-publisher.js";
+import {
+  FamilyRoomEviction,
+  HintPublisher,
+  SessionDisconnector,
+} from "./hint-publisher.js";
 import {
   toWireHint,
   type ConversationHint,
@@ -11,10 +15,12 @@ import { conversationRoom, familyRoom } from "./realtime-memberships.js";
 
 export interface HintSocket {
   send(data: string): void;
+  close(code: number, reason: string): void;
 }
 
 type Connection = {
   profileId: string;
+  sessionId: string;
   rooms: Set<string>;
   /** Rooms this socket was evicted from; it never joins them again. */
   evicted: Set<string>;
@@ -22,16 +28,20 @@ type Connection = {
 
 /** In-memory rooms for one API process (the MVP runs a single instance). */
 @Injectable()
-export class RealtimeHub extends HintPublisher implements FamilyRoomEviction {
+export class RealtimeHub
+  extends HintPublisher
+  implements FamilyRoomEviction, SessionDisconnector
+{
   private readonly logger = new Logger(RealtimeHub.name);
   private readonly connections = new Map<HintSocket, Connection>();
   private readonly rooms = new Map<string, Set<HintSocket>>();
   private readonly byProfile = new Map<string, Set<HintSocket>>();
 
   /** Called before the rooms load, so an eviction during the load is remembered. */
-  register(socket: HintSocket, profileId: string) {
+  register(socket: HintSocket, profileId: string, sessionId: string) {
     this.connections.set(socket, {
       profileId,
+      sessionId,
       rooms: new Set(),
       evicted: new Set(),
     });
@@ -56,6 +66,14 @@ export class RealtimeHub extends HintPublisher implements FamilyRoomEviction {
     for (const room of connection.rooms) this.remove(this.rooms, room, socket);
     this.remove(this.byProfile, connection.profileId, socket);
     this.connections.delete(socket);
+  }
+
+  disconnectSession(sessionId: string) {
+    for (const [socket, connection] of this.connections) {
+      if (connection.sessionId !== sessionId) continue;
+      this.disconnect(socket);
+      socket.close(4001, "Session ended");
+    }
   }
 
   evictFromFamily(profileId: string, familyId: string) {
