@@ -1,6 +1,9 @@
 package com.familyconnect.app.ui.chat.thread
 
 import com.familyconnect.app.dto.MessageResponse
+import com.familyconnect.app.dto.MessageType
+import com.familyconnect.app.model.ChatContent
+import com.familyconnect.app.model.ChatLocation
 import java.time.Instant
 
 internal enum class DeliveryStatus { Sent, Pending, Failed }
@@ -8,7 +11,7 @@ internal enum class DeliveryStatus { Sent, Pending, Failed }
 /** One row in the chat. [serverId] and [createdAt] are null until the server stores the message. */
 internal data class ChatItem(
     val clientMessageId: String,
-    val body: String?,
+    val content: ChatContent,
     val senderId: String?,
     val status: DeliveryStatus,
     val serverId: String? = null,
@@ -17,12 +20,24 @@ internal data class ChatItem(
     companion object {
         fun from(message: MessageResponse) = ChatItem(
             clientMessageId = message.clientMessageId,
-            body = message.body,
+            content = contentOf(message),
             senderId = message.senderId,
             status = DeliveryStatus.Sent,
             serverId = message.id,
             createdAt = Instant.parse(message.createdAt),
         )
+
+        /** A type this app does not know, or a payload missing for its type, becomes [ChatContent.Unsupported]. */
+        private fun contentOf(message: MessageResponse): ChatContent = when (message.type) {
+            MessageType.TEXT -> message.body?.let(ChatContent::Text)
+            MessageType.LOCATION -> message.location?.let { snapshot ->
+                runCatching { Instant.parse(snapshot.capturedAt) }.getOrNull()?.let { capturedAt ->
+                    ChatContent.Location(ChatLocation(snapshot.lat, snapshot.lon, snapshot.accuracy, capturedAt))
+                }
+            }
+            MessageType.PHOTO -> ChatContent.Photo
+            else -> null
+        } ?: ChatContent.Unsupported
     }
 }
 

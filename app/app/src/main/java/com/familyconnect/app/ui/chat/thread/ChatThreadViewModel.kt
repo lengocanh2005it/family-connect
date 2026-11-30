@@ -9,8 +9,11 @@ import com.familyconnect.app.core.network.isSyncCursorInvalid
 import com.familyconnect.app.core.realtime.RealtimeDispatcher
 import com.familyconnect.app.core.realtime.Refetch
 import com.familyconnect.app.dto.MessageResponse
+import com.familyconnect.app.model.ChatContent
+import com.familyconnect.app.model.ChatLocation
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,8 +80,24 @@ internal class ChatThreadViewModel @Inject constructor(
         val ready = _state.value as? ChatThreadUiState.Ready ?: return
         val body = draft.value.trim()
         if (body.isEmpty() || body.length > MAX_BODY) return
-        val pending = ChatItem(UUID.randomUUID().toString(), body, ready.myUserId, DeliveryStatus.Pending)
         savedState[DRAFT] = ""
+        sendPending(ready, ChatContent.Text(body))
+    }
+
+    /**
+     * Sends a one-off location snapshot (F18) through the same pending and retry path as text.
+     * Values outside the contract's ranges are dropped, since the server would reject them with 400.
+     * Not wired to the UI yet: the "send my location" flow (W3-T5) calls it.
+     */
+    fun sendLocation(lat: Double, lon: Double, accuracy: Double, capturedAt: Instant) {
+        val ready = _state.value as? ChatThreadUiState.Ready ?: return
+        val location = ChatLocation(lat, lon, accuracy, capturedAt)
+        if (!location.isValid) return
+        sendPending(ready, ChatContent.Location(location))
+    }
+
+    private fun sendPending(ready: ChatThreadUiState.Ready, content: ChatContent) {
+        val pending = ChatItem(UUID.randomUUID().toString(), content, ready.myUserId, DeliveryStatus.Pending)
         updateReady { it.copy(messages = it.messages + pending) }
         deliver(ready.conversationId, pending)
     }
@@ -210,7 +229,13 @@ internal class ChatThreadViewModel @Inject constructor(
 
     private fun deliver(conversationId: String, item: ChatItem) {
         viewModelScope.launch {
-            when (val result = repository.send(conversationId, item.clientMessageId, item.body.orEmpty())) {
+            val result = when (val content = item.content) {
+                is ChatContent.Text -> repository.send(conversationId, item.clientMessageId, content.body)
+                is ChatContent.Location -> repository.sendLocation(conversationId, item.clientMessageId, content.location)
+                // Only text and location are ever sent from this app, so nothing else is pending.
+                ChatContent.Photo, ChatContent.Unsupported -> return@launch
+            }
+            when (result) {
                 is ApiResult.Success -> updateReady { it.copy(messages = ChatTimeline.merge(it.messages, listOf(result.value))) }
                 is ApiResult.Failure -> setStatus(item.clientMessageId, DeliveryStatus.Failed)
             }

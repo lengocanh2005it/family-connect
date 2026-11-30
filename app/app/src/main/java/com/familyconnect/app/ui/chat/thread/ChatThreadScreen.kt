@@ -34,8 +34,9 @@ import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
+/** [onOpenLocation] opens a tapped location card. TODO(#42): the map (W3-T5) wires it; until then it does nothing. */
 @Composable
-internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit) {
+internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpenLocation: (lat: Double, lon: Double) -> Unit = { _, _ -> }) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
     FollowRealtimeEffect(vm) { vm.followRealtime() }
@@ -52,7 +53,7 @@ internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit) {
                 AppButton("Try again", vm::load)
             }
             is ChatThreadUiState.Ready -> {
-                Messages(current, vm, Modifier.weight(1f))
+                Messages(current, vm, onOpenLocation, Modifier.weight(1f))
                 val sendable = draft.isNotBlank() && draft.trim().length <= ChatThreadViewModel.MAX_BODY
                 Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
                     AppTextField(draft, vm::updateDraft, "Write a message", Modifier.weight(1f), singleLine = false, maxLines = 4)
@@ -64,7 +65,7 @@ internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, modifier: Modifier) {
+private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, onOpenLocation: (Double, Double) -> Unit, modifier: Modifier) {
     // reverseLayout keeps the newest message at the bottom and in view.
     LazyColumn(
         modifier.fillMaxWidth(),
@@ -76,7 +77,7 @@ private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, mo
             // Unique: the server is idempotent on (sender, clientMessageId).
             val mine = item.senderId == state.myUserId
             Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.fillMaxWidth()) {
-                ChatMessageBubble(ChatMessage(state.conversationId, item.body ?: "This message type is not supported yet.", mine))
+                ChatMessageBubble(ChatMessage(state.conversationId, item.content, mine), onOpenLocation)
                 when (item.status) {
                     DeliveryStatus.Sent -> Unit
                     DeliveryStatus.Pending -> Text("Sending…", style = MaterialTheme.typography.labelSmall)

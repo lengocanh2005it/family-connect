@@ -2,7 +2,10 @@ package com.familyconnect.app.repository.chatrepository
 
 import com.familyconnect.app.api.chat.ChatApi
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.LocationSnapshotDto
+import com.familyconnect.app.dto.MessageType
 import com.familyconnect.app.dto.SendMessageRequest
+import com.familyconnect.app.model.ChatLocation
 import javax.inject.Inject
 
 class ChatRepositoryImpl @Inject constructor(private val api: ChatApi) : ChatRepository {
@@ -20,7 +23,18 @@ class ChatRepositoryImpl @Inject constructor(private val api: ChatApi) : ChatRep
     override suspend fun groupConversationId(familyId: String) = api.groupConversation(familyId).map { it.id }
 
     override suspend fun send(conversationId: String, clientMessageId: String, body: String) =
-        api.sendMessage(conversationId, SendMessageRequest(clientMessageId, body))
+        // `type` omitted: the contract reads that as TEXT.
+        api.sendMessage(conversationId, SendMessageRequest(clientMessageId, body = body))
+
+    override suspend fun sendLocation(conversationId: String, clientMessageId: String, location: ChatLocation) =
+        api.sendMessage(
+            conversationId,
+            SendMessageRequest(
+                clientMessageId,
+                type = MessageType.LOCATION,
+                location = LocationSnapshotDto(location.lat, location.lon, location.accuracyMeters, location.capturedAt.toString()),
+            ),
+        )
 
     override suspend fun messages(conversationId: String, cursor: String?) =
         api.listMessages(conversationId, cursor, PAGE_SIZE)

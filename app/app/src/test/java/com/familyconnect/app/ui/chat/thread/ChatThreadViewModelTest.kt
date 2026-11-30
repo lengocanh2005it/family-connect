@@ -8,12 +8,15 @@ import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.dto.SyncTombstone
+import com.familyconnect.app.model.ChatContent
+import com.familyconnect.app.model.ChatLocation
 import com.familyconnect.app.testing.CONVERSATION
 import com.familyconnect.app.testing.FakeChatRepository
 import com.familyconnect.app.testing.FakeRealtimeEvents
 import com.familyconnect.app.testing.messageHint
 import com.familyconnect.app.testing.ME
 import com.familyconnect.app.testing.message
+import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -95,7 +98,7 @@ class ChatThreadViewModelTest {
 
         val pending = vm.ready.messages.single()
         assertEquals(DeliveryStatus.Pending, pending.status)
-        assertEquals("Dinner at 7?", pending.body)
+        assertEquals(ChatContent.Text("Dinner at 7?"), pending.content)
         assertEquals("", vm.draft.value)
         val request = repository.sent.single()
         assertEquals(FakeChatRepository.Sent(CONVERSATION, pending.clientMessageId, "Dinner at 7?"), request)
@@ -140,6 +143,74 @@ class ChatThreadViewModelTest {
         assertEquals(listOf(failed.clientMessageId, failed.clientMessageId), repository.sent.map { it.clientMessageId })
         assertEquals(DeliveryStatus.Sent, vm.ready.messages.single().status)
     }
+
+    @Test fun sendLocationShowsPendingThenTheStoredLocationMessage() = runTest(dispatcher) {
+        val response = CompletableDeferred<ApiResult<MessageResponse>>()
+        val succeed = FakeChatRepository().sendResult
+        val repository = FakeChatRepository().apply { sendResult = { response.await() } }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.updateDraft("draft stays")
+
+        vm.state.test {
+            skipItems(1)
+            vm.sendLocation(12.5, 100.25, 15.0, capturedAt)
+            val pending = (awaitItem() as ChatThreadUiState.Ready).messages.single()
+            assertEquals(DeliveryStatus.Pending, pending.status)
+            assertEquals(ChatContent.Location(snapshot), pending.content)
+            runCurrent()
+            assertEquals(listOf(FakeChatRepository.Sent(CONVERSATION, pending.clientMessageId, null, snapshot)), repository.sent)
+
+            response.complete(succeed(repository.sent.single()))
+            val stored = (awaitItem() as ChatThreadUiState.Ready).messages.single()
+            assertEquals(DeliveryStatus.Sent, stored.status)
+            assertEquals("server-${pending.clientMessageId}", stored.serverId)
+            assertEquals(ChatContent.Location(snapshot), stored.content)
+        }
+        assertEquals("draft stays", vm.draft.value)
+    }
+
+    @Test fun failedLocationIsRetriedWithTheSameClientMessageIdAndSnapshot() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val succeed = repository.sendResult
+        repository.sendResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.sendLocation(12.5, 100.25, 15.0, capturedAt)
+        runCurrent()
+        val failed = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Failed, failed.status)
+
+        repository.sendResult = succeed
+        vm.retry(failed.clientMessageId)
+        runCurrent()
+
+        assertEquals(2, repository.sent.size)
+        assertEquals(1, repository.sent.distinct().size)
+        assertEquals(snapshot, repository.sent.last().location)
+        assertEquals(DeliveryStatus.Sent, vm.ready.messages.single().status)
+    }
+
+    @Test fun locationOutsideTheContractRangesIsNotSent() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.sendLocation(90.1, 0.0, 5.0, capturedAt)
+        vm.sendLocation(0.0, -180.5, 5.0, capturedAt)
+        vm.sendLocation(0.0, 0.0, -1.0, capturedAt)
+        vm.sendLocation(Double.NaN, 0.0, 5.0, capturedAt)
+        vm.sendLocation(0.0, 0.0, Double.POSITIVE_INFINITY, capturedAt)
+        runCurrent()
+        assertTrue(vm.ready.messages.isEmpty())
+        assertTrue(repository.sent.isEmpty())
+
+        vm.sendLocation(-90.0, 180.0, 0.0, capturedAt)
+        runCurrent()
+        assertEquals(1, repository.sent.size)
+    }
+
+    private val capturedAt = Instant.parse("2026-12-01T08:59:00Z")
+    private val snapshot = ChatLocation(12.5, 100.25, 15.0, capturedAt)
 
     @Test fun loadOlderFollowsTheCursorAndStopsAtTheEnd() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply {

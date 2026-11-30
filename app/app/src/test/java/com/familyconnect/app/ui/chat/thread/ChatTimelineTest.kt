@@ -1,11 +1,45 @@
 package com.familyconnect.app.ui.chat.thread
 
+import com.familyconnect.app.dto.LocationSnapshotDto
+import com.familyconnect.app.model.ChatContent
+import com.familyconnect.app.model.ChatLocation
 import com.familyconnect.app.testing.ME
 import com.familyconnect.app.testing.message
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChatTimelineTest {
+    @Test fun eachMessageTypeMapsToItsContentAndUnknownTypesNeverCrash() {
+        val snapshot = LocationSnapshotDto(12.5, 100.25, 15.0, "2026-12-01T08:59:00.000Z")
+        val contents = ChatTimeline.merge(
+            emptyList(),
+            listOf(
+                message("a", "2026-12-01T10:00:01Z", body = "hi"),
+                message("b", "2026-12-01T10:00:02Z", type = "LOCATION", body = null, location = snapshot),
+                message("c", "2026-12-01T10:00:03Z", type = "PHOTO", body = null),
+                message("d", "2026-12-01T10:00:04Z", type = "VOICE", body = null),
+                // A payload missing for its type, or a capture time that does not parse.
+                message("e", "2026-12-01T10:00:05Z", type = "LOCATION", body = null),
+                message("f", "2026-12-01T10:00:06Z", type = "LOCATION", body = null, location = snapshot.copy(capturedAt = "soon")),
+                message("g", "2026-12-01T10:00:07Z", type = "TEXT", body = null),
+            ),
+        ).map { it.content }
+
+        assertEquals(
+            listOf(
+                ChatContent.Text("hi"),
+                ChatContent.Location(ChatLocation(12.5, 100.25, 15.0, Instant.parse("2026-12-01T08:59:00Z"))),
+                ChatContent.Photo,
+                ChatContent.Unsupported,
+                ChatContent.Unsupported,
+                ChatContent.Unsupported,
+                ChatContent.Unsupported,
+            ),
+            contents,
+        )
+    }
+
     @Test fun ordersByServerTimeThenIdWhateverTheArrivalOrder() {
         val a = message("a", "2026-12-01T10:00:00Z")
         val b = message("b", "2026-12-01T10:00:00Z")
@@ -23,8 +57,8 @@ class ChatTimelineTest {
     }
 
     @Test fun storedMessageReplacesThePendingRowWithTheSameClientId() {
-        val pending = ChatItem("client-1", "hi", ME, DeliveryStatus.Pending)
-        val failed = ChatItem("client-2", "later", ME, DeliveryStatus.Failed)
+        val pending = ChatItem("client-1", ChatContent.Text("hi"), ME, DeliveryStatus.Pending)
+        val failed = ChatItem("client-2", ChatContent.Text("later"), ME, DeliveryStatus.Failed)
         val older = message("x", "2026-12-01T09:00:00Z")
         val start = ChatTimeline.merge(emptyList(), listOf(older)) + pending + failed
 
@@ -36,13 +70,13 @@ class ChatTimelineTest {
     }
 
     @Test fun localRowsStayAfterStoredOnesEvenWhenOlderHistoryArrives() {
-        val pending = ChatItem("client-1", "hi", ME, DeliveryStatus.Pending)
+        val pending = ChatItem("client-1", ChatContent.Text("hi"), ME, DeliveryStatus.Pending)
         val merged = ChatTimeline.merge(listOf(pending), listOf(message("old", "2020-01-01T00:00:00Z")))
         assertEquals(listOf("old", null), merged.map { it.serverId })
     }
 
     @Test fun removeDropsTombstonedMessagesButKeepsLocalRows() {
-        val pending = ChatItem("client-1", "hi", ME, DeliveryStatus.Pending)
+        val pending = ChatItem("client-1", ChatContent.Text("hi"), ME, DeliveryStatus.Pending)
         val current = ChatTimeline.merge(listOf(pending), listOf(message("a", "2026-12-01T10:00:01Z"), message("b", "2026-12-01T10:00:02Z")))
         val removed = ChatTimeline.remove(current, setOf("a", "unknown"))
         assertEquals(listOf("b", null), removed.map { it.serverId })

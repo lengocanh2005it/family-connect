@@ -7,6 +7,7 @@ import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.dto.MyFamilyResponse
+import com.familyconnect.app.model.ChatLocation
 
 interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
@@ -20,6 +21,9 @@ interface ChatRepository {
     /** Get-or-create the one DM with [userId]; returns its conversation id. */
     suspend fun openDirectConversation(familyId: String, userId: String): ApiResult<String>
     suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageResponse>
+
+    /** Sends a LOCATION message (F18). Same idempotency as [send]: retry with the same [clientMessageId]. */
+    suspend fun sendLocation(conversationId: String, clientMessageId: String, location: ChatLocation): ApiResult<MessageResponse>
 
     /** One page, newest first. Pass the previous page's `nextCursor` for older messages. */
     suspend fun messages(conversationId: String, cursor: String?): ApiResult<MessagePageResponse>
