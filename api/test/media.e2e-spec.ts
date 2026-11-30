@@ -190,8 +190,8 @@ describe("Media API with PostgreSQL", () => {
       createdAt: expect.any(String),
     });
 
-    // Bob, another member, can read it.
-    const res = await download(body.id, ids.bobId);
+    // Not attached to anything yet: only the uploader can read it (#42).
+    const res = await download(body.id, ids.aliceId);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -306,7 +306,7 @@ describe("Media API with PostgreSQL", () => {
       expect(await unknown.json()).toEqual(notFound);
     });
 
-    it("include a member who left the family", async () => {
+    it("include the uploader once they left the family", async () => {
       const created = await upload(
         ids.familyId,
         ids.aliceId,
@@ -315,14 +315,28 @@ describe("Media API with PostgreSQL", () => {
       const { id } = await created.json();
       await prisma.familyMember.update({
         where: {
-          family_id_user_id: { family_id: ids.familyId, user_id: ids.bobId },
+          family_id_user_id: { family_id: ids.familyId, user_id: ids.aliceId },
         },
         data: { status: "INACTIVE" },
       });
 
-      const res = await download(id, ids.bobId);
+      const res = await download(id, ids.aliceId);
 
       expect(res.status).toBe(404);
+    });
+
+    it("include another member while the photo is attached to nothing", async () => {
+      const created = await upload(
+        ids.familyId,
+        ids.aliceId,
+        await photo().jpeg().toBuffer()
+      );
+      const { id } = await created.json();
+
+      expect((await download(id, ids.aliceId)).status).toBe(200);
+      const res = await download(id, ids.bobId);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual(notFound);
     });
   });
 
