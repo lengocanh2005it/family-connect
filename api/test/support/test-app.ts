@@ -26,6 +26,8 @@ export interface TestAppOptions {
   override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
   /** Environment for the app; restored on `close()`. */
   env?: Record<string, string>;
+  /** Adapter to boot on, for example one with Fastify hooks already added. */
+  adapter?: FastifyAdapter;
 }
 
 /** Boots the full app on a random local port, as `main.ts` does. */
@@ -45,7 +47,7 @@ export async function startTestApp(
   const builder = Test.createTestingModule({ imports: [AppModule] });
   const module = await (options.override?.(builder) ?? builder).compile();
   const app = module.createNestApplication<NestFastifyApplication>(
-    new FastifyAdapter()
+    options.adapter ?? new FastifyAdapter()
   );
   configureApp(app);
   useRealtimeAdapter(app);
