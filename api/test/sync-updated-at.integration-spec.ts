@@ -106,4 +106,24 @@ describe("Sync updated_at stamping (W3-B6)", () => {
     );
     expect(kept.updated_at).toEqual(pinned);
   });
+
+  it("stamps a new notification with the database clock, whatever the API sends", async () => {
+    const before = await databaseNow();
+
+    const notification = await prisma.notification.create({
+      data: {
+        recipient_id: userId,
+        family_id: familyId,
+        event_type: "MEMBER_JOINED",
+        entity_type: "PROFILE",
+        entity_id: userId,
+        latest_at: new Date(),
+        updated_at: hourAgo(),
+      },
+    });
+
+    expect(notification.updated_at.getTime()).toBeGreaterThanOrEqual(
+      before.getTime()
+    );
+  });
 });

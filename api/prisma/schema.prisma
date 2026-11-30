@@ -301,8 +301,9 @@ model Notification {
   /// "<event_type>:<entity_id>". Unique per recipient. Cleared when a collapsed
   /// GROUP_MESSAGES row is read, so the next message opens a new row.
   dedup_key    String?
-  /// Sync cursor key (W3-B6). A database trigger sets it on every update (a
-  /// collapse bump, a read) and when the recipient's membership status changes.
+  /// Sync cursor key (W3-B6). A database trigger stamps it (database clock) on
+  /// insert, on every update (a collapse bump, a read) and when the recipient's
+  /// membership status changes.
   updated_at   DateTime               @default(now()) @db.Timestamptz(3)
   /// Soft delete (entityDeleted), so sync can send a tombstone. Hidden everywhere else.
   deleted_at   DateTime?              @db.Timestamptz(6)
