@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { Clock } from "../../../shared/clock.js";
 import {
   ForbiddenError,
@@ -7,6 +7,7 @@ import {
 } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "./family-access.policy.js";
+import { hashInviteToken } from "./family-invite-token.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
 
 export const familyInviteTtl = { min: 60, default: 900, max: 3600 } as const;
@@ -52,7 +53,7 @@ export class CreateFamilyInviteUseCase {
         if (role !== "OWNER") throw new ForbiddenError("Family Owner required");
 
         const token = generateToken();
-        const tokenHash = createHash("sha256").update(token).digest("hex");
+        const tokenHash = hashInviteToken(token);
         const expiresAt = new Date(this.clock.now().getTime() + ttl * 1000);
         await this.invites.insertInvite(tx, {
           familyId,
