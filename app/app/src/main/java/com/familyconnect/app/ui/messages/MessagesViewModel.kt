@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.realtime.RealtimeDispatcher
+import com.familyconnect.app.core.realtime.Refetch
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -13,6 +15,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,6 +50,7 @@ internal sealed interface MessagesUiState {
 internal class MessagesViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: ChatRepository,
+    private val realtime: RealtimeDispatcher,
 ) : ViewModel() {
     private val _state = MutableStateFlow<MessagesUiState>(MessagesUiState.Loading)
     val state = _state.asStateFlow()
@@ -56,6 +61,29 @@ internal class MessagesViewModel @Inject constructor(
     fun load() {
         if (_state.value !is MessagesUiState.Ready) _state.value = MessagesUiState.Loading
         viewModelScope.launch { _state.value = fetch().orFailed() }
+    }
+
+    /**
+     * Reloads the list on a message in the shown family (a new DM shows up) and after a reconnect
+     * or resume. Keeps the list when a reload fails. The tab calls this only while it is visible.
+     */
+    suspend fun followRealtime() {
+        realtime.messages
+            .filter { it !is Refetch.Changed || it.hint.familyId == (_state.value as? MessagesUiState.Ready)?.family?.id }
+            .conflate()
+            .collect {
+                if (_state.value == MessagesUiState.Loading) return@collect
+                val result = fetch()
+                _state.update { current ->
+                    val fresh = result.orFailed()
+                    when {
+                        current !is MessagesUiState.Ready -> fresh
+                        fresh is MessagesUiState.Ready -> fresh.copy(opening = current.opening, openFailed = current.openFailed)
+                        fresh is MessagesUiState.Failed -> current
+                        else -> fresh
+                    }
+                }
+            }
     }
 
     fun selectFamily(familyId: String) {

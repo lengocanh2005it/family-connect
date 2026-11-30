@@ -5,14 +5,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.realtime.RealtimeDispatcher
+import com.familyconnect.app.core.realtime.Refetch
+import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal sealed interface ChatThreadUiState {
     data object Loading : ChatThreadUiState
@@ -33,12 +40,14 @@ internal sealed interface ChatThreadUiState {
 internal class ChatThreadViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: ChatRepository,
+    private val realtime: RealtimeDispatcher,
 ) : ViewModel() {
     private val conversationId: String = checkNotNull(savedState[CONVERSATION_ID])
     private val _state = MutableStateFlow<ChatThreadUiState>(ChatThreadUiState.Loading)
     val state = _state.asStateFlow()
     val draft = savedState.getStateFlow(DRAFT, "")
     val title: String = savedState.get<String>(TITLE)?.takeIf { it.isNotBlank() } ?: "Chat"
+    private val catchUpLock = Mutex()
 
     init { load() }
 
@@ -94,12 +103,55 @@ internal class ChatThreadViewModel @Inject constructor(
         }
     }
 
-    /** Fetches the newest page and merges it, e.g. after a realtime hint. Keeps the older-page cursor. */
+    /** Fetches the messages newer than the timeline and merges them. Keeps the older-page cursor. */
     fun refresh() {
-        val ready = _state.value as? ChatThreadUiState.Ready ?: return
-        viewModelScope.launch {
-            val page = repository.messages(ready.conversationId, null) as? ApiResult.Success ?: return@launch
-            updateReady { it.copy(messages = ChatTimeline.merge(it.messages, page.value.items)) }
+        viewModelScope.launch { catchUp() }
+    }
+
+    /**
+     * Refetches on realtime hints for this conversation and after a reconnect or resume.
+     * The screen calls this only while it is visible; cancelling the caller stops listening.
+     */
+    suspend fun followRealtime() {
+        realtime.messages
+            .filter { it !is Refetch.Changed || it.hint.conversationId == conversationId }
+            .conflate()
+            .collect { refetch ->
+                when (val current = _state.value) {
+                    ChatThreadUiState.Loading -> Unit
+                    is ChatThreadUiState.Failed -> load()
+                    is ChatThreadUiState.Ready -> {
+                        val shown = refetch is Refetch.Changed && current.messages.any { it.serverId == refetch.hint.messageId }
+                        if (!shown) catchUp()
+                    }
+                }
+            }
+    }
+
+    /**
+     * There is no "newer than" cursor, so read pages newest first until one overlaps the timeline.
+     * If none does within [MAX_CATCH_UP_PAGES], restart the timeline from what was read, so scrolling
+     * up continues from there and no message is skipped. A failure changes nothing: the next hint or
+     * resume tries again.
+     */
+    private suspend fun catchUp() = catchUpLock.withLock {
+        val ready = _state.value as? ChatThreadUiState.Ready ?: return@withLock
+        val shown = ready.messages.mapNotNullTo(HashSet()) { it.serverId }
+        val fetched = mutableListOf<MessageResponse>()
+        var cursor: String? = null
+        // With no stored message there is nothing to overlap, so the newest page is enough.
+        val maxPages = if (shown.isEmpty()) 1 else MAX_CATCH_UP_PAGES
+        repeat(maxPages) {
+            val page = (repository.messages(conversationId, cursor) as? ApiResult.Success)?.value ?: return@withLock
+            fetched += page.items
+            if (page.nextCursor == null || page.items.any { it.id in shown }) {
+                updateReady { it.copy(messages = ChatTimeline.merge(it.messages, fetched)) }
+                return@withLock
+            }
+            cursor = page.nextCursor
+        }
+        updateReady {
+            it.copy(messages = ChatTimeline.merge(it.messages.filter { item -> item.serverId == null }, fetched), olderCursor = cursor)
         }
     }
 
@@ -145,6 +197,8 @@ internal class ChatThreadViewModel @Inject constructor(
     companion object {
         /** Server limit from SendMessageDto (MaxLength counts UTF-16 units, like String.length). */
         const val MAX_BODY = 4000
+        /** How many pages a catch-up reads before it gives up bridging the gap. */
+        const val MAX_CATCH_UP_PAGES = 5
         /** Nav argument shared by the group chat and DM threads. */
         const val CONVERSATION_ID = "conversationId"
         const val TITLE = "title"

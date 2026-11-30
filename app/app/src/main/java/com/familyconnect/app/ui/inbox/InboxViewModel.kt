@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.realtime.RealtimeDispatcher
 import com.familyconnect.app.model.InboxItem
 import com.familyconnect.app.repository.notificationrepository.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 internal class InboxViewModel @Inject constructor(
     private val repository: NotificationRepository,
+    private val realtime: RealtimeDispatcher,
 ) : ViewModel() {
     private val _state = MutableStateFlow<InboxUiState>(InboxUiState.Loading)
     val state = _state.asStateFlow()
@@ -56,6 +59,44 @@ internal class InboxViewModel @Inject constructor(
                     _state.value = current
                     _events.send(InboxEvent.Message(result.error.message()))
                 }
+            }
+        }
+    }
+
+    /**
+     * While the Inbox is open: on `notification.created`, and after a reconnect or resume, reload the
+     * first page quietly (no spinner, no error toast) and put it on top of the rows already loaded.
+     */
+    suspend fun followRealtime() {
+        realtime.notifications.conflate().collect {
+            when (val current = _state.value) {
+                InboxUiState.Loading -> Unit
+                is InboxUiState.Error -> load()
+                is InboxUiState.Content -> if (!current.isRefreshing) mergeFirstPage()
+                is InboxUiState.Empty -> if (!current.isRefreshing) mergeFirstPage()
+            }
+        }
+    }
+
+    private suspend fun mergeFirstPage() {
+        pageJob?.join()
+        val first = (repository.page(null) as? ApiResult.Success)?.value ?: return
+        _state.update { state ->
+            when (state) {
+                is InboxUiState.Empty -> first.toState()
+                is InboxUiState.Content -> {
+                    val freshIds = first.items.mapTo(HashSet()) { it.id }
+                    val rest = state.items.filterNot { it.id in freshIds }
+                    when {
+                        // More new rows than one page: what is loaded no longer joins up, so start over.
+                        first.nextCursor != null && rest.size == state.items.size -> first.toState()
+                        // The first page holds every loaded row, so its cursor is the right one.
+                        rest.isEmpty() -> state.copy(items = first.items, nextCursor = first.nextCursor)
+                        // Older loaded rows stay below; the old cursor still points past the oldest one.
+                        else -> state.copy(items = first.items + rest)
+                    }
+                }
+                else -> state
             }
         }
     }

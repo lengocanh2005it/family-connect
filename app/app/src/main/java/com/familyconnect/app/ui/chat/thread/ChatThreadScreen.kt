@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Send
 import com.familyconnect.app.core.network.ApiError
@@ -37,6 +38,7 @@ import com.familyconnect.app.ui.common.theme.AppSpacing
 internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
+    FollowRealtimeEffect(vm) { vm.followRealtime() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         AppHeader(vm.title, onBack)
         when (val current = state) {
