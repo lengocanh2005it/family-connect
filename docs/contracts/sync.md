@@ -10,7 +10,7 @@ of truth for field types; this page explains how to use it.
 |---|---|---|---|
 | Family members | `GET /v1/families/{id}/members/changes` | `FamilyMemberDto` (`userId`, `displayName`, `role`) | `userId` |
 | Messages | `GET /v1/conversations/{id}/messages/changes` | `MessageResponseDto` | message `id` |
-| Notifications (planned) | `GET /v1/notifications/changes` | notification DTO | notification `id` |
+| Notifications | `GET /v1/notifications/changes` | `NotificationDto` | notification `id` |
 | Moments (planned) | `GET /v1/families/{id}/moments/changes` | moment DTO | moment `id` |
 
 Every route takes the same query and returns the same envelope:
@@ -89,6 +89,12 @@ whatever cursor it sends.
 - **Tombstones.** A member who left or was removed (`INACTIVE`) and a deleted
   message come back as tombstones only, with no name or body. A rename comes
   back as a change of every membership of that profile.
+- **Notifications.** A new event collapsed into a row (`count`, `latestAt`)
+  and a read (`readAt`) come back as a change of that row. A notification
+  whose target was deleted, and every notification of a family the user left,
+  come back as tombstones; after a rejoin the latter come back as changes.
+  The stream is the caller's own: there is no `404`, and another user's
+  cursor gets `400 SYNC_CURSOR_INVALID`.
 - **Not realtime.** WebSocket hints still tell an open screen to refetch; sync
   is for catching up after being offline.
 
@@ -100,5 +106,7 @@ kept current by the `sync_touch_updated_at` trigger (migration
 The use case checks access first, then calls the shared
 `SyncCursors.decode` / `SyncCursors.page` with its stream name; the
 controller maps the page with `toSyncPageDto`. Notifications use the stream
-`notifications:<recipientId>` and moments `moments:<familyId>`, with the same
-cursor format and envelope.
+`notifications:<recipientId>` (migration `20261201_notification_sync`: soft
+delete, plus a trigger that touches a user's notifications of a family when
+their membership status changes) and moments `moments:<familyId>`, with the
+same cursor format and envelope.

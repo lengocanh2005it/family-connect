@@ -8,6 +8,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
+import { SyncPageDto } from "../../../shared/sync.dto.js";
 import { NOTIFICATION_EVENT_TYPES } from "../application/notification.port.js";
 
 export class ListNotificationsQueryDto {
@@ -98,6 +99,16 @@ export class NotificationPageDto {
     description: "Pass as `cursor` for the next page; null on the last page.",
   })
   nextCursor!: string | null;
+}
+
+/** GET /v1/notifications/changes: one page of the caller's notification stream. */
+export class NotificationChangesResponseDto extends SyncPageDto {
+  @ApiProperty({
+    type: [NotificationDto],
+    description:
+      "Notifications created or changed since the cursor (a new event collapsed into a row, a read), oldest change first. Upsert by id. A deleted notification, or one from a family the caller left, only appears in `tombstones`.",
+  })
+  changes!: NotificationDto[];
 }
 
 export class UnreadCountDto {

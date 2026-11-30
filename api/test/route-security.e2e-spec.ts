@@ -67,6 +67,10 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/notifications": { exempt: "The caller's own inbox." },
   "GET /v1/notifications/unread-count": { exempt: "The caller's own inbox." },
   "POST /v1/notifications/read-all": { exempt: "The caller's own inbox." },
+  "GET /v1/notifications/changes": {
+    exempt:
+      "The caller's own inbox; the cursor is bound to the caller (another user's gives 400).",
+  },
 
   "GET /v1/families/:id": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}` }),

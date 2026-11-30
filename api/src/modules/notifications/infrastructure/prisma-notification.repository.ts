@@ -60,8 +60,14 @@ export class PrismaNotificationRepository extends NotificationRepository {
     entityId: string,
     transaction?: TransactionContext
   ): Promise<void> {
-    await this.client(transaction).notification.deleteMany({
-      where: { OR: [{ entity_id: entityId }, { parent_id: entityId }] },
+    // Soft delete, so sync can send a tombstone. Releasing the dedup key
+    // keeps a deleted row from absorbing or blocking a later event.
+    await this.client(transaction).notification.updateMany({
+      where: {
+        OR: [{ entity_id: entityId }, { parent_id: entityId }],
+        deleted_at: null,
+      },
+      data: { deleted_at: new Date(), dedup_key: null },
     });
   }
 }
