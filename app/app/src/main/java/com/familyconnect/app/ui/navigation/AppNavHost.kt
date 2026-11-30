@@ -13,6 +13,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.familyconnect.app.ui.auth.LoginScreen
 import com.familyconnect.app.ui.auth.LoginViewModel
+import com.familyconnect.app.ui.auth.RegisterScreen
+import com.familyconnect.app.ui.auth.RegisterViewModel
+import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.auth.SessionUnavailableScreen
 import com.familyconnect.app.core.session.SessionState
 
@@ -39,7 +43,21 @@ private fun SessionNavHost(isAuthenticated: Boolean) {
             } else {
                 composable("login") {
                     val vm: LoginViewModel = hiltViewModel()
-                    LoginScreen(vm)
+                    LoginScreen(vm, onSignUp = { nav.navigate("register") { launchSingleTop = true } })
+                }
+                composable("register") {
+                    val vm: RegisterViewModel = hiltViewModel()
+                    val toast = LocalAppToastState.current
+                    RegisterScreen(
+                        vm,
+                        onBack = { nav.popBackStack() },
+                        onRegistered = { email ->
+                            // LoginViewModel reads "email" from this entry's SavedStateHandle.
+                            nav.previousBackStackEntry?.savedStateHandle?.set("email", email)
+                            nav.popBackStack()
+                            toast.show("Account created. Sign in to continue.", type = AppToastType.Success)
+                        },
+                    )
                 }
             }
         }
