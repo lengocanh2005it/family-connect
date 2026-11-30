@@ -14,6 +14,7 @@ import {
 } from "./application/family-management.use-cases.js";
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
+import { RevokeFamilyInviteUseCase } from "./application/revoke-family-invite.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
 import { FamilyController } from "./presentation/family.controller.js";
 import { InviteController } from "./presentation/invite.controller.js";
@@ -29,6 +30,7 @@ import { InviteController } from "./presentation/invite.controller.js";
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
     ClaimFamilyInviteUseCase,
+    RevokeFamilyInviteUseCase,
     { provide: Clock, useClass: SystemClock },
     { provide: FamilyRepository, useClass: PrismaFamilyRepository },
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },

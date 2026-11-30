@@ -26,7 +26,8 @@ function setup(overrides: Partial<ClaimableInvite> = {}) {
   const repository: FamilyInviteRepository = {
     lockActiveMemberRole: async (_tx, _familyId, profileId) =>
       roles.get(profileId) ?? null,
-    insertInvite: async () => undefined,
+    insertInvite: async () => "invite",
+    revokeInvite: async () => true,
     lockInviteByHash: async (_tx, hash) =>
       hash === hashInviteToken(token) ? { ...invite } : null,
     joinAsMember: async (_tx, _familyId, profileId) => {

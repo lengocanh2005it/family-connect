@@ -56,16 +56,42 @@ export class PrismaFamilyRepository
   async insertInvite(
     context: TransactionContext,
     invite: NewFamilyInvite
-  ): Promise<void> {
+  ): Promise<string> {
     const tx = context as unknown as Prisma.TransactionClient;
-    await tx.familyInvite.create({
+    const { id } = await tx.familyInvite.create({
       data: {
         family_id: invite.familyId,
         created_by: invite.profileId,
         token_hash: invite.tokenHash,
         expires_at: invite.expiresAt,
       },
+      select: { id: true },
     });
+    return id;
+  }
+
+  async revokeInvite(
+    context: TransactionContext,
+    familyId: string,
+    inviteId: string,
+    revokedAt: Date
+  ): Promise<boolean> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    // The row lock orders this against a claim of the same invite.
+    const { count } = await tx.familyInvite.updateMany({
+      where: {
+        id: inviteId,
+        family_id: familyId,
+        used_at: null,
+        revoked_at: null,
+      },
+      data: { revoked_at: revokedAt },
+    });
+    if (count === 1) return true;
+    const existing = await tx.familyInvite.count({
+      where: { id: inviteId, family_id: familyId },
+    });
+    return existing === 1;
   }
 
   async lockInviteByHash(

@@ -55,13 +55,13 @@ export class CreateFamilyInviteUseCase {
         const token = generateToken();
         const tokenHash = hashInviteToken(token);
         const expiresAt = new Date(this.clock.now().getTime() + ttl * 1000);
-        await this.invites.insertInvite(tx, {
+        const id = await this.invites.insertInvite(tx, {
           familyId,
           profileId,
           tokenHash,
           expiresAt,
         });
-        return { token, expiresAt };
+        return { id, token, expiresAt };
       },
       { isolationLevel: "ReadCommitted" }
     );

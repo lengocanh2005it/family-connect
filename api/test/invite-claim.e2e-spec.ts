@@ -70,7 +70,14 @@ describe("Family Invite claim with PostgreSQL", () => {
   });
 
   afterEach(async () => {
-    await prisma.family.deleteMany({ where: { id: familyId } });
+    await prisma.family.deleteMany({
+      where: {
+        OR: [
+          { id: familyId },
+          { family_members: { some: { user_id: { in: profileIds } } } },
+        ],
+      },
+    });
     await prisma.profile.deleteMany({ where: { id: { in: profileIds } } });
   });
 
@@ -102,6 +109,10 @@ describe("Family Invite claim with PostgreSQL", () => {
   }
 
   async function createInvite(): Promise<string> {
+    return (await issueInvite()).token;
+  }
+
+  async function issueInvite(): Promise<{ id: string; token: string }> {
     const response = await fetch(`${url}/v1/families/${familyId}/invites`, {
       method: "POST",
       headers: {
@@ -110,7 +121,14 @@ describe("Family Invite claim with PostgreSQL", () => {
       },
     });
     expect(response.status).toBe(201);
-    return (await response.json()).token;
+    return response.json();
+  }
+
+  function revoke(auth: string, inviteId: string, family = familyId) {
+    return fetch(`${url}/v1/families/${family}/invites/${inviteId}`, {
+      method: "DELETE",
+      headers: { ...clientHeaders, Authorization: `Bearer ${auth}` },
+    });
   }
 
   function claim(auth: string | undefined, body: unknown, version = "2.0.0") {
@@ -276,5 +294,59 @@ describe("Family Invite claim with PostgreSQL", () => {
       "410",
       "426",
     ]);
+  });
+
+  it("lets the Owner revoke an invite so it can no longer be claimed", async () => {
+    const { id, token } = await issueInvite();
+    const owner = await signFor(ownerId);
+    expect((await revoke(owner, id)).status).toBe(204);
+    expect((await revoke(owner, id)).status).toBe(204);
+    const joiner = await joinerWithAuth();
+    const response = await claim(joiner.auth, { token });
+    expect(response.status).toBe(410);
+    expect(await response.json()).toEqual(unavailable);
+    expect(await activeMembers()).toBe(1);
+  });
+
+  it("refuses revocation by a Member, an outsider or through another Family", async () => {
+    const { id, token } = await issueInvite();
+    const member = await joinerWithAuth();
+    expect(
+      (await claim(member.auth, { token: await createInvite() })).status
+    ).toBe(201);
+    const forbidden = await revoke(member.auth, id);
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toEqual({
+      code: "FORBIDDEN",
+      message: "Family Owner required",
+    });
+
+    const outsider = await joinerWithAuth();
+    const outsiderFamily = crypto.randomUUID();
+    await prisma.family.create({
+      data: {
+        id: outsiderFamily,
+        name: "Outsider family",
+        family_members: { create: { user_id: outsider.id, role: "OWNER" } },
+      },
+    });
+    for (const response of [
+      await revoke(outsider.auth, id),
+      await revoke(outsider.auth, id, outsiderFamily),
+      await revoke(await signFor(ownerId), crypto.randomUUID()),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        code: "NOT_FOUND",
+        message: "Not found",
+      });
+    }
+    expect((await revoke(outsider.auth, "bad-id")).status).toBe(400);
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: familyId, revoked_at: { not: null } },
+      })
+    ).toBe(0);
+    expect((await claim(outsider.auth, { token })).status).toBe(201);
   });
 });

@@ -308,6 +308,7 @@ describe("Family API with PostgreSQL", () => {
     expect(response.status).toBe(201);
     const invite = await response.json();
     expect(invite).toEqual({
+      id: expect.any(String),
       token: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{16}$/),
       expiresAt: expect.stringMatching(/Z$/),
     });

@@ -27,7 +27,7 @@ export abstract class FamilyInviteRepository {
   abstract insertInvite(
     tx: TransactionContext,
     invite: NewFamilyInvite
-  ): Promise<void>;
+  ): Promise<string>;
 
   // Row-locks the invite so concurrent claims of one token run one at a time.
   abstract lockInviteByHash(
@@ -48,4 +48,13 @@ export abstract class FamilyInviteRepository {
     inviteId: string,
     usedAt: Date
   ): Promise<void>;
+
+  // Sets revoked_at on an unused, unrevoked invite of this Family.
+  // Returns false only when the Family has no invite with this ID.
+  abstract revokeInvite(
+    tx: TransactionContext,
+    familyId: string,
+    inviteId: string,
+    revokedAt: Date
+  ): Promise<boolean>;
 }

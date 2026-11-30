@@ -16,6 +16,12 @@ export class CreateFamilyInviteDto {
 
 export class FamilyInviteDto {
   @ApiProperty({
+    format: "uuid",
+    description: "Family Invite ID, used to revoke it.",
+  })
+  id!: string;
+
+  @ApiProperty({
     description: "Single-use Family Invite Token, returned only on creation.",
     pattern: "^[0-9A-HJKMNP-TV-Z]{16}$",
   })
