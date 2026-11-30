@@ -9,6 +9,8 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Req,
+  UseGuards,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
@@ -18,6 +20,15 @@ import {
   ApiParam,
   ApiTags,
 } from "@nestjs/swagger";
+import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
+import {
+  ConversationRecord,
+  MessageRecord,
+} from "../application/chat.repository.js";
+import {
+  GetGroupConversationUseCase,
+  SendMessageUseCase,
+} from "../application/chat.use-cases.js";
 import { ApiErrorResponses } from "./api-error-responses.js";
 import { ConversationResponseDto } from "./dto/conversation-response.dto.js";
 import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
@@ -31,14 +42,41 @@ const AUTH_AND_VALIDATION = {
   400: "VALIDATION_FAILED.",
   401: "Missing or invalid token.",
 };
-const HIDDEN_FROM_OUTSIDERS =
-  "Also returned when the caller is not an active member.";
-const CONVERSATION_NOT_FOUND = `CONVERSATION_NOT_FOUND. ${HIDDEN_FROM_OUTSIDERS}`;
+// One body for "missing" and "not yours", so outsiders learn nothing.
+const NOT_FOUND =
+  "NOT_FOUND. Also returned when the caller is not an active member.";
+
+type AuthenticatedRequest = { userId: string };
+
+const toConversationDto = (
+  conversation: ConversationRecord
+): ConversationResponseDto => ({
+  id: conversation.id,
+  familyId: conversation.familyId,
+  type: conversation.type,
+  createdAt: conversation.createdAt.toISOString(),
+});
+
+const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
+  id: message.id,
+  conversationId: message.conversationId,
+  senderId: message.senderId,
+  clientMessageId: message.clientMessageId,
+  type: message.type,
+  body: message.body,
+  createdAt: message.createdAt.toISOString(),
+});
 
 @ApiTags("chat")
 @ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller()
 export class ChatController {
+  constructor(
+    private readonly getGroup: GetGroupConversationUseCase,
+    private readonly sendMessages: SendMessageUseCase
+  ) {}
+
   /* GET /v1/families/:id/conversations/group */
   @Get("families/:id/conversations/group")
   @ApiOperation({
@@ -50,12 +88,13 @@ export class ChatController {
   @ApiOkResponse({ type: ConversationResponseDto })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    404: `FAMILY_NOT_FOUND. ${HIDDEN_FROM_OUTSIDERS}`,
+    404: NOT_FOUND,
   })
-  getGroupConversation(
-    @Param("id", ParseUUIDPipe) _familyId: string
-  ): ConversationResponseDto {
-    throw new NotImplementedException();
+  async getGroupConversation(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) familyId: string
+  ): Promise<ConversationResponseDto> {
+    return toConversationDto(await this.getGroup.execute(req.userId, familyId));
   }
 
   /* POST /v1/conversations/:id/messages */
@@ -74,14 +113,21 @@ export class ChatController {
   })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    404: CONVERSATION_NOT_FOUND,
+    404: NOT_FOUND,
     409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different body.",
   })
-  sendMessage(
-    @Param("id", ParseUUIDPipe) _conversationId: string,
-    @Body() _dto: SendMessageDto
-  ): MessageResponseDto {
-    throw new NotImplementedException();
+  async sendMessage(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) conversationId: string,
+    @Body() dto: SendMessageDto
+  ): Promise<MessageResponseDto> {
+    const message = await this.sendMessages.execute({
+      callerId: req.userId,
+      conversationId,
+      clientMessageId: dto.clientMessageId,
+      body: dto.body,
+    });
+    return toMessageDto(message);
   }
 
   /* GET /v1/conversations/:id/messages */
@@ -95,13 +141,14 @@ export class ChatController {
   @ApiOkResponse({ type: MessagePageResponseDto })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    400: "VALIDATION_FAILED / INVALID_CURSOR.",
-    404: CONVERSATION_NOT_FOUND,
+    400: "VALIDATION_FAILED, also for a cursor the server did not issue.",
+    404: NOT_FOUND,
   })
   listMessages(
     @Param("id", ParseUUIDPipe) _conversationId: string,
     @Query() _query: ListMessagesQueryDto
   ): MessagePageResponseDto {
+    // Paged history follows in the next stacked PR (W1-B5 part 2).
     throw new NotImplementedException();
   }
 }
