@@ -138,6 +138,11 @@ const ROUTES: Record<string, RouteEntry> = {
       path: `/v1/conversations/${conversationId}/messages`,
     }),
   },
+  "GET /v1/conversations/:id/messages/changes": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages/changes`,
+    }),
+  },
   "POST /v1/conversations/:id/messages": {
     request: ({ conversationId }) => ({
       path: `/v1/conversations/${conversationId}/messages`,
