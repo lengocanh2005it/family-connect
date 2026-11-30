@@ -1,4 +1,4 @@
-package com.familyconnect.app.ui.chat.group
+package com.familyconnect.app.ui.chat.thread
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
@@ -26,7 +26,7 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class GroupChatViewModelTest {
+class ChatThreadViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     @get:Rule val mainDispatcherRule = object : TestWatcher() {
         override fun starting(description: Description) { Dispatchers.setMain(dispatcher) }
@@ -37,9 +37,9 @@ class GroupChatViewModelTest {
         { ApiResult.Success(MessagePageResponse(items.toList(), next)) }
 
     private fun viewModel(repository: FakeChatRepository) =
-        GroupChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1")), repository)
+        ChatThreadViewModel(SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to CONVERSATION)), repository)
 
-    private val GroupChatViewModel.ready get() = state.value as GroupChatUiState.Ready
+    private val ChatThreadViewModel.ready get() = state.value as ChatThreadUiState.Ready
 
     @Test fun loadsNewestPageOldestFirstWithCursorForOlder() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply {
@@ -47,8 +47,8 @@ class GroupChatViewModelTest {
         }
         val vm = viewModel(repository)
         vm.state.test {
-            assertEquals(GroupChatUiState.Loading, awaitItem())
-            val ready = awaitItem() as GroupChatUiState.Ready
+            assertEquals(ChatThreadUiState.Loading, awaitItem())
+            val ready = awaitItem() as ChatThreadUiState.Ready
             assertEquals(CONVERSATION, ready.conversationId)
             assertEquals(ME, ready.myUserId)
             assertEquals(listOf("a", "b"), ready.messages.map { it.serverId })
@@ -56,11 +56,18 @@ class GroupChatViewModelTest {
         }
     }
 
+    @Test fun titleComesFromTheNavArgumentOrDefaults() {
+        val repository = FakeChatRepository()
+        val titled = SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to CONVERSATION, ChatThreadViewModel.TITLE to "Mom"))
+        assertEquals("Mom", ChatThreadViewModel(titled, repository).title)
+        assertEquals("Chat", viewModel(repository).title)
+    }
+
     @Test fun initialFailureCanBeRetried() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply { me = ApiResult.Failure(ApiError.Network) }
         val vm = viewModel(repository)
         runCurrent()
-        assertEquals(GroupChatUiState.Failed(ApiError.Network), vm.state.value)
+        assertEquals(ChatThreadUiState.Failed(ApiError.Network), vm.state.value)
         repository.me = ApiResult.Success(ME)
         vm.load()
         runCurrent()
@@ -96,7 +103,7 @@ class GroupChatViewModelTest {
         runCurrent()
         vm.updateDraft("   \n ")
         vm.send()
-        vm.updateDraft("x".repeat(GroupChatViewModel.MAX_BODY + 1))
+        vm.updateDraft("x".repeat(ChatThreadViewModel.MAX_BODY + 1))
         vm.send()
         runCurrent()
         assertEquals(0, repository.sent.size)

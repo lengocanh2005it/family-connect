@@ -3,8 +3,12 @@ package com.familyconnect.app.api.chat
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
 import com.familyconnect.app.dto.ConversationResponse
+import com.familyconnect.app.dto.DirectConversationResponse
+import com.familyconnect.app.dto.FamilyMemberResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
+import com.familyconnect.app.dto.MyFamilyResponse
+import com.familyconnect.app.dto.OpenDirectConversationRequest
 import com.familyconnect.app.dto.OwnProfileResponse
 import com.familyconnect.app.dto.SendMessageRequest
 import javax.inject.Inject
@@ -20,6 +24,21 @@ import retrofit2.http.Query
 internal interface ChatService {
     @GET("v1/me")
     suspend fun me(): Response<OwnProfileResponse>
+
+    @GET("v1/families")
+    suspend fun families(): Response<List<MyFamilyResponse>>
+
+    @GET("v1/families/{id}/members")
+    suspend fun members(@Path("id") familyId: String): Response<List<FamilyMemberResponse>>
+
+    @GET("v1/families/{id}/conversations/direct")
+    suspend fun directConversations(@Path("id") familyId: String): Response<List<DirectConversationResponse>>
+
+    @POST("v1/families/{id}/conversations/direct")
+    suspend fun openDirectConversation(
+        @Path("id") familyId: String,
+        @Body body: OpenDirectConversationRequest,
+    ): Response<DirectConversationResponse>
 
     @GET("v1/families/{id}/conversations/group")
     suspend fun groupConversation(@Path("id") familyId: String): Response<ConversationResponse>
@@ -42,6 +61,15 @@ class ChatApiImpl @Inject constructor(
     private val service = retrofit.create(ChatService::class.java)
 
     override suspend fun me() = json.apiCall { service.me() }
+
+    override suspend fun families() = json.apiCall { service.families() }
+
+    override suspend fun members(familyId: String) = json.apiCall { service.members(familyId) }
+
+    override suspend fun directConversations(familyId: String) = json.apiCall { service.directConversations(familyId) }
+
+    override suspend fun openDirectConversation(familyId: String, userId: String) =
+        json.apiCall { service.openDirectConversation(familyId, OpenDirectConversationRequest(userId)) }
 
     override suspend fun groupConversation(familyId: String) = json.apiCall { service.groupConversation(familyId) }
 
