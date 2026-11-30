@@ -1,0 +1,155 @@
+/**
+ * LocationShareRepository – application port (abstract class so NestJS DI can
+ * bind a concrete implementation by token).
+ *
+ * Layer: application  (depends only on domain + shared)
+ *
+ * All methods that touch multiple tables are handed a TransactionContext so the
+ * use-case can wrap them in a single Prisma transaction.
+ */
+
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
+
+// ── Value objects returned by repository reads ────────────────────────────
+
+export interface ShareRecord {
+  readonly id: string;
+  readonly familyId: string;
+  readonly ownerUserId: string;
+  /** "ACTIVE" | "STOPPED" | "EXPIRED" */
+  readonly state: string;
+  /** "FAMILY" | "RECIPIENTS" */
+  readonly visibilityMode: string;
+  readonly commandId: string;
+  readonly startedAt: Date;
+  readonly expiresAt: Date;
+  readonly revokedAt: Date | null;
+  /** Populated only when visibilityMode === "RECIPIENTS" */
+  readonly recipients: string[];
+  /** Last accepted monotonic seq for this share (0 = nothing received yet). */
+  readonly lastSeq: number;
+}
+
+export interface FamilyMemberRecord {
+  readonly userId: string;
+}
+
+export interface SampleRecord {
+  readonly id: string;
+  readonly shareId: string;
+  readonly clientSampleId: string;
+  readonly seq: number;
+  readonly lat: number;
+  readonly lon: number;
+  readonly accuracyM: number;
+  readonly capturedAt: Date;
+  readonly receivedAt: Date;
+  readonly batteryPct: number | null;
+}
+
+export interface ShareWithSample {
+  readonly share: ShareRecord;
+  /** Most recent accepted sample, or null if none received yet. */
+  readonly latestSample: SampleRecord | null;
+}
+
+// ── Port ──────────────────────────────────────────────────────────────────
+
+export abstract class LocationShareRepository {
+  /**
+   * Find an existing share by its idempotency key.
+   * Returns null when no record matches.
+   */
+  abstract findByCommandId(commandId: string): Promise<ShareRecord | null>;
+
+  /**
+   * Find a share by its primary key.
+   * Returns null when no record exists.
+   */
+  abstract findById(id: string): Promise<ShareRecord | null>;
+
+  /**
+   * Persist a new share together with its recipient rows in one atomic unit.
+   * The caller is responsible for supplying a transaction context when
+   * idempotency requires atomicity.
+   *
+   * Throws Error("COMMAND_ID_CONFLICT") when the commandId already exists.
+   */
+  abstract create(
+    data: {
+      id: string;
+      familyId: string;
+      ownerUserId: string;
+      commandId: string;
+      expiresAt: Date;
+      startedAt: Date;
+      visibilityMode: "FAMILY" | "RECIPIENTS";
+      recipients: string[]; // empty when FAMILY
+    },
+    tx?: TransactionContext
+  ): Promise<ShareRecord>;
+
+  /**
+   * Revoke (stop) an active share.  Idempotent: if the share is already
+   * stopped/expired, the implementation does nothing and returns the current
+   * record.
+   */
+  abstract stop(
+    shareId: string,
+    revokedAt: Date,
+    tx?: TransactionContext
+  ): Promise<ShareRecord>;
+
+  /**
+   * List all active family members for the given family.
+   * Used to validate that every explicit recipient belongs to the family.
+   */
+  abstract listActiveFamilyMembers(
+    familyId: string
+  ): Promise<FamilyMemberRecord[]>;
+
+  // ── Location sample methods (W1-T7) ──────────────────────────────────────
+
+  /**
+   * Conditionally insert a new location sample.
+   *
+   * Rules (all must hold atomically):
+   *   - Reject a share that stopped or expired before the write.
+   *   - If (shareId, clientSampleId) already exists → return the existing
+   *     SampleRecord (idempotent dedup). The share's lastSeq is NOT touched.
+   *   - If seq <= share.lastSeq → stale write; skip; return null.
+   *   - Otherwise → insert the sample and update share.last_seq to seq;
+   *     return the new SampleRecord.
+   *
+   * Never overwrites a newer sample with an older seq.
+   */
+  abstract upsertSample(data: {
+    id: string;
+    shareId: string;
+    clientSampleId: string;
+    seq: number;
+    lat: number;
+    lon: number;
+    accuracyM: number;
+    capturedAt: Date;
+    receivedAt: Date;
+    batteryPct?: number;
+  }): Promise<SampleRecord | null>;
+
+  /**
+   * Return shares + latest sample visible to the caller inside a family.
+   *
+   * Filtering rules (enforced server-side, never on the client):
+   *   - share.family_id === familyId
+   *   - share.state === "ACTIVE"
+   *   - share.visibilityMode === "FAMILY"
+   *     OR callerId ∈ location_share_recipients for that share
+   *
+   * Returns one entry per sharing member (latestSample is null if no sample
+   * has been received yet for that share).
+   */
+  abstract listFamilySharesForRecipient(
+    familyId: string,
+    callerId: string
+  ): Promise<ShareWithSample[]>;
+}

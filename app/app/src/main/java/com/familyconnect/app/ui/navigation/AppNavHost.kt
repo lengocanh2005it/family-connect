@@ -1,0 +1,47 @@
+package com.familyconnect.app.ui.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.familyconnect.app.ui.auth.LoginScreen
+import com.familyconnect.app.ui.auth.LoginViewModel
+import com.familyconnect.app.ui.auth.SessionUnavailableScreen
+import com.familyconnect.app.core.session.SessionState
+
+@Composable
+fun AppNavHost(state: SessionState, onRetry: () -> Unit) {
+    when (state) {
+        SessionState.Restoring -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        SessionState.Unavailable -> SessionUnavailableScreen(onRetry)
+        SessionState.SignOutFailed -> SessionUnavailableScreen(
+            onRetry,
+            message = "Cannot delete the saved session. Free up storage and tap Try again to finish signing out. Keep the app open until it completes.",
+        )
+        SessionState.SignedIn, SessionState.SignedOut -> SessionNavHost(state == SessionState.SignedIn)
+    }
+}
+
+@Composable
+private fun SessionNavHost(isAuthenticated: Boolean) {
+    key(isAuthenticated) {
+        val nav = rememberNavController()
+        NavHost(navController = nav, startDestination = if (isAuthenticated) "home" else "login") {
+            if (isAuthenticated) {
+                composable("home") { ConnectNavHost() }
+            } else {
+                composable("login") {
+                    val vm: LoginViewModel = hiltViewModel()
+                    LoginScreen(vm)
+                }
+            }
+        }
+    }
+}

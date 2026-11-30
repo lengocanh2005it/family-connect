@@ -1,0 +1,921 @@
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { JwtService } from "@nestjs/jwt";
+import {
+  FastifyAdapter,
+  NestFastifyApplication,
+} from "@nestjs/platform-fastify";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { Test } from "@nestjs/testing";
+import { AppModule } from "../src/app.module.js";
+import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
+import { configureApp } from "../src/configure-app.js";
+import { createApiDocument } from "../src/configure-swagger.js";
+import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
+
+const SECRET = "w1-n5-test-secret";
+const notFound = { code: "NOT_FOUND", message: "Not found" };
+
+describe("Family API with PostgreSQL", () => {
+  let app: NestFastifyApplication;
+  let prisma: PrismaService;
+  let url: string;
+  let fixture: {
+    familyId: string;
+    otherFamilyId: string;
+    ownerId: string;
+    memberId: string;
+    outsiderId: string;
+  };
+  const signer = new JwtService({ secret: SECRET });
+  const previousSecret = process.env.JWT_SECRET;
+  const previousMinimum = process.env.MIN_SUPPORTED_APP_VERSION;
+  const clientHeaders = {
+    "X-Client-Platform": "android",
+    "X-Client-Version": "2.0.0",
+  };
+
+  beforeAll(async () => {
+    process.env.JWT_SECRET = SECRET;
+    process.env.MIN_SUPPORTED_APP_VERSION = "2.0.0";
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication<NestFastifyApplication>(
+      new FastifyAdapter()
+    );
+    configureApp(app);
+    useRealtimeAdapter(app);
+    await app.listen(0, "127.0.0.1");
+    url = await app.getUrl();
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    if (app) await app.close();
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+    if (previousMinimum === undefined)
+      delete process.env.MIN_SUPPORTED_APP_VERSION;
+    else process.env.MIN_SUPPORTED_APP_VERSION = previousMinimum;
+  });
+
+  beforeEach(async () => {
+    fixture = {
+      familyId: crypto.randomUUID(),
+      otherFamilyId: crypto.randomUUID(),
+      ownerId: crypto.randomUUID(),
+      memberId: crypto.randomUUID(),
+      outsiderId: crypto.randomUUID(),
+    };
+    const profiles = [fixture.ownerId, fixture.memberId, fixture.outsiderId];
+    await prisma.profile.createMany({
+      data: profiles.map((id) => ({
+        id,
+        email: `${id}@example.test`,
+        password_hash: "test-only-hash",
+        display_name: "E2E profile",
+      })),
+    });
+    await prisma.family.createMany({
+      data: [
+        { id: fixture.familyId, name: "Test family" },
+        { id: fixture.otherFamilyId, name: "Other family" },
+      ],
+    });
+    await prisma.familyMember.createMany({
+      data: [
+        {
+          family_id: fixture.familyId,
+          user_id: fixture.ownerId,
+          role: "OWNER",
+        },
+        {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+          role: "MEMBER",
+        },
+        {
+          family_id: fixture.otherFamilyId,
+          user_id: fixture.outsiderId,
+          role: "OWNER",
+        },
+      ],
+    });
+  });
+
+  afterEach(async () => {
+    await prisma.family.deleteMany({
+      where: {
+        OR: [
+          { id: { in: [fixture.familyId, fixture.otherFamilyId] } },
+          {
+            create_requests: {
+              some: {
+                profile_id: {
+                  in: [fixture.ownerId, fixture.memberId, fixture.outsiderId],
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    await prisma.profile.deleteMany({
+      where: {
+        id: {
+          in: [fixture.ownerId, fixture.memberId, fixture.outsiderId],
+        },
+      },
+    });
+  });
+
+  function getFamily(familyId: string, token?: string) {
+    return getFamilies(`/${familyId}`, token);
+  }
+
+  function getFamilies(path: string, token?: string, version = "2.0.0") {
+    const headers = new Headers({
+      ...clientHeaders,
+      "X-Client-Version": version,
+    });
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(`${url}/v1/families${path}`, { headers });
+  }
+
+  async function signFor(profileId: string) {
+    const session = await prisma.authSession.create({
+      data: {
+        profile_id: profileId,
+        expires_at: new Date(Date.now() + 60_000),
+      },
+    });
+    return signer.signAsync(
+      { sub: profileId, sid: session.id },
+      { expiresIn: 60 }
+    );
+  }
+
+  function createFamily(token: string, requestId: string, name: string) {
+    return fetch(`${url}/v1/families`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ requestId, name }),
+    });
+  }
+
+  function seedLocationShare() {
+    return prisma.locationShare.create({
+      data: {
+        owner_user_id: fixture.ownerId,
+        family_id: fixture.familyId,
+        command_id: crypto.randomUUID(),
+        expires_at: new Date(Date.now() + 60_000),
+      },
+    });
+  }
+
+  function publishLocation(
+    shareId: string,
+    auth: string,
+    seq: number,
+    sampleId = crypto.randomUUID()
+  ) {
+    return fetch(`${url}/v1/shares/${shareId}/location`, {
+      method: "PUT",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${auth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sampleId,
+        seq,
+        lat: 1,
+        lon: 2,
+        accuracy: 120,
+        batteryPct: 75,
+        capturedAt: new Date().toISOString(),
+      }),
+    });
+  }
+
+  it("accepts the first location sequence zero and refuses an outsider's upload", async () => {
+    const share = await seedLocationShare();
+    const owner = await signFor(fixture.ownerId);
+    const outsider = await signFor(fixture.outsiderId);
+    const unauthorized = await publishLocation(share.id, outsider, 0);
+    expect(unauthorized.status).toBe(404);
+    expect(await unauthorized.json()).toEqual(notFound);
+    expect((await publishLocation(share.id, owner, 0)).status).toBe(204);
+    expect((await publishLocation(share.id, owner, 0)).status).toBe(204);
+    expect(
+      await prisma.locationSample.count({
+        where: { share_id: share.id, seq: 0 },
+      })
+    ).toBe(1);
+  });
+
+  it.each([true, false])(
+    "stores one sample under concurrent uploads with same client ID = %s",
+    async (sameId) => {
+      const share = await seedLocationShare();
+      const owner = await signFor(fixture.ownerId);
+      const sampleId = crypto.randomUUID();
+      const responses = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          publishLocation(share.id, owner, 2, sameId ? sampleId : undefined)
+        )
+      );
+      expect(responses.map(({ status }) => status)).toEqual([
+        204, 204, 204, 204,
+      ]);
+      expect(
+        await prisma.locationSample.count({ where: { share_id: share.id } })
+      ).toBe(1);
+
+      const next = await Promise.all([
+        publishLocation(share.id, owner, 4),
+        publishLocation(share.id, owner, 3),
+      ]);
+      expect(next.map(({ status }) => status)).toEqual([204, 204]);
+      expect(
+        await prisma.locationShare.findUnique({
+          where: { id: share.id },
+          select: { last_seq: true },
+        })
+      ).toEqual({ last_seq: 4 });
+    }
+  );
+
+  it("withholds location fields after the share expires and refuses outsider reads", async () => {
+    const share = await seedLocationShare();
+    const owner = await signFor(fixture.ownerId);
+    const member = await signFor(fixture.memberId);
+    const outsider = await signFor(fixture.outsiderId);
+    const path = `/${fixture.familyId}/locations`;
+    expect((await publishLocation(share.id, owner, 1)).status).toBe(204);
+    const unauthorized = await getFamilies(path, outsider);
+    expect(unauthorized.status).toBe(404);
+    expect(await unauthorized.json()).toEqual(notFound);
+    const active = await getFamilies(path, member);
+    expect(active.status).toBe(200);
+    expect(await active.json()).toMatchObject({
+      members: [{ lat: 1, lon: 2, freshness: "FRESH" }],
+    });
+
+    await prisma.locationShare.update({
+      where: { id: share.id },
+      data: { expires_at: new Date(0) },
+    });
+    const expired = await getFamilies(path, member);
+    expect(expired.status).toBe(200);
+    expect(await expired.json()).toMatchObject({
+      members: [
+        {
+          freshness: "SHARING_OFF",
+          lat: null,
+          lon: null,
+          accuracy: null,
+          capturedAt: null,
+          receivedAt: null,
+          batteryPct: null,
+          accuracyLow: false,
+        },
+      ],
+    });
+  });
+
+  function createInvite(familyId: string, token?: string, body?: unknown) {
+    const headers = new Headers(clientHeaders);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    return fetch(`${url}/v1/families/${familyId}/invites`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("lets an active Owner create a short-lived Family Invite", async () => {
+    const token = await signFor(fixture.ownerId);
+    const startedAt = Date.now();
+    const response = await createInvite(fixture.familyId, token);
+    expect(response.status).toBe(201);
+    const invite = await response.json();
+    expect(invite).toEqual({
+      token: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{16}$/),
+      expiresAt: expect.stringMatching(/Z$/),
+    });
+    expect(Date.parse(invite.expiresAt)).toBeGreaterThanOrEqual(
+      startedAt + 900_000
+    );
+    expect(Date.parse(invite.expiresAt)).toBeLessThanOrEqual(
+      Date.now() + 900_000
+    );
+  });
+
+  it("creates independent invites and persists only their hashes", async () => {
+    const auth = await signFor(fixture.ownerId);
+    const startedAt = Date.now();
+    const ttls = [60, 3600];
+    const responses = await Promise.all(
+      ttls.map((ttl) => createInvite(fixture.familyId, auth, { ttl }))
+    );
+    expect(responses.map(({ status }) => status)).toEqual([201, 201]);
+    const invites = await Promise.all(
+      responses.map((response) => response.json())
+    );
+    const finishedAt = Date.now();
+    expect(invites[0].token).not.toBe(invites[1].token);
+
+    const saved = await prisma.familyInvite.findMany({
+      where: { family_id: fixture.familyId },
+    });
+    expect(saved).toHaveLength(2);
+    invites.forEach(({ token, expiresAt }, index) => {
+      const ttlMs = ttls[index]! * 1_000;
+      expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(startedAt + ttlMs);
+      expect(Date.parse(expiresAt)).toBeLessThanOrEqual(finishedAt + ttlMs);
+      expect(saved).toContainEqual(
+        expect.objectContaining({
+          token_hash: createHash("sha256").update(token).digest("hex"),
+          created_by: fixture.ownerId,
+          expires_at: new Date(expiresAt),
+          used_at: null,
+          revoked_at: null,
+        })
+      );
+    });
+  });
+
+  it("refuses Family Invite creation by an outsider or a Member", async () => {
+    const [outsider, member] = await Promise.all(
+      [fixture.outsiderId, fixture.memberId].map(signFor)
+    );
+    const forbidden = await createInvite(fixture.familyId, member);
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toEqual({
+      code: "FORBIDDEN",
+      message: "Family Owner required",
+    });
+
+    for (const response of await Promise.all([
+      createInvite(fixture.familyId, outsider),
+      createInvite(crypto.randomUUID(), outsider),
+    ])) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(notFound);
+    }
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(0);
+  });
+
+  it("refuses a Family Invite when the Owner's concurrent deactivation commits first", async () => {
+    const owner = await signFor(fixture.ownerId);
+    let request!: Promise<Response>;
+    await prisma.$transaction(async (tx) => {
+      await tx.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.ownerId,
+          },
+        },
+        data: { status: "INACTIVE" },
+      });
+      let finished = false;
+      request = createInvite(fixture.familyId, owner);
+      const markFinished = () => {
+        finished = true;
+      };
+      void request.then(markFinished, markFinished);
+      // Keep the update uncommitted until the request waits for it or finishes.
+      while (!finished) {
+        const [result] = await tx.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_locks
+            WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          ) AS blocked
+        `;
+        if (result?.blocked) break;
+        await delay(10);
+      }
+    });
+    const response = await request;
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(notFound);
+  });
+
+  it("validates Family Invite input and requires an Auth Session", async () => {
+    const token = await signFor(fixture.ownerId);
+    const invalid = [
+      null,
+      [],
+      900,
+      { ttl: null },
+      { ttl: "900" },
+      { ttl: 59 },
+      { ttl: 60.5 },
+      { ttl: 3601 },
+    ];
+    for (const body of invalid) {
+      const response = await createInvite(fixture.familyId, token, body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Validation failed",
+      });
+    }
+    expect((await createInvite("bad-id", token)).status).toBe(400);
+    expect((await createInvite(fixture.familyId)).status).toBe(401);
+  });
+
+  it("publishes the Family Invite contract in Swagger", () => {
+    const document = createApiDocument(app);
+    const operation = document.paths["/v1/families/{id}/invites"]?.post;
+    expect(operation?.security).toEqual([{ bearer: [] }]);
+    expect(Object.keys(operation?.responses ?? {})).toEqual([
+      "201",
+      "400",
+      "401",
+      "403",
+      "404",
+      "426",
+    ]);
+    expect(operation?.requestBody).toMatchObject({
+      required: false,
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/CreateFamilyInviteDto" },
+        },
+      },
+    });
+    expect(document.components?.schemas?.CreateFamilyInviteDto).toMatchObject({
+      properties: {
+        ttl: { type: "integer", default: 900, minimum: 60, maximum: 3600 },
+      },
+    });
+    expect(operation?.responses["201"]).toHaveProperty(
+      "content.application/json.schema.$ref",
+      "#/components/schemas/FamilyInviteDto"
+    );
+  });
+
+  it("maps HTTP parser failures to the Family Invite validation envelope", async () => {
+    const auth = await signFor(fixture.ownerId);
+    for (const [contentType, body] of [
+      ["application/octet-stream", "not JSON"],
+      ["application/json", JSON.stringify({ ttl: "x".repeat(1_048_576) })],
+    ] as const) {
+      const response = await fetch(
+        `${url}/v1/families/${fixture.familyId}/invites`,
+        {
+          method: "POST",
+          headers: {
+            ...clientHeaders,
+            Authorization: `Bearer ${auth}`,
+            "Content-Type": contentType,
+          },
+          body,
+        }
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Validation failed",
+      });
+    }
+  });
+
+  it("creates one Family and one active Owner for concurrent requests", async () => {
+    const token = await signFor(fixture.ownerId);
+    const requestId = crypto.randomUUID();
+    const responses = await Promise.all([
+      createFamily(token, requestId, "  Retry Family  "),
+      createFamily(token, requestId, "Retry Family"),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 201]);
+    const [first, second] = await Promise.all(
+      responses.map((response) => response.json())
+    );
+    expect(first).toEqual({ id: expect.any(String), name: "Retry Family" });
+    expect(second).toEqual(first);
+    expect(await prisma.family.count({ where: { name: "Retry Family" } })).toBe(
+      1
+    );
+    expect(
+      await prisma.familyMember.count({
+        where: { user_id: fixture.ownerId, role: "OWNER", status: "ACTIVE" },
+      })
+    ).toBe(2); // The fixture Family and the one created by these requests.
+    expect(
+      await prisma.familyMember.findMany({
+        where: { family_id: first.id },
+        select: { user_id: true, role: true, status: true },
+      })
+    ).toEqual([{ user_id: fixture.ownerId, role: "OWNER", status: "ACTIVE" }]);
+  });
+
+  it("scopes retry keys to the original Profile and rejects a changed name", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const sameProfile = await signFor(fixture.ownerId);
+    const outsider = await signFor(fixture.outsiderId);
+    const key = crypto.randomUUID();
+    const [first, second] = await Promise.all([
+      createFamily(owner, key, "Common name"),
+      createFamily(outsider, key, "Common name"),
+    ]);
+    expect([first.status, second.status]).toEqual([201, 201]);
+    const original = await first.json();
+    expect((await second.json()).id).not.toBe(original.id);
+    const replay = await createFamily(sameProfile, key, " Common name ");
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(original);
+    const conflict = await createFamily(owner, key, "Changed name");
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      code: "REQUEST_ID_CONFLICT",
+    });
+    expect(
+      (await createFamily(owner, crypto.randomUUID(), "Common name")).status
+    ).toBe(201);
+  });
+
+  it("replays after transfer and refuses after access loss or dissolution", async () => {
+    const token = await signFor(fixture.ownerId);
+    const key = crypto.randomUUID();
+    const created = await createFamily(token, key, "Transferred Family");
+    expect(created.status).toBe(201);
+    const family = await created.json();
+    const formerOwner = { family_id: family.id, user_id: fixture.ownerId };
+    await prisma.$transaction([
+      prisma.familyMember.update({
+        where: { family_id_user_id: formerOwner },
+        data: { role: "MEMBER" },
+      }),
+      prisma.familyMember.create({
+        data: {
+          family_id: family.id,
+          user_id: fixture.memberId,
+          role: "OWNER",
+        },
+      }),
+    ]);
+    expect((await createFamily(token, key, "Transferred Family")).status).toBe(
+      200
+    );
+    await prisma.familyMember.update({
+      where: { family_id_user_id: formerOwner },
+      data: { status: "INACTIVE" },
+    });
+    const revoked = await createFamily(token, key, "Different name");
+    expect(revoked.status).toBe(404);
+    expect(await revoked.json()).toEqual(notFound);
+    expect(
+      await prisma.family.count({
+        where: { name: { in: ["Transferred Family", "Different name"] } },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.familyMember.findUnique({
+        where: { family_id_user_id: formerOwner },
+        select: { role: true, status: true },
+      })
+    ).toEqual({ role: "MEMBER", status: "INACTIVE" });
+    await prisma.family.delete({ where: { id: family.id } });
+    const dissolved = await createFamily(token, key, "Transferred Family");
+    expect(dissolved.status).toBe(404);
+    expect(await dissolved.json()).toEqual(notFound);
+    expect(
+      await prisma.family.count({ where: { name: "Transferred Family" } })
+    ).toBe(0);
+    expect(
+      await prisma.familyMember.count({ where: { user_id: fixture.ownerId } })
+    ).toBe(1);
+  });
+
+  it("lists only the caller's active Family memberships, newest first", async () => {
+    const token = await signFor(fixture.memberId);
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+        },
+      },
+      data: { joined_at: new Date("2020-01-01T00:00:00Z") },
+    });
+    const response = await getFamilies("", token);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      { id: fixture.familyId, name: "Test family", role: "MEMBER" },
+    ]);
+    const created = await createFamily(token, crypto.randomUUID(), "My Family");
+    expect(created.status).toBe(201);
+    const family = await created.json();
+    expect(await (await getFamilies("", token)).json()).toEqual([
+      { ...family, role: "OWNER" },
+      { id: fixture.familyId, name: "Test family", role: "MEMBER" },
+    ]);
+    await prisma.familyMember.updateMany({
+      where: { user_id: fixture.memberId },
+      data: { status: "INACTIVE" },
+    });
+    expect(await (await getFamilies("", token)).json()).toEqual([]);
+  });
+
+  it("lists only active members and refuses outsiders or revoked memberships", async () => {
+    const path = `/${fixture.familyId}/members`;
+    const outsider = await signFor(fixture.outsiderId);
+    const member = await signFor(fixture.memberId);
+    const owner = await signFor(fixture.ownerId);
+    for (const response of [
+      await getFamilies(path, outsider),
+      await getFamilies(`/${crypto.randomUUID()}/members`, member),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(notFound);
+    }
+    await prisma.$transaction([
+      prisma.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.ownerId,
+          },
+        },
+        data: { joined_at: new Date("2026-01-03T00:00:00Z") },
+      }),
+      prisma.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.memberId,
+          },
+        },
+        data: { joined_at: new Date("2026-01-02T00:00:00Z") },
+      }),
+      prisma.familyMember.create({
+        data: {
+          family_id: fixture.familyId,
+          user_id: fixture.outsiderId,
+          role: "MEMBER",
+          joined_at: new Date("2026-01-01T00:00:00Z"),
+        },
+      }),
+    ]);
+    const expectedRoster = [
+      { userId: fixture.ownerId, displayName: "E2E profile", role: "OWNER" },
+      {
+        userId: fixture.outsiderId,
+        displayName: "E2E profile",
+        role: "MEMBER",
+      },
+      { userId: fixture.memberId, displayName: "E2E profile", role: "MEMBER" },
+    ];
+    for (const token of [member, owner]) {
+      const response = await getFamilies(path, token);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(expectedRoster);
+    }
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
+    const revoked = await getFamilies(path, member);
+    expect(revoked.status).toBe(404);
+    expect(await revoked.json()).toEqual(notFound);
+    expect(await (await getFamilies(path, owner)).json()).toEqual(
+      expectedRoster.slice(0, 2)
+    );
+  });
+
+  it("validates creation input and applies the standard version and auth guards", async () => {
+    const token = await signFor(fixture.ownerId);
+    for (const [key, name] of [
+      ["not-a-uuid", "Name"],
+      [crypto.randomUUID(), "   "],
+      [crypto.randomUUID(), "x".repeat(61)],
+    ]) {
+      const response = await createFamily(token, key!, name!);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION_FAILED",
+      });
+    }
+    expect((await getFamilies("/bad-id/members", token)).status).toBe(400);
+    expect((await getFamilies("", token, "1.0.0")).status).toBe(426);
+    expect((await getFamilies("")).status).toBe(401);
+  });
+
+  it("publishes the three operation contracts in Swagger", () => {
+    const document = createApiDocument(app);
+    const families = document.paths["/v1/families"];
+    const roster = document.paths["/v1/families/{id}/members"]?.get;
+    for (const operation of [families?.post, families?.get, roster]) {
+      expect(operation?.security).toEqual([{ bearer: [] }]);
+      expect(operation?.responses).toHaveProperty("401");
+      expect(operation?.responses).toHaveProperty("426");
+    }
+    expect(Object.keys(families?.post?.responses ?? {})).toEqual([
+      "200",
+      "201",
+      "400",
+      "401",
+      "404",
+      "409",
+      "426",
+    ]);
+    expect(families?.post?.requestBody).toHaveProperty(
+      "content.application/json.schema.$ref",
+      "#/components/schemas/CreateFamilyDto"
+    );
+    expect(document.components?.schemas?.CreateFamilyDto).toMatchObject({
+      required: ["name", "requestId"],
+    });
+    expect(families?.get?.responses["200"]).toHaveProperty(
+      "content.application/json.schema.items.$ref",
+      "#/components/schemas/MyFamilyDto"
+    );
+    expect(roster?.responses["200"]).toHaveProperty(
+      "content.application/json.schema.items.$ref",
+      "#/components/schemas/FamilyMemberDto"
+    );
+  });
+
+  it.each(["OWNER", "MEMBER"])(
+    "returns the family summary to an active %s",
+    async (role) => {
+      const profileId = role === "OWNER" ? fixture.ownerId : fixture.memberId;
+      const token = await signFor(profileId);
+      const response = await getFamily(fixture.familyId, token);
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        id: fixture.familyId,
+        name: "Test family",
+      });
+    }
+  );
+
+  it("uses the current membership status with the same JWT", async () => {
+    const token = await signFor(fixture.memberId);
+    const activeResponse = await getFamily(fixture.familyId, token);
+    expect(activeResponse.status).toBe(200);
+
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
+
+    const inactiveResponse = await getFamily(fixture.familyId, token);
+    expect(inactiveResponse.status).toBe(404);
+    expect(await inactiveResponse.json()).toEqual(notFound);
+  });
+
+  it("returns the same not-found response for an outsider and a missing family", async () => {
+    const outsiderToken = await signFor(fixture.outsiderId);
+    const memberToken = await signFor(fixture.memberId);
+    const missingFamilyId = "019a1234-5678-7000-8000-000000000001";
+
+    for (const response of [
+      await getFamily(fixture.familyId, outsiderToken),
+      await getFamily(missingFamilyId, memberToken),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(notFound);
+    }
+  });
+
+  it("requires a valid JWT and validates the family UUID", async () => {
+    const invalidToken = await new JwtService({
+      secret: crypto.randomUUID(),
+    }).signAsync({ sub: fixture.memberId });
+    const invalidSubject = await signer.signAsync({ sub: "not-a-profile-id" });
+    const legacyToken = await signer.signAsync(
+      { sub: fixture.memberId },
+      { expiresIn: 60 }
+    );
+    for (const token of [
+      undefined,
+      invalidToken,
+      invalidSubject,
+      legacyToken,
+    ]) {
+      const response = await getFamily(fixture.familyId, token);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        code: "UNAUTHORIZED",
+        message: "Unauthorized",
+      });
+    }
+
+    const memberToken = await signFor(fixture.memberId);
+    const malformedId = await getFamily("not-a-uuid", memberToken);
+    expect(malformedId.status).toBe(400);
+    expect(await malformedId.json()).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Validation failed",
+    });
+  });
+
+  it("documents the endpoint error envelopes in Swagger", () => {
+    const document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().addBearerAuth().build()
+    );
+    const responses = document.paths["/v1/families/{id}"]?.get?.responses;
+    const responseExample = (status: "400" | "401" | "404") => {
+      const response = responses?.[status];
+      if (!response || "$ref" in response) return undefined;
+      return response.content?.["application/json"]?.example;
+    };
+
+    expect(responseExample("400")).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Validation failed",
+    });
+    expect(responseExample("401")).toEqual({
+      code: "UNAUTHORIZED",
+      message: "Unauthorized",
+    });
+    expect(responseExample("404")).toEqual(notFound);
+  });
+
+  function createShare(token: string, expiry?: string) {
+    return fetch(`${url}/v1/shares`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        familyId: fixture.familyId,
+        expiry,
+        commandId: crypto.randomUUID(),
+      }),
+    });
+  }
+
+  it("preserves the requested location share expiry and rejects outsiders", async () => {
+    const [owner, outsider] = await Promise.all(
+      [fixture.ownerId, fixture.outsiderId].map(signFor)
+    );
+    const expiry = new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString();
+    const denied = await createShare(outsider, expiry);
+    expect(denied.status).toBe(404);
+    expect(await denied.json()).toEqual(notFound);
+
+    const created = await createShare(owner, expiry);
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({
+      expiresAt: expiry,
+      ownerUserId: fixture.ownerId,
+    });
+    const shares = await prisma.locationShare.findMany({
+      where: { family_id: fixture.familyId },
+      select: { expires_at: true },
+    });
+    expect(shares).toEqual([{ expires_at: new Date(expiry) }]);
+  });
+
+  it("rejects a missing, invalid or elapsed location share expiry", async () => {
+    const owner = await signFor(fixture.ownerId);
+    for (const expiry of [
+      undefined,
+      "2099-02-30T00:00:00Z",
+      new Date(0).toISOString(),
+    ]) {
+      const response = await createShare(owner, expiry);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        code: "VALIDATION_FAILED",
+        message: "Validation failed",
+      });
+    }
+    expect(
+      await prisma.locationShare.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(0);
+  });
+});

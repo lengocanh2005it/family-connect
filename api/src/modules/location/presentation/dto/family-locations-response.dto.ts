@@ -59,6 +59,12 @@ export class MemberLocationDto {
   })
   freshness!: string;
 
+  @ApiProperty({
+    description: "True when horizontal accuracy exceeds 100 m (ACCURACY_LOW).",
+    example: false,
+  })
+  accuracyLow!: boolean;
+
   @ApiPropertyOptional({
     description: "Battery level 0–100 (if reported).",
     example: 72,

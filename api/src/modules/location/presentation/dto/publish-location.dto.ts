@@ -10,6 +10,8 @@ import {
   Min,
 } from "class-validator";
 
+const MAX_SEQUENCE = 2_147_483_647;
+
 /** PUT /v1/shares/:id/location – push a location sample. */
 export class PublishLocationDto {
   @ApiProperty({
@@ -45,11 +47,15 @@ export class PublishLocationDto {
   capturedAt!: string;
 
   @ApiProperty({
+    type: "integer",
     description: "Monotonic sequence number within this share.",
     example: 42,
+    minimum: 0,
+    maximum: MAX_SEQUENCE,
   })
   @IsInt()
   @Min(0)
+  @Max(MAX_SEQUENCE)
   seq!: number;
 
   @ApiPropertyOptional({

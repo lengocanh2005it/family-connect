@@ -12,7 +12,7 @@ FamilyConnect uses **light mode only**, including when Android is set to dark mo
 | Default text and surface content | `#262626` | `onBackground`, `onSurface` |
 | Supporting text and icons | `#666660` | `onSurfaceVariant` |
 
-- Use the shared `FamilyConnectTheme` in `app/app/src/main/java/com/familyconnect/app/core/ui/Theme.kt`. Screens use `MaterialTheme.colorScheme` instead of repeating hex values.
+- Use the shared `FamilyConnectTheme` in `app/app/src/main/java/com/familyconnect/app/ui/theme/Theme.kt`. Screens use `MaterialTheme.colorScheme` instead of repeating hex values.
 - The root `Surface` paints the app background and provides the default content color. Components with their own semantic colors, such as buttons and errors, retain their Material 3 color roles.
 - The Android window background matches the app background, and automatic force-dark is disabled in `app/app/src/main/res/values/themes.xml`.
 - `MainActivity.kt` enables edge-to-edge drawing with dark system-bar icons for the
@@ -45,27 +45,40 @@ These are acceptance criteria; record device verification separately before mark
 
 ## Shared components
 
+See [How to add a screen](how-to-add-a-screen.md) for the MVVM folder structure,
+ViewModel ownership and current navigation flow.
+
 See the [Button Usage Guide](button-usage.md),
 [Text Field Usage Guide](text-field-usage.md),
 [Dialog Usage Guide](dialog-usage.md), and [Top Toast Guide](toast-usage.md)
 for usage and code examples.
 
-Reusable UI lives in `app/app/src/main/java/com/familyconnect/app/common/`.
-`core/ui/Theme.kt` remains the single entry point for colors and SF Pro typography.
+Reusable UI lives in `app/app/src/main/java/com/familyconnect/app/ui/`.
+`ui/common/theme/Theme.kt` remains the single entry point for colors and SF Pro typography.
 
 All UI views/components whose names start with `App` are common components.
-Place them in `common/components/` and reuse them across screens. Reserve the
+Place them in `ui/common/components/` and reuse them across screens. Reserve the
 `App` prefix for shared components; feature-specific views use feature names.
 
 | Location | API | Usage |
 |---|---|---|
-| `theme/AppTokens.kt` | `AppSpacing`, `AppShapes` | Shared spacing and corner radii |
+| `theme/AppSpacing.kt`, `theme/AppShapes.kt`, `theme/AppToastColors.kt` | `AppSpacing`, `AppShapes`, `AppToastColors` | Shared spacing, corner radii and toast colors |
+| `components/AppScreenLayout.kt` | `AppHeader`, `AppScreenLayout` | iPhone-style centered navigation title, back chevron and trailing actions; shared scrollable page layout |
 | `components/AppButton.kt` | `AppButton`, `AppIconButton` | Seven text-button styles, six icon-button styles, three sizes, optional icons, disabled/loading states |
+| `components/AppChoiceChip.kt` | `AppChoiceChip` | Text-only choices with caller-owned selection and disabled state; see [usage](choice-chip-usage.md) |
 | `components/AppTextField.kt` | `AppTextField`, `AppPasswordField`, `AppSearchField` | Input, password, validation and search without visible labels |
 | `components/AppLoadingOverlay.kt` | `AppLoadingOverlay` | Modal loading overlay with a 20% black scrim and centered looping Lottie |
 | `components/AppDialog.kt` | `AppAlertDialog`, `AppConfirmationDialog`, `AppDialog` | Modern neutral alerts and confirm/cancel decisions |
-| `components/AppToast.kt` | `AppToastContainer`, `AppToastHost`, `AppToastState`, `LocalAppToastState` | Flat top feedback: neutral, success, error, warning, info and loading |
+| `components/AppToast.kt`, `components/AppToastState.kt` | `AppToastContainer`, `AppToastHost`, `AppToastState`, `LocalAppToastState` | Flat top feedback: neutral, success, error, warning, info and loading |
 | `formatting/AppDateFormat.kt` | `Instant.toDisplayDateTime()` | Localized date/time |
+
+`AppHeader` uses a compact iPhone-style navigation bar: a centered SF Pro
+17 sp semibold title, a back chevron and optional trailing actions. There is no
+uppercase eyebrow. Titles truncate to one line when space is limited. The bar
+uses a 48 dp height to preserve Android touch targets. It uses the shared app
+background without elevation.
+`AppScreenLayout` owns safe-drawing insets; standalone `AppHeader` callers must
+apply system insets in their screen container.
 
 Dialogs are immediate decisions: confirm and cancel actions close the dialog
 without a loading state. For asynchronous work, dismiss the dialog first and
@@ -119,8 +132,9 @@ must provide their own accessible name and enabled state.
 See the [Text Field Usage Guide](text-field-usage.md) for plain, leading,
 trailing and both-icon previews.
 
-The current Home screen contains the backend health check and a Material Retry
-button. The component examples in these docs are visual references, not an
+The current Home screen is a map template without group filter chips, with entry points
+for messages, moments, capture and settings. The backend health API is not wired
+into this screen. The component examples in these docs are visual references, not an
 interactive showcase in Home. Sample names and placeholder text are illustrative.
 
 Check empty/valid name submission, search results, disabled/loading buttons,

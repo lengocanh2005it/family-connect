@@ -7,8 +7,11 @@
 ```mermaid
 erDiagram
     profiles ||--o{ family_members : belongs_to
-    profiles ||--o{ refresh_tokens : has
+    profiles ||--o{ auth_sessions : starts
+    auth_sessions ||--o{ refresh_tokens : issues
     families ||--o{ family_members : has
+    profiles ||--o{ family_create_requests : submits
+    families |o--o{ family_create_requests : records
     families ||--o{ family_invites : has
     families ||--o{ saved_places : has
     profiles ||--o{ location_shares : owns
@@ -33,10 +36,12 @@ erDiagram
 | Table | Key / main fields | Security / business rules |
 |---|---|---|
 | `profiles` | `id PK`, `email UNIQUE`, `password_hash` (argon2), `display_name`, `avatar_path`, `created_at` | Only the account owner can update; the hash is never returned by the API |
-| `refresh_tokens` | `id`, `user_id`, `token_hash UNIQUE`, `expires_at`, `revoked_at`, `created_at` | Store only the hash; rotate on use; revoke on logout |
-| `families` | `id PK`, `name`, `owner_user_id`, `created_at` | The owner manages the group; ownership transfer is supported |
-| `family_members` | `family_id + user_id PK`, `role`, `joined_at`, `status`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
-| `family_invites` | `id`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by` | The raw code is never stored; one-time use or an explicit usage limit |
+| `auth_sessions` | `id PK`, Profile FK, expiry and end timestamps | One independent session per login with a fixed expiry. Logout ends only the matching session. |
+| `refresh_tokens` | `id PK`, Auth Session FK, `token_hash UNIQUE`, rotation and creation timestamps | Store only hashes. A rotated token can still identify its session for logout. |
+| `families` | `id PK`, `name`, `created_at` | Owner is the family member with the `OWNER` role |
+| `family_create_requests` | Profile ID + request ID (composite key), original normalized name, nullable Family FK | Records one creation per Profile and request. The Family reference clears on deletion. The used key survives until its Profile is deleted. |
+| `family_members` | `family_id + user_id PK`, `role (OWNER / MEMBER)`, `joined_at`, `status (ACTIVE / INACTIVE)`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
+| `family_invites` | `id PK`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by`, `created_at` | The raw code is never stored; one-time use |
 | `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
 | `location_share_recipients` | `share_id + recipient_user_id PK` | Needed when sharing with a subset of the family |
 | `location_samples` | `id`, `share_id`, `client_sample_id`, `seq`, `lat`, `lon`, `accuracy_m`, `captured_at`, `received_at`, `battery_pct?` | Read through an active share + recipients; short retention. `battery_pct` is optional, 0–100 (F25) |
@@ -72,11 +77,20 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 
 | Endpoint | Caller | Input | Invariant |
 |---|---|---|---|
-| `POST /families` | Auth user | name, requestId | One request never produces a duplicate family |
+| `POST /auth/register` | Unauthenticated client | `email`, `password`, `displayName` | Creates a Profile and returns `201` with `{ id }`. Duplicate email returns `409 EMAIL_ALREADY_EXISTS`. |
+| `POST /auth/login` | Unauthenticated client | `email`, `password` | Starts an Auth Session and returns `200` with `{ accessToken, refreshToken, expiresIn }`. Invalid credentials return `401 UNAUTHORIZED`. |
+| `POST /auth/refresh` | Refresh token holder | `refreshToken` | Rotates the refresh token and returns `200` with `{ accessToken, refreshToken, expiresIn }`. Invalid, expired, rotated, or revoked tokens return `401 UNAUTHORIZED`. |
+| `POST /auth/logout` | Refresh token holder | `refreshToken` | Ends that Auth Session and returns `204` with an empty body. A well-formed request also returns `204` if the token matches no session or the session has already ended. |
+| `GET /me` | Profile with an active Auth Session | — | Returns `200` with the caller's `{ id, email, displayName }`. |
+| `PATCH /me` | Profile with an active Auth Session | `displayName` | Updates the caller's display name and returns `200` with the updated `{ id, email, displayName }`. |
+| `POST /families` | Profile with an active Auth Session | `name`, `requestId` (UUID) | Returns `201 { id, name }` for creation or `200 { id, name }` for a valid retry. Creates the Family, active `OWNER` membership and request record in one transaction. |
+| `GET /families` | Profile with an active Auth Session | — | Returns `200` with an array of `{ id, name, role }` for the caller's active memberships, newest joined first. An empty result is `[]`. |
+| `GET /families/:id` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with `{ id, name }`. Missing or invalid credentials return `401`. A malformed UUID from an authenticated caller returns `400`. |
+| `GET /families/:id/members` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with an array of active members as `{ userId, displayName, role }`. Missing Family or absent/inactive membership returns `404 NOT_FOUND`. |
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
 | `POST /invites/claim` | Member | token | Atomic join (transaction), resistant to replay/race |
 | `POST /invites/preview` | Auth user | token | Returns family name, inviter and expiry only for a valid invite; token in the body, never logged; rate limited |
-| `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own account |
+| `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own location. A new share requires a valid future expiry, and the server stores the requested time. |
 | `PUT /shares/:id/location` | Share owner | sampleId, lat/lon, accuracy, capturedAt, seq, `batteryPct?` | Reject revoked/expired, dedup + monotonic update; `batteryPct` outside 0–100 is rejected |
 | `POST /shares/:id/stop` | Share owner | — | Idempotent revoke, stops granting access to the active sample |
 | `GET /families/:id/locations` | Family member | familyId | The server filters per-user permission; it never returns everything and filters on the client |
@@ -86,6 +100,30 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `PATCH /shares/:id` | Share owner | visibility/recipients | Revokes access immediately on the server |
 | `PUT /families/:id/members/me/status` | Family member | text, emoji?, ttl | Sets only the caller's own status; the server computes `status_expires_at` |
 | `DELETE /families/:id/members/me/status` | Family member | — | Idempotent clear of the caller's own status |
+
+The four Auth routes (`W1-N3`) accept JSON request bodies. Invalid input returns `400 VALIDATION_FAILED` using the standard `{ code, message }` envelope. Register and login trim the email and convert it to lowercase. Register requires a trimmed `displayName` of 1–60 characters and a `password` of 15–128 Unicode code points. Passwords may include spaces and Unicode characters, and spaces are preserved.
+
+An Auth Session expires 30 days after login. Refresh preserves that deadline. The access token lasts at most 900 seconds and expires by the session deadline. The `expiresIn` field reports its actual lifetime in seconds from issuance. Refresh and logout use the refresh token in the body, including when the access token has expired.
+
+The server encodes 32 cryptographically random bytes as an unpadded Base64URL refresh token and stores its SHA-256 hash. Android treats the value as opaque and sends it unchanged. A missing or malformed token returns `400 VALIDATION_FAILED` for both routes. An unknown token with a valid format returns `401 UNAUTHORIZED` on refresh and `204` on logout.
+
+Each refresh token can be exchanged successfully once. Android replaces the stored pair after a successful refresh. A retry with the old token returns `401 UNAUTHORIZED` and leaves the current token valid. If Android missed the original response, it clears the stored pair and shows sign-in.
+
+A rotated refresh token still identifies its own Auth Session for logout. Once logout succeeds, the server immediately rejects that session's access and refresh credentials. See [ADR 0004](../adr/0004-end-auth-session-on-logout.md).
+
+The Profile routes (`W1-N7`) select the Profile ID from the verified access JWT and require an active Auth Session. Missing, invalid or revoked credentials return `401 UNAUTHORIZED`. Both routes follow the standard minimum-version check.
+
+`PATCH /me` requires a JSON body with a `displayName` that satisfies the registration rules, including trimming and accepting 1–60 characters after trimming. Missing or invalid names return `400 VALIDATION_FAILED`. Extra body fields such as `id` and `email` are stripped by the standard validation pipe. Only the display name is written. If two sessions update the same Profile, the last successful write determines the current name. Retrying the same name produces the same Profile state.
+
+For `GET /families/:id` (`W1-N5`), the use case calls the Family module's `FamilyAccessPolicy` with the Profile ID from the verified JWT. A single query both checks for `ACTIVE` membership and reads the Family summary. An absent Family, absent membership or `INACTIVE` membership all return `404` with `{"code":"NOT_FOUND","message":"Not found"}`. The E2E regression test reads the same Family with the same JWT before and after changing the test membership to `INACTIVE`, and verifies the transition from `200` to that `404` response.
+
+For W1-N6, Android generates a new `requestId` for each confirmed create action and reuses it on retry. The server trims the name and requires 1–60 characters after trimming. Invalid input returns `400 VALIDATION_FAILED`. Different create requests may use the same Family name. The creation key is scoped to the authenticated Profile, independent of its Auth Session.
+
+For a retry, the original creator must still have an active membership in the Family. A transferred Owner who remains an active Member can still retry. If the Family has been deleted or the caller's membership is absent or inactive, return `404 NOT_FOUND` before comparing the name. With an active membership, a name different from the original normalized name returns `409 REQUEST_ID_CONFLICT`. A valid retry performs no write. See [ADR 0005](../adr/0005-keep-family-creation-keys-after-dissolution.md).
+
+The Family list reports the caller's role in each Family. The member list reports each active member's role and puts the Family Owner first, then other active members by join time. The member response's `userId` is the member's Profile ID.
+
+The W1-N6 routes use the standard error envelope and Android minimum-version check. Missing, invalid or revoked credentials return `401 UNAUTHORIZED`. An authenticated caller supplying a malformed Family ID to the member endpoint receives `400 VALIDATION_FAILED`.
 
 **Architecture note:** there is no RLS. Authorization lives entirely in the NestJS layer (use case + `FamilyAccessPolicy`, see [Section 6.6](06-technical-architecture.md)), so every location/moment/chat query must filter by membership in code, and every endpoint needs a cross-family test. Sensitive business writes run inside a Prisma transaction. Secrets (JWT secret, DB URL, Firebase key) live only on the server and never go into the APK. Even if a UUID leaks, data that does not belong to the caller's family must still be unreadable.
 

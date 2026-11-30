@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -9,9 +7,15 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-val localProps = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
-}
+val env: Map<String, String> = rootProject.file(".env").takeIf { it.exists() }
+    ?.readLines()
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() && !it.startsWith("#") && "=" in it }
+    ?.associate { line ->
+        val (key, value) = line.split("=", limit = 2)
+        key.trim() to value.trim().removeSurrounding("\"").removeSurrounding("'")
+    }
+    .orEmpty()
 
 android {
     namespace = "com.familyconnect.app"
@@ -28,7 +32,7 @@ android {
 
     buildTypes {
         debug {
-            val debugUrl = localProps.getProperty("API_BASE_URL_DEBUG", "http://10.0.2.2:3000/")
+            val debugUrl = env["API_BASE_URL"] ?: "http://10.0.2.2:3000/"
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
         }
         release {
@@ -50,6 +54,12 @@ android {
 }
 
 dependencies {
+    testImplementation(libs.junit)
+    testImplementation(libs.mockk)
+    testImplementation(libs.turbine)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+
     implementation(libs.lottie.compose)
     implementation(libs.lucide.compose)
     implementation(platform(libs.compose.bom))
@@ -78,4 +88,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.maplibre)
+    implementation(libs.play.services.location)
 }

@@ -1,0 +1,270 @@
+/**
+ * In-memory fakes for location unit tests.
+ *
+ * These fakes live in the application layer test file; they implement the
+ * abstract ports without any database or NestJS wiring.
+ */
+
+import { Clock } from "../../../shared/clock.js";
+import { IdGenerator } from "../../../shared/id-generator.js";
+import {
+  FamilyRepository,
+  FamilySummary,
+} from "../../family/application/family.repository.js";
+import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import {
+  FamilyMemberRecord,
+  LocationShareRepository,
+  SampleRecord,
+  ShareRecord,
+  ShareWithSample,
+} from "./location-share.repository.js";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
+
+// ── FakeClock ─────────────────────────────────────────────────────────────
+
+export class FakeClock extends Clock {
+  private _now: Date;
+
+  constructor(now: Date = new Date("2026-11-27T10:00:00.000Z")) {
+    super();
+    this._now = now;
+  }
+
+  now(): Date {
+    return this._now;
+  }
+
+  advance(ms: number): void {
+    this._now = new Date(this._now.getTime() + ms);
+  }
+
+  set(date: Date): void {
+    this._now = date;
+  }
+}
+
+// ── FakeIdGenerator ───────────────────────────────────────────────────────
+
+export class FakeIdGenerator extends IdGenerator {
+  private _counter = 0;
+
+  next(): string {
+    return `id-${++this._counter}`;
+  }
+}
+
+// ── FakeFamilyRepository ──────────────────────────────────────────────────
+
+export class FakeFamilyRepository extends FamilyRepository {
+  /** Map: familyId → Set of active memberIds */
+  private readonly _members: Map<string, Set<string>> = new Map();
+
+  addMember(familyId: string, userId: string): void {
+    if (!this._members.has(familyId)) {
+      this._members.set(familyId, new Set());
+    }
+    this._members.get(familyId)!.add(userId);
+  }
+
+  findForActiveMember(
+    familyId: string,
+    profileId: string
+  ): Promise<FamilySummary | null> {
+    const members = this._members.get(familyId);
+    if (!members || !members.has(profileId)) return Promise.resolve(null);
+    return Promise.resolve({ id: familyId, name: `Family-${familyId}` });
+  }
+}
+
+// ── FakeLocationShareRepository ───────────────────────────────────────────
+
+export class FakeLocationShareRepository extends LocationShareRepository {
+  private readonly _byId: Map<string, ShareRecord> = new Map();
+  private readonly _byCommandId: Map<string, ShareRecord> = new Map();
+  /** familyId → Set of active memberIds (mirrors FakeFamilyRepository) */
+  private readonly _familyMembers: Map<string, Set<string>> = new Map();
+
+  /** samples: keyed by `${shareId}::${clientSampleId}` */
+  private readonly _samplesByClientId: Map<string, SampleRecord> = new Map();
+  /** latest sample per shareId */
+  private readonly _latestSampleByShare: Map<string, SampleRecord> = new Map();
+
+  /** Seed a family member into the repo for listActiveFamilyMembers. */
+  addFamilyMember(familyId: string, userId: string): void {
+    if (!this._familyMembers.has(familyId)) {
+      this._familyMembers.set(familyId, new Set());
+    }
+    this._familyMembers.get(familyId)!.add(userId);
+  }
+
+  findByCommandId(commandId: string): Promise<ShareRecord | null> {
+    return Promise.resolve(this._byCommandId.get(commandId) ?? null);
+  }
+
+  findById(id: string): Promise<ShareRecord | null> {
+    return Promise.resolve(this._byId.get(id) ?? null);
+  }
+
+  create(
+    data: {
+      id: string;
+      familyId: string;
+      ownerUserId: string;
+      commandId: string;
+      expiresAt: Date;
+      startedAt: Date;
+      visibilityMode: "FAMILY" | "RECIPIENTS";
+      recipients: string[];
+    },
+    _tx?: TransactionContext
+  ): Promise<ShareRecord> {
+    if (this._byCommandId.has(data.commandId)) {
+      // Simulate the unique-constraint error from the DB
+      const err = new Error("COMMAND_ID_CONFLICT");
+      return Promise.reject(err);
+    }
+    const record: ShareRecord = {
+      id: data.id,
+      familyId: data.familyId,
+      ownerUserId: data.ownerUserId,
+      state: "ACTIVE",
+      visibilityMode: data.visibilityMode,
+      commandId: data.commandId,
+      startedAt: data.startedAt,
+      expiresAt: data.expiresAt,
+      revokedAt: null,
+      recipients: data.recipients,
+      lastSeq: -1,
+    };
+    this._byId.set(record.id, record);
+    this._byCommandId.set(record.commandId, record);
+    return Promise.resolve(record);
+  }
+
+  stop(
+    shareId: string,
+    revokedAt: Date,
+    _tx?: TransactionContext
+  ): Promise<ShareRecord> {
+    const existing = this._byId.get(shareId);
+    if (!existing) {
+      return Promise.reject(new Error(`Share ${shareId} not found`));
+    }
+    if (existing.state !== "ACTIVE") {
+      return Promise.resolve(existing);
+    }
+    const updated: ShareRecord = { ...existing, state: "STOPPED", revokedAt };
+    this._byId.set(shareId, updated);
+    this._byCommandId.set(existing.commandId, updated);
+    return Promise.resolve(updated);
+  }
+
+  listActiveFamilyMembers(familyId: string): Promise<FamilyMemberRecord[]> {
+    const set = this._familyMembers.get(familyId) ?? new Set<string>();
+    return Promise.resolve([...set].map((userId) => ({ userId })));
+  }
+
+  // ── Sample methods ──────────────────────────────────────────────────────
+
+  upsertSample(data: {
+    id: string;
+    shareId: string;
+    clientSampleId: string;
+    seq: number;
+    lat: number;
+    lon: number;
+    accuracyM: number;
+    capturedAt: Date;
+    receivedAt: Date;
+    batteryPct?: number;
+  }): Promise<SampleRecord | null> {
+    // Dedup: same clientSampleId already exists → return existing (idempotent)
+    const dedupKey = `${data.shareId}::${data.clientSampleId}`;
+    const existing = this._samplesByClientId.get(dedupKey);
+    if (existing) {
+      return Promise.resolve(existing);
+    }
+
+    // Seq guard: stale seq → silently skip
+    const share = this._byId.get(data.shareId);
+    if (!share || data.seq <= share.lastSeq) {
+      return Promise.resolve(null);
+    }
+
+    // Insert sample and update lastSeq atomically
+    const sample: SampleRecord = {
+      id: data.id,
+      shareId: data.shareId,
+      clientSampleId: data.clientSampleId,
+      seq: data.seq,
+      lat: data.lat,
+      lon: data.lon,
+      accuracyM: data.accuracyM,
+      capturedAt: data.capturedAt,
+      receivedAt: data.receivedAt,
+      batteryPct: data.batteryPct ?? null,
+    };
+    this._samplesByClientId.set(dedupKey, sample);
+    this._latestSampleByShare.set(data.shareId, sample);
+
+    // Update lastSeq on the share record
+    const updatedShare: ShareRecord = { ...share, lastSeq: data.seq };
+    this._byId.set(data.shareId, updatedShare);
+    this._byCommandId.set(share.commandId, updatedShare);
+
+    return Promise.resolve(sample);
+  }
+
+  listFamilySharesForRecipient(
+    familyId: string,
+    callerId: string
+  ): Promise<ShareWithSample[]> {
+    const result: ShareWithSample[] = [];
+    for (const share of this._byId.values()) {
+      if (share.familyId !== familyId) continue;
+      if (share.state !== "ACTIVE") continue;
+
+      // Recipient filter
+      const visible =
+        share.visibilityMode === "FAMILY" ||
+        share.recipients.includes(callerId);
+      if (!visible) continue;
+
+      const latestSample = this._latestSampleByShare.get(share.id) ?? null;
+      result.push({ share, latestSample });
+    }
+    return Promise.resolve(result);
+  }
+
+  /** Test helper: directly insert a pre-built record (bypass create logic). */
+  _seed(record: ShareRecord): void {
+    this._byId.set(record.id, record);
+    this._byCommandId.set(record.commandId, record);
+  }
+
+  /** Test helper: directly seed a sample record. */
+  _seedSample(sample: SampleRecord): void {
+    const key = `${sample.shareId}::${sample.clientSampleId}`;
+    this._samplesByClientId.set(key, sample);
+    const existing = this._latestSampleByShare.get(sample.shareId);
+    if (!existing || sample.seq > existing.seq) {
+      this._latestSampleByShare.set(sample.shareId, sample);
+    }
+  }
+}
+
+// ── Factory helpers ───────────────────────────────────────────────────────
+
+/**
+ * Build a FamilyAccessPolicy backed by a FakeFamilyRepository.
+ * Returns both so tests can add members.
+ */
+export function buildFakeAccessPolicy(): {
+  familyRepo: FakeFamilyRepository;
+  familyAccess: FamilyAccessPolicy;
+} {
+  const familyRepo = new FakeFamilyRepository();
+  const familyAccess = new FamilyAccessPolicy(familyRepo);
+  return { familyRepo, familyAccess };
+}

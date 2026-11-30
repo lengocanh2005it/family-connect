@@ -16,9 +16,9 @@ host to each screen.
 
 ```kotlin
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.common.components.AppToastType
-import com.familyconnect.app.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 
 @Composable
 fun ToastExample() {
@@ -66,7 +66,7 @@ toast.show("Lorem ipsum dolor sit amet.", AppToastType.Info)
 
 All types have a filled surface with **no border, shadow or gradient**. They use
 shared 12 dp corners, SF Pro typography and Lucide icons. Semantic colors live in
-`common/theme/AppTokens.kt`; error and neutral colors come from `MaterialTheme`.
+`ui/common/theme/ (`AppSpacing.kt`, `AppShapes.kt`, `AppToastColors.kt`)`; error and neutral colors come from `MaterialTheme`.
 Do not hardcode alternative colors in feature screens.
 
 Use field validation for an input error, an inline state for a persistent issue,
@@ -79,11 +79,11 @@ critical information must remain available in the screen after it disappears.
 
 ```kotlin
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppButton
-import com.familyconnect.app.common.components.AppToastAction
-import com.familyconnect.app.common.components.AppToastDuration
-import com.familyconnect.app.common.components.AppToastType
-import com.familyconnect.app.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.model.AppToastAction
+import com.familyconnect.app.ui.common.model.AppToastDuration
+import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 
 @Composable
 fun RetryToastExample(onRetry: () -> Unit) {
@@ -208,7 +208,7 @@ cancellation. Do not show a loading toast and an overlay for the same operation.
 
 ```kotlin
 import androidx.compose.runtime.Composable
-import com.familyconnect.app.common.components.AppLoadingOverlay
+import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 
 @Composable
 fun BlockingProgress(isSaving: Boolean) {
@@ -264,6 +264,7 @@ its own feedback can mount a local `AppToastContainer` inside that dialog.
 ## 9. Preview and verification
 
 The component crops above illustrate appearance only. The current Home screen
-contains the API health check, not a toast showcase. Verify swipes, replacement,
+is a map template; it does not contain an API health check or a toast showcase.
+Verify swipes, replacement,
 action behavior and enlarged text in a feature integration on a device.
 See [UI Guidelines](ui-guidelines.md) for the shared preview conventions.

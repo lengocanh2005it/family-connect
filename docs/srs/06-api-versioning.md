@@ -41,7 +41,7 @@ If in doubt, treat the change as breaking.
 **Server**
 - `ValidationPipe` runs with `whitelist: true` and does **not** reject unknown properties; it strips them. A newer client talking to an older server therefore still works, and mass-assignment protection is kept.
 - New request fields are optional, and omitting them keeps the previous behavior.
-- Errors use one stable envelope: `{ "code": "...", "message": "...", "details": ... }`. The `code` values are part of the contract.
+- Errors use one stable envelope: `{ "code": "...", "message": "..." }`. The `code` values are part of the contract.
 - List endpoints use **opaque cursors**, so the ordering or paging internals can change without breaking clients.
 - WebSocket hints carry an envelope with a version field, `{ "v": 1, "type": "...", ... }`. Clients ignore unknown `type` values. A hint only tells the client what to refetch; it carries no data that the client must parse.
 
@@ -50,6 +50,7 @@ If in doubt, treat the change as breaking.
 - **Deploy the server first, then release the app.** The server must accept the current app build and the previous one (proposal: at least N and N-1).
 - Every request carries `X-Client-Platform: android` and `X-Client-Version: <versionName>`.
 - The server has a `MIN_SUPPORTED_APP_VERSION` setting. A request from an older build gets `426 Upgrade Required` with the error code `APP_UPDATE_REQUIRED`. The app then shows an update prompt and keeps cached data readable.
+- `POST /v1/auth/refresh` and `POST /v1/auth/logout` are exempt from the minimum version check. Older app builds can still renew or end an existing Auth Session. Register and login follow the minimum version check.
 - A forced upgrade is the last resort. Prefer keeping the old behavior working.
 
 ## 6.7.5. Deprecation and sunset
