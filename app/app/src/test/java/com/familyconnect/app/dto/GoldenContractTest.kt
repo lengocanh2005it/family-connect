@@ -42,6 +42,9 @@ class GoldenContractTest {
         "message-send" to MessageResponse.serializer(),
         "messages-page" to MessagePageResponse.serializer(),
         "message-changes" to MessageChangesResponse.serializer(),
+        "message-send-location" to MessageResponse.serializer(),
+        "messages-page-location" to MessagePageResponse.serializer(),
+        "message-changes-location" to MessageChangesResponse.serializer(),
         "notifications-page" to NotificationPageDto.serializer(),
         "notifications-unread-count" to UnreadCountDto.serializer(),
         "error-400-validation" to ErrorBody.serializer(),
@@ -49,6 +52,7 @@ class GoldenContractTest {
         "error-401" to ErrorBody.serializer(),
         "error-404" to ErrorBody.serializer(),
         "error-409-email-exists" to ErrorBody.serializer(),
+        "error-409-client-message-id-reused" to ErrorBody.serializer(),
         "error-426" to ErrorBody.serializer(),
     )
 
@@ -59,6 +63,8 @@ class GoldenContractTest {
         "error-401" to (401 to { it == ApiError.Unauthorized }),
         "error-404" to (404 to { it == ApiError.Unexpected(404, "NOT_FOUND") }),
         "error-409-email-exists" to (409 to { it == ApiError.EmailAlreadyExists }),
+        "error-409-client-message-id-reused" to
+            (409 to { it == ApiError.Unexpected(409, "CLIENT_MESSAGE_ID_REUSED") }),
         "error-426" to (426 to { it == ApiError.AppUpdateRequired }),
     )
 
