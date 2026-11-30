@@ -34,6 +34,8 @@ import {
   ListDirectConversationsUseCase,
   OpenDirectConversationUseCase,
 } from "../application/direct-conversation.use-cases.js";
+import { SyncMessagesUseCase } from "../application/sync-messages.use-case.js";
+import { SyncQueryDto, toSyncPageDto } from "../../../shared/sync.dto.js";
 import { ApiErrorResponses } from "./api-error-responses.js";
 import {
   ConversationResponseDto,
@@ -41,6 +43,7 @@ import {
 } from "./dto/conversation-response.dto.js";
 import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {
+  MessageChangesResponseDto,
   MessagePageResponseDto,
   MessageResponseDto,
 } from "./dto/message-response.dto.js";
@@ -93,7 +96,8 @@ export class ChatController {
     private readonly sendMessages: SendMessageUseCase,
     private readonly listMessagesUseCase: ListMessagesUseCase,
     private readonly openDirect: OpenDirectConversationUseCase,
-    private readonly listDirect: ListDirectConversationsUseCase
+    private readonly listDirect: ListDirectConversationsUseCase,
+    private readonly syncMessages: SyncMessagesUseCase
   ) {}
 
   /* GET /v1/families/:id/conversations/group */
@@ -219,5 +223,32 @@ export class ChatController {
       items: page.items.map(toMessageDto),
       nextCursor: page.nextCursor,
     };
+  }
+
+  /* GET /v1/conversations/:id/messages/changes */
+  @Get("conversations/:id/messages/changes")
+  @ApiOperation({
+    summary: "Message changes since a cursor (offline sync)",
+    description:
+      "Messages sent or changed and tombstones (deleted) after `since`, oldest change first. Without `since`, a snapshot of the whole conversation. Repeat with `nextCursor` while `hasMore` is true. See docs/contracts/sync.md.",
+  })
+  @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
+  @ApiOkResponse({ type: MessageChangesResponseDto })
+  @ApiErrorResponses({
+    ...AUTH_AND_VALIDATION,
+    400: "VALIDATION_FAILED, or SYNC_CURSOR_INVALID for a cursor this route did not issue: drop it and sync without `since`.",
+    404: `${NOT_FOUND} Clear the conversation's cache.`,
+  })
+  async messageChanges(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) conversationId: string,
+    @Query() query: SyncQueryDto
+  ): Promise<MessageChangesResponseDto> {
+    const page = await this.syncMessages.execute(
+      req.userId,
+      conversationId,
+      query
+    );
+    return toSyncPageDto(page, toMessageDto);
   }
 }

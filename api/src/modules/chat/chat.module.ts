@@ -15,6 +15,8 @@ import {
   ListDirectConversationsUseCase,
   OpenDirectConversationUseCase,
 } from "./application/direct-conversation.use-cases.js";
+import { MessageChangesRepository } from "./application/message-changes.repository.js";
+import { SyncMessagesUseCase } from "./application/sync-messages.use-case.js";
 import { PrismaChatRepository } from "./infrastructure/prisma-chat.repository.js";
 import { ChatController } from "./presentation/chat.controller.js";
 
@@ -33,7 +35,9 @@ import { ChatController } from "./presentation/chat.controller.js";
     OpenDirectConversationUseCase,
     ListDirectConversationsUseCase,
     ListMemberConversationsUseCase,
+    SyncMessagesUseCase,
     { provide: ChatRepository, useClass: PrismaChatRepository },
+    { provide: MessageChangesRepository, useExisting: ChatRepository },
   ],
   exports: [ListMemberConversationsUseCase],
 })

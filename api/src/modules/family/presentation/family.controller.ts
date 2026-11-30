@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -28,6 +29,7 @@ import {
 } from "@nestjs/swagger";
 import type { FastifyReply } from "fastify";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { SyncQueryDto, toSyncPageDto } from "../../../shared/sync.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { CreateFamilyInviteUseCase } from "../application/create-family-invite.use-case.js";
 import { GetFamilyUseCase } from "../application/get-family.use-case.js";
@@ -36,12 +38,14 @@ import {
   ListFamilyMembersUseCase,
   ListMyFamiliesUseCase,
 } from "../application/family-management.use-cases.js";
+import { SyncFamilyMembersUseCase } from "../application/sync-members.use-case.js";
 import { CreateFamilyDto } from "./dto/create-family.dto.js";
 import {
   CreateFamilyInviteDto,
   FamilyInviteDto,
 } from "./dto/family-invite.dto.js";
 import {
+  FamilyMemberChangesDto,
   FamilyMemberDto,
   FamilyResponseDto,
   MyFamilyDto,
@@ -89,7 +93,8 @@ export class FamilyController {
     private readonly createFamily: CreateFamilyUseCase,
     private readonly listFamilies: ListMyFamiliesUseCase,
     private readonly listMembers: ListFamilyMembersUseCase,
-    private readonly createInvite: CreateFamilyInviteUseCase
+    private readonly createInvite: CreateFamilyInviteUseCase,
+    private readonly syncMembers: SyncFamilyMembersUseCase
   ) {}
 
   @Post()
@@ -200,5 +205,40 @@ export class FamilyController {
     @Req() request: AuthenticatedRequest
   ) {
     return this.listMembers.execute(request.userId, familyId);
+  }
+
+  @Get(":id/members/changes")
+  @ApiOperation({
+    summary: "Member changes since a cursor (offline sync)",
+    description:
+      "Changed members and tombstones (left or removed) after `since`, oldest change first. Without `since`, a snapshot of active members. Repeat with `nextCursor` while `hasMore` is true. See docs/contracts/sync.md.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiOkResponse({ type: FamilyMemberChangesDto })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description:
+      "VALIDATION_FAILED, or SYNC_CURSOR_INVALID for a cursor this route did not issue: drop it and sync without `since`.",
+  })
+  @ApiNotFoundResponse({
+    ...notFound,
+    description:
+      "NOT_FOUND. Also when the caller is not, or is no longer, an active member: clear the family's cache.",
+  })
+  async memberChanges(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Query() query: SyncQueryDto,
+    @Req() request: AuthenticatedRequest
+  ): Promise<FamilyMemberChangesDto> {
+    const page = await this.syncMembers.execute(
+      request.userId,
+      familyId,
+      query
+    );
+    return toSyncPageDto(page, ({ id, displayName, role }) => ({
+      userId: id,
+      displayName,
+      role,
+    }));
   }
 }

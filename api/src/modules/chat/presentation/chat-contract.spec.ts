@@ -16,6 +16,7 @@ import {
   ListDirectConversationsUseCase,
   OpenDirectConversationUseCase,
 } from "../application/direct-conversation.use-cases.js";
+import { SyncMessagesUseCase } from "../application/sync-messages.use-case.js";
 import { ChatController } from "./chat.controller.js";
 
 describe("chat contract in Swagger", () => {
@@ -32,6 +33,7 @@ describe("chat contract in Swagger", () => {
         ListMessagesUseCase,
         OpenDirectConversationUseCase,
         ListDirectConversationsUseCase,
+        SyncMessagesUseCase,
         AccessTokenVerifier,
       ].map((provide) => ({ provide, useValue: {} })),
     }).compile();
@@ -51,6 +53,9 @@ describe("chat contract in Swagger", () => {
     ).toBeDefined();
     expect(doc.paths["/v1/conversations/{id}/messages"]?.post).toBeDefined();
     expect(doc.paths["/v1/conversations/{id}/messages"]?.get).toBeDefined();
+    expect(
+      doc.paths["/v1/conversations/{id}/messages/changes"]?.get
+    ).toBeDefined();
     expect(
       doc.paths["/v1/families/{id}/conversations/direct"]?.post
     ).toBeDefined();
