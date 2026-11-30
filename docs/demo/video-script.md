@@ -18,25 +18,27 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   capture of a laptop or an emulator), `OVL` (text overlay added in the edit).
 - **EN** is the voice-over or English subtitle. **VI** is the Vietnamese subtitle. Keep each subtitle
   line under about 42 characters per line on screen; the edit may split them.
-- **Status** says whether the feature was on `main` on 1 Dec 2026. Everything marked *not yet* must be
-  checked again on `v1.0.0`. If a feature is cut (work plan Section 8), use the fallback given and
-  remove the claim from the narration. Never narrate a feature that is not in the build.
+- **Status** says whether the feature was on `main` on 1 Dec 2026, in an open pull request
+  (*in review: #N*, a status note: the code exists and CI is green), or not built. Every
+  `<!-- PENDING: … -->` marker is a feature that was not built on 1 Dec and must be checked on
+  `v1.0.0`. If a feature is cut (work plan Section 8), use the fallback given and remove the claim
+  from the narration. Never narrate a feature that is not in the build.
 
 ## Status of the features the video needs (1 Dec 2026)
 
-| Step | Feature | Backend on `main` | Android on `main` |
+| Step | Feature | Backend | Android |
 |---|---|---|---|
-| 1 | Create family, QR invite | Create family, create invite: yes. **Claim: not yet** (`W2-N1`) | Create group and QR screens exist; scan and claim: not yet (`W2-N3`) |
-| 1 | Invite link | Not yet (`W3-N5`, `W3-N6`); cut step 3 | Not yet (`W3-N7`) |
-| 2 | Share location, see marker | Shares, upload, family locations: yes | Home map, share flow: in progress (`W2-H2`) |
-| 3 | Context screen, adaptive interval | Not needed | **Not yet** (`W3-T7`, `W3-H7`); cut step 4 |
-| 4 | Stop sharing | Yes (`POST /shares/:id/stop`) | In progress |
-| 5 | Check-in | **Not yet** (F09) | Not yet |
-| 6 | Moments, reactions, comments | **Not yet** | Not yet (only a model class) |
-| 7 | Group chat, location snapshot | **Not yet** (contract PR #78 open) | Chat screen exists, not wired to the API |
-| 8 | Offline outbox, stale marker, no duplicates | Idempotency keys: yes for shares and samples; chat: not yet | Outbox: not yet |
-| 9 | GPS permission revoked | Not needed | Permission button exists |
-| 10 | Outsider gets 404 | Yes, covered by e2e tests | Not needed |
+| 1 | Create family, QR invite | Create family, create invite: on `main`. Claim: not built <!-- PENDING: invite claim #19 (W2-N1) not built --> | Create group and QR screens on `main`; scan and claim: not built <!-- PENDING: #19 (W2-N3) --> |
+| 1 | Invite link | Not built (`W3-N5`, `W3-N6`); cut step 3 | Not built (`W3-N7`) |
+| 2 | Share location, see marker | Shares, upload, family locations: on `main` | Home map and share screens on `main`, but they use local sample data, not the API <!-- PENDING: #21, #22 wire them to the API --> |
+| 3 | Context screen, adaptive interval | Not needed | Not built (`W3-T7`, `W3-H7`); cut step 4 <!-- PENDING: context screen not built --> |
+| 4 | Stop sharing | On `main` (`POST /shares/:id/stop`); replay and id validation fixed *(in review: #156)* | Button on `main`, not wired to the API <!-- PENDING: #21 --> |
+| 5 | Check-in | Not built (F09) <!-- PENDING: check-in #45 not built --> | Not built |
+| 6 | Moments, reactions, comments | Not built <!-- PENDING: media #32, moments #33-#36 not built --> | Capture and feed screens on mock data only |
+| 7 | Group chat, location snapshot | Chat, history, DMs, hints, inbox and location messages *(in review: #122-#150)* | Messages tab, group and DM thread, realtime refresh, location bubble *(in review: #130-#162)*. The button that sends a snapshot is not built <!-- PENDING: W3-T5 --> |
+| 8 | Offline outbox, stale marker, no duplicates | Idempotency keys for shares, samples, families and messages (*in review: #122* for chat); freshness `STALE` after 2 minutes on `main` | A failed message stays in the thread and is retried with the same `clientMessageId` *(in review: #131)*; the Room outbox and offline banner are not built <!-- PENDING: #38, #39, #41 --> |
+| 9 | GPS permission revoked | Not needed | Permission button on `main`; revoke recovery not built <!-- PENDING: #50 --> |
+| 10 | Outsider gets 404 | On `main`, covered by e2e tests and the route security suite *(in review: #114)* | Not needed |
 
 ---
 
@@ -59,8 +61,8 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   and the server stores only its hash. Bình scans it, checks the family name, and joins."
 - **VI:** "Alice tạo gia đình và tạo mã mời dùng một lần. Mã hết hạn sau mười lăm phút, máy chủ chỉ
   lưu bản băm. Bình quét mã, kiểm tra tên gia đình và tham gia."
-- **Status:** claim and scan not built yet. If the invite link (`W3-N7`) is built, add a 5-second
-  cut of B opening the link instead; otherwise do not mention links.
+- **Status:** claim and scan not built on 1 Dec. If the invite link (`W3-N7`) is built, add a 5-second
+  cut of B opening the link instead; otherwise do not mention links. <!-- PENDING: invite claim #19 -->
 
 ### 2. Location (1:10–1:55, 45 s)
 
@@ -83,9 +85,9 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 - **VI:** "Khi Alice di chuyển, Bình thấy vị trí cập nhật. Khi cô ấy dừng lại, màn hình Ngữ cảnh cho
   thấy ứng dụng gửi thưa hơn, tối đa chín mươi giây, để tiết kiệm pin. Chín mươi giây vẫn giữ vị trí
   còn mới, vì mới nghĩa là nhận được trong hai phút gần nhất."
-- **Status:** Context screen and adaptive policy are *not yet* built and are on the cut list. If cut,
+- **Status:** Context screen and adaptive policy are not built and are on the cut list. If cut,
   show only the moving marker and replace the second and third sentences with "Updates are sent
-  every thirty seconds while the app is open."
+  every thirty seconds while the app is open." <!-- PENDING: context screen W3-T7, W3-H7 -->
 
 ### 4. Control (2:45–3:15, 30 s)
 
@@ -104,7 +106,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   school, and Bình sees it in the timeline."
 - **VI:** "Không cần chia sẻ vị trí liên tục, Alice vẫn có thể báo mình đang ở đâu. Cô ấy check-in
   ở trường, và Bình thấy sự kiện trên dòng thời gian."
-- **Status:** *not yet* built (F09, being built elsewhere).
+- **Status:** not built on 1 Dec (F09). If it is cut, drop the step and give its 30 s to step 8. <!-- PENDING: check-in #45 -->
 
 ### 6. Moments (3:45–4:30, 45 s)
 
@@ -114,7 +116,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   automatically. Bình reacts and comments. Photos are private to the family."
 - **VI:** "Alice đăng một khoảnh khắc có ảnh và địa điểm. Địa điểm là tùy chọn và không bao giờ được
   tự động thêm vào. Bình thả cảm xúc và bình luận. Ảnh chỉ thành viên gia đình mới xem được."
-- **Status:** *not yet* built.
+- **Status:** not built on 1 Dec. <!-- PENDING: media #32, moments #33-#36 -->
 
 ### 7. Chat (4:30–5:10, 40 s)
 
@@ -124,7 +126,11 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   point at one time, sent by a tap, never updated afterwards."
 - **VI:** "Bình nhắn trong nhóm gia đình. Alice trả lời và gửi vị trí dạng ảnh chụp: một điểm tại một
   thời điểm, gửi bằng một lần chạm, không bao giờ tự cập nhật sau đó."
-- **Status:** chat backend and wiring *not yet* on `main`. If photo in chat is cut, do not show it.
+- **Status:** chat, realtime refresh and the location bubble exist *(in review: API #122-#150, Android
+  #130-#162)*. The snapshot is shown with its capture time and accuracy, and the server never updates
+  it (T09). The button that sends a snapshot from the thread is not built; if it is still missing on
+  `v1.0.0`, show only the text exchange and drop the second sentence of the narration. Photo in chat
+  is not built: do not show it. <!-- PENDING: snapshot send button W3-T5; photo messages need #32 -->
 
 ### 8. Failure (5:10–6:10, 60 s)
 
@@ -138,8 +144,12 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 - **VI:** "Giờ Alice mất mạng. Ứng dụng vẫn hoạt động: tin nhắn chờ trong hàng đợi. Bình không thấy
   'Alice đang ở đây', mà thấy vị trí cuối cùng đã cũ bao lâu. Khi có mạng lại, tin nhắn được gửi một
   lần. Máy chủ dùng một khóa cho mỗi tin nhắn, nên gửi lại không bao giờ tạo bản trùng."
-- **Status:** outbox and the Context screen are *not yet* built. The stale label needs the share to
-  stay active for more than two minutes after the last upload; plan the jump cut.
+- **Status:** the server side is built: a retried message is stored once (T13, *in review: #122*) and
+  the marker turns `STALE` two minutes after the last upload (on `main`). The Room outbox, the
+  "queued" state across app restarts and the Context screen are not built. Without them, show the
+  failed message being retried after the network returns (same key, one copy on B). The stale label
+  needs the share to stay active for more than two minutes after the last upload; plan the jump cut.
+  <!-- PENDING: outbox #39, offline UI #41, context screen W3-T7 -->
 
 ### 9. Permission (6:10–6:45, 35 s)
 
@@ -160,7 +170,8 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   for this."
 - **VI:** "Chi thuộc một gia đình khác. Dù có đúng mã, máy chủ vẫn trả lời 'không tìm thấy', giống
   hệt như với một mã không tồn tại. Mọi API riêng tư đều có kiểm thử tự động cho trường hợp này."
-- **Status:** backend and tests exist on `main`.
+- **Status:** backend and tests exist on `main`; every other private route is covered by the route
+  security suite *(in review: #114)*.
 
 ### 11. Closing (7:25–7:45, 20 s)
 
@@ -185,7 +196,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 - [ ] Both phones run the release APK of `v1.0.0` (the same build as the submission), not a debug build.
 - [ ] The app points at the production server over HTTPS. `/health` answers before you start.
 - [ ] `MIN_SUPPORTED_APP_VERSION` does not block `v1.0.0` (no "update required" screen).
-- [ ] Each feature marked *not yet* above has been checked on `v1.0.0`. Strike or rewrite its step
+- [ ] Each feature with a `PENDING` marker above has been checked on `v1.0.0`. Strike or rewrite its step
       and narration if it is not there.
 
 **Accounts and data**
