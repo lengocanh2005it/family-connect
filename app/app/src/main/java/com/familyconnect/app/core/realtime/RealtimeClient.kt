@@ -3,6 +3,7 @@ package com.familyconnect.app.core.realtime
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.AccessTokenProvider
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -136,15 +137,15 @@ class RealtimeClient(
             .url(url)
             .header("Authorization", "Bearer ${token.value}")
             .build()
-        // OkHttp calls one socket's listener from one thread at a time.
+        // OkHttp calls onOpen, onMessage and onClosing from the reader thread, but onClosed and
+        // onFailure can come from the writer thread while onClosing is still running.
         val listener = object : WebSocketListener() {
-            var openedAt: Long? = null
-            var ready = false
-            var done = false
+            @Volatile var openedAt: Long? = null
+            @Volatile var ready = false
+            val done = AtomicBoolean(false)
 
             fun finish(unauthorized: Boolean) {
-                if (done) return
-                done = true
+                if (!done.compareAndSet(false, true)) return
                 val openMillis = openedAt?.let { nowMillis() - it } ?: 0
                 if (cont.isActive) cont.resume(End(unauthorized, ready, openMillis))
             }
@@ -167,12 +168,15 @@ class RealtimeClient(
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(NORMAL_CLOSURE, null)
                 if (code == POLICY_VIOLATION) log("Realtime socket closed with 1008: $reason")
+                // Finish before answering the close: close() lets the writer thread call onClosed
+                // (or onFailure on a broken pipe), which must not decide the outcome of a 4001.
                 finish(unauthorized = code == SESSION_CLOSED)
+                webSocket.close(NORMAL_CLOSURE, null)
             }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = finish(unauthorized = false)
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
+                finish(unauthorized = code == SESSION_CLOSED)
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
                 finish(unauthorized = response?.code == HTTP_UNAUTHORIZED)
