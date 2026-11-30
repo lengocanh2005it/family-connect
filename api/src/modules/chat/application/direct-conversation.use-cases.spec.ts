@@ -14,7 +14,7 @@ import {
   ConversationRecord,
   DirectConversationRecord,
   MessageRecord,
-  NewTextMessage,
+  NewMessage,
   StoredMessage,
 } from "./chat.repository.js";
 import {
@@ -26,7 +26,7 @@ import {
   ListDirectConversationsUseCase,
   OpenDirectConversationUseCase,
 } from "./direct-conversation.use-cases.js";
-import { fakeChatPorts } from "./fake-ports.js";
+import { fakeChatPorts, toRecord } from "./fake-ports.js";
 
 class FakeFamilies extends FamilyRepository {
   readonly active = new Set<string>();
@@ -122,13 +122,12 @@ class FakeDirectChat extends ChatRepository {
   }
 
   // Idempotency is covered in chat.use-cases.spec.ts.
-  insertMessageOnce(message: NewTextMessage): Promise<StoredMessage> {
-    const stored: MessageRecord = {
-      ...message,
-      id: "00000000-0000-4000-8000-000000000001",
-      type: "TEXT",
-      createdAt: new Date(0),
-    };
+  insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
+    const stored = toRecord(
+      message,
+      "00000000-0000-4000-8000-000000000001",
+      new Date(0)
+    );
     return Promise.resolve({ message: stored, created: true });
   }
 
@@ -160,7 +159,9 @@ function setup() {
       access,
       ports.transactions,
       ports.notifications,
-      ports.hints
+      ports.hints,
+      ports.media,
+      ports.clock
     ),
   };
 }
@@ -279,7 +280,7 @@ describe("Sending a direct message", () => {
       callerId: ALICE,
       conversationId: dm.id,
       clientMessageId: "cmid-1",
-      body: "hi",
+      content: { type: "TEXT", body: "hi" },
     });
 
     expect(ports.notified).toEqual([

@@ -8,9 +8,13 @@ import {
   DirectConversationRecord,
   MessagePosition,
   MessageRecord,
-  NewTextMessage,
+  NewMessage,
   StoredMessage,
 } from "../application/chat.repository.js";
+import type {
+  LocationSnapshot,
+  MessageType,
+} from "../domain/message-content.js";
 
 const conversationFields = {
   id: true,
@@ -24,7 +28,9 @@ const messageFields = {
   conversation_id: true,
   sender_id: true,
   client_message_id: true,
+  type: true,
   body: true,
+  location_snapshot: true,
   created_at: true,
 } as const;
 
@@ -40,8 +46,38 @@ type MessageRow = {
   conversation_id: string;
   sender_id: string;
   client_message_id: string;
+  type: MessageType;
   body: string | null;
+  location_snapshot: Prisma.JsonValue;
   created_at: Date;
+};
+
+/** How a snapshot is kept in `messages.location_snapshot`. */
+type StoredSnapshot = {
+  lat: number;
+  lon: number;
+  accuracy: number;
+  capturedAt: string;
+};
+
+const toStoredSnapshot = (snapshot: LocationSnapshot): StoredSnapshot => ({
+  lat: snapshot.lat,
+  lon: snapshot.lon,
+  accuracy: snapshot.accuracy,
+  capturedAt: snapshot.capturedAt.toISOString(),
+});
+
+const fromStoredSnapshot = (
+  value: Prisma.JsonValue
+): LocationSnapshot | null => {
+  if (value === null) return null;
+  const stored = value as StoredSnapshot;
+  return {
+    lat: stored.lat,
+    lon: stored.lon,
+    accuracy: stored.accuracy,
+    capturedAt: new Date(stored.capturedAt),
+  };
 };
 
 const toConversation = (row: ConversationRow): ConversationRecord => ({
@@ -56,8 +92,9 @@ const toMessage = (row: MessageRow): MessageRecord => ({
   conversationId: row.conversation_id,
   senderId: row.sender_id,
   clientMessageId: row.client_message_id,
-  type: "TEXT",
+  type: row.type,
   body: row.body,
+  location: fromStoredSnapshot(row.location_snapshot),
   createdAt: row.created_at,
 });
 
@@ -203,18 +240,21 @@ export class PrismaChatRepository extends ChatRepository {
   }
 
   async insertMessageOnce(
-    message: NewTextMessage,
+    message: NewMessage,
     transaction?: TransactionContext
   ): Promise<StoredMessage> {
     const client = this.client(transaction);
+    const { content } = message;
     // Same pattern as the group: UNIQUE(sender_id, client_message_id) decides.
     const { count } = await client.message.createMany({
       data: {
         conversation_id: message.conversationId,
         sender_id: message.senderId,
         client_message_id: message.clientMessageId,
-        type: "TEXT",
-        body: message.body,
+        type: content.type,
+        ...(content.type === "TEXT"
+          ? { body: content.body }
+          : { location_snapshot: toStoredSnapshot(content.location) }),
       },
       skipDuplicates: true,
     });
