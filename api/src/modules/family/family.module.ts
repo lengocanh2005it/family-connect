@@ -14,6 +14,13 @@ import {
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
 import { MemberChangesRepository } from "./application/member-changes.repository.js";
+import { MembershipRevocationRegistry } from "./application/membership-revocation.js";
+import { MembershipRepository } from "./application/membership.repository.js";
+import {
+  LeaveFamilyUseCase,
+  RemoveMemberUseCase,
+  TransferOwnershipUseCase,
+} from "./application/membership.use-cases.js";
 import { SyncFamilyMembersUseCase } from "./application/sync-members.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
 import { FamilyController } from "./presentation/family.controller.js";
@@ -29,12 +36,22 @@ import { FamilyController } from "./presentation/family.controller.js";
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
     SyncFamilyMembersUseCase,
+    LeaveFamilyUseCase,
+    TransferOwnershipUseCase,
+    RemoveMemberUseCase,
+    MembershipRevocationRegistry,
     { provide: Clock, useClass: SystemClock },
     { provide: FamilyRepository, useClass: PrismaFamilyRepository },
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
     { provide: FamilyInviteRepository, useExisting: FamilyRepository },
     { provide: MemberChangesRepository, useExisting: FamilyRepository },
+    { provide: MembershipRepository, useExisting: FamilyRepository },
   ],
-  exports: [FamilyAccessPolicy, ListMyFamiliesUseCase],
+  // MembershipRevocationRegistry: modules with member data register a revocation step.
+  exports: [
+    FamilyAccessPolicy,
+    ListMyFamiliesUseCase,
+    MembershipRevocationRegistry,
+  ],
 })
 export class FamilyModule {}

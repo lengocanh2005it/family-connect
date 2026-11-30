@@ -1,5 +1,6 @@
 import { Module, OnModuleInit } from "@nestjs/common";
 import { AttachmentAccessRegistry } from "../media/application/attachment-access.js";
+import { MembershipRevocationRegistry } from "../family/application/membership-revocation.js";
 import { ChatAttachmentAccess } from "./application/chat-attachment-access.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
@@ -22,6 +23,7 @@ import { MediaAccess } from "./application/media-access.port.js";
 import { MessageChangesRepository } from "./application/message-changes.repository.js";
 import { SyncMessagesUseCase } from "./application/sync-messages.use-case.js";
 import { PrismaChatRepository } from "./infrastructure/prisma-chat.repository.js";
+import { ChatMembershipRevocation } from "./infrastructure/chat-membership-revocation.js";
 import { MediaModuleAccess } from "./infrastructure/media-module-access.js";
 import { ChatController } from "./presentation/chat.controller.js";
 
@@ -48,6 +50,7 @@ import { ChatController } from "./presentation/chat.controller.js";
     ListDirectConversationsUseCase,
     ListMemberConversationsUseCase,
     SyncMessagesUseCase,
+    ChatMembershipRevocation,
     { provide: ChatRepository, useClass: PrismaChatRepository },
     { provide: MediaAccess, useClass: MediaModuleAccess },
     { provide: MessageChangesRepository, useExisting: ChatRepository },
@@ -57,11 +60,15 @@ import { ChatController } from "./presentation/chat.controller.js";
 export class ChatModule implements OnModuleInit {
   constructor(
     private readonly attachmentRegistry: AttachmentAccessRegistry,
-    private readonly chatAttachments: ChatAttachmentAccess
+    private readonly chatAttachments: ChatAttachmentAccess,
+    private readonly revocations: MembershipRevocationRegistry,
+    private readonly chatRevocation: ChatMembershipRevocation
   ) {}
 
   // Media downloads of chat photos follow conversation membership (#42).
   onModuleInit(): void {
     this.attachmentRegistry.register(this.chatAttachments);
+    // Leaving or removal sets left_at in the same transaction (W2-N5).
+    this.revocations.register(this.chatRevocation);
   }
 }

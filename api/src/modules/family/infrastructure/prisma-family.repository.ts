@@ -20,6 +20,10 @@ import type {
   MemberChange,
   MemberChangesRepository,
 } from "../application/member-changes.repository.js";
+import type {
+  ActiveMember,
+  MembershipRepository,
+} from "../application/membership.repository.js";
 
 const familySummary = { id: true, name: true } as const;
 const activeMembership = (profileId: string) => ({
@@ -36,7 +40,8 @@ export class PrismaFamilyRepository
     FamilyRepository,
     FamilyManagementRepository,
     FamilyInviteRepository,
-    MemberChangesRepository
+    MemberChangesRepository,
+    MembershipRepository
 {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -70,6 +75,49 @@ export class PrismaFamilyRepository
         token_hash: invite.tokenHash,
         expires_at: invite.expiresAt,
       },
+    });
+  }
+
+  async lockActiveMembers(
+    context: TransactionContext,
+    familyId: string
+  ): Promise<ActiveMember[]> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    // FOR UPDATE also waits for invite creation (FOR KEY SHARE) and new member rows.
+    const locked = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM families WHERE id = ${familyId}::uuid FOR UPDATE
+    `;
+    if (locked.length === 0) return [];
+    // A separate statement, so it reads the rows committed before the lock was granted.
+    const members = await tx.familyMember.findMany({
+      where: { family_id: familyId, status: "ACTIVE" },
+      select: { user_id: true, role: true },
+    });
+    return members.map(({ user_id, role }) => ({ userId: user_id, role }));
+  }
+
+  async setRole(
+    context: TransactionContext,
+    familyId: string,
+    profileId: string,
+    role: FamilyRole
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: profileId } },
+      data: { role },
+    });
+  }
+
+  async deactivate(
+    context: TransactionContext,
+    familyId: string,
+    profileId: string
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: profileId } },
+      data: { status: "INACTIVE" },
     });
   }
 

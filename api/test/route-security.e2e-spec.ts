@@ -92,6 +92,21 @@ const ROUTES: Record<string, RouteEntry> = {
       path: `/v1/families/${familyId}/members/changes`,
     }),
   },
+  "POST /v1/families/:id/leave": {
+    // The control is the Owner with a Member left: 409, not 404.
+    request: ({ familyId }) => ({ path: `/v1/families/${familyId}/leave` }),
+  },
+  "POST /v1/families/:id/transfer-ownership": {
+    request: ({ familyId, peerId }) => ({
+      path: `/v1/families/${familyId}/transfer-ownership`,
+      body: { userId: peerId },
+    }),
+  },
+  "DELETE /v1/families/:id/members/:userId": {
+    request: ({ familyId, peerId }) => ({
+      path: `/v1/families/${familyId}/members/${peerId}`,
+    }),
+  },
   "GET /v1/families/:id/locations": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/locations` }),
   },
