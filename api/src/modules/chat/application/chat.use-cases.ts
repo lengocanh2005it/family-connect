@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { Clock } from "../../../shared/clock.js";
 import {
   ConflictError,
   NotFoundError,
@@ -20,10 +21,16 @@ import {
   encodeMessageCursor,
 } from "../domain/message-cursor.js";
 import {
+  isPlausibleCaptureTime,
+  MessageContent,
+  sameSnapshot,
+} from "../domain/message-content.js";
+import {
   ChatRepository,
   ConversationRecord,
   MessageRecord,
 } from "./chat.repository.js";
+import { MediaAccess } from "./media-access.port.js";
 
 export const DEFAULT_PAGE_SIZE = 30;
 
@@ -32,6 +39,22 @@ export class ClientMessageIdReusedError extends ConflictError {
 
   constructor() {
     super("clientMessageId was already used for a different message");
+  }
+}
+
+/** True when the stored message is what this command would have stored. */
+function matches(message: MessageRecord, content: MessageContent): boolean {
+  if (message.type !== content.type) return false;
+  switch (content.type) {
+    case "TEXT":
+      return message.body === content.body;
+    case "LOCATION":
+      return (
+        message.location !== null &&
+        sameSnapshot(message.location, content.location)
+      );
+    case "PHOTO":
+      return false;
   }
 }
 
@@ -116,7 +139,7 @@ export type SendMessageCommand = {
   callerId: string;
   conversationId: string;
   clientMessageId: string;
-  body: string;
+  content: MessageContent;
 };
 
 @Injectable()
@@ -126,7 +149,9 @@ export class SendMessageUseCase {
     private readonly access: ConversationAccessPolicy,
     private readonly transactions: TransactionRunner,
     private readonly notifications: NotificationPort,
-    private readonly hints: HintPublisher
+    private readonly hints: HintPublisher,
+    private readonly media: MediaAccess,
+    private readonly clock: Clock
   ) {}
 
   async execute(command: SendMessageCommand): Promise<MessageRecord> {
@@ -134,6 +159,23 @@ export class SendMessageUseCase {
       command.callerId,
       command.conversationId
     );
+    const { content } = command;
+    if (content.type === "PHOTO") {
+      await this.media.assertAttachable(
+        content.mediaId,
+        command.callerId,
+        conversation.familyId
+      );
+      // TODO(#32): store the media reference in attachment_path. Until media
+      // storage exists, no PHOTO message is stored.
+      throw new ValidationError("Photo messages are not available yet");
+    }
+    if (
+      content.type === "LOCATION" &&
+      !isPlausibleCaptureTime(content.location.capturedAt, this.clock.now())
+    ) {
+      throw new ValidationError("capturedAt must not be in the future");
+    }
     // The notification commits with the message, so a failed write leaves
     // nothing behind and the client's retry notifies as if it were the first.
     const { message, created } = await this.transactions.run(
@@ -143,7 +185,7 @@ export class SendMessageUseCase {
             conversationId: command.conversationId,
             senderId: command.callerId,
             clientMessageId: command.clientMessageId,
-            body: command.body,
+            content,
           },
           transaction
         );
@@ -153,10 +195,11 @@ export class SendMessageUseCase {
         return stored;
       }
     );
-    // A retry matches the original; anything else is a client bug.
+    // A retry matches the original; anything else is a client bug. This is
+    // also why a snapshot can never be changed by resending it.
     if (
       message.conversationId !== command.conversationId ||
-      message.body !== command.body
+      !matches(message, content)
     ) {
       throw new ClientMessageIdReusedError();
     }

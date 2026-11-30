@@ -1,4 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { LocationSnapshotDto } from "./location-snapshot.dto.js";
+import { MESSAGE_TYPES } from "./send-message.dto.js";
 import { SyncPageDto } from "../../../../shared/sync.dto.js";
 
 /** A stored message. `id` and `createdAt` are assigned by the server. */
@@ -24,19 +26,27 @@ export class MessageResponseDto {
 
   @ApiProperty({
     description:
-      "Only TEXT for now. PHOTO and LOCATION arrive with F18. Clients must tolerate unknown values.",
-    enum: ["TEXT"],
+      "Which payload the message carries. PHOTO messages are not stored until media storage (#32) exists. Clients must tolerate unknown values.",
+    enum: MESSAGE_TYPES,
     example: "TEXT",
   })
   type!: string;
 
   @ApiProperty({
-    description: "Message text. Null for future non-text types.",
+    description: "Message text for TEXT, null for other types.",
     type: String,
     nullable: true,
     example: "Dinner at 7?",
   })
   body!: string | null;
+
+  @ApiProperty({
+    description:
+      "The snapshot for LOCATION, exactly as sent and never updated (T09). Null for other types.",
+    type: LocationSnapshotDto,
+    nullable: true,
+  })
+  location!: LocationSnapshotDto | null;
 
   @ApiProperty({
     description: "Server time (ISO-8601). Order and merge by this and `id`.",

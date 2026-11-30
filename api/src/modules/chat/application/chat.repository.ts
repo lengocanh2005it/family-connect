@@ -1,4 +1,10 @@
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import type {
+  LocationContent,
+  LocationSnapshot,
+  MessageType,
+  TextContent,
+} from "../domain/message-content.js";
 
 export type ConversationType = "GROUP" | "DIRECT";
 
@@ -18,16 +24,20 @@ export type MessageRecord = {
   conversationId: string;
   senderId: string;
   clientMessageId: string;
-  type: "TEXT";
+  type: MessageType;
+  /** Set for TEXT, null otherwise. */
   body: string | null;
+  /** Set for LOCATION, null otherwise. */
+  location: LocationSnapshot | null;
   createdAt: Date;
 };
 
-export type NewTextMessage = {
+/** PHOTO is not stored yet: it waits for media storage (#32). */
+export type NewMessage = {
   conversationId: string;
   senderId: string;
   clientMessageId: string;
-  body: string;
+  content: TextContent | LocationContent;
 };
 
 /** `created` is false when an earlier send already stored this message. */
@@ -83,9 +93,11 @@ export abstract class ChatRepository {
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and
    * returns the stored row either way. Concurrent duplicates store one row.
+   * There is deliberately no update: a stored message, and above all its
+   * location snapshot, never changes (F18, T09).
    */
   abstract insertMessageOnce(
-    message: NewTextMessage,
+    message: NewMessage,
     transaction?: TransactionContext
   ): Promise<StoredMessage>;
 

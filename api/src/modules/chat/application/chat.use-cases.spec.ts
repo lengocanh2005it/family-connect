@@ -13,7 +13,7 @@ import {
   DirectConversationRecord,
   MessagePosition,
   MessageRecord,
-  NewTextMessage,
+  NewMessage,
   StoredMessage,
 } from "./chat.repository.js";
 import {
@@ -23,7 +23,11 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "./chat.use-cases.js";
-import { fakeChatPorts } from "./fake-ports.js";
+import type {
+  LocationSnapshot,
+  MessageContent,
+} from "../domain/message-content.js";
+import { fakeChatPorts, NOW, toRecord } from "./fake-ports.js";
 
 class FakeFamilies extends FamilyRepository {
   readonly active = new Set<string>();
@@ -86,7 +90,7 @@ class FakeChat extends ChatRepository {
     return Promise.resolve(this.conversations.find((c) => c.id === id) ?? null);
   }
 
-  insertMessageOnce(message: NewTextMessage): Promise<StoredMessage> {
+  insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
     let stored = this.messages.find(
       (m) =>
         m.senderId === message.senderId &&
@@ -95,13 +99,12 @@ class FakeChat extends ChatRepository {
     const created = !stored;
     if (!stored) {
       this.tick += 1;
-      stored = {
-        ...message,
-        id: `00000000-0000-4000-8000-${String(this.tick).padStart(12, "0")}`,
-        type: "TEXT",
+      stored = toRecord(
+        message,
+        `00000000-0000-4000-8000-${String(this.tick).padStart(12, "0")}`,
         // Two messages share each timestamp so the id tie-break is exercised.
-        createdAt: new Date(Math.ceil(this.tick / 2) * 1000),
-      };
+        new Date(Math.ceil(this.tick / 2) * 1000)
+      );
       this.messages.push(stored);
     }
     return Promise.resolve({ message: stored, created });
@@ -145,7 +148,9 @@ function setup() {
       access,
       ports.transactions,
       ports.notifications,
-      ports.hints
+      ports.hints,
+      ports.media,
+      ports.clock
     ),
     list: new ListMessagesUseCase(chat, access, ports.notifications),
   };
@@ -187,13 +192,21 @@ describe("SendMessageUseCase", () => {
   const send = (
     useCase: SendMessageUseCase,
     conversationId: string,
-    overrides: Partial<{ callerId: string; body: string; id: string }> = {}
+    overrides: Partial<{
+      callerId: string;
+      body: string;
+      id: string;
+      content: MessageContent;
+    }> = {}
   ) =>
     useCase.execute({
       callerId: overrides.callerId ?? ALICE,
       conversationId,
       clientMessageId: overrides.id ?? "cmid-1",
-      body: overrides.body ?? "hi",
+      content: overrides.content ?? {
+        type: "TEXT",
+        body: overrides.body ?? "hi",
+      },
     });
 
   it("stores the message with the caller as sender", async () => {
@@ -322,6 +335,159 @@ describe("SendMessageUseCase", () => {
     await expect(send(useCase, group.id)).rejects.toThrow("notify failed");
     expect(ports.published).toEqual([]);
   });
+
+  describe("a location snapshot (F18, T09)", () => {
+    // Synthetic coordinates, not a real place of anyone.
+    const snapshot: LocationSnapshot = {
+      lat: 12.5,
+      lon: 100.25,
+      accuracy: 15,
+      capturedAt: new Date(NOW.getTime() - 60_000),
+    };
+    const location = (
+      changes: Partial<LocationSnapshot> = {}
+    ): MessageContent => ({
+      type: "LOCATION",
+      location: { ...snapshot, ...changes },
+    });
+
+    it("stores the snapshot as sent, with no body", async () => {
+      const { getGroup, send: useCase } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      const message = await send(useCase, group.id, { content: location() });
+
+      expect(message).toMatchObject({
+        type: "LOCATION",
+        body: null,
+        location: snapshot,
+        senderId: ALICE,
+      });
+    });
+
+    it("accepts a capture time slightly ahead of the server clock", async () => {
+      const { getGroup, send: useCase } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+      const capturedAt = new Date(NOW.getTime() + 4 * 60_000);
+
+      const message = await send(useCase, group.id, {
+        content: location({ capturedAt }),
+      });
+
+      expect(message.location?.capturedAt).toEqual(capturedAt);
+    });
+
+    it("rejects a capture time in the future and stores nothing", async () => {
+      const { getGroup, send: useCase, chat, ports } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      await expect(
+        send(useCase, group.id, {
+          content: location({
+            capturedAt: new Date(NOW.getTime() + 6 * 60_000),
+          }),
+        })
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(chat.messages).toHaveLength(0);
+      expect(ports.published).toEqual([]);
+    });
+
+    it("returns the stored snapshot on a retry with the same values", async () => {
+      const { getGroup, send: useCase, chat } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      const first = await send(useCase, group.id, { content: location() });
+      const retry = await send(useCase, group.id, {
+        content: location({ capturedAt: new Date(snapshot.capturedAt) }),
+      });
+
+      expect(retry).toEqual(first);
+      expect(chat.messages).toHaveLength(1);
+    });
+
+    it.each([
+      ["other coordinates", location({ lat: 12.6 })],
+      ["another accuracy", location({ accuracy: 16 })],
+      [
+        "another capture time",
+        location({ capturedAt: new Date(NOW.getTime() - 1000) }),
+      ],
+      ["a text body", { type: "TEXT", body: "hi" } as MessageContent],
+    ])(
+      "never changes a stored snapshot: %s under the same key is a 409",
+      async (_case, content) => {
+        const { getGroup, send: useCase, chat } = setup();
+        const group = await getGroup.execute(ALICE, FAMILY);
+        await send(useCase, group.id, { content: location() });
+
+        await expect(
+          send(useCase, group.id, { content })
+        ).rejects.toBeInstanceOf(ClientMessageIdReusedError);
+        expect(chat.messages[0]?.location).toEqual(snapshot);
+      }
+    );
+
+    it("hints and notifies with ids only, like a text message", async () => {
+      const { getGroup, send: useCase, ports } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      const message = await send(useCase, group.id, { content: location() });
+
+      expect(ports.published.map(({ hint }) => hint)).toEqual([
+        {
+          type: "message.created",
+          familyId: FAMILY,
+          conversationId: group.id,
+          messageId: message.id,
+          occurredAt: message.createdAt,
+        },
+      ]);
+      expect(ports.notified.map(({ type }) => type)).toEqual([
+        "GROUP_MESSAGES",
+      ]);
+    });
+
+    it("returns not found to an outsider before checking the snapshot", async () => {
+      const { getGroup, send: useCase, chat } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      await expect(
+        send(useCase, group.id, {
+          callerId: OUTSIDER,
+          content: location({ capturedAt: new Date(NOW.getTime() + 3.6e6) }),
+        })
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(chat.messages).toHaveLength(0);
+    });
+  });
+
+  describe("a photo (contract only until #32)", () => {
+    const photo: MessageContent = { type: "PHOTO", mediaId: "media-1" };
+
+    it("asks media storage whether the caller may attach it, then rejects", async () => {
+      const { getGroup, send: useCase, chat, ports } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      await expect(
+        send(useCase, group.id, { content: photo })
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(ports.mediaChecks).toEqual([
+        { mediaId: "media-1", uploaderId: ALICE, familyId: FAMILY },
+      ]);
+      expect(chat.messages).toHaveLength(0);
+      expect(ports.notified).toEqual([]);
+    });
+
+    it("returns not found to an outsider without asking media storage", async () => {
+      const { getGroup, send: useCase, ports } = setup();
+      const group = await getGroup.execute(ALICE, FAMILY);
+
+      await expect(
+        send(useCase, group.id, { callerId: OUTSIDER, content: photo })
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(ports.mediaChecks).toEqual([]);
+    });
+  });
 });
 
 describe("ListMessagesUseCase", () => {
@@ -333,7 +499,7 @@ describe("ListMessagesUseCase", () => {
         callerId: ALICE,
         conversationId: group.id,
         clientMessageId: `cmid-${i}`,
-        body: `m${i}`,
+        content: { type: "TEXT", body: `m${i}` },
       });
     }
     return { ...ctx, group };

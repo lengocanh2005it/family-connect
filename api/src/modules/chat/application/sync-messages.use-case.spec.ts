@@ -17,6 +17,7 @@ const at = (iso: string, id: string): MessageChange => ({
   clientMessageId: id,
   type: "TEXT",
   body: "hi",
+  location: null,
   createdAt: new Date(iso),
   updatedAt: new Date(iso),
   deletedAt: null,

@@ -29,6 +29,7 @@ import {
   GetGroupConversationUseCase,
   ListMessagesUseCase,
   SendMessageUseCase,
+  type SendMessageCommand,
 } from "../application/chat.use-cases.js";
 import {
   ListDirectConversationsUseCase,
@@ -83,8 +84,31 @@ const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
   clientMessageId: message.clientMessageId,
   type: message.type,
   body: message.body,
+  location: message.location && {
+    lat: message.location.lat,
+    lon: message.location.lon,
+    accuracy: message.location.accuracy,
+    capturedAt: message.location.capturedAt.toISOString(),
+  },
   createdAt: message.createdAt.toISOString(),
 });
+
+/** The payload the type asks for; the DTO already checked it is present. */
+const toContent = (dto: SendMessageDto): SendMessageCommand["content"] => {
+  switch (dto.type ?? "TEXT") {
+    case "LOCATION": {
+      const { lat, lon, accuracy, capturedAt } = dto.location!;
+      return {
+        type: "LOCATION",
+        location: { lat, lon, accuracy, capturedAt: new Date(capturedAt) },
+      };
+    }
+    case "PHOTO":
+      return { type: "PHOTO", mediaId: dto.mediaId! };
+    case "TEXT":
+      return { type: "TEXT", body: dto.body! };
+  }
+};
 
 @ApiTags("chat")
 @ApiBearerAuth()
@@ -166,9 +190,9 @@ export class ChatController {
   @Post("conversations/:id/messages")
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: "Send a text message",
+    summary: "Send a text, location or photo message (F16, F18)",
     description:
-      "Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A new message (not a retry) sends the `message.created` hint to every socket in the conversation, the sender's included, and `notification.created` to each member whose inbox changed: one collapsed GROUP_MESSAGES row per member for the group chat, DM_RECEIVED for the other participant of a direct conversation.",
+      "`type` picks the payload: TEXT (the default) needs `body`, LOCATION needs `location`, PHOTO needs `mediaId`. A location is a one-off snapshot: it is stored as sent and never updated, and it never starts live tracking. PHOTO is rejected with 400 VALIDATION_FAILED until media storage (#32) exists. Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A new message (not a retry) sends the `message.created` hint to every socket in the conversation, the sender's included, and `notification.created` to each member whose inbox changed: one collapsed GROUP_MESSAGES row per member for the group chat, DM_RECEIVED for the other participant of a direct conversation.",
   })
   @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
   @ApiCreatedResponse({
@@ -178,8 +202,9 @@ export class ChatController {
   })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
+    400: "VALIDATION_FAILED, also for coordinates out of range, a capturedAt more than 5 minutes ahead of the server clock, and any PHOTO until #32.",
     404: NOT_FOUND,
-    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different body.",
+    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different type or payload. A stored snapshot is never changed.",
   })
   async sendMessage(
     @Req() req: AuthenticatedRequest,
@@ -190,7 +215,7 @@ export class ChatController {
       callerId: req.userId,
       conversationId,
       clientMessageId: dto.clientMessageId,
-      body: dto.body,
+      content: toContent(dto),
     });
     return toMessageDto(message);
   }
