@@ -1,4 +1,5 @@
 import { ConflictError } from "../../../shared/domain-error.js";
+import type { FeedPosition } from "../domain/feed-cursor.js";
 import type { MomentPlace } from "../domain/moment-rules.js";
 
 export type MomentRecord = {
@@ -21,6 +22,13 @@ export type MomentRecord = {
  * cursor built from it matches the stored value exactly.
  */
 export type NewMoment = Omit<MomentRecord, "updatedAt" | "deletedAt">;
+
+/** Fields the author may edit; undefined keeps the current value. */
+export type MomentChanges = {
+  caption?: string | null;
+  place?: MomentPlace | null;
+  momentAt?: Date;
+};
 
 /** Thrown by the repository when a photo already belongs to another moment. */
 export class MediaAlreadyAttachedError extends ConflictError {
@@ -46,4 +54,31 @@ export abstract class MomentRepository {
   abstract findByMedia(
     mediaId: string
   ): Promise<{ familyId: string; deleted: boolean } | null>;
+
+  /** A live (not deleted) moment, only when `userId` is an active member of its family. */
+  abstract findForActiveMember(
+    momentId: string,
+    userId: string
+  ): Promise<MomentRecord | null>;
+
+  /**
+   * Live moments of a family, newest first by (createdAt, id), strictly after
+   * `before`. Empty when `userId` is not an active member.
+   */
+  abstract listFeed(
+    familyId: string,
+    userId: string,
+    before: FeedPosition | null,
+    limit: number
+  ): Promise<MomentRecord[]>;
+
+  /** Applies the changes to a live moment; null when it is gone. */
+  abstract update(
+    momentId: string,
+    changes: MomentChanges,
+    at: Date
+  ): Promise<MomentRecord | null>;
+
+  /** Soft-deletes a live moment; false when it was already gone. */
+  abstract softDelete(momentId: string, at: Date): Promise<boolean>;
 }

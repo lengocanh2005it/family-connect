@@ -5,6 +5,14 @@ import { FamilyModule } from "../family/family.module.js";
 import { AttachmentAccessRegistry } from "../media/application/attachment-access.js";
 import { MediaModule } from "../media/media.module.js";
 import { CreateMomentUseCase } from "./application/create-moment.use-case.js";
+import {
+  DeleteMomentUseCase,
+  EditMomentUseCase,
+} from "./application/moment-author.use-cases.js";
+import {
+  GetMomentUseCase,
+  ListFeedUseCase,
+} from "./application/moment-reads.use-cases.js";
 import { MomentAttachmentAccess } from "./application/moment-attachment-access.js";
 import { MomentRepository } from "./application/moment.repository.js";
 import { PhotoOwnership } from "./application/photo-ownership.port.js";
@@ -21,6 +29,10 @@ import { MomentsController } from "./presentation/moments.controller.js";
   controllers: [MomentsController],
   providers: [
     CreateMomentUseCase,
+    ListFeedUseCase,
+    GetMomentUseCase,
+    EditMomentUseCase,
+    DeleteMomentUseCase,
     MomentAttachmentAccess,
     { provide: MomentRepository, useClass: PrismaMomentRepository },
     { provide: PhotoOwnership, useClass: MediaModulePhotos },

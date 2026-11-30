@@ -1,6 +1,9 @@
 /** In-memory fakes for Moments unit tests. */
+import type { FamilyRepository } from "../../family/application/family.repository.js";
+import type { FeedPosition } from "../domain/feed-cursor.js";
 import {
   MediaAlreadyAttachedError,
+  MomentChanges,
   MomentRecord,
   MomentRepository,
   NewMoment,
@@ -9,6 +12,11 @@ import { PhotoOwnership } from "./photo-ownership.port.js";
 
 export class InMemoryMoments extends MomentRepository {
   readonly rows: MomentRecord[] = [];
+
+  constructor(private readonly families: FamilyRepository) {
+    super();
+  }
+
   insertOnce(moment: NewMoment) {
     const existing = this.rows.find(
       (m) => m.authorId === moment.authorId && m.requestId === moment.requestId
@@ -28,6 +36,46 @@ export class InMemoryMoments extends MomentRepository {
     return Promise.resolve(
       row ? { familyId: row.familyId, deleted: row.deletedAt !== null } : null
     );
+  }
+
+  async findForActiveMember(momentId: string, userId: string) {
+    const row = this.rows.find((m) => m.id === momentId && !m.deletedAt);
+    if (!row) return null;
+    const family = await this.families.findForActiveMember(
+      row.familyId,
+      userId
+    );
+    return family ? row : null;
+  }
+
+  async listFeed(
+    familyId: string,
+    userId: string,
+    before: FeedPosition | null,
+    limit: number
+  ) {
+    if (!(await this.families.findForActiveMember(familyId, userId))) return [];
+    const key = (m: { createdAt: Date; id: string }) =>
+      `${m.createdAt.toISOString()}|${m.id}`;
+    return this.rows
+      .filter((m) => m.familyId === familyId && !m.deletedAt)
+      .filter((m) => !before || key(m) < key(before))
+      .sort((a, b) => (key(a) < key(b) ? 1 : -1))
+      .slice(0, limit);
+  }
+
+  update(momentId: string, changes: MomentChanges, at: Date) {
+    const row = this.rows.find((m) => m.id === momentId && !m.deletedAt);
+    if (!row) return Promise.resolve(null);
+    const defined = Object.entries(changes).filter(([, v]) => v !== undefined);
+    Object.assign(row, Object.fromEntries(defined), { updatedAt: at });
+    return Promise.resolve(row);
+  }
+
+  softDelete(momentId: string, at: Date) {
+    const row = this.rows.find((m) => m.id === momentId && !m.deletedAt);
+    if (row) row.deletedAt = at;
+    return Promise.resolve(row !== undefined);
   }
 }
 

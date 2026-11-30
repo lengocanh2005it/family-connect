@@ -27,7 +27,7 @@ function setup() {
   families.addMember(OTHER_FAMILY, OUTSIDER);
   families.addMember(OTHER_FAMILY, ALICE);
   const policy = new FamilyAccessPolicy(families);
-  const moments = new InMemoryMoments();
+  const moments = new InMemoryMoments(families);
   const photos = new FakePhotos();
   photos.add("photo-a", ALICE, FAMILY);
   photos.add("photo-b", ALICE, FAMILY);

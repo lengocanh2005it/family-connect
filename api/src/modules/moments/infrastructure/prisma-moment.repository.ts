@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { FeedPosition } from "../domain/feed-cursor.js";
 import {
   MediaAlreadyAttachedError,
+  MomentChanges,
   MomentRecord,
   MomentRepository,
   NewMoment,
@@ -44,6 +46,15 @@ export function toMomentRecord(row: MomentRow): MomentRecord {
     deletedAt: row.deleted_at,
   };
 }
+
+// Every read carries the active-membership predicate, not just the use case.
+const visibleTo = (userId: string) =>
+  ({
+    deleted_at: null,
+    family: {
+      family_members: { some: { user_id: userId, status: "ACTIVE" } },
+    },
+  }) satisfies Prisma.MomentWhereInput;
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -110,5 +121,71 @@ export class PrismaMomentRepository extends MomentRepository {
       familyId: link.moment.family_id,
       deleted: link.moment.deleted_at !== null,
     };
+  }
+
+  async findForActiveMember(momentId: string, userId: string) {
+    const row = await this.prisma.moment.findFirst({
+      where: { id: momentId, ...visibleTo(userId) },
+      select: MOMENT_SELECT,
+    });
+    return row ? toMomentRecord(row) : null;
+  }
+
+  async listFeed(
+    familyId: string,
+    userId: string,
+    before: FeedPosition | null,
+    limit: number
+  ) {
+    const rows = await this.prisma.moment.findMany({
+      where: {
+        family_id: familyId,
+        ...visibleTo(userId),
+        ...(before && {
+          OR: [
+            { created_at: { lt: before.createdAt } },
+            { created_at: before.createdAt, id: { lt: before.id } },
+          ],
+        }),
+      },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      take: limit,
+      select: MOMENT_SELECT,
+    });
+    return rows.map(toMomentRecord);
+  }
+
+  async update(momentId: string, changes: MomentChanges, at: Date) {
+    const place =
+      changes.place === undefined
+        ? {}
+        : {
+            place_label: changes.place?.label ?? null,
+            lat: changes.place?.lat ?? null,
+            lon: changes.place?.lon ?? null,
+          };
+    const { count } = await this.prisma.moment.updateMany({
+      where: { id: momentId, deleted_at: null },
+      data: {
+        caption: changes.caption,
+        moment_at: changes.momentAt,
+        ...place,
+        updated_at: at,
+      },
+    });
+    if (count === 0) return null;
+    const row = await this.prisma.moment.findUniqueOrThrow({
+      where: { id: momentId },
+      select: MOMENT_SELECT,
+    });
+    return toMomentRecord(row);
+  }
+
+  async softDelete(momentId: string, at: Date) {
+    const { count } = await this.prisma.moment.updateMany({
+      where: { id: momentId, deleted_at: null },
+      data: { deleted_at: at },
+    });
+    return count === 1;
   }
 }
