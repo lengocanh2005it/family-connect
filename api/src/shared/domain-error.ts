@@ -34,3 +34,11 @@ export class ConflictError extends DomainError {
 export class GoneError extends DomainError {
   readonly code: string = "GONE";
 }
+
+export class PayloadTooLargeError extends DomainError {
+  readonly code: string = "PAYLOAD_TOO_LARGE";
+}
+
+export class UnsupportedMediaTypeError extends DomainError {
+  readonly code: string = "UNSUPPORTED_MEDIA_TYPE";
+}

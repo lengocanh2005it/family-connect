@@ -21,6 +21,10 @@ services:
       PORT: "3000"
       DATABASE_URL: postgresql://family:family@db:5432/familyconnect
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      MEDIA_STORAGE_DIR: /data/media
+    volumes:
+      # Private photo storage (W2-T2). Never served statically.
+      - media:/data/media
     ports:
       - "3000:3000"
     depends_on:
@@ -29,3 +33,4 @@ services:
 
 volumes:
   pgdata:
+  media:

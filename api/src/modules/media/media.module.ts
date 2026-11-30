@@ -1,0 +1,33 @@
+import { Module } from "@nestjs/common";
+import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
+import { AuthModule } from "../auth/auth.module.js";
+import { FamilyModule } from "../family/family.module.js";
+import { GetMediaUseCase } from "./application/get-media.use-case.js";
+import {
+  FileStorage,
+  ImageSanitizer,
+  MediaRepository,
+} from "./application/media.ports.js";
+import { UploadMediaUseCase } from "./application/upload-media.use-case.js";
+import { LocalDiskFileStorage } from "./infrastructure/local-disk-file-storage.js";
+import { PrismaMediaRepository } from "./infrastructure/prisma-media.repository.js";
+import { SharpImageSanitizer } from "./infrastructure/sharp-image-sanitizer.js";
+import { MediaController } from "./presentation/media.controller.js";
+
+/**
+ * Media module (W2-T2, W2-T3): private photo storage for Moments and chat.
+ * Photos live on a local volume (MEDIA_STORAGE_DIR) with random names and are
+ * only served by GET /v1/media/:id after a membership check.
+ */
+@Module({
+  imports: [AuthModule, FamilyModule, PrismaModule],
+  controllers: [MediaController],
+  providers: [
+    UploadMediaUseCase,
+    GetMediaUseCase,
+    { provide: MediaRepository, useClass: PrismaMediaRepository },
+    { provide: FileStorage, useClass: LocalDiskFileStorage },
+    { provide: ImageSanitizer, useClass: SharpImageSanitizer },
+  ],
+})
+export class MediaModule {}
