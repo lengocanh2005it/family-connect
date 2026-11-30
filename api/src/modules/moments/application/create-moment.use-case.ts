@@ -52,7 +52,8 @@ export class CreateMomentUseCase {
     // Membership first: an outsider learns nothing from the rest of the body.
     await this.familyAccess.getFamilyForActiveMember(callerId, familyId);
     const place = toPlace(command.place);
-    const momentAt = toMomentAt(command.momentAt, this.clock.now());
+    const now = this.clock.now();
+    const momentAt = toMomentAt(command.momentAt, now);
     for (const mediaId of mediaIds) {
       if (!(await this.photos.isOwnedBy(mediaId, callerId, familyId))) {
         throw new NotFoundError("Not found");
@@ -68,6 +69,7 @@ export class CreateMomentUseCase {
       place,
       mediaIds,
       momentAt,
+      createdAt: now,
     });
     if (!created) {
       const same =

@@ -9,9 +9,6 @@ import { PhotoOwnership } from "./photo-ownership.port.js";
 
 export class InMemoryMoments extends MomentRepository {
   readonly rows: MomentRecord[] = [];
-  /** Moves forward one second per insert, so createdAt orders the rows. */
-  private tick = Date.parse("2026-12-01T00:00:00Z");
-
   insertOnce(moment: NewMoment) {
     const existing = this.rows.find(
       (m) => m.authorId === moment.authorId && m.requestId === moment.requestId
@@ -21,8 +18,7 @@ export class InMemoryMoments extends MomentRepository {
       m.mediaIds.some((id) => moment.mediaIds.includes(id))
     );
     if (taken) return Promise.reject(new MediaAlreadyAttachedError());
-    const at = new Date((this.tick += 1000));
-    const row = { ...moment, createdAt: at, updatedAt: at, deletedAt: null };
+    const row = { ...moment, updatedAt: moment.createdAt, deletedAt: null };
     this.rows.push(row);
     return Promise.resolve({ moment: row, created: true });
   }

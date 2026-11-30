@@ -72,6 +72,8 @@ export class PrismaMomentRepository extends MomentRepository {
               lat: moment.place?.lat ?? null,
               lon: moment.place?.lon ?? null,
               moment_at: moment.momentAt,
+              created_at: moment.createdAt,
+              updated_at: moment.createdAt,
             },
           ],
           skipDuplicates: true,

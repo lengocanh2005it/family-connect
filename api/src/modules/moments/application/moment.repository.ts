@@ -16,10 +16,11 @@ export type MomentRecord = {
   deletedAt: Date | null;
 };
 
-export type NewMoment = Omit<
-  MomentRecord,
-  "createdAt" | "updatedAt" | "deletedAt"
->;
+/**
+ * createdAt comes from the app clock (millisecond precision), so a feed
+ * cursor built from it matches the stored value exactly.
+ */
+export type NewMoment = Omit<MomentRecord, "updatedAt" | "deletedAt">;
 
 /** Thrown by the repository when a photo already belongs to another moment. */
 export class MediaAlreadyAttachedError extends ConflictError {
