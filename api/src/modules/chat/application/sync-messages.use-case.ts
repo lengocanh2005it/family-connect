@@ -4,6 +4,7 @@ import {
   SyncCursors,
   SyncPage,
 } from "../../../shared/sync-cursor.js";
+import { NotificationPort } from "../../notifications/application/notification.port.js";
 import { ConversationAccessPolicy } from "./chat.use-cases.js";
 import {
   MessageChange,
@@ -16,7 +17,8 @@ export class SyncMessagesUseCase {
   constructor(
     private readonly messages: MessageChangesRepository,
     private readonly access: ConversationAccessPolicy,
-    private readonly cursors: SyncCursors
+    private readonly cursors: SyncCursors,
+    private readonly notifications: NotificationPort
   ) {}
 
   async execute(
@@ -34,6 +36,10 @@ export class SyncMessagesUseCase {
       after,
       limit + 1
     );
+    // An open chat catches up here, so reading the stream is reading the
+    // chat: its inbox rows become read (a no-op when none are unread).
+    // Marked after the read, so a message this page returned never stays unread.
+    await this.notifications.conversationOpened(callerId, conversationId);
     return this.cursors.page(stream, after, rows, limit);
   }
 }
