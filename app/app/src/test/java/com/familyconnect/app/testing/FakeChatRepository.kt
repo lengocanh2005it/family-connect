@@ -3,6 +3,7 @@ package com.familyconnect.app.testing
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.DirectConversationResponse
 import com.familyconnect.app.dto.FamilyMemberResponse
+import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.dto.MyFamilyResponse
@@ -56,5 +57,14 @@ internal class FakeChatRepository : ChatRepository {
     override suspend fun messages(conversationId: String, cursor: String?): ApiResult<MessagePageResponse> {
         cursors += cursor
         return pages.getValue(cursor)()
+    }
+
+    /** The `since` of every messageChanges call, in order. */
+    val sinces = mutableListOf<String?>()
+    var changes: MutableMap<String?, suspend () -> ApiResult<MessageChangesResponse>> = mutableMapOf()
+
+    override suspend fun messageChanges(conversationId: String, since: String?): ApiResult<MessageChangesResponse> {
+        sinces += since
+        return changes.getValue(since)()
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.network.isSyncCursorInvalid
 import com.familyconnect.app.core.realtime.RealtimeDispatcher
 import com.familyconnect.app.core.realtime.Refetch
 import com.familyconnect.app.dto.MessageResponse
@@ -48,6 +49,14 @@ internal class ChatThreadViewModel @Inject constructor(
     val draft = savedState.getStateFlow(DRAFT, "")
     val title: String = savedState.get<String>(TITLE)?.takeIf { it.isNotBlank() } ?: "Chat"
     private val catchUpLock = Mutex()
+
+    /**
+     * Sync cursor of this conversation (docs/contracts/sync.md); null until the first catch-up, which
+     * then takes a snapshot. In memory for v1, so it lives as long as the screen. The Room offline
+     * cache will keep it in `sync_metadata` under `messages:<conversationId>`, saved in the same
+     * transaction as the rows of each page. Read and written only under [catchUpLock].
+     */
+    private var syncCursor: String? = null
 
     init { load() }
 
@@ -103,7 +112,7 @@ internal class ChatThreadViewModel @Inject constructor(
         }
     }
 
-    /** Fetches the messages newer than the timeline and merges them. Keeps the older-page cursor. */
+    /** Catches up with the messages changes route (see [catchUp]). */
     fun refresh() {
         viewModelScope.launch { catchUp() }
     }
@@ -129,29 +138,51 @@ internal class ChatThreadViewModel @Inject constructor(
     }
 
     /**
-     * There is no "newer than" cursor, so read pages newest first until one overlaps the timeline.
-     * If none does within [MAX_CATCH_UP_PAGES], restart the timeline from what was read, so scrolling
-     * up continues from there and no message is skipped. A failure changes nothing: the next hint or
-     * resume tries again.
+     * Reads `messages/changes` from [syncCursor] while `hasMore`. With a cursor, each page is applied
+     * as it arrives (upserts merged, tombstones removed) and the cursor moves with it. Without one,
+     * the pages form a snapshot of every live message, which replaces the stored rows once complete
+     * (so a message deleted before it is dropped too) and leaves nothing older to load.
+     * `SYNC_CURSOR_INVALID` drops the cursor and reloads the first page; any other failure changes
+     * nothing, and the next hint or resume tries again from the same cursor.
      */
     private suspend fun catchUp() = catchUpLock.withLock {
-        val ready = _state.value as? ChatThreadUiState.Ready ?: return@withLock
-        val shown = ready.messages.mapNotNullTo(HashSet()) { it.serverId }
-        val fetched = mutableListOf<MessageResponse>()
-        var cursor: String? = null
-        // With no stored message there is nothing to overlap, so the newest page is enough.
-        val maxPages = if (shown.isEmpty()) 1 else MAX_CATCH_UP_PAGES
-        repeat(maxPages) {
-            val page = (repository.messages(conversationId, cursor) as? ApiResult.Success)?.value ?: return@withLock
-            fetched += page.items
-            if (page.nextCursor == null || page.items.any { it.id in shown }) {
-                updateReady { it.copy(messages = ChatTimeline.merge(it.messages, fetched)) }
-                return@withLock
+        if (_state.value !is ChatThreadUiState.Ready) return@withLock
+        var since = syncCursor
+        val snapshot = if (since == null) LinkedHashMap<String, MessageResponse>() else null
+        do {
+            val page = when (val result = repository.messageChanges(conversationId, since)) {
+                is ApiResult.Success -> result.value
+                is ApiResult.Failure -> {
+                    if (result.error.isSyncCursorInvalid) reloadFirstPage()
+                    return@withLock
+                }
             }
-            cursor = page.nextCursor
+            val gone = page.tombstones.mapTo(HashSet()) { it.id }
+            if (snapshot != null) {
+                page.changes.forEach { snapshot[it.id] = it }
+                snapshot.keys.removeAll(gone)
+            } else {
+                updateReady { it.copy(messages = ChatTimeline.merge(ChatTimeline.remove(it.messages, gone), page.changes)) }
+                syncCursor = page.nextCursor
+            }
+            since = page.nextCursor
+        } while (page.hasMore)
+        if (snapshot != null) {
+            updateReady {
+                val local = it.messages.filter { item -> item.serverId == null }
+                it.copy(messages = ChatTimeline.merge(local, snapshot.values.toList()), olderCursor = null)
+            }
+            syncCursor = since
         }
+    }
+
+    /** After `SYNC_CURSOR_INVALID`: forget the cursor and start again from the newest history page. */
+    private suspend fun reloadFirstPage() {
+        syncCursor = null
+        val page = (repository.messages(conversationId, null) as? ApiResult.Success)?.value ?: return
         updateReady {
-            it.copy(messages = ChatTimeline.merge(it.messages.filter { item -> item.serverId == null }, fetched), olderCursor = cursor)
+            val local = it.messages.filter { item -> item.serverId == null }
+            it.copy(messages = ChatTimeline.merge(local, page.items), olderCursor = page.nextCursor, olderFailed = false)
         }
     }
 
@@ -197,8 +228,6 @@ internal class ChatThreadViewModel @Inject constructor(
     companion object {
         /** Server limit from SendMessageDto (MaxLength counts UTF-16 units, like String.length). */
         const val MAX_BODY = 4000
-        /** How many pages a catch-up reads before it gives up bridging the gap. */
-        const val MAX_CATCH_UP_PAGES = 5
         /** Nav argument shared by the group chat and DM threads. */
         const val CONVERSATION_ID = "conversationId"
         const val TITLE = "title"

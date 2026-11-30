@@ -45,4 +45,8 @@ internal object ChatTimeline {
         val local = current.filter { it.serverId == null && it.clientMessageId !in storedClientIds }
         return stored.values.sortedWith(serverOrder) + local
     }
+
+    /** Drops the stored messages with these server ids (sync tombstones). Unknown ids are ignored. */
+    fun remove(current: List<ChatItem>, serverIds: Set<String>): List<ChatItem> =
+        if (serverIds.isEmpty()) current else current.filter { it.serverId == null || it.serverId !in serverIds }
 }

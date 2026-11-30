@@ -4,8 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
+import com.familyconnect.app.dto.SyncTombstone
 import com.familyconnect.app.testing.CONVERSATION
 import com.familyconnect.app.testing.FakeChatRepository
 import com.familyconnect.app.testing.FakeRealtimeEvents
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -170,38 +173,123 @@ class ChatThreadViewModelTest {
         assertEquals("cursor-1", vm.ready.olderCursor)
     }
 
-    @Test fun refreshMergesNewerMessagesWithoutDuplicatesOrLosingTheCursor() = runTest(dispatcher) {
-        val repository = FakeChatRepository().apply {
-            pages[null] = page(message("b", "2026-12-01T10:00:02Z"), next = "cursor-1")
-        }
-        val vm = viewModel(repository)
-        runCurrent()
-        repository.pages[null] = page(message("c", "2026-12-01T10:00:03Z"), message("b", "2026-12-01T10:00:02Z"), next = "cursor-x")
-        vm.refresh()
-        runCurrent()
-        assertEquals(listOf("b", "c"), vm.ready.messages.map { it.serverId })
-        assertEquals("cursor-1", vm.ready.olderCursor)
+    private fun changes(
+        vararg items: MessageResponse,
+        gone: List<String> = emptyList(),
+        next: String,
+        more: Boolean = false,
+    ): suspend () -> ApiResult<MessageChangesResponse> = {
+        ApiResult.Success(MessageChangesResponse(items.toList(), gone.map { SyncTombstone(it, "2026-12-01T11:00:00Z") }, next, more))
     }
 
-    @Test fun messageHintForTheOpenThreadMergesTheNewestPageOnce() = runTest(dispatcher) {
+    /** Opens the thread on [history], follows realtime, and runs the first sync (a snapshot) up to cursor "s1". */
+    private fun TestScope.syncedThread(
+        repository: FakeChatRepository,
+        vararg snapshot: MessageResponse,
+    ): ChatThreadViewModel {
+        repository.changes[null] = changes(*snapshot, next = "s1")
+        val vm = viewModel(repository)
+        backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+        realtime.hint(messageHint(CONVERSATION, "sync"))
+        runCurrent()
+        return vm
+    }
+
+    @Test fun firstCatchUpTakesASnapshotThatReplacesTheTimeline() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply {
-            pages[null] = page(message("b", "2026-12-01T10:00:02Z"), next = "cursor-1")
+            pages[null] = page(message("b", "2026-12-01T10:00:02Z"), message("a", "2026-12-01T10:00:01Z"), next = "old-1")
+            // "b" was deleted after the page was read: a snapshot only lists live messages.
+            changes[null] = changes(message("a", "2026-12-01T10:00:01Z"), message("c", "2026-12-01T10:00:03Z"), next = "s1", more = true)
+            changes["s1"] = changes(message("d", "2026-12-01T10:00:04Z"), next = "s2")
         }
         val vm = viewModel(repository)
         backgroundScope.launch { vm.followRealtime() }
         runCurrent()
-        repository.pages[null] = page(message("c", "2026-12-01T10:00:03Z"), message("b", "2026-12-01T10:00:02Z"), next = "cursor-x")
+        realtime.hint(messageHint(CONVERSATION, "d"))
+        runCurrent()
+
+        assertEquals(listOf(null, "s1"), repository.sinces)
+        assertEquals(listOf("a", "c", "d"), vm.ready.messages.map { it.serverId })
+        // The snapshot holds every message, so there is nothing older to load.
+        assertNull(vm.ready.olderCursor)
+    }
+
+    @Test fun laterCatchUpsApplyChangesAndTombstonesFromTheStoredCursor() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = syncedThread(repository, message("a", "2026-12-01T10:00:01Z"), message("b", "2026-12-01T10:00:02Z"))
+        repository.changes["s1"] = changes(message("c", "2026-12-01T10:00:03Z"), gone = listOf("a", "unknown"), next = "s2", more = true)
+        repository.changes["s2"] = changes(message("d", "2026-12-01T10:00:04Z"), next = "s3")
+        repository.changes["s3"] = changes(message("e", "2026-12-01T10:00:05Z"), next = "s4")
+
         vm.state.test {
-            assertEquals(listOf("b"), (awaitItem() as ChatThreadUiState.Ready).messages.map { it.serverId })
-            realtime.hint(messageHint(CONVERSATION, "c"))
-            assertEquals(listOf("b", "c"), (awaitItem() as ChatThreadUiState.Ready).messages.map { it.serverId })
-            // The same hint again (hints may repeat): "c" is already shown, so nothing is fetched.
+            skipItems(1)
             realtime.hint(messageHint(CONVERSATION, "c"))
             runCurrent()
-            expectNoEvents()
+            // One state per page: the cursor loop applies each page as it arrives.
+            assertEquals(listOf("b", "c"), (awaitItem() as ChatThreadUiState.Ready).messages.map { it.serverId })
+            assertEquals(listOf("b", "c", "d"), (awaitItem() as ChatThreadUiState.Ready).messages.map { it.serverId })
+            realtime.hint(messageHint(CONVERSATION, "e"))
+            runCurrent()
+            assertEquals(listOf("b", "c", "d", "e"), (awaitItem() as ChatThreadUiState.Ready).messages.map { it.serverId })
         }
+        assertEquals(listOf(null, "s1", "s2", "s3"), repository.sinces)
+    }
+
+    @Test fun invalidCursorIsDroppedAndTheFirstPageReloaded() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = syncedThread(repository, message("a", "2026-12-01T10:00:01Z"))
+        repository.changes["s1"] = { ApiResult.Failure(ApiError.Unexpected(400, "SYNC_CURSOR_INVALID")) }
+        repository.pages[null] = page(message("x", "2026-12-01T10:00:09Z"), next = "old-9")
+
+        realtime.hint(messageHint(CONVERSATION, "x"))
+        runCurrent()
         assertEquals(listOf(null, null), repository.cursors)
-        assertEquals("cursor-1", vm.ready.olderCursor)
+        assertEquals(listOf("x"), vm.ready.messages.map { it.serverId })
+        assertEquals("old-9", vm.ready.olderCursor)
+
+        // The next catch-up starts over with a snapshot.
+        repository.changes[null] = changes(message("x", "2026-12-01T10:00:09Z"), message("y", "2026-12-01T10:00:10Z"), next = "t1")
+        realtime.hint(messageHint(CONVERSATION, "y"))
+        runCurrent()
+        assertEquals(listOf(null, "s1", null), repository.sinces)
+        assertEquals(listOf("x", "y"), vm.ready.messages.map { it.serverId })
+    }
+
+    @Test fun failedCatchUpKeepsTheCursorForTheNextTry() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = syncedThread(repository, message("a", "2026-12-01T10:00:01Z"))
+        repository.changes["s1"] = { ApiResult.Failure(ApiError.Network) }
+        realtime.hint(messageHint(CONVERSATION, "b"))
+        runCurrent()
+        assertEquals(listOf("a"), vm.ready.messages.map { it.serverId })
+
+        repository.changes["s1"] = changes(message("b", "2026-12-01T10:00:02Z"), next = "s2")
+        vm.refresh()
+        runCurrent()
+        assertEquals(listOf(null, "s1", "s1"), repository.sinces)
+        assertEquals(listOf("a", "b"), vm.ready.messages.map { it.serverId })
+    }
+
+    @Test fun catchUpKeepsLocalPendingMessages() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { sendResult = { CompletableDeferred<ApiResult<MessageResponse>>().await() } }
+        val vm = syncedThread(repository, message("a", "2026-12-01T10:00:01Z"))
+        vm.updateDraft("on my way")
+        vm.send()
+        repository.changes["s1"] = changes(message("b", "2026-12-01T10:00:02Z"), gone = listOf("a"), next = "s2")
+        realtime.hint(messageHint(CONVERSATION, "b"))
+        runCurrent()
+        assertEquals(listOf("b", null), vm.ready.messages.map { it.serverId })
+        assertEquals(DeliveryStatus.Pending, vm.ready.messages.last().status)
+    }
+
+    @Test fun hintForAShownMessageFetchesNothing() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = syncedThread(repository, message("a", "2026-12-01T10:00:01Z"))
+        realtime.hint(messageHint(CONVERSATION, "a"))
+        runCurrent()
+        assertEquals(listOf<String?>(null), repository.sinces)
+        assertEquals(listOf("a"), vm.ready.messages.map { it.serverId })
     }
 
     @Test fun messageHintForAnotherConversationFetchesNothing() = runTest(dispatcher) {
@@ -211,46 +299,10 @@ class ChatThreadViewModelTest {
         runCurrent()
         realtime.hint(messageHint("other-conversation", "x"))
         runCurrent()
-        assertEquals(listOf<String?>(null), repository.cursors)
+        assertEquals(emptyList<String?>(), repository.sinces)
     }
 
-    @Test fun catchUpFollowsTheCursorUntilItReachesAShownMessage() = runTest(dispatcher) {
-        val repository = FakeChatRepository().apply {
-            pages[null] = page(message("a", "2026-12-01T10:00:01Z"), next = "old-1")
-        }
-        val vm = viewModel(repository)
-        backgroundScope.launch { vm.followRealtime() }
-        runCurrent()
-        repository.pages[null] = page(message("d", "2026-12-01T10:00:04Z"), message("c", "2026-12-01T10:00:03Z"), next = "gap-1")
-        repository.pages["gap-1"] = page(message("b", "2026-12-01T10:00:02Z"), message("a", "2026-12-01T10:00:01Z"), next = "old-1")
-        realtime.hint(messageHint(CONVERSATION, "d"))
-        runCurrent()
-        assertEquals(listOf(null, null, "gap-1"), repository.cursors)
-        assertEquals(listOf("a", "b", "c", "d"), vm.ready.messages.map { it.serverId })
-        assertEquals("old-1", vm.ready.olderCursor)
-    }
-
-    @Test fun catchUpTooFarBehindRestartsTheTimelineFromTheNewestPages() = runTest(dispatcher) {
-        val repository = FakeChatRepository().apply {
-            pages[null] = page(message("a", "2026-12-01T09:00:00Z"), next = "old-1")
-        }
-        val vm = viewModel(repository)
-        backgroundScope.launch { vm.followRealtime() }
-        runCurrent()
-        repository.pages[null] = page(message("n0", "2026-12-01T10:00:10Z"), next = "gap-1")
-        for (i in 1 until ChatThreadViewModel.MAX_CATCH_UP_PAGES) {
-            repository.pages["gap-$i"] = page(message("n$i", "2026-12-01T10:00:0${9 - i}Z"), next = "gap-${i + 1}")
-        }
-        realtime.hint(messageHint(CONVERSATION, "n0"))
-        runCurrent()
-        assertEquals(ChatThreadViewModel.MAX_CATCH_UP_PAGES + 1, repository.cursors.size)
-        assertFalse(vm.ready.messages.any { it.serverId == "a" })
-        assertEquals("n0", vm.ready.messages.last().serverId)
-        // Scrolling up continues right below the fetched pages, so no message is skipped.
-        assertEquals("gap-${ChatThreadViewModel.MAX_CATCH_UP_PAGES}", vm.ready.olderCursor)
-    }
-
-    @Test fun refetchEverythingRefreshesTheThreadAndRetriesAFailedLoad() = runTest(dispatcher) {
+    @Test fun refetchEverythingCatchesUpAndRetriesAFailedLoad() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply { me = ApiResult.Failure(ApiError.Network) }
         val vm = viewModel(repository)
         backgroundScope.launch { vm.followRealtime() }
@@ -261,7 +313,7 @@ class ChatThreadViewModelTest {
         realtime.ready()
         runCurrent()
         assertEquals(listOf("a"), vm.ready.messages.map { it.serverId })
-        repository.pages[null] = page(message("b", "2026-12-01T10:00:02Z"), message("a", "2026-12-01T10:00:01Z"))
+        repository.changes[null] = changes(message("a", "2026-12-01T10:00:01Z"), message("b", "2026-12-01T10:00:02Z"), next = "s1")
         realtime.ready()
         runCurrent()
         assertEquals(listOf("a", "b"), vm.ready.messages.map { it.serverId })
@@ -277,6 +329,6 @@ class ChatThreadViewModelTest {
         assertFalse(realtime.hasSubscribers)
         realtime.hint(messageHint(CONVERSATION, "x"))
         runCurrent()
-        assertEquals(listOf<String?>(null), repository.cursors)
+        assertEquals(emptyList<String?>(), repository.sinces)
     }
 }
