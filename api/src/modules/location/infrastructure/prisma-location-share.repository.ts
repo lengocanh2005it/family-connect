@@ -35,6 +35,24 @@ function asTx(
   return fallback as unknown as PrismaTx;
 }
 
+type UniqueViolationCause = { constraint?: { index?: string } };
+
+function isCommandIdConflict(err: unknown): boolean {
+  if (
+    !(err instanceof Prisma.PrismaClientKnownRequestError) ||
+    err.code !== "P2002"
+  )
+    return false;
+  const target = err.meta?.["target"];
+  if (Array.isArray(target)) return target.includes("command_id");
+  // With the pg driver adapter, Prisma reports the violated index, not `target`.
+  const adapterError = err.meta?.["driverAdapterError"] as
+    { cause?: UniqueViolationCause } | undefined;
+  return (
+    adapterError?.cause?.constraint?.index === "location_shares_command_id_key"
+  );
+}
+
 function mapRecord(raw: {
   id: string;
   family_id: string;
@@ -178,18 +196,7 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       });
       return mapRecord(raw);
     } catch (err: unknown) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === "P2002"
-      ) {
-        const fields = err.meta?.["target"];
-        if (
-          Array.isArray(fields) &&
-          (fields as string[]).includes("command_id")
-        ) {
-          throw new Error("COMMAND_ID_CONFLICT");
-        }
-      }
+      if (isCommandIdConflict(err)) throw new Error("COMMAND_ID_CONFLICT");
       throw err;
     }
   }
