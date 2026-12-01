@@ -20,6 +20,7 @@ import {
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import type { FastifyReply } from "fastify";
+import { RateLimit } from "../../../presentation/rate-limit/rate-limit.decorator.js";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { ClaimFamilyInviteUseCase } from "../application/claim-family-invite.use-case.js";
@@ -58,6 +59,8 @@ export class InviteController {
   constructor(private readonly claimInvite: ClaimFamilyInviteUseCase) {}
 
   @Post("claim")
+  // Runs after the class-level JwtAuthGuard, so claim-user keys on the caller's Profile.
+  @RateLimit("claim-ip", "claim-user")
   @ApiOperation({
     summary: "Join a Family with a Family Invite Token",
     description:

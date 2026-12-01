@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { JwtService } from "@nestjs/jwt";
 import {
   FastifyAdapter,
   NestFastifyApplication,
@@ -187,5 +188,83 @@ describe("Rate limits without a trusted proxy", () => {
 
     await delay(retryAfter * 1000 + 100);
     expect((await attempt()).status).toBe(401);
+  });
+});
+
+describe("Invite claim rate limits", () => {
+  const secret = crypto.randomUUID();
+  let app: NestFastifyApplication;
+  let prisma: PrismaService;
+  let url: string;
+  const profileIds: string[] = [];
+
+  beforeAll(async () => {
+    ({ app, url } = await startApp(
+      {
+        JWT_SECRET: secret,
+        RATE_LIMIT_CLAIM_IP: "3/60",
+        RATE_LIMIT_CLAIM_USER: "2/60",
+      },
+      "127.0.0.1"
+    ));
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    await prisma?.profile.deleteMany({ where: { id: { in: profileIds } } });
+    await app?.close();
+  });
+
+  // A signed-in Profile with a live Auth Session.
+  async function signedIn() {
+    const id = crypto.randomUUID();
+    profileIds.push(id);
+    await prisma.profile.create({
+      data: {
+        id,
+        email: `${id}@example.test`,
+        password_hash: "test-only-hash",
+        display_name: "Rate claim",
+      },
+    });
+    const session = await prisma.authSession.create({
+      data: { profile_id: id, expires_at: new Date(Date.now() + 60_000) },
+    });
+    return new JwtService({ secret }).signAsync(
+      { sub: id, sid: session.id },
+      { expiresIn: 60 }
+    );
+  }
+
+  // Unknown tokens answer 410, so each call is a failed guess that still counts.
+  function claim(accessToken: string, ip: string) {
+    return fetch(`${url}/v1/invites/claim`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+        "X-Forwarded-For": ip,
+      },
+      body: JSON.stringify({ token: "0000-0000-0000-0000" }),
+    });
+  }
+
+  it("limits one Profile across IPs and leaves other Profiles alone", async () => {
+    const guesser = await signedIn();
+    expect((await claim(guesser, freshIp())).status).toBe(410);
+    expect((await claim(guesser, freshIp())).status).toBe(410);
+    await expectTooMany(await claim(guesser, freshIp()));
+
+    expect((await claim(await signedIn(), freshIp())).status).toBe(410);
+  });
+
+  it("limits one IP across Profiles and leaves other IPs alone", async () => {
+    const ip = freshIp();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect((await claim(await signedIn(), ip)).status).toBe(410);
+    }
+    await expectTooMany(await claim(await signedIn(), ip));
+
+    expect((await claim(await signedIn(), freshIp())).status).toBe(410);
   });
 });

@@ -275,6 +275,7 @@ describe("Family Invite claim with PostgreSQL", () => {
       "401",
       "410",
       "426",
+      "429",
     ]);
   });
 });
