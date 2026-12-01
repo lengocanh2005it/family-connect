@@ -203,15 +203,22 @@ export class SendMessageUseCase {
     ) {
       throw new ClientMessageIdReusedError();
     }
-    // Only after commit, and only once: a replay stored nothing new.
+    // Only after commit, and only once: a replay stored nothing new. The run
+    // above has committed, so afterCommit runs it now, and a failing hint is
+    // logged instead of failing a send that is already stored.
     if (created) {
-      this.hints.publishToConversation(conversation.id, {
-        type: "message.created",
-        familyId: conversation.familyId,
-        conversationId: conversation.id,
-        messageId: message.id,
-        occurredAt: message.createdAt,
-      });
+      this.transactions.afterCommit(
+        undefined,
+        () =>
+          this.hints.publishToConversation(conversation.id, {
+            type: "message.created",
+            familyId: conversation.familyId,
+            conversationId: conversation.id,
+            messageId: message.id,
+            occurredAt: message.createdAt,
+          }),
+        "message.created"
+      );
     }
     return message;
   }

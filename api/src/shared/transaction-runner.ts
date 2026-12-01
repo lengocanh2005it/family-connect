@@ -15,9 +15,13 @@ export abstract class TransactionRunner {
   /**
    * Runs `callback` once `transaction` has committed, and never if it rolls
    * back. Without a transaction the write is already committed: runs now.
+   * The data is committed by then, so an error the callback throws is logged
+   * under `event` (for example "notification.created", never a payload) and
+   * never reaches the caller.
    */
   abstract afterCommit(
     transaction: TransactionContext | undefined,
-    callback: () => void
+    callback: () => void,
+    event: string
   ): void;
 }

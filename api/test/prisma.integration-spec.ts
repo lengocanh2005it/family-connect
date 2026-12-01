@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { PrismaTransactionRunner } from "../src/infrastructure/prisma/prisma-transaction.runner.js";
 
@@ -190,7 +191,7 @@ describe("PostgreSQL transaction runner", () => {
     it("runs a callback only after the work has finished and committed", async () => {
       const events: string[] = [];
       await runner.run(async (tx) => {
-        runner.afterCommit(tx, () => events.push("callback"));
+        runner.afterCommit(tx, () => events.push("callback"), "test.event");
         // More work after registering: the callback must still wait for it.
         await (tx as typeof prisma).profile.create({
           data: {
@@ -211,7 +212,7 @@ describe("PostgreSQL transaction runner", () => {
       let calls = 0;
       await expect(
         runner.run(async (tx) => {
-          runner.afterCommit(tx, () => calls++);
+          runner.afterCommit(tx, () => calls++, "test.event");
           throw new Error("rollback");
         })
       ).rejects.toThrow("rollback");
@@ -220,8 +221,54 @@ describe("PostgreSQL transaction runner", () => {
 
     it("runs at once without a transaction", () => {
       let calls = 0;
-      runner.afterCommit(undefined, () => calls++);
+      runner.afterCommit(undefined, () => calls++, "test.event");
       expect(calls).toBe(1);
+    });
+
+    describe("a callback that throws", () => {
+      const logged: string[] = [];
+      const capture = (message: unknown) => {
+        logged.push(String(message));
+      };
+      beforeEach(() => {
+        logged.length = 0;
+        Logger.overrideLogger({
+          log: () => undefined,
+          error: capture,
+          warn: () => undefined,
+        });
+      });
+      afterEach(() => Logger.overrideLogger(true));
+
+      const failing = () => {
+        throw new Error("secret payload 10.77,106.7");
+      };
+
+      it("never fails the committed work, and the next callback still runs", async () => {
+        let after = 0;
+        const result = await runner.run(async (tx) => {
+          runner.afterCommit(tx, failing, "notification.created");
+          runner.afterCommit(tx, () => after++, "message.created");
+          return "committed";
+        });
+
+        expect(result).toBe("committed");
+        expect(after).toBe(1);
+        // The event type is logged, never the error text or a payload.
+        expect(logged).toEqual([
+          expect.stringContaining("notification.created"),
+        ]);
+        expect(logged.join()).not.toContain("secret payload");
+      });
+
+      it("is caught and logged without a transaction too", () => {
+        expect(() =>
+          runner.afterCommit(undefined, failing, "notification.created")
+        ).not.toThrow();
+        expect(logged).toEqual([
+          expect.stringContaining("notification.created"),
+        ]);
+      });
     });
   });
 });

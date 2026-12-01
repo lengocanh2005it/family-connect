@@ -58,15 +58,19 @@ export class NotificationService extends NotificationPort {
       transaction
     );
     // Ids only, and only once the rows are visible to the refetch.
-    this.transactions.afterCommit(transaction, () => {
-      for (const { id, recipientId } of recorded) {
-        this.hints.publishToProfiles([recipientId], {
-          type: "notification.created",
-          notificationId: id,
-          occurredAt,
-        });
-      }
-    });
+    this.transactions.afterCommit(
+      transaction,
+      () => {
+        for (const { id, recipientId } of recorded) {
+          this.hints.publishToProfiles([recipientId], {
+            type: "notification.created",
+            notificationId: id,
+            occurredAt,
+          });
+        }
+      },
+      "notification.created"
+    );
   }
 
   conversationOpened(
