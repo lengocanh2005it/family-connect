@@ -24,27 +24,39 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
     private val api: ShareApi,
     private val fixes: LocationFixSource,
     private val store: ActiveShareStore,
+    private val profiles: CurrentProfileSource,
     private val clock: Clock,
 ) : ShareSessionRepository {
     private val active = MutableStateFlow<ActiveShare?>(null)
     override val activeShare: StateFlow<ActiveShare?> = active.asStateFlow()
     private val lock = Mutex()
-    private var restored = false
     private var nextSeq = 0
 
-    override suspend fun restore() = lock.withLock {
-        if (restored) return@withLock
-        restored = true
-        val saved = try {
-            store.read()
-        } catch (_: IOException) {
+    override suspend fun restore() {
+        // Ask the server who is signed in before taking the lock; this is a network call.
+        val me = try {
+            profiles.currentProfileId()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
             null
         }
-        when {
-            saved == null -> Unit
-            !saved.expiresAt.isAfter(clock.instant()) -> forget()
-            // seq restarts at 0 in a new process; the server ignores it until it passes the last seq it stored.
-            else -> active.value = saved
+        lock.withLock {
+            val saved = active.value ?: try {
+                store.read()
+            } catch (_: IOException) {
+                null
+            }
+            when {
+                saved == null -> Unit
+                !saved.expiresAt.isAfter(clock.instant()) -> forget()
+                // Not verified (offline): hide it, keep it saved, check again on the next restore.
+                me == null -> active.value = null
+                // Another profile's share: drop it without stop, its token is not ours. Expiry ends it on the server.
+                saved.ownerUserId != me -> forget()
+                // seq restarts at 0 in a new process; the server ignores samples until seq passes the last one it stored.
+                else -> active.value = saved
+            }
         }
     }
 
@@ -62,7 +74,7 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
         return when (val result = api.create(request)) {
             is ApiResult.Success -> {
                 val dto = result.value
-                val share = ActiveShare(dto.id, dto.familyId, Instant.parse(dto.expiresAt), dto.recipients?.takeIf { it.isNotEmpty() })
+                val share = ActiveShare(dto.id, dto.ownerUserId, dto.familyId, Instant.parse(dto.expiresAt), dto.recipients?.takeIf { it.isNotEmpty() })
                 lock.withLock {
                     nextSeq = 0
                     active.value = share

@@ -4,7 +4,12 @@ import app.cash.turbine.test
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.repository.sharesessionrepository.ActiveShare
+import com.familyconnect.app.repository.sharesessionrepository.ShareSessionRepositoryImpl
+import com.familyconnect.app.testing.FakeProfileSource
+import com.familyconnect.app.testing.FakeShareApi
 import com.familyconnect.app.testing.FakeShareSessionRepository
+import com.familyconnect.app.testing.FixedFixSource
+import com.familyconnect.app.testing.MemoryActiveShareStore
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -19,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -34,7 +40,7 @@ class SharingStatusViewModelTest {
     private val now = Instant.parse("2026-11-28T10:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
     private val sessions = FakeShareSessionRepository()
-    private val share = ActiveShare("share-1", "family-1", now.plusSeconds(600))
+    private val share = ActiveShare("share-1", "u1", "family-1", now.plusSeconds(600))
 
     @Test fun stopEndsTheShare() = runTest(dispatcher) {
         sessions.activeShare.value = share
@@ -81,5 +87,16 @@ class SharingStatusViewModelTest {
         val vm = SharingStatusViewModel(restored, clock)
         runCurrent()
         assertEquals(SharingStatusUiState.Sharing(share), vm.state.value)
+    }
+
+    @Test fun anotherProfilesSavedShareShowsNoStopBar() = runTest(dispatcher) {
+        val store = MemoryActiveShareStore().apply { share = ActiveShare("share-a", "profile-a", "family-1", now.plusSeconds(600)) }
+        val api = FakeShareApi()
+        val repository = ShareSessionRepositoryImpl(api, FixedFixSource(sessions.fix), store, FakeProfileSource("profile-b"), clock)
+        val vm = SharingStatusViewModel(repository, clock)
+        runCurrent()
+        assertEquals(SharingStatusUiState.NotSharing, vm.state.value)
+        assertNull(store.share)
+        assertEquals(emptyList<String>(), api.stopped)
     }
 }

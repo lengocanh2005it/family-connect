@@ -1,11 +1,11 @@
 package com.familyconnect.app.repository.sharesessionrepository
 
-import com.familyconnect.app.api.share.ShareApi
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
-import com.familyconnect.app.dto.CreateShareRequest
-import com.familyconnect.app.dto.PublishLocationRequest
-import com.familyconnect.app.dto.ShareDto
+import com.familyconnect.app.testing.FakeProfileSource
+import com.familyconnect.app.testing.FakeShareApi
+import com.familyconnect.app.testing.FixedFixSource
+import com.familyconnect.app.testing.MemoryActiveShareStore
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -18,16 +18,17 @@ class ShareSessionRepositoryImplTest {
     private val now = Instant.parse("2026-11-28T10:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
     private val api = FakeShareApi()
-    private val store = MemoryStore()
+    private val store = MemoryActiveShareStore()
+    private val profiles = FakeProfileSource()
     private val fix = LocationFix(10.0, 106.0, 12.0, now)
     private val command = StartShareCommand("family-1", now.plusSeconds(1800), "cmd-1", listOf("u2"))
 
     /** A new instance over the same [store] is what the app sees after the process is recreated. */
-    private fun repository() = ShareSessionRepositoryImpl(api, FixedFix(fix), store, clock)
+    private fun repository() = ShareSessionRepositoryImpl(api, FixedFixSource(fix), store, profiles, clock)
 
     @Test fun startedShareIsRestoredAfterTheProcessIsRecreated() = runTest {
         val started = (repository().start(command) as ApiResult.Success).value
-        assertEquals(ActiveShare("share-1", "family-1", now.plusSeconds(1800), listOf("u2")), started)
+        assertEquals(ActiveShare("share-1", "u1", "family-1", now.plusSeconds(1800), listOf("u2")), started)
 
         val recreated = repository()
         assertNull(recreated.activeShare.value)
@@ -36,7 +37,7 @@ class ShareSessionRepositoryImplTest {
     }
 
     @Test fun expiredShareIsDroppedOnRestore() = runTest {
-        store.share = ActiveShare("share-old", "family-1", now)
+        store.share = ActiveShare("share-old", "u1", "family-1", now)
         val repository = repository()
         repository.restore()
         assertNull(repository.activeShare.value)
@@ -96,48 +97,42 @@ class ShareSessionRepositoryImplTest {
         assertNull(store.share)
     }
 
-    private class FakeShareApi : ShareApi {
-        val created = mutableListOf<CreateShareRequest>()
-        val published = mutableListOf<PublishLocationRequest>()
-        val stopped = mutableListOf<String>()
-        var publishResult: ApiResult<Unit> = ApiResult.Success(Unit)
-        var stopResult: ApiResult<Unit> = ApiResult.Success(Unit)
+    @Test fun shareSavedByProfileAIsDroppedWithoutStopWhenProfileBSignsIn() = runTest {
+        repository().start(command)
+        assertEquals("u1", store.share?.ownerUserId)
 
-        override suspend fun create(request: CreateShareRequest): ApiResult<ShareDto> {
-            created += request
-            return ApiResult.Success(
-                ShareDto(
-                    id = "share-${created.size}",
-                    familyId = request.familyId,
-                    ownerUserId = "u1",
-                    state = "ACTIVE",
-                    visibilityMode = if (request.recipients == null) "FAMILY" else "RECIPIENTS",
-                    startedAt = "2026-11-28T10:00:00Z",
-                    expiresAt = request.expiry,
-                    recipients = request.recipients ?: emptyList(),
-                ),
-            )
-        }
+        profiles.profileId = "u2"
+        val recreated = repository()
+        recreated.restore()
+        assertNull(recreated.activeShare.value)
+        assertNull(store.share)
+        assertEquals(emptyList<String>(), api.stopped)
 
-        override suspend fun publish(shareId: String, request: PublishLocationRequest): ApiResult<Unit> {
-            published += request
-            return publishResult
-        }
-
-        override suspend fun stop(shareId: String): ApiResult<Unit> {
-            stopped += shareId
-            return stopResult
-        }
+        // B's sign-out must not stop A's share either.
+        recreated.stopForSignOut()
+        assertEquals(emptyList<String>(), api.stopped)
     }
 
-    private class MemoryStore : ActiveShareStore {
-        var share: ActiveShare? = null
-        override suspend fun read() = share
-        override suspend fun write(share: ActiveShare) { this.share = share }
-        override suspend fun clear() { share = null }
+    @Test fun anotherProfileInTheSameProcessNoLongerSeesTheShare() = runTest {
+        val repository = repository()
+        repository.start(command)
+        profiles.profileId = "u2"
+        repository.restore()
+        assertNull(repository.activeShare.value)
+        assertNull(store.share)
+        assertEquals(emptyList<String>(), api.stopped)
     }
 
-    private class FixedFix(private val fix: LocationFix) : LocationFixSource {
-        override suspend fun currentFix() = fix
+    @Test fun unverifiedProfileHidesTheShareButKeepsItForTheOwner() = runTest {
+        repository().start(command)
+        profiles.profileId = null
+        val offline = repository()
+        offline.restore()
+        assertNull(offline.activeShare.value)
+        assertEquals("share-1", store.share?.id)
+
+        profiles.profileId = "u1"
+        offline.restore()
+        assertEquals("share-1", offline.activeShare.value?.id)
     }
 }
