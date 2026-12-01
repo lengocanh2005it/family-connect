@@ -3,6 +3,8 @@ import {
   ValidationPipe,
   VersioningType,
 } from "@nestjs/common";
+import type { FastifyInstance } from "fastify";
+import { drainRejectedBodies } from "./presentation/drain-rejected-body.js";
 import { HttpExceptionFilter } from "./presentation/http-exception.filter.js";
 import { MinAppVersionGuard } from "./presentation/min-app-version.guard.js";
 
@@ -15,4 +17,6 @@ export function configureApp(app: INestApplication): void {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalGuards(new MinAppVersionGuard());
   app.useGlobalFilters(new HttpExceptionFilter());
+  const fastify: FastifyInstance = app.getHttpAdapter().getInstance();
+  drainRejectedBodies(fastify);
 }
