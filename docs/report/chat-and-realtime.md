@@ -1,7 +1,7 @@
 # Chat and Real-Time Updates
 
 > Draft for W5-B2 (issue #66). Author: Văn Bảo. Condensed from the module note `docs/modules/chat-realtime.md` (W4-B1, PR #138).
-> Status on 1 Dec 2026: the code is in open pull requests (#78–#150, merge order in #161) and runs together, green, on the integration branch #161. *(in review: #N)* is a status note, not a doubt. *(draft: #N, owner X)* marks code in a draft pull request that its owner may still change or close. `<!-- PENDING: … -->` names what still waits and who it waits for.
+> Status on 1 Dec 2026: the code is in open pull requests (#78–#150) and ran together, green, on an integration branch of all of Văn Bảo's open pull requests. *(in review: #N)* is a status note, not a doubt. *(not on `main` yet)* marks work that is not merged; its owner and issue are in a `PENDING` marker. `<!-- PENDING: … -->` names what still waits and who it waits for.
 
 ## 1. Scope
 
@@ -11,10 +11,10 @@ The communication module gives a family a private place to talk and a way to lea
 - **Direct messages (F17, P1):** exactly one conversation per pair of members in a family.
 - **Real-time hints:** a WebSocket that tells a connected device "something changed, fetch it". It carries identifiers only.
 - **Activity inbox (F19, P1):** notification rows written by other modules, with group messages collapsed into one row per conversation.
-- **Location snapshots (F18):** a one-off point with accuracy and capture time, sent as a chat message and never updated *(in review: #150; Android display #162)*. The composer button that takes one fix, shows a preview and sends only on Send is drafted *(draft: #192, owner Tuấn Anh)*.
+- **Location snapshots (F18):** a one-off point with accuracy and capture time, sent as a chat message and never updated *(in review: #150; Android display #162)*. The composer button that takes one fix, shows a preview and sends only on Send is *(not on `main` yet)* <!-- PENDING: location snapshot button in chat (Tuấn Anh, #42) -->.
 - **Cursor sync (F21):** `.../changes` routes that return what changed since a signed cursor, with tombstones *(in review: #144–#149)*.
 
-Photo messages are drafted on top of private media storage *(draft: #165 media, owner Tuấn Anh; #166 API and #167 Android, owner Văn Bảo)*: a `PHOTO` may reference only a photo the sender uploaded to that family, and only someone who may read the conversation can download it. On `main` a photo send still returns `400`. There is no push notification when the app is killed; see the limits chapter.
+Photo messages are planned on top of private media storage *(not on `main` yet)* <!-- PENDING: private photo storage (Tuấn Anh, #32); chat photo messages, API (Văn Bảo, #42); chat photo messages, Android (Văn Bảo, #42) -->: a `PHOTO` may reference only a photo the sender uploaded to that family, and only someone who may read the conversation can download it. On `main` a photo send still returns `400`. There is no push notification when the app is killed; see the limits chapter.
 
 ## 2. Architecture
 
@@ -117,17 +117,17 @@ sequenceDiagram
   Note over A,H: close 4001 at token expiry or on logout of this session
 ```
 
-The token is checked before the upgrade, so no socket ever opens for a bad token, and it is never placed in the query string, where proxies would log it. The server alone decides the rooms at connect time. A socket is closed with code `4001` when its access token expires (at most 15 minutes) or when its Auth Session is logged out (ADR 0004). When a member is removed, `FamilyRoomEviction` takes all their sockets out of that family's rooms and remembers the eviction, so a socket still loading its rooms cannot rejoin. The revocation flow calls it after commit, once the same transaction has stopped the member's shares and set `left_at` on their conversations *(draft: #171, owner Ngọc Anh)*; its T10 e2e shows a family hint reaching the Owner's socket but not the removed member's.
+The token is checked before the upgrade, so no socket ever opens for a bad token, and it is never placed in the query string, where proxies would log it. The server alone decides the rooms at connect time. A socket is closed with code `4001` when its access token expires (at most 15 minutes) or when its Auth Session is logged out (ADR 0004). When a member is removed, `FamilyRoomEviction` takes all their sockets out of that family's rooms and remembers the eviction, so a socket still loading its rooms cannot rejoin. The revocation flow calls it after commit, once the same transaction has stopped the member's shares and set `left_at` on their conversations *(not on `main` yet)* <!-- PENDING: leave, transfer and remove member with revocation (Ngọc Anh, #30) -->; its T10 e2e shows a family hint reaching the Owner's socket but not the removed member's.
 
 ### 4.4 Activity inbox
 
-Other modules write inbox rows through `NotificationPort`. One SQL statement selects recipients from active family members other than the actor, so a caller cannot notify an outsider by mistake. Group messages use `ON CONFLICT DO UPDATE count = count + 1`, so five messages give one row "5 new messages"; opening the chat releases the key and the next message starts a new row. Other events use `ON CONFLICT DO NOTHING`, so a replayed event leaves one row. Check-in writes `CHECKIN_CREATED` *(draft: #174, owner Tuấn Anh)*. Invite claim (`MEMBER_JOINED`, family-scoped: the entity is the membership, so joining a second family notifies again but a rejoin does not), new moments (`moment.created` hint to the family room) and comments (`COMMENT_ADDED` to the moment author only) are wired in the integration draft *(draft: #202, owner Văn Bảo)*, each inside its own transaction and only on a real insert; reactions send nothing.
+Other modules write inbox rows through `NotificationPort`. One SQL statement selects recipients from active family members other than the actor, so a caller cannot notify an outsider by mistake. Group messages use `ON CONFLICT DO UPDATE count = count + 1`, so five messages give one row "5 new messages"; opening the chat releases the key and the next message starts a new row. Other events use `ON CONFLICT DO NOTHING`, so a replayed event leaves one row. Check-in writes `CHECKIN_CREATED` *(not on `main` yet)* <!-- PENDING: check-in API (Tuấn Anh, #45) -->. Invite claim (`MEMBER_JOINED`, family-scoped: the entity is the membership, so joining a second family notifies again but a rejoin does not), new moments (`moment.created` hint to the family room) and comments (`COMMENT_ADDED` to the moment author only) are wired by the notifications integration work *(not on `main` yet)* <!-- PENDING: notifications wiring for invite, moments and check-in (Văn Bảo, #43) -->, each inside its own transaction and only on a real insert; reactions send nothing.
 
 ### 4.5 Catching up after being offline
 
 Each client keeps one cursor per stream (a family's members, a conversation's messages, its own inbox) and asks for `.../changes?since=<cursor>` until `hasMore` is false. The cursor is signed with a key derived from the JWT secret and bound to its stream, so an edited cursor gets `400 SYNC_CURSOR_INVALID` and the client resyncs from a snapshot; membership is checked before the cursor is even read. Rows are ordered by `(updated_at, id)`, and the last cursor stays 5 seconds behind the database clock, so a row committed just after a read is sent next time. Both timestamps come from the database clock: when they came from the API server's clock, a server running behind the database could stamp a new message *before* a cursor already sent, and that phone never received it (testing chapter, Section 2.9).
 
-On Android the Room cache *(draft: #181, owner Huy)* saves each `messages/changes` page and its cursor in one transaction, so the catch-up survives a restart, and the outbox *(draft: #183, owner Huy)* resends an unsent message from WorkManager with the same `clientMessageId`, so the server's idempotency rule (Section 4.1) is what prevents a duplicate.
+On Android the Room cache *(not on `main` yet)* <!-- PENDING: Room offline cache (Huy, #38) --> saves each `messages/changes` page and its cursor in one transaction, so the catch-up survives a restart, and the outbox *(not on `main` yet)* <!-- PENDING: chat outbox (Huy, #39) --> resends an unsent message from WorkManager with the same `clientMessageId`, so the server's idempotency rule (Section 4.1) is what prevents a duplicate.
 
 ## 5. Security
 
