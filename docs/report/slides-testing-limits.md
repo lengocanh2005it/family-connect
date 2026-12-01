@@ -1,11 +1,11 @@
 # Slides: Testing, Results, Limits and Future Work
 
 > Content for W5-B4 (issue #67). Author: Văn Bảo. Source chapters: `docs/report/testing-and-results.md` and `docs/report/limits-and-future-work.md` (W5-B2, PR #147).
-> Placeholders `TBD (W4-B2 / W5-B1 device run)` are filled from the real-device runs. Automated numbers are from CI on 30 Nov 2026 (testing chapter, Section 3.1) and are replaced by the final `main` run. `<!-- PENDING: … -->` marks what waits for a device run or for work that is not done yet.
+> Placeholders `TBD (W4-B2 / W5-B1 device run)` are filled from the real-device runs. Automated numbers are from CI on 30 Nov 2026 (testing chapter, Section 3.1) and are replaced by the final `main` run. `<!-- PENDING: … -->` names the device run, release-day run or other member's part a line waits for. *(draft: #N)* marks code in a draft pull request that is not merged.
 
 ## Where this part sits in the defense
 
-- It follows the live demo (SRS Section 14, steps 1–10). Step 10 (an account from another family is rejected) leads straight into slide 2. <!-- PENDING: final deck order once the other parts of the deck exist (W5-H3, W5-N2, W5-T4) -->
+- It follows the live demo (SRS Section 14, steps 1–10). Step 10 (an account from another family is rejected) leads straight into slide 2. <!-- PENDING: final deck order once Huy (W5-H3), Ngọc Anh (W5-N2) and Tuấn Anh (W5-T4) deliver their parts of the deck -->
 - Section 14 sets no time budget per part. Proposed: about **5 minutes** for these 6 slides (about 50 seconds each). The rehearsal plan (`docs/defense/rehearsal-plan.md`, #154) times this block and the team confirms or changes the split there.
 - Questions L1, L2, O1 and S1 of Section 15 (numbering from #154) are answered from slides 5 and 2; keep those slides one click away during the Q&A.
 
@@ -56,7 +56,7 @@
 ## Slide 4. Results
 
 - Automated: 234 unit, 19 integration, 202 end-to-end API tests and 162 Android tests, all passing (integration branch, 30 Nov). Update from the final `main` run.
-- Every change checked for breaking API changes (`oasdiff`) and against recorded responses decoded by the app (golden contracts) <!-- PENDING: release:check against the previous release runs on the v1.0.0 release day -->
+- Every change checked for breaking API changes (`oasdiff`) and against recorded responses decoded by the app (golden contracts) <!-- PENDING: release:check against the previous release runs on the v1.0.0 release day (W4-B4, Văn Bảo) -->
 - Real devices: TBD of 15 scenarios passed (W4-B2 / W5-B1 device run)
 - Devices: TBD (W4-B2 / W5-B1 device run)
 - Failures found and fixed: TBD (W4-B2 / W5-B1 device run)
@@ -90,9 +90,9 @@
 - Rate limiting before any public release
 - Live updates across several servers (shared bus)
 - Push notifications when the app is closed
-- Photo messages in chat (location snapshots are built)
+- Merge photo messages in chat (drafted: #165, #166, #167)
 - Background sharing (F24) after a policy study
 
 **Visual:** a short roadmap arrow with the five items in this order, grouped as "before release" (first item) and "next version" (the rest).
 
-**Speaker notes:** The order follows risk. Rate limiting comes first because it protects accounts. Scaling live updates and push notifications improve the experience but do not change the security model, because the phone always fetches data through the same checked API. Location snapshots in chat are already built; photo messages will reuse the private storage built for Moments. Background sharing is last because it needs a study of Android foreground-service rules and Google Play policy, and consent rules if children use the app.
+**Speaker notes:** The order follows risk. Rate limiting comes first because it protects accounts. Scaling live updates and push notifications improve the experience but do not change the security model, because the phone always fetches data through the same checked API. Location snapshots in chat are already built. Photo messages are drafted on the same private photo storage that Moments uses: a photo can only be sent by the member who uploaded it to that family, and only people in that conversation can download it. They ship once those drafts are reviewed and merged. Background sharing is last because it needs a study of Android foreground-service rules and Google Play policy, and consent rules if children use the app.
