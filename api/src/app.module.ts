@@ -6,12 +6,14 @@ import { FamilyModule } from "./modules/family/family.module.js";
 import { LocationModule } from "./modules/location/location.module.js";
 import { NotificationsModule } from "./modules/notifications/notifications.module.js";
 import { RealtimeModule } from "./modules/realtime/realtime.module.js";
+import { RateLimitModule } from "./presentation/rate-limit/rate-limit.module.js";
 import { SharedModule } from "./shared/shared.module.js";
 
 @Module({
   imports: [
     SharedModule,
     PrismaModule,
+    RateLimitModule,
     AuthModule,
     FamilyModule,
     LocationModule,

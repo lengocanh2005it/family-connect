@@ -7,6 +7,9 @@
  *   1. The share must exist AND belong to the caller (ownerId === callerId).
  *      If the share does not exist, belongs to another user, or belongs to a
  *      different family, return 404 – never leak share existence.
+ *      The caller must also still be an active member of the share's family
+ *      (FamilyAccessPolicy): an owner who left or was removed gets 404 too.
+ *      Their shares are already stopped by member revocation (#171).
  *   2. Idempotent: if the share is already stopped or expired, return success
  *      with the current state (do not raise an error).
  */
@@ -14,6 +17,7 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
 import { NotFoundError } from "../../../shared/domain-error.js";
+import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import {
   LocationShareRepository,
   ShareRecord,
@@ -29,6 +33,7 @@ export interface StopShareCommand {
 export class StopShareUseCase {
   constructor(
     private readonly clock: Clock,
+    private readonly familyAccess: FamilyAccessPolicy,
     private readonly shares: LocationShareRepository
   ) {}
 
@@ -39,6 +44,10 @@ export class StopShareUseCase {
     if (!share || share.ownerUserId !== cmd.callerId) {
       throw new NotFoundError("Not found");
     }
+    await this.familyAccess.getFamilyForActiveMember(
+      cmd.callerId,
+      share.familyId
+    );
 
     // Idempotent: already stopped/expired → return current state
     if (share.state !== "ACTIVE") {

@@ -14,6 +14,7 @@ import {
   RegisterUseCase,
 } from "../src/modules/auth/application/auth.use-cases.js";
 import { AuthController } from "../src/modules/auth/presentation/auth.controller.js";
+import { RateLimitModule } from "../src/presentation/rate-limit/rate-limit.module.js";
 
 function expectJsonSchema(body: unknown, model: string) {
   expect(body).toHaveProperty(
@@ -28,6 +29,7 @@ describe("Auth OpenAPI", () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
+      imports: [RateLimitModule],
       controllers: [HealthController, AuthController],
       providers: [
         RegisterUseCase,
@@ -47,8 +49,8 @@ describe("Auth OpenAPI", () => {
   afterAll(() => app?.close());
 
   it.each([
-    ["register", "RegisterRequestDto", ["201", "400", "409", "426"]],
-    ["login", "LoginRequestDto", ["200", "400", "401", "426"]],
+    ["register", "RegisterRequestDto", ["201", "400", "409", "426", "429"]],
+    ["login", "LoginRequestDto", ["200", "400", "401", "426", "429"]],
     ["refresh", "RefreshTokenRequestDto", ["200", "400", "401"]],
     ["logout", "RefreshTokenRequestDto", ["204", "400"]],
   ])("documents POST /v1/auth/%s", (route, requestModel, statuses) => {
@@ -124,6 +126,8 @@ describe("Auth OpenAPI", () => {
     ["register", "426", "APP_UPDATE_REQUIRED"],
     ["login", "401", "UNAUTHORIZED"],
     ["refresh", "401", "UNAUTHORIZED"],
+    ["register", "429", "TOO_MANY_REQUESTS"],
+    ["login", "429", "TOO_MANY_REQUESTS"],
   ])("shows the shared error envelope for %s %s", (route, status, code) => {
     const response =
       document.paths[`/v1/auth/${route}`]?.post?.responses[status];
@@ -132,5 +136,19 @@ describe("Auth OpenAPI", () => {
       code,
       message: expect.any(String),
     });
+  });
+
+  it.each([
+    ["register", ["RATE_LIMIT_REGISTER_IP"]],
+    ["login", ["RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_LOGIN_EMAIL"]],
+  ])("documents Retry-After and the %s limit variables", (route, names) => {
+    const response = document.paths[`/v1/auth/${route}`]?.post?.responses[
+      "429"
+    ] as { description: string; headers?: object };
+    expect(response.headers).toHaveProperty("Retry-After.schema", {
+      type: "integer",
+      minimum: 1,
+    });
+    for (const name of names) expect(response.description).toContain(name);
   });
 });

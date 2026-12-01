@@ -564,6 +564,7 @@ phone --HTTPS / WSS (443)--> Caddy (automatic TLS) --> api container (port 3000)
 - [ ] Docker with the compose plugin, `restart: unless-stopped` on every service, log rotation on the Docker log driver.
 - [ ] Secrets (JWT secret, database password, `MIN_SUPPORTED_APP_VERSION`) only in an env file on the server, mode 600, never in git or in the APK.
 - [ ] Caddy proxies REST and WebSocket, and `/.well-known/assetlinks.json` and `/join` are reachable without auth.
+- [ ] Rate limits see the real client IP: the API port is not published, the compose network has a fixed subnet, and `TRUST_PROXY` is set to it (`api/.env.example`). Without it every request looks like it comes from Caddy and one client's limit blocks everyone.
 - [ ] Nightly `pg_dump` and media copy to the backup place, with a restore tested once (`W4-N4`).
 - [ ] An uptime check on `/health`.
 - [ ] Smoke check after each deploy: `/health`, register, login.

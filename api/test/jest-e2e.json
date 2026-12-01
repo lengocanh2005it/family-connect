@@ -7,5 +7,8 @@
     "^(\\.{1,2}/.*)\\.js$": "$1"
   },
   "moduleFileExtensions": ["js", "json", "ts"],
-  "testEnvironment": "node"
+  "testEnvironment": "node",
+  "setupFiles": ["<rootDir>/setup-e2e.ts"],
+  "setupFilesAfterEnv": ["<rootDir>/support/reset-between-tests.ts"],
+  "maxWorkers": 1
 }

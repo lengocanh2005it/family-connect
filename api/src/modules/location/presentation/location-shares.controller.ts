@@ -60,12 +60,17 @@ export class LocationSharesController {
   /* POST /v1/shares */
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: "Start sharing your location with a family" })
+  @ApiOperation({
+    summary: "Start sharing your location with a family",
+    description:
+      "commandId belongs to the caller. A retry with the same commandId and the same familyId, expiry and recipients returns the original share with 201, even after it stopped or expired. " +
+      "If the caller is no longer an active member of the share's family, the retry returns 404 before the body is compared. A changed body returns 409 COMMAND_ID_CONFLICT.",
+  })
   @ApiBody({ type: CreateShareDto })
   @ApiResponse({
     status: 201,
     description:
-      "Share created (or existing share returned for duplicate commandId).",
+      "Share created, or the original share for a matching commandId retry.",
     type: ShareResponseDto,
   })
   @ApiResponse({
@@ -82,8 +87,18 @@ export class LocationSharesController {
   @ApiResponse({
     status: 404,
     description:
-      "NOT_FOUND – caller is not an active family member, or a recipient is not in the family.",
+      "NOT_FOUND – caller is not an active family member, a recipient is not in the family, or the commandId belongs to another user.",
     type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      "COMMAND_ID_CONFLICT – the commandId was used with a different familyId, expiry or recipients.",
+    type: ErrorResponseDto,
+    example: {
+      code: "COMMAND_ID_CONFLICT",
+      message: "Command ID was used with a different request",
+    },
   })
   async createShare(
     @Req() req: AuthenticatedRequest,
@@ -200,6 +215,11 @@ export class LocationSharesController {
     description: "Share stopped (or was already stopped – idempotent).",
   })
   @ApiResponse({
+    status: 400,
+    description: "VALIDATION_FAILED – the share ID is not a UUID.",
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
     status: 401,
     description: "Missing or invalid token.",
     type: ErrorResponseDto,
@@ -211,7 +231,7 @@ export class LocationSharesController {
   })
   async stopShareHandler(
     @Req() req: AuthenticatedRequest,
-    @Param("id") id: string
+    @Param("id", ParseUUIDPipe) id: string
   ): Promise<void> {
     await this.stopShare.execute({
       callerId: req.userId,

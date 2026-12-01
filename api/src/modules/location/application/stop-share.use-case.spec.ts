@@ -14,7 +14,12 @@
 
 import { NotFoundError } from "../../../shared/domain-error.js";
 import { StopShareUseCase } from "./stop-share.use-case.js";
-import { FakeClock, FakeLocationShareRepository } from "./fakes.js";
+import {
+  buildFakeAccessPolicy,
+  FakeClock,
+  FakeFamilyRepository,
+  FakeLocationShareRepository,
+} from "./fakes.js";
 import type { ShareRecord } from "./location-share.repository.js";
 
 // ── Fixtures ──────────────────────────────────────────────────────────────
@@ -42,7 +47,12 @@ function makeActiveShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
 }
 
 function buildUseCase(repo: FakeLocationShareRepository, clock: FakeClock) {
-  return new StopShareUseCase(clock, repo);
+  const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+  familyRepo.addMember(FAMILY_ID, CALLER_ID);
+  return {
+    familyRepo,
+    useCase: new StopShareUseCase(clock, familyAccess, repo),
+  };
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────
@@ -51,11 +61,22 @@ describe("StopShareUseCase", () => {
   let clock: FakeClock;
   let shareRepo: FakeLocationShareRepository;
   let useCase: StopShareUseCase;
+  let familyRepo: FakeFamilyRepository;
 
   beforeEach(() => {
     clock = new FakeClock(NOW);
     shareRepo = new FakeLocationShareRepository();
-    useCase = buildUseCase(shareRepo, clock);
+    ({ familyRepo, useCase } = buildUseCase(shareRepo, clock));
+  });
+
+  it("returns 404 to an owner who is no longer an active family member", async () => {
+    shareRepo._seed(makeActiveShare());
+    familyRepo.removeMember(FAMILY_ID, CALLER_ID);
+
+    await expect(
+      useCase.execute({ callerId: CALLER_ID, shareId: "share-001" })
+    ).rejects.toThrow(NotFoundError);
+    expect((await shareRepo.findById("share-001"))?.state).toBe("ACTIVE");
   });
 
   // ── Happy path ────────────────────────────────────────────────────────
