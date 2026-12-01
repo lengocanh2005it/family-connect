@@ -20,6 +20,12 @@ class ChatRepositoryImpl @Inject constructor(private val api: ChatApi) : ChatRep
     /** Family id by group conversation id. A family's group chat never changes. */
     private val groupFamilies = ConcurrentHashMap<String, String>()
 
+    /** Forgets every cached member list and group chat. Called on sign-out by [ChatSessionCleanup]. */
+    fun clearCaches() {
+        memberCache.clear()
+        groupFamilies.clear()
+    }
+
     override suspend fun myUserId() = api.me().map { it.id }
 
     override suspend fun families() = api.families()

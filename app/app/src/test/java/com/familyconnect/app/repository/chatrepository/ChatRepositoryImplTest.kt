@@ -5,6 +5,9 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.ConversationResponse
 import com.familyconnect.app.dto.FamilyMemberResponse
 import com.familyconnect.app.dto.MyFamilyResponse
+import com.familyconnect.app.core.session.SessionState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -71,5 +74,25 @@ class ChatRepositoryImplTest {
     @Test fun aDirectConversationHasNoGroupNames() = runTest {
         val repository = ChatRepositoryImpl(FakeApi())
         assertNull((repository.groupMemberNames("dm-1") as ApiResult.Success).value)
+    }
+
+    @Test fun signingOutClearsTheMemberAndGroupCaches() = runTest {
+        val api = FakeApi()
+        val repository = ChatRepositoryImpl(api)
+        val session = MutableStateFlow<SessionState>(SessionState.SignedIn)
+        ChatSessionCleanup(repository, session, backgroundScope).start()
+        runCurrent()
+        repository.members("home")
+        repository.groupConversationId("home")
+        api.calls.clear()
+        repository.groupMemberNames("group-home")
+        assertEquals(emptyList<String>(), api.calls)
+
+        session.value = SessionState.SignedOut
+        runCurrent()
+        session.value = SessionState.SignedIn
+        runCurrent()
+        repository.groupMemberNames("group-home")
+        assertEquals(listOf("families", "group:home", "members:home"), api.calls)
     }
 }
