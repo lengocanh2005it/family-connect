@@ -2,10 +2,12 @@ package com.familyconnect.app.di
 
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.core.network.AccessTokenProvider
+import com.familyconnect.app.core.network.AppUpdateInterceptor
 import com.familyconnect.app.core.network.BearerAuthenticator
 import com.familyconnect.app.core.network.ClientHeadersInterceptor
 import com.familyconnect.app.api.health.HealthApi
 import com.familyconnect.app.api.health.HealthApiImpl
+import com.familyconnect.app.core.update.AppUpdateGate
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,14 +31,14 @@ object NetworkModule {
     @Provides
     @Singleton
     @PublicApi
-    fun publicClient(): OkHttpClient = baseClient().build()
+    fun publicClient(updateGate: AppUpdateGate, json: Json): OkHttpClient = baseClient(updateGate, json).build()
 
     @Provides
     @Singleton
     @AuthenticatedApi
-    fun authenticatedClient(tokens: AccessTokenProvider): OkHttpClient {
+    fun authenticatedClient(tokens: AccessTokenProvider, updateGate: AppUpdateGate, json: Json): OkHttpClient {
         val bearer = BearerAuthenticator(tokens, BuildConfig.API_BASE_URL.toHttpUrl())
-        return baseClient().addInterceptor(bearer).authenticator(bearer).build()
+        return baseClient(updateGate, json).addInterceptor(bearer).authenticator(bearer).build()
     }
 
     @Provides
@@ -52,8 +54,9 @@ object NetworkModule {
     @Provides
     fun healthApi(impl: HealthApiImpl): HealthApi = impl
 
-    private fun baseClient(): OkHttpClient.Builder = OkHttpClient.Builder().apply {
+    private fun baseClient(updateGate: AppUpdateGate, json: Json): OkHttpClient.Builder = OkHttpClient.Builder().apply {
         addInterceptor(ClientHeadersInterceptor(BuildConfig.VERSION_NAME))
+        addInterceptor(AppUpdateInterceptor(updateGate, json))
         if (BuildConfig.DEBUG) {
             addInterceptor(
                 HttpLoggingInterceptor()
