@@ -222,6 +222,48 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     return mapRecord(updated);
   }
 
+  async updateRecipients(
+    data: {
+      shareId: string;
+      visibilityMode: "FAMILY" | "RECIPIENTS";
+      recipients: string[];
+    },
+    tx?: TransactionContext
+  ): Promise<ShareRecord> {
+    const client = asTx(tx, this.prisma);
+
+    await client.locationShare.update({
+      where: { id: data.shareId },
+      data: { visibility_mode: data.visibilityMode },
+    });
+
+    if (data.visibilityMode === "FAMILY") {
+      await client.locationShareRecipient.deleteMany({
+        where: { share_id: data.shareId },
+      });
+    } else {
+      await client.locationShareRecipient.deleteMany({
+        where: {
+          share_id: data.shareId,
+          recipient_user_id: { notIn: data.recipients },
+        },
+      });
+      await client.locationShareRecipient.createMany({
+        data: data.recipients.map((userId) => ({
+          share_id: data.shareId,
+          recipient_user_id: userId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    const updated = await client.locationShare.findUniqueOrThrow({
+      where: { id: data.shareId },
+      select: SHARE_SELECT,
+    });
+    return mapRecord(updated);
+  }
+
   async listActiveFamilyMembers(
     familyId: string
   ): Promise<FamilyMemberRecord[]> {
