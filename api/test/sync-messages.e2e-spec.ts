@@ -152,4 +152,27 @@ describe("Message sync (W3-B6, F21)", () => {
       await call(bobToken, `${changes(group.id)}?since=${nextCursor}`)
     );
   });
+
+  it("hides a DM from a member of the same family who is not in it", async () => {
+    const { call, sync } = client;
+    const { bob, home, aliceToken, carolToken } = await client.family();
+    const opened = await call(
+      aliceToken,
+      `/families/${home.id}/conversations/direct`,
+      "POST",
+      { userId: bob.id }
+    );
+    const dm = (await opened.json()) as { id: string };
+    await send(aliceToken, dm.id, "Synthetic DM text");
+    const { nextCursor, changes: sent } = await sync(
+      aliceToken,
+      changes(dm.id)
+    );
+    expect(sent).toHaveLength(1);
+
+    await expectOutsider404(await call(carolToken, changes(dm.id)));
+    await expectOutsider404(
+      await call(carolToken, `${changes(dm.id)}?since=${nextCursor}`)
+    );
+  });
 });
