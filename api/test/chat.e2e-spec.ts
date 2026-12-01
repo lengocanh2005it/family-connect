@@ -223,6 +223,22 @@ describe("Family group chat (F16)", () => {
     );
   });
 
+  it("answers the placeholder history route with 501 NOT_IMPLEMENTED", async () => {
+    // Paged history lands in W1-B5 part 2; until then the route says so.
+    const { alice, group } = await chatRoom();
+
+    const response = await call(
+      alice.token,
+      `/conversations/${group.id}/messages`
+    );
+
+    expect(response.status).toBe(501);
+    expect(await response.json()).toEqual({
+      code: "NOT_IMPLEMENTED",
+      message: "Not implemented",
+    });
+  });
+
   it("requires a token on every chat route", async () => {
     const id = crypto.randomUUID();
     const responses = await Promise.all([
