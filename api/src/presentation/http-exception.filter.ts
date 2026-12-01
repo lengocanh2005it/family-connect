@@ -31,6 +31,7 @@ const HTTP_ENVELOPES: Record<number, { code: string; message: string }> = {
   400: { code: "VALIDATION_FAILED", message: "Validation failed" },
   401: { code: "UNAUTHORIZED", message: "Unauthorized" },
   404: { code: "NOT_FOUND", message: "Not found" },
+  429: { code: "TOO_MANY_REQUESTS", message: "Too many requests" },
 };
 
 // Single source of the error body: always exactly { code, message } (ADR 0001).

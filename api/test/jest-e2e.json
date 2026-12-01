@@ -8,6 +8,7 @@
   },
   "moduleFileExtensions": ["js", "json", "ts"],
   "testEnvironment": "node",
+  "setupFiles": ["<rootDir>/setup-e2e.ts"],
   "setupFilesAfterEnv": ["<rootDir>/support/reset-between-tests.ts"],
   "maxWorkers": 1
 }
