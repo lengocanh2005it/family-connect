@@ -17,6 +17,19 @@ val env: Map<String, String> = rootProject.file(".env").takeIf { it.exists() }
     }
     .orEmpty()
 
+// Release settings come from a Gradle property (-PNAME=...) or an environment variable,
+// so CI can pass secrets without writing them to a file. Nothing here is committed.
+fun releaseSetting(name: String): String? =
+    (providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull)
+        ?.takeIf { it.isNotBlank() }
+
+val releaseApiBaseUrl = (releaseSetting("RELEASE_API_BASE_URL") ?: "https://api.example.com/")
+    .let { if (it.endsWith("/")) it else "$it/" }
+require(releaseApiBaseUrl.startsWith("https://")) {
+    "RELEASE_API_BASE_URL must use https:// (cleartext is off in release builds)"
+}
+val releaseKeystorePath = releaseSetting("ANDROID_KEYSTORE_PATH")
+
 android {
     namespace = "com.familyconnect.app"
     compileSdk = 35
@@ -25,9 +38,23 @@ android {
         applicationId = "com.familyconnect.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI derives both from the git tag (see .github/workflows/release.yml).
+        versionCode = releaseSetting("APP_VERSION_CODE")?.toInt() ?: 1
+        versionName = releaseSetting("APP_VERSION_NAME") ?: "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        // Only created when a keystore is supplied; without one, assembleRelease
+        // still builds an unsigned APK (used by lint and Android CI).
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseSetting("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = releaseSetting("ANDROID_KEY_ALIAS")
+                keyPassword = releaseSetting("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -37,7 +64,8 @@ android {
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "API_BASE_URL", "\"https://api.example.com/\"")
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
