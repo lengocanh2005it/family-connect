@@ -2,6 +2,7 @@ import {
   FastifyAdapter,
   NestFastifyApplication,
 } from "@nestjs/platform-fastify";
+import { SwaggerModule, type OpenAPIObject } from "@nestjs/swagger";
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/configure-app.js";
@@ -23,6 +24,9 @@ describe("GET /health", () => {
     );
     configureApp(app);
     useRealtimeAdapter(app);
+    SwaggerModule.setup("docs", app, await createPublishedApiDocument(app), {
+      ui: false,
+    });
     // real listener + fetch: fastify's app.inject pulls an ESM-only dep that Jest can't load
     await app.listen(0, "127.0.0.1");
     url = await app.getUrl();
@@ -59,7 +63,9 @@ describe("GET /health", () => {
   });
 
   it("publishes the chat contract in the served Swagger document", async () => {
-    const document = await createPublishedApiDocument(app);
+    const response = await fetch(`${url}/docs-json`);
+    expect(response.status).toBe(200);
+    const document = (await response.json()) as OpenAPIObject;
 
     expect(
       document.paths["/v1/families/{id}/conversations/group"]?.get
