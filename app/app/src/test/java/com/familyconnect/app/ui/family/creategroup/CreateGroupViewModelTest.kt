@@ -2,113 +2,124 @@ package com.familyconnect.app.ui.family.creategroup
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
-import com.familyconnect.app.testing.nextTestText
-import kotlin.random.Random
-import org.junit.Assert.assertTrue
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.FamilyDto
+import com.familyconnect.app.testing.FakeFamilyRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CreateGroupViewModelTest {
-    @Test
-    fun nameEmitsEditsAndEnforcesLengthLimit() = runTest {
-        val vm = CreateGroupViewModel(SavedStateHandle())
+    private val dispatcher = StandardTestDispatcher()
+    @get:Rule val mainDispatcherRule = object : TestWatcher() {
+        override fun starting(description: Description) { Dispatchers.setMain(dispatcher) }
+        override fun finished(description: Description) { Dispatchers.resetMain() }
+    }
+    private val repository = FakeFamilyRepository()
 
+    @Test fun nameIsCappedAt60Characters() = runTest(dispatcher) {
+        val vm = CreateGroupViewModel(SavedStateHandle(), repository)
         vm.name.test {
             assertEquals("", awaitItem())
-            vm.updateName("Family")
-            assertEquals("Family", awaitItem())
             vm.updateName("a".repeat(80))
             assertEquals("a".repeat(60), awaitItem())
         }
     }
 
-    @Test
-    fun memberSelectionEmitsAdditionAndRemoval() = runTest {
-        val vm = CreateGroupViewModel(SavedStateHandle())
-
-        vm.selected.test {
-            assertEquals(emptyList<String>(), awaitItem())
-            vm.toggleMember("contact-1")
-            assertEquals(listOf("contact-1"), awaitItem())
-            vm.toggleMember("contact-2")
-            assertEquals(listOf("contact-1", "contact-2"), awaitItem())
-            vm.toggleMember("contact-1")
-            assertEquals(listOf("contact-2"), awaitItem())
+    @Test fun createSendsTrimmedNameAndEmitsCreated() = runTest(dispatcher) {
+        val vm = CreateGroupViewModel(SavedStateHandle(), repository)
+        vm.updateName("  Nguyen family ")
+        vm.state.test {
+            assertEquals(CreateFamilyUiState.Editing, awaitItem())
+            vm.create()
+            assertEquals(CreateFamilyUiState.Submitting, awaitItem())
+            val created = awaitItem()
+            val (name, requestId) = repository.createCalls.single()
+            assertEquals("Nguyen family", name)
+            assertEquals(CreateFamilyUiState.Created("family-$requestId"), created)
         }
     }
 
-    @Test
-    fun formStateSurvivesViewModelRecreation() {
-        val state = SavedStateHandle()
-        CreateGroupViewModel(state).apply {
-            updateName("Family")
-            updateDescription("d".repeat(250))
-            toggleMember("contact-1")
+    @Test fun blankNameAndDoubleTapSendNothingExtra() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        repository.createResult = { name, id -> gate.await(); ApiResult.Success(FamilyDto(id, name)) }
+        val vm = CreateGroupViewModel(SavedStateHandle(), repository)
+        vm.updateName("   ")
+        vm.create()
+        advanceUntilIdle()
+        assertEquals(0, repository.createCalls.size)
+
+        vm.updateName("Family")
+        vm.create()
+        vm.create()
+        advanceUntilIdle()
+        assertEquals(1, repository.createCalls.size)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, repository.createCalls.size)
+    }
+
+    @Test fun retryAfterNetworkFailureReusesTheSameRequestId() = runTest(dispatcher) {
+        repository.createResult = { _, _ -> ApiResult.Failure(ApiError.Network) }
+        val vm = CreateGroupViewModel(SavedStateHandle(), repository)
+        vm.updateName("Family")
+        vm.state.test {
+            assertEquals(CreateFamilyUiState.Editing, awaitItem())
+            vm.create()
+            assertEquals(CreateFamilyUiState.Submitting, awaitItem())
+            assertEquals(true, awaitItem() is CreateFamilyUiState.Failed)
+
+            repository.createResult = { name, id -> ApiResult.Success(FamilyDto(id, name)) }
+            vm.create()
+            assertEquals(CreateFamilyUiState.Submitting, awaitItem())
+            assertEquals(true, awaitItem() is CreateFamilyUiState.Created)
         }
+        val (first, second) = repository.createCalls
+        assertEquals(first, second)
+    }
 
-        val restored = CreateGroupViewModel(state)
+    @Test fun requestIdSurvivesProcessDeathForTheSameName() = runTest(dispatcher) {
+        repository.createResult = { _, _ -> ApiResult.Failure(ApiError.Network) }
+        val saved = SavedStateHandle()
+        CreateGroupViewModel(saved, repository).apply { updateName("Family"); create() }
+        advanceUntilIdle()
 
+        val restored = CreateGroupViewModel(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }), repository)
         assertEquals("Family", restored.name.value)
-        assertEquals("d".repeat(200), restored.description.value)
-        assertEquals(listOf("contact-1"), restored.selected.value)
+        restored.create()
+        advanceUntilIdle()
+        assertEquals(repository.createCalls[0].second, repository.createCalls[1].second)
     }
 
-    @Test
-    fun descriptionEmitsEditsAndEnforcesLengthLimit() = runTest {
-        val vm = CreateGroupViewModel(SavedStateHandle())
+    @Test fun changedNameOrConflictStartsANewCreateAction() = runTest(dispatcher) {
+        repository.createResult = { _, _ -> ApiResult.Failure(ApiError.Network) }
+        val vm = CreateGroupViewModel(SavedStateHandle(), repository)
+        vm.updateName("Family")
+        vm.create()
+        advanceUntilIdle()
+        vm.updateName("Family 2")
+        vm.create()
+        advanceUntilIdle()
+        assertNotEquals(repository.createCalls[0].second, repository.createCalls[1].second)
 
-        vm.description.test {
-            assertEquals("", awaitItem())
-            vm.updateDescription("Weekend plans")
-            assertEquals("Weekend plans", awaitItem())
-            vm.updateDescription("d".repeat(250))
-            assertEquals("d".repeat(200), awaitItem())
-        }
-    }
-    @Test
-    fun randomInputsRespectFieldLimitsAndKeepFieldsIndependent() {
-        val random = Random(1211)
-        val vm = CreateGroupViewModel(SavedStateHandle())
-        vm.toggleMember("contact-1")
-        val lengths = listOf(0, 1, 59, 60, 61, 199, 200, 201) + List(50) { random.nextInt(400) }
-        for (length in lengths) {
-            val name = random.nextTestText(length)
-            val previousDescription = vm.description.value
-            vm.updateName(name)
-            assertEquals("seed=1211 nameLength=$length", minOf(length, 60), vm.name.value.length)
-            assertTrue(name.startsWith(vm.name.value))
-            if (length <= 60) assertEquals(name, vm.name.value)
-            assertEquals(previousDescription, vm.description.value)
-
-            val description = random.nextTestText(length)
-            val previousName = vm.name.value
-            vm.updateDescription(description)
-            assertEquals("seed=1211 descriptionLength=$length", minOf(length, 200), vm.description.value.length)
-            assertTrue(description.startsWith(vm.description.value))
-            if (length <= 200) assertEquals(description, vm.description.value)
-            assertEquals(previousName, vm.name.value)
-            assertEquals(listOf("contact-1"), vm.selected.value)
-        }
-    }
-
-    @Test
-    fun randomMemberTogglesNeverDuplicateAndRestoreSelection() = runTest {
-        val random = Random(1212)
-        val state = SavedStateHandle()
-        val vm = CreateGroupViewModel(state)
-        val expected = linkedSetOf<String>()
-        vm.selected.test {
-            assertEquals(emptyList<String>(), awaitItem())
-            repeat(100) { iteration ->
-                val id = vm.contacts[random.nextInt(vm.contacts.size)].id
-                if (!expected.add(id)) expected.remove(id)
-                vm.toggleMember(id)
-                val actual = awaitItem()
-                assertEquals("seed=1212 iteration=$iteration", expected.toList(), actual)
-                assertEquals(actual.size, actual.distinct().size)
-                assertEquals(actual, CreateGroupViewModel(state).selected.value)
-            }
-        }
+        repository.createResult = { _, _ -> ApiResult.Failure(ApiError.Unexpected(409, "REQUEST_ID_CONFLICT")) }
+        vm.create()
+        advanceUntilIdle()
+        vm.create()
+        advanceUntilIdle()
+        assertNotEquals(repository.createCalls[2].second, repository.createCalls[3].second)
     }
 }

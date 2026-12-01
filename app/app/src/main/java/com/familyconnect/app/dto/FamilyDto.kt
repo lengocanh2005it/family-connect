@@ -9,6 +9,14 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class OwnProfileDto(val id: String, val email: String, val displayName: String)
 
+/** `POST /v1/families` body (`CreateFamilyDto`). Reuse [requestId] when retrying the same create action. */
+@Serializable
+data class CreateFamilyRequest(val name: String, val requestId: String)
+
+/** `POST /v1/families` response (`FamilyResponseDto`): `201` on create, `200` on a matching retry. */
+@Serializable
+data class FamilyDto(val id: String, val name: String)
+
 /** `GET /v1/families` item (`MyFamilyDto`). `role` is `OWNER` or `MEMBER`. */
 @Serializable
 data class MyFamilyDto(val id: String, val name: String, val role: String)
