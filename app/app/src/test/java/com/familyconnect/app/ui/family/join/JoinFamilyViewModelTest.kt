@@ -126,6 +126,7 @@ class JoinFamilyViewModelTest {
         )
         assertEquals("Check the code. It has 16 letters and numbers.", ApiError.Validation(null).joinMessage())
         assertEquals("Unable to join the family. Please try again.", ApiError.Unexpected(500, null).joinMessage())
+        assertEquals("Too many attempts. Try again in 2 minutes.", ApiError.RateLimited(120).joinMessage())
         assertNull(canonicalInviteCode("0123456789ABCDEU"))
     }
 

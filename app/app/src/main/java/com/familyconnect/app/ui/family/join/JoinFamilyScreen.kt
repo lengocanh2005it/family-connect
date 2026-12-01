@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.dto.ClaimedFamily
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
@@ -112,5 +113,6 @@ internal fun ApiError.joinMessage(): String = when (this) {
     ApiError.Network -> "Cannot reach the server. Check your connection and try again."
     ApiError.AppUpdateRequired -> "Please update the app to continue."
     ApiError.Unauthorized -> "Your session has ended. Please sign in again."
+    is ApiError.RateLimited -> friendlyMessage()
     else -> "Unable to join the family. Please try again."
 }

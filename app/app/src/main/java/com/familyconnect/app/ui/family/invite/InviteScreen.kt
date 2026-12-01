@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -111,6 +112,7 @@ private fun InviteUiState.message(): String = when (this) {
         ApiError.Network -> "Cannot reach the server. Check your connection and try again."
         ApiError.Unauthorized -> "Your session has ended. Please sign in again."
         ApiError.AppUpdateRequired -> "Please update the app to continue."
+        is ApiError.RateLimited -> error.friendlyMessage()
         else -> "Unable to create an invite code. Please try again."
     }
     else -> ""
