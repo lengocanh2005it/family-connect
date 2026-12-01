@@ -35,6 +35,10 @@ interface Ids {
   familyId: string;
   /** An active location share owned by Family A's Owner. */
   shareId: string;
+  /** Another active Member of Family A. */
+  peerId: string;
+  /** Family A's group conversation. */
+  conversationId: string;
   /** A notification in the inbox of Family A's Owner. */
   notificationId: string;
 }
@@ -63,6 +67,10 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/notifications": { exempt: "The caller's own inbox." },
   "GET /v1/notifications/unread-count": { exempt: "The caller's own inbox." },
   "POST /v1/notifications/read-all": { exempt: "The caller's own inbox." },
+  "GET /v1/notifications/changes": {
+    exempt:
+      "The caller's own inbox; the cursor is bound to the caller (another user's gives 400).",
+  },
 
   "GET /v1/families/:id": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}` }),
@@ -74,6 +82,11 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/invites`,
       body: {},
+    }),
+  },
+  "GET /v1/families/:id/members/changes": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/members/changes`,
     }),
   },
   "GET /v1/families/:id/locations": {
@@ -108,6 +121,38 @@ const ROUTES: Record<string, RouteEntry> = {
   "POST /v1/shares/:id/stop": {
     request: ({ shareId }) => ({ path: `/v1/shares/${shareId}/stop` }),
   },
+  "GET /v1/families/:id/conversations/group": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/conversations/group`,
+    }),
+  },
+  "GET /v1/families/:id/conversations/direct": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/conversations/direct`,
+    }),
+  },
+  "POST /v1/families/:id/conversations/direct": {
+    request: ({ familyId, peerId }) => ({
+      path: `/v1/families/${familyId}/conversations/direct`,
+      body: { userId: peerId },
+    }),
+  },
+  "GET /v1/conversations/:id/messages": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages`,
+    }),
+  },
+  "GET /v1/conversations/:id/messages/changes": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages/changes`,
+    }),
+  },
+  "POST /v1/conversations/:id/messages": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages`,
+      body: { clientMessageId: crypto.randomUUID(), body: "Synthetic text" },
+    }),
+  },
   "POST /v1/notifications/:id/read": {
     request: ({ notificationId }) => ({
       path: `/v1/notifications/${notificationId}/read`,
@@ -139,6 +184,8 @@ function guessedIds(): Ids {
   return {
     familyId: crypto.randomUUID(),
     shareId: crypto.randomUUID(),
+    peerId: crypto.randomUUID(),
+    conversationId: crypto.randomUUID(),
     notificationId: crypto.randomUUID(),
   };
 }
@@ -175,8 +222,8 @@ describe("Route security table (T12)", () => {
   });
 
   /**
-   * Family A with an Owner holding an active share and an inbox row, and a
-   * second Member; Family B outside it.
+   * Family A with an Owner holding an active share, a group chat and an inbox
+   * row, and a second Member; Family B outside it.
    */
   async function arrangeFamilyA() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
@@ -189,6 +236,9 @@ describe("Route security table (T12)", () => {
         command_id: crypto.randomUUID(),
         expires_at: new Date(Date.now() + 3_600_000),
       },
+    });
+    const conversation = await api.prisma.conversation.create({
+      data: { family_id: family.id, type: "GROUP", group_family_id: family.id },
     });
     const notification = await api.prisma.notification.create({
       data: {
@@ -207,6 +257,8 @@ describe("Route security table (T12)", () => {
       ids: {
         familyId: family.id,
         shareId: share.id,
+        peerId: peer.id,
+        conversationId: conversation.id,
         notificationId: notification.id,
       } satisfies Ids,
       memberToken: await loginAs(api.url, owner),

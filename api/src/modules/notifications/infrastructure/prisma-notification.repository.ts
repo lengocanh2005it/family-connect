@@ -5,6 +5,7 @@ import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import {
   NotificationRepository,
   NotificationWrite,
+  RecordedNotification,
 } from "../application/notification.repository.js";
 
 @Injectable()
@@ -22,7 +23,7 @@ export class PrismaNotificationRepository extends NotificationRepository {
   async record(
     write: NotificationWrite,
     transaction?: TransactionContext
-  ): Promise<void> {
+  ): Promise<RecordedNotification[]> {
     const recipientFilter = write.recipientIds
       ? Prisma.sql`AND m.user_id = ANY(${[...write.recipientIds]}::uuid[])`
       : Prisma.empty;
@@ -34,7 +35,9 @@ export class PrismaNotificationRepository extends NotificationRepository {
           actor_id = EXCLUDED.actor_id,
           latest_at = GREATEST(notifications.latest_at, EXCLUDED.latest_at)`
       : Prisma.sql`DO NOTHING`;
-    await this.client(transaction).$executeRaw`
+    const rows = await this.client(transaction).$queryRaw<
+      { id: string; recipient_id: string }[]
+    >`
       INSERT INTO notifications
         (id, recipient_id, family_id, event_type, entity_type, entity_id,
          parent_id, actor_id, latest_at, dedup_key)
@@ -48,15 +51,23 @@ export class PrismaNotificationRepository extends NotificationRepository {
         AND m.status = 'ACTIVE'
         AND m.user_id <> ${write.actorId}::uuid
         ${recipientFilter}
-      ON CONFLICT (recipient_id, dedup_key) ${onConflict}`;
+      ON CONFLICT (recipient_id, dedup_key) ${onConflict}
+      RETURNING id, recipient_id`;
+    return rows.map((row) => ({ id: row.id, recipientId: row.recipient_id }));
   }
 
   async deleteForEntity(
     entityId: string,
     transaction?: TransactionContext
   ): Promise<void> {
-    await this.client(transaction).notification.deleteMany({
-      where: { OR: [{ entity_id: entityId }, { parent_id: entityId }] },
+    // Soft delete, so sync can send a tombstone. Releasing the dedup key
+    // keeps a deleted row from absorbing or blocking a later event.
+    await this.client(transaction).notification.updateMany({
+      where: {
+        OR: [{ entity_id: entityId }, { parent_id: entityId }],
+        deleted_at: null,
+      },
+      data: { deleted_at: new Date(), dedup_key: null },
     });
   }
 }

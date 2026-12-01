@@ -1,5 +1,9 @@
 import { ConnectSocketUseCase } from "./connect-socket.use-case.js";
-import type { MomentCreatedHint, NotificationCreatedHint } from "./hint.js";
+import type {
+  MessageCreatedHint,
+  MomentCreatedHint,
+  NotificationCreatedHint,
+} from "./hint.js";
 import {
   ActiveFamilyMemberships,
   ConversationMemberships,
@@ -59,10 +63,20 @@ class FakeFamilies extends ActiveFamilyMemberships {
 }
 
 class FakeConversations extends ConversationMemberships {
-  async listActiveConversationIds(profileId: string) {
-    return profileId === ANA ? [CONVERSATION] : [];
+  async listActiveConversations(profileId: string) {
+    return profileId === ANA
+      ? [{ conversationId: CONVERSATION, familyId: FAMILY }]
+      : [];
   }
 }
+
+const message = (conversationId: string): MessageCreatedHint => ({
+  type: "message.created",
+  familyId: FAMILY,
+  conversationId,
+  messageId: ID,
+  occurredAt: at,
+});
 
 function setup(
   families = new FakeFamilies({ [ANA]: [FAMILY], [BEN]: [OTHER_FAMILY] })
@@ -114,13 +128,7 @@ describe("RealtimeHub", () => {
     await connect.execute(ana, ANA, "ana-phone");
     await connect.execute(ben, BEN, "ben-phone");
 
-    hub.publishToConversation(CONVERSATION, {
-      type: "message.created",
-      familyId: FAMILY,
-      conversationId: CONVERSATION,
-      messageId: ID,
-      occurredAt: at,
-    });
+    hub.publishToConversation(CONVERSATION, message(CONVERSATION));
     hub.publishToProfiles([BEN], notification);
 
     expect(ana.hintData("type")).toEqual(["message.created"]);
@@ -193,5 +201,64 @@ describe("RealtimeHub", () => {
     expect(phone.hints()).toEqual([]);
     expect(tablet.closedWith).toBeUndefined();
     expect(tablet.hints()).toHaveLength(1);
+  });
+
+  it("takes an evicted profile out of that family's conversation rooms too", async () => {
+    const { hub, connect } = setup();
+    const ana = new FakeSocket();
+    await connect.execute(ana, ANA, "ana-phone");
+
+    hub.evictFromFamily(ANA, FAMILY);
+    hub.publishToConversation(CONVERSATION, message(CONVERSATION));
+
+    expect(ana.hints()).toEqual([]);
+  });
+
+  it("does not join a conversation of a family evicted while rooms were loading", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { hub, connect } = setup(new FakeFamilies({ [ANA]: [FAMILY] }, gate));
+    const ana = new FakeSocket();
+
+    const connecting = connect.execute(ana, ANA, "ana-phone");
+    hub.evictFromFamily(ANA, FAMILY);
+    release();
+    await connecting;
+    hub.publishToConversation(CONVERSATION, message(CONVERSATION));
+
+    expect(ana.hints()).toEqual([]);
+  });
+
+  it("adds connected family members to a conversation created after they connected", async () => {
+    const { hub, connect } = setup(
+      new FakeFamilies({ [ANA]: [FAMILY], [BEN]: [FAMILY] })
+    );
+    const ana = new FakeSocket();
+    const ben = new FakeSocket();
+    await connect.execute(ana, ANA, "ana-phone");
+    await connect.execute(ben, BEN, "ben-phone");
+    const group = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2";
+    const direct = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3";
+
+    hub.joinConversation(group, FAMILY);
+    hub.joinConversation(direct, FAMILY, [BEN]);
+    hub.publishToConversation(group, message(group));
+    hub.publishToConversation(direct, message(direct));
+
+    expect(ana.hintData("conversationId")).toEqual([group]);
+    expect(ben.hintData("conversationId")).toEqual([group, direct]);
+  });
+
+  it("does not add a socket evicted from the family to its new conversation", async () => {
+    const { hub, connect } = setup();
+    const ana = new FakeSocket();
+    await connect.execute(ana, ANA, "ana-phone");
+    hub.evictFromFamily(ANA, FAMILY);
+    const group = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2";
+
+    hub.joinConversation(group, FAMILY);
+    hub.publishToConversation(group, message(group));
+
+    expect(ana.hints()).toEqual([]);
   });
 });

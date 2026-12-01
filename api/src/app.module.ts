@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { HealthController } from "./health.controller.js";
 import { PrismaModule } from "./infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "./modules/auth/auth.module.js";
+import { ChatModule } from "./modules/chat/chat.module.js";
 import { FamilyModule } from "./modules/family/family.module.js";
 import { LocationModule } from "./modules/location/location.module.js";
 import { NotificationsModule } from "./modules/notifications/notifications.module.js";
@@ -17,6 +18,7 @@ import { SharedModule } from "./shared/shared.module.js";
     AuthModule,
     FamilyModule,
     LocationModule,
+    ChatModule,
     NotificationsModule,
     RealtimeModule,
   ],
