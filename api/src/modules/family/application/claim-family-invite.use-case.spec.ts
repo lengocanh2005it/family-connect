@@ -9,6 +9,7 @@ import type {
 } from "../../notifications/application/notification.port.js";
 import { ClaimFamilyInviteUseCase } from "./claim-family-invite.use-case.js";
 import { hashInviteToken } from "./family-invite-token.js";
+import { membershipEntityId } from "./membership-entity-id.js";
 import type {
   ClaimableInvite,
   FamilyInviteRepository,
@@ -145,7 +146,8 @@ it("tells the family a member joined, inside the claim transaction, once", async
         type: "MEMBER_JOINED",
         familyId: "family",
         actorId: "user",
-        entityId: "user",
+        entityId: membershipEntityId("family", "user"),
+        parentId: "family",
         occurredAt: now,
       },
       tx: {},
@@ -158,4 +160,12 @@ it("does not notify when an active member claims again", async () => {
   roles.set("owner", "OWNER");
   await claim.execute("owner", token);
   expect(notified).toEqual([]);
+});
+
+it("scopes the MEMBER_JOINED entity to the family, so one person joining two families is two events", () => {
+  const first = membershipEntityId("family-1", "user");
+  expect(first).toMatch(/^[0-9a-f-]{36}$/);
+  expect(membershipEntityId("family-1", "user")).toBe(first);
+  expect(membershipEntityId("family-2", "user")).not.toBe(first);
+  expect(membershipEntityId("family-1", "other")).not.toBe(first);
 });

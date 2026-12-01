@@ -9,6 +9,7 @@ import {
 } from "./family-invite-token.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
 import type { MyFamily } from "./family-management.repository.js";
+import { membershipEntityId } from "./membership-entity-id.js";
 
 // One answer for unknown, expired, used and revoked tokens, so a caller
 // cannot learn which of them a guessed or leaked token is.
@@ -71,15 +72,17 @@ export class ClaimFamilyInviteUseCase {
           return { family: { ...family, role: current }, joined: false };
         }
         await this.invites.markInviteUsed(tx, invite.id, now);
-        // Commits with the join. The port skips the joiner, and its dedup key
-        // (recipient, MEMBER_JOINED, profile) means a rejoin only reaches
-        // members who were never told about this profile (#43).
+        // Commits with the join, and the port skips the joiner (#43). The
+        // entity is this membership, so the dedup key (recipient, MEMBER_JOINED,
+        // membership) is per family: joining another family notifies again,
+        // and a rejoin here reaches only members never told about it.
         await this.notifications.notify(
           {
             type: "MEMBER_JOINED",
             familyId: family.id,
             actorId: profileId,
-            entityId: profileId,
+            entityId: membershipEntityId(family.id, profileId),
+            parentId: family.id,
             occurredAt: now,
           },
           tx

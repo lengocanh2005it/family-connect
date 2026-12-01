@@ -17,7 +17,12 @@ import {
 } from "./support/index.js";
 
 type Frame = { event: string; data?: Record<string, string> };
-type Row = { eventType: string; entityId: string; parentId: string | null };
+type Row = {
+  eventType: string;
+  entityId: string;
+  parentId: string | null;
+  actorId: string | null;
+};
 
 /** Lets frames already on the wire arrive before asserting none did. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
@@ -65,12 +70,28 @@ describe("Family and moments events", () => {
   async function inbox(token: string): Promise<Row[]> {
     const page = await ok(call(token, "GET", "/notifications"));
     return (
-      page.items as { type: string; entityId: string; parentId: string }[]
-    ).map(({ type, entityId, parentId }) => ({
+      page.items as {
+        type: string;
+        entityId: string;
+        parentId: string | null;
+        actorId: string | null;
+      }[]
+    ).map(({ type, entityId, parentId, actorId }) => ({
       eventType: type,
       entityId,
       parentId,
+      actorId,
     }));
+  }
+
+  /** MEMBER_JOINED rows about `profileId` joining `familyId`. */
+  function joins(rows: Row[], profileId: string, familyId: string) {
+    return rows.filter(
+      (r) =>
+        r.eventType === "MEMBER_JOINED" &&
+        r.actorId === profileId &&
+        r.parentId === familyId
+    );
   }
 
   /** Opens a socket and resolves once the server says its rooms are ready. */
@@ -124,9 +145,19 @@ describe("Family and moments events", () => {
       // A double tap is a replay: no new row.
       await ok(call(carolToken, "POST", "/invites/claim", { token }));
 
-      const joined = { eventType: "MEMBER_JOINED", entityId: carol.id };
-      expect(await inbox(ownerToken)).toEqual([{ ...joined, parentId: null }]);
-      expect(await inbox(bobToken)).toEqual([{ ...joined, parentId: null }]);
+      // The entity is the membership (family-scoped); the joiner is the actor
+      // and the family is the parent the app opens.
+      const ownerRows = await inbox(ownerToken);
+      expect(ownerRows).toEqual([
+        {
+          eventType: "MEMBER_JOINED",
+          entityId: expect.any(String),
+          parentId: family.id,
+          actorId: carol.id,
+        },
+      ]);
+      expect(ownerRows[0].entityId).not.toBe(carol.id);
+      expect(await inbox(bobToken)).toEqual(ownerRows);
       expect(await inbox(carolToken)).toEqual([]);
       expect(await ownerSocket.nextHint("notification.created")).toEqual(
         expect.objectContaining({ type: "notification.created" })
@@ -153,15 +184,40 @@ describe("Family and moments events", () => {
       await claim(daveToken);
       await claim(carolToken);
 
-      const about = (rows: Row[], id: string) =>
-        rows.filter(
-          (r) => r.eventType === "MEMBER_JOINED" && r.entityId === id
-        );
-      // Dedup key (recipient, MEMBER_JOINED, profile): the owner keeps one row.
-      expect(about(await inbox(ownerToken), carol.id)).toHaveLength(1);
+      // Same family, same membership entity: the owner keeps one row.
+      expect(joins(await inbox(ownerToken), carol.id, family.id)).toHaveLength(
+        1
+      );
       // Dave joined while Carol was away, so her rejoin is news to him.
-      expect(about(await inbox(daveToken), carol.id)).toHaveLength(1);
-      expect(about(await inbox(carolToken), carol.id)).toHaveLength(0);
+      expect(joins(await inbox(daveToken), carol.id, family.id)).toHaveLength(
+        1
+      );
+      expect(joins(await inbox(carolToken), carol.id, family.id)).toHaveLength(
+        0
+      );
+    });
+
+    it("notifies again when the same person joins a second shared family", async () => {
+      // C is in F1 and F2; B is in F1 and then joins F2.
+      const c = await createUser(api.prisma, { displayName: "C" });
+      const b = await createUser(api.prisma, { displayName: "B" });
+      const f1 = await createFamily(api.prisma, { owner: c });
+      const f2 = await createFamily(api.prisma, { owner: c });
+      const [cToken, bToken] = await Promise.all(
+        [c, b].map((u) => loginAs(api.url, u))
+      );
+      for (const family of [f1, f2]) {
+        await ok(
+          call(bToken, "POST", "/invites/claim", {
+            token: await invite(cToken, family.id),
+          })
+        );
+      }
+
+      const rows = await inbox(cToken);
+      expect(joins(rows, b.id, f1.id)).toHaveLength(1);
+      expect(joins(rows, b.id, f2.id)).toHaveLength(1);
+      expect(new Set(rows.map((r) => r.entityId)).size).toBe(2);
     });
   });
 
@@ -236,7 +292,12 @@ describe("Family and moments events", () => {
       await comment(aliceToken, moment.id); // the author's own comment
 
       expect(await inbox(aliceToken)).toEqual([
-        { eventType: "COMMENT_ADDED", entityId: bobs.id, parentId: moment.id },
+        {
+          eventType: "COMMENT_ADDED",
+          entityId: bobs.id,
+          parentId: moment.id,
+          actorId: bob.id,
+        },
       ]);
       // Only the author is a recipient: Bob hears nothing about Alice's reply.
       expect(await inbox(bobToken)).toEqual([]);

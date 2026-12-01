@@ -43,12 +43,16 @@ export class NotificationDto {
   @ApiProperty({
     enum: ["PROFILE", "COMMENT", "CHECKIN", "MESSAGE", "CONVERSATION"],
     description:
-      "Fixed by type: MEMBER_JOINED→PROFILE, COMMENT_ADDED→COMMENT, CHECKIN_CREATED→CHECKIN, DM_RECEIVED→MESSAGE, GROUP_MESSAGES→CONVERSATION.",
+      "Fixed by type: MEMBER_JOINED→PROFILE, COMMENT_ADDED→COMMENT, CHECKIN_CREATED→CHECKIN, DM_RECEIVED→MESSAGE, GROUP_MESSAGES→CONVERSATION. For MEMBER_JOINED the entityId is the membership, not a profile: use actorId and parentId.",
     example: "CONVERSATION",
   })
   entityType!: string;
 
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({
+    format: "uuid",
+    description:
+      "The comment, check-in, message or conversation. For MEMBER_JOINED, an opaque id of the membership (one per family and profile).",
+  })
   entityId!: string;
 
   @ApiProperty({
@@ -56,7 +60,7 @@ export class NotificationDto {
     format: "uuid",
     nullable: true,
     description:
-      "What to open when the entity lives inside another one: the moment of a comment, the conversation of a DM.",
+      "What to open when the entity lives inside another one: the moment of a comment, the conversation of a DM, the family a member joined.",
   })
   parentId!: string | null;
 

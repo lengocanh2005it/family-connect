@@ -17,6 +17,7 @@ export const ENTITY_TYPE_BY_EVENT: Record<
   NotificationEventType,
   NotificationEntityType
 > = {
+  // Stored value only: the entity is the membership (see notification-port.md).
   MEMBER_JOINED: "PROFILE",
   COMMENT_ADDED: "COMMENT",
   CHECKIN_CREATED: "CHECKIN",
@@ -29,7 +30,7 @@ export type NotifyCommand = {
   familyId: string;
   /** The member who caused the event. Never notified about their own action. */
   actorId: string;
-  /** See ENTITY_TYPE_BY_EVENT: joined profile, comment, check-in, message or group conversation id. */
+  /** Membership id (family-scoped UUIDv5), comment, check-in, message or group conversation id. */
   entityId: string;
   /** What the app opens when the entity lives inside another one: the moment of a comment, the conversation of a DM. */
   parentId?: string;
