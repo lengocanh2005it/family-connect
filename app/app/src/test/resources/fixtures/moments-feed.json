@@ -9,7 +9,8 @@
       "mediaIds": ["1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a"],
       "momentAt": "2026-12-01T08:00:00.000Z",
       "createdAt": "2026-12-01T08:00:01.000Z",
-      "updatedAt": "2026-12-01T08:00:01.000Z"
+      "updatedAt": "2026-12-01T08:00:01.000Z",
+      "reactions": { "counts": { "LIKE": 0, "LOVE": 2, "HAHA": 1, "WOW": 0, "SAD": 0 }, "myReaction": "LOVE" }
     },
     {
       "id": "7a2d3e4f-1b5c-4d6e-9f0a-8b9c0d1e2f3a",
@@ -20,7 +21,8 @@
       "mediaIds": ["3f4a5b6c-7d8e-4f9a-0b1c-2d3e4f5a6b7c"],
       "momentAt": "2026-11-30T17:30:00.000Z",
       "createdAt": "2026-11-30T17:31:00.000Z",
-      "updatedAt": "2026-11-30T17:31:00.000Z"
+      "updatedAt": "2026-11-30T17:31:00.000Z",
+      "reactions": { "counts": { "LIKE": 0, "LOVE": 0, "HAHA": 0, "WOW": 0, "SAD": 0 }, "myReaction": null }
     }
   ],
   "nextCursor": "eyJ0IjoiMjAyNi0xMS0zMFQxNzozMDowMC4wMDBaIiwiaWQiOiI3YTJkIn0"

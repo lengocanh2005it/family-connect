@@ -7,9 +7,11 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.repository.FamilyContext
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.PhotoLoader
+import com.familyconnect.app.ui.moments.ReactionSender
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
@@ -60,6 +62,16 @@ internal class MomentDetailViewModel @Inject constructor(
     val notices = noticeChannel.receiveAsFlow()
     private val photoLoader = PhotoLoader(viewModelScope, repository::photo)
     val photos = photoLoader.photos
+    private val reactions = ReactionSender(
+        viewModelScope,
+        repository,
+        read = { (_state.value as? MomentDetailUiState.Ready)?.moment?.reactions },
+        write = { _, summary -> updateReady { it.copy(moment = it.moment.copy(reactions = summary)) } },
+        onFailure = { _, error ->
+            if (error.isNotFound) _state.value = MomentDetailUiState.Gone
+            else noticeChannel.send("Could not save your reaction.")
+        },
+    )
 
     init { load() }
 
@@ -103,6 +115,9 @@ internal class MomentDetailViewModel @Inject constructor(
     }
 
     fun loadPhoto(mediaId: String) = photoLoader.load(mediaId)
+
+    /** Adds, changes or (same type again) removes my reaction, optimistically. */
+    fun react(type: ReactionType) = reactions.toggle(momentId, type)
 
     fun updateDraft(value: String) { savedState[DRAFT] = value }
 

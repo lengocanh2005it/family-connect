@@ -4,6 +4,9 @@ import app.cash.turbine.test
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.MomentFeedPage
+import com.familyconnect.app.dto.ReactionCounts
+import com.familyconnect.app.dto.ReactionSummary
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.testing.FakeMomentsRepository
 import com.familyconnect.app.testing.OFFLINE
 import com.familyconnect.app.testing.moment
@@ -120,5 +123,24 @@ class FeedViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.photos.value["p1"] is PhotoLoad.Loaded)
         assertEquals(listOf("p1", "p1"), repository.photoRequests)
+    }
+
+    @Test fun reactingUpdatesOnlyThatMomentAndRollsBackOnFailure() = runTest(dispatcher) {
+        repository.feedPages[null] = ApiResult.Success(MomentFeedPage(listOf(moment("m2"), moment("m1")), null))
+        val vm = FeedViewModel(repository)
+        advanceUntilIdle()
+        vm.react("m1", ReactionType.LIKE)
+        advanceUntilIdle()
+        val liked = ReactionSummary(ReactionCounts(1, 0, 0, 0, 0), ReactionType.LIKE)
+        assertEquals(listOf(ReactionSummary.NONE, liked), ready(vm).moments.map { it.reactions })
+
+        repository.reactionResult = { _, _ -> OFFLINE }
+        vm.notices.test {
+            vm.react("m1", ReactionType.SAD)
+            assertEquals(ReactionType.SAD, ready(vm).moments[1].reactions.myReaction)
+            assertEquals("Could not save your reaction.", awaitItem())
+        }
+        assertEquals(liked, ready(vm).moments[1].reactions)
+        assertEquals(listOf("m1" to ReactionType.LIKE, "m1" to ReactionType.SAD), repository.reactionCalls)
     }
 }

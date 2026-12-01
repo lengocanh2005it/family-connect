@@ -7,6 +7,8 @@ import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.ReactionSummary
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.repository.FamilyContext
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 
@@ -15,7 +17,7 @@ internal val NOT_FOUND = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")
 internal val OFFLINE = ApiResult.Failure(ApiError.Network)
 
 internal fun moment(id: String, authorId: String = "user-other", mediaIds: List<String> = listOf("media-$id")) =
-    MomentResponse(id, FAMILY, authorId, "caption $id", null, mediaIds, "2026-12-01T08:00:00Z", "2026-12-01T08:00:00Z", "2026-12-01T08:00:00Z")
+    MomentResponse(id, FAMILY, authorId, "caption $id", null, mediaIds, "2026-12-01T08:00:00Z", "2026-12-01T08:00:00Z", "2026-12-01T08:00:00Z", ReactionSummary.NONE)
 
 internal fun comment(id: String, authorId: String = ME, body: String = "comment $id", momentId: String = "m1") =
     CommentResponse(id, momentId, authorId, body, "2026-12-01T09:00:00Z", "2026-12-01T09:00:00Z")
@@ -40,6 +42,10 @@ internal class FakeMomentsRepository : MomentsRepository {
     var editCommentResult: (String, String) -> ApiResult<CommentResponse> = { id, body -> ApiResult.Success(comment(id, body = body).copy(updatedAt = "2026-12-01T10:00:00Z")) }
     var deleteCommentResult: ApiResult<Unit> = ApiResult.Success(Unit)
     val deletedComments = mutableListOf<String>()
+    /** Answers reaction calls; null `type` is a removal. Defaults to applying the change to [ReactionSummary.NONE]. */
+    var reactionResult: suspend (momentId: String, type: ReactionType?) -> ApiResult<ReactionSummary> =
+        { _, type -> ApiResult.Success(type?.let { ReactionSummary.NONE.toggled(it) } ?: ReactionSummary.NONE) }
+    val reactionCalls = mutableListOf<Pair<String, ReactionType?>>()
     var photoResult: ApiResult<ByteArray> = ApiResult.Success(byteArrayOf(1))
     val photoRequests = mutableListOf<String>()
 
@@ -57,5 +63,9 @@ internal class FakeMomentsRepository : MomentsRepository {
         addCommentResult(requestId, body).also { addedRequestIds += requestId }
     override suspend fun editComment(momentId: String, commentId: String, body: String) = editCommentResult(commentId, body)
     override suspend fun deleteComment(momentId: String, commentId: String) = deleteCommentResult.also { deletedComments += commentId }
+    override suspend fun setReaction(momentId: String, type: ReactionType) =
+        reactionResult(momentId, type).also { reactionCalls += momentId to type }
+    override suspend fun removeReaction(momentId: String) =
+        reactionResult(momentId, null).also { reactionCalls += momentId to null }
     override suspend fun photo(mediaId: String) = photoResult.also { photoRequests += mediaId }
 }

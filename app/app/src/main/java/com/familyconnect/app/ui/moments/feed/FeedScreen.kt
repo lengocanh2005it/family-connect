@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.ui.chat.thread.PhotoLoad
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
@@ -26,6 +27,7 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.MomentPhoto
+import com.familyconnect.app.ui.moments.ReactionBar
 import com.familyconnect.app.ui.moments.displayTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,7 +58,7 @@ internal fun FeedScreen(vm: FeedViewModel, onBack: () -> Unit, onCreate: () -> U
                         Text("No moments yet. Post the first photo for your family.", Modifier.padding(AppSpacing.large))
                     }
                     items(current.moments, key = { it.id }) { moment ->
-                        MomentCard(moment, current.context.names[moment.authorId] ?: "Former member", photos, vm::loadPhoto) { onOpen(moment.id) }
+                        MomentCard(moment, current.context.names[moment.authorId] ?: "Former member", photos, vm::loadPhoto, { vm.react(moment.id, it) }) { onOpen(moment.id) }
                     }
                     if (current.nextCursor != null) item {
                         // Reaching the end asks for the next page; the button is the retry after a failure.
@@ -75,13 +77,14 @@ internal fun FeedScreen(vm: FeedViewModel, onBack: () -> Unit, onCreate: () -> U
 }
 
 @Composable
-private fun MomentCard(moment: MomentResponse, author: String, photos: Map<String, PhotoLoad>, onLoadPhoto: (String) -> Unit, onOpen: () -> Unit) {
+private fun MomentCard(moment: MomentResponse, author: String, photos: Map<String, PhotoLoad>, onLoadPhoto: (String) -> Unit, onReact: (ReactionType) -> Unit, onOpen: () -> Unit) {
     Card(Modifier.clickable(onClickLabel = "Open moment", onClick = onOpen), shape = AppShapes.card, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
             MomentHeader(author, moment)
             moment.mediaIds.firstOrNull()?.let { MomentPhoto(it, photos[it], onLoadPhoto) }
             if (moment.mediaIds.size > 1) Text("+${moment.mediaIds.size - 1} more photos", style = MaterialTheme.typography.labelMedium)
             moment.caption?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            ReactionBar(moment.reactions, onReact)
         }
     }
 }

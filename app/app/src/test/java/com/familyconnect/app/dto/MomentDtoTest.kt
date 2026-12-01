@@ -21,6 +21,20 @@ class MomentDtoTest {
         assertEquals(MomentPlaceDto("Home", null, null), page.items[0].place)
         assertNull(page.items[1].place)
         assertEquals("eyJ0IjoiMjAyNi0xMS0zMFQxNzozMDowMC4wMDBaIiwiaWQiOiI3YTJkIn0", page.nextCursor)
+        assertEquals(ReactionSummary(ReactionCounts(0, 2, 1, 0, 0), ReactionType.LOVE), page.items[0].reactions)
+        assertNull(page.items[1].reactions.myReaction)
+    }
+
+    @Test fun `a reaction request sends the type as its contract name`() {
+        assertEquals("""{"type":"HAHA"}""", json.encodeToString(SetReactionRequest.serializer(), SetReactionRequest(ReactionType.HAHA)))
+    }
+
+    @Test fun `toggling adds, changes and removes one reaction`() {
+        val added = ReactionSummary.NONE.toggled(ReactionType.LOVE)
+        assertEquals(ReactionSummary(ReactionCounts(0, 1, 0, 0, 0), ReactionType.LOVE), added)
+        val changed = added.toggled(ReactionType.WOW)
+        assertEquals(ReactionSummary(ReactionCounts(0, 0, 0, 1, 0), ReactionType.WOW), changed)
+        assertEquals(ReactionSummary.NONE, changed.toggled(ReactionType.WOW))
     }
 
     @Test fun `a comment page decodes, last page has a null cursor`() {

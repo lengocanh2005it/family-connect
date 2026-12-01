@@ -20,6 +20,7 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.MomentPhoto
+import com.familyconnect.app.ui.moments.ReactionBar
 import com.familyconnect.app.ui.moments.displayTime
 import com.familyconnect.app.ui.moments.feed.Message
 import com.familyconnect.app.ui.moments.feed.MomentHeader
@@ -47,6 +48,7 @@ internal fun MomentDetailScreen(vm: MomentDetailViewModel, onBack: () -> Unit) {
                     item { MomentHeader(current.context.names[current.moment.authorId] ?: "Former member", current.moment) }
                     items(current.moment.mediaIds, key = { it }) { MomentPhoto(it, photos[it], vm::loadPhoto) }
                     current.moment.caption?.let { item { Text(it, style = MaterialTheme.typography.bodyLarge) } }
+                    item { ReactionBar(current.moment.reactions, vm::react) }
                     item { HorizontalDivider(); Text("Comments", style = MaterialTheme.typography.titleMedium) }
                     if (current.comments.isEmpty()) item { Text("No comments yet.") }
                     items(current.comments, key = { it.requestId ?: it.comment.id }) { row ->
