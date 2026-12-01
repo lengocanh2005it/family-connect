@@ -18,7 +18,8 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   capture of a laptop or an emulator), `OVL` (text overlay added in the edit).
 - **EN** is the voice-over or English subtitle. **VI** is the Vietnamese subtitle. Keep each subtitle
   line under about 42 characters per line on screen; the edit may split them.
-- **Status** says whether the feature was on `main` on 1 Dec 2026, in an open pull request
+- **Status** says whether the feature was on `main` on 1 Dec 2026 (drafts listed as of the refresh
+  on 1 Dec 2026, up to #193), in an open pull request
   (*in review: #N*, a status note: the code exists and CI is green), in a draft pull request
   (*(draft: #N, owner X)*: the code exists, but the owner may still change or close it, and it
   must be merged and deployed before the recording), or not built. Every
@@ -30,16 +31,16 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 
 | Step | Feature | Backend | Android |
 |---|---|---|---|
-| 1 | Create family, QR invite | Create family, create invite: on `main`. Claim `POST /v1/invites/claim` (one locked transaction, `410 INVITE_UNAVAILABLE` for an unknown, expired, used or revoked code, replay by a member returns `200`) and Owner revoke *(draft: #168, #169, #170, owner Ngọc Anh)* | Create-group screen on `main`; the QR screen on `main` is a static placeholder ("No connection code is available to scan yet"), with no invite shown or scanned. Join by typing the code *(draft: #172, owner Ngọc Anh)*. QR scan is not drafted <!-- PENDING: QR scan with play-services-code-scanner (W2-N3, Ngọc Anh), not drafted --> |
-| 1 | Invite link | Not built (`W3-N5`, `W3-N6`); cut step 3 | Not built (`W3-N7`) |
-| 2 | Share location, see marker | Shares, upload, family locations: on `main` | Map reads `GET /v1/families/{id}/locations` every 30 s while visible, badge from the server's `freshness` *(draft: #164, owner Huy)*. The share screen still uses local data <!-- PENDING: share screen wired to POST /v1/shares (#21, W2-H2, Huy), not drafted --> |
-| 3 | Context screen, adaptive interval | Not needed | Not built (`W3-T7`, `W3-H7`); cut step 4 <!-- PENDING: Context screen W3-T9 and UpdatePolicy W3-T7 (Tuấn Anh), W3-H7 (Huy), not drafted --> |
-| 4 | Stop sharing | On `main` (`POST /shares/:id/stop`); replay and id validation fixed *(in review: #156)* | Button on `main`, not wired to the API. Once it is, B's map (#164) shows "Sharing off" with no marker within about 30 s <!-- PENDING: stop button wired to the API (#21, W2-H2, Huy), not drafted --> |
-| 5 | Check-in | Saved places, `POST /v1/families/{id}/checkins` and the timeline, source `MANUAL`, `VERIFIED` only when the server's check of the fix passes *(draft: #173, #174, #175, owner Tuấn Anh)* | Not built <!-- PENDING: Saved places screen W3-T3 and Check-in screen W3-T4 (Tuấn Anh), not drafted --> |
-| 6 | Moments, reactions, comments | Private photo storage *(draft: #165, owner Tuấn Anh)*; post, feed, edit, delete and comments *(draft: #176, #177, #178, owner Tuấn Anh)*. Reactions not drafted <!-- PENDING: reactions API #36 (W3-H6, Huy), not drafted --> | Capture and feed screens on mock data only <!-- PENDING: Create Moment W2-H4 (Huy), Feed W2-T7 (Tuấn Anh), comments sheet and reaction bar W3-N8 (Ngọc Anh), not drafted --> |
-| 7 | Group chat, location snapshot | Chat, history, DMs, hints, inbox and location messages *(in review: #122-#150)* | Messages tab, group and DM thread, realtime refresh, location bubble *(in review: #130-#162)*. The button that sends a snapshot is not built <!-- PENDING: snapshot send button W3-T5 (Tuấn Anh), not drafted --> |
-| 8 | Offline outbox, stale marker, no duplicates | Idempotency keys for shares, samples, families and messages (*in review: #122* for chat); freshness `STALE` after 2 minutes on `main` | A failed message stays in the thread and is retried with the same `clientMessageId` *(in review: #131)*; the Room outbox and offline banner are not built <!-- PENDING: Room cache #38, outbox #39, offline UI #41 (Huy), not drafted --> |
-| 9 | GPS permission revoked | Not needed | Permission button on `main`; revoke recovery not built <!-- PENDING: permission revoke recovery #50 (W3-H4, Huy), not drafted --> |
+| 1 | Create family, QR invite | Create family, create invite: on `main`. Claim `POST /v1/invites/claim` (one locked transaction, `410 INVITE_UNAVAILABLE` for an unknown, expired, used or revoked code, replay by a member returns `200`) and Owner revoke *(draft: #168, #169, #170, owner Ngọc Anh)* | Create family calls `POST /v1/families` with one `requestId` per create, then opens the members screen with the caller as Owner *(draft: #188 on #164, owner Ngọc Anh)*. Owner's "Invite with QR" shows the QR (`https://<host>/join#<code>`), the typed code and a `m:ss` countdown from the 900 s default, renews itself up to 3 times; "Join a family" scans it with the Google code scanner (no camera permission) or takes the typed code, and rejects any other QR on the phone *(draft: #179 on #172, owner Ngọc Anh)* |
+| 1 | Invite link | Not built (`W3-N5`, `W3-N6`); cut step 3 <!-- PENDING: invite link page W3-N5/W3-N6 (Ngọc Anh), no PR --> | The QR payload is already the F03 join link, but there is no App Link intent filter, so the system camera does not open the app <!-- PENDING: App Link / invite link screen W3-N7 (Ngọc Anh), no PR --> |
+| 2 | Share location, see marker | Shares, upload, family locations: on `main` | Map reads `GET /v1/families/{id}/locations` every 30 s while visible, badge from the server's `freshness` *(draft: #164, owner Huy)*. Share takes **one** fix (20 s timeout), then `POST /v1/shares` and one `PUT /v1/shares/{id}/location`; durations 15 min, 30 min (default), 1 hour or a custom time; recipients "Everyone" or picked members *(draft: #189, #190 on #164 → #188, owner Huy with Tuấn Anh)*. The share screen asks for no permission: it must already be granted from the map's location button |
+| 3 | Context screen, adaptive interval | Not needed | Settings → Context shows network, permission, Location setting, last fix, battery, my own share state and latency *(draft: #186 on #164, owner Tuấn Anh)*. The interval row comes from `FixedUpdatePolicy`: always 30 s, and nothing sends on that interval yet. No adaptive policy and no repeated sending; cut the adaptive part of step 3 <!-- PENDING: adaptive UpdatePolicy F29 / W3-T7 (Tuấn Anh) and W3-H7 (Huy), research #98-#102, no PR --> <!-- PENDING: repeated updates W3-H5 (Huy) and foreground service F24, no PR --> |
+| 4 | Stop sharing | On `main` (`POST /shares/:id/stop`); replay and id validation fixed *(in review: #156)* | "Sharing your location until HH:mm · Stop" bar on the map for the whole share; Stop calls `POST /v1/shares/{id}/stop` (`204` or `404` ends it locally, a network error keeps the bar). The active share is saved per profile, restored after process death, stopped on sign-out, and a second share cannot start while one is active *(draft: #189, owner Huy)*. B's map (#164) shows "Sharing off" with no marker within about 30 s |
+| 5 | Check-in | Saved places, `POST /v1/families/{id}/checkins` and the timeline, source `MANUAL`, `VERIFIED` only when the server's check of the fix passes *(draft: #173, #174, #175, owner Tuấn Anh)* | Places screen (map-pin button on Home): add a place with typed coordinates, Private or Shared; Check in / Check out sends the current fix only if location is already allowed; the result and the timeline show the server's `MANUAL` and `VERIFIED`/`UNVERIFIED` labels *(draft: #182 on #180, owner Tuấn Anh)* |
+| 6 | Moments, reactions, comments | Private photo storage *(draft: #165, owner Tuấn Anh)*; post, feed, edit, delete and comments *(draft: #176, #177, #178, owner Tuấn Anh)*; reactions `PUT`/`DELETE /v1/moments/{id}/reaction`, five types, one per member *(draft: #185, owner Huy)* | Feed with cursor paging, post with 1-10 photos from the Photo Picker and an optional **typed** place label, detail with comments (add, edit, delete own) *(draft: #180, owners Huy for post, Tuấn Anh for feed, Ngọc Anh for comments)*; reaction bar on feed cards and detail *(draft: #187, owner Ngọc Anh)* |
+| 7 | Group chat, location snapshot | Chat, history, DMs, hints, inbox and location messages *(in review: #122-#150)* | Messages tab, group and DM thread, realtime refresh, location bubble *(in review: #130-#162)*. Map-pin button in the composer takes one fix, shows a preview, sends only on Send; tapping a location card centers the map on it *(draft: #192 on #167, owner Tuấn Anh)* |
+| 8 | Offline outbox, stale marker, no duplicates | Idempotency keys for shares, samples, families and messages (*in review: #122* for chat); freshness `STALE` after 2 minutes on `main` | Room cache *(draft: #181)*, chat outbox with WorkManager retry and the same `clientMessageId` *(draft: #183)*, offline banner and "Sending…" / "Not sent" chips on the chat screens *(draft: #184)*, message drafts *(draft: #193)*, all owner Huy, stacked #167 → #181 → #183 → #184 → #193. Only chat uses the outbox; posts and check-ins retry with the same `requestId` from the screen |
+| 9 | GPS permission revoked | Not needed | Revoke, downgrade to approximate, Location off or airplane mode: the map stops (or keeps, with a hint) its own fix, shows a banner that links to the right settings screen, and resumes by itself when the cause is fixed *(draft: #191 on #164, owner Huy)*. It does not stop an active share <!-- PENDING: revoke also stops the active share, TODO(#189) in #191 (Huy, W3-H4), no PR --> |
 | 10 | Outsider gets 404 | On `main`, covered by e2e tests and the route security suite *(in review: #114)* | Not needed |
 
 ---
@@ -57,29 +58,37 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 
 ### 1. Onboarding (0:20–1:10, 50 s)
 
-- **Shot:** `A` creates the family "Gia đình Demo" and opens the QR invite (show the expiry). Cut to
-  `B` scanning the QR, seeing the family name, confirming. Cut to `A | B`: both see two members.
+- **Shot:** `A` creates the family "Gia đình Demo" (Messages → + → Create group) and lands on the
+  members screen as Owner. `A` opens New connection → Invite with QR (show the countdown). Cut to `B`:
+  New connection → Join a family → Scan QR code; the toast "You're in Gia đình Demo." Cut to `A | B`:
+  both see two members in the Family sheet.
 - **EN:** "Alice creates a family and makes a one-time invite. The code expires in fifteen minutes,
-  and the server stores only its hash. Bình scans it, checks the family name, and joins."
+  and the server stores only its hash. Bình scans it and joins the family."
 - **VI:** "Alice tạo gia đình và tạo mã mời dùng một lần. Mã hết hạn sau mười lăm phút, máy chủ chỉ
-  lưu bản băm. Bình quét mã, kiểm tra tên gia đình và tham gia."
+  lưu bản băm. Bình quét mã và tham gia gia đình."
 - **Status:** the claim API is drafted *(draft: #168, #169, #170, owner Ngọc Anh)*: the code is
   single-use, a replay by the same member returns `200` without a second membership, and five
-  concurrent claims give exactly one join. On Android, B can join by typing the code *(draft: #172,
-  owner Ngọc Anh)*; QR scan is not drafted. If the scanner is missing on `v1.0.0`, show B typing the
-  code and change "scans it" to "types the code" in the narration. If the invite link (`W3-N7`) is
-  built, add a 5-second cut of B opening the link instead; otherwise do not mention links.
-  <!-- PENDING: QR scan (W2-N3, Ngọc Anh), not drafted; the claim needs #168-#170 and #172 merged -->
+  concurrent claims give exactly one join. Create family *(draft: #188, owner Ngọc Anh)* and QR
+  invite and scan *(draft: #179 on #172, owner Ngọc Anh)* are drafted. The QR holds
+  `https://<host>/join#<code>`; the scanner accepts only that shape on the configured host and sends
+  nothing to the server for any other QR. The scan joins at once: there is no confirm screen with the
+  family name before the claim, so the narration does not say "checks the family name". The Owner's
+  newest family is the one invited to. Scanning the same QR again shows "invalid or expired". If the
+  scanner is missing on `v1.0.0` (Play services module not downloaded), show B typing the code and
+  change "scans it" to "types the code". Do not mention links: the QR is a join link, but nothing
+  opens it outside the app.
 
 ### 2. Location (1:10–1:55, 45 s)
 
-- **Shot:** `A` taps Share Location, picks 30 minutes, Android permission dialog appears, Alice picks
-  "While using the app". `B` shows Alice's marker; zoom on the label with time and accuracy.
-- **EN:** "Sharing is off by default. Alice turns it on herself, for thirty minutes, and Android asks
-  for permission only now. On Bình's phone, Alice's marker shows when it was captured and how
+- **Shot:** `A` taps the location button on the map, the Android permission dialog appears, Alice
+  picks "While using the app". `A` taps Share Location, keeps "Everyone" and 30 min (the default),
+  taps Share; the bar "Sharing your location until HH:mm · Stop" appears. `B` shows Alice's marker
+  (at most 30 s later); zoom on the label with time and accuracy.
+- **EN:** "Sharing is off by default. Android asks for location permission only when Alice uses
+  location, and Alice turns sharing on herself, for thirty minutes. On Bình's phone, Alice's marker shows when it was captured and how
   accurate it is."
-- **VI:** "Chia sẻ vị trí mặc định là tắt. Alice tự bật trong ba mươi phút, và Android chỉ hỏi quyền
-  vào lúc này. Trên máy Bình, điểm của Alice hiển thị thời điểm ghi nhận và độ chính xác."
+- **VI:** "Chia sẻ vị trí mặc định là tắt. Android chỉ hỏi quyền khi Alice dùng vị trí, và Alice tự
+  bật chia sẻ trong ba mươi phút. Trên máy Bình, điểm của Alice hiển thị thời điểm ghi nhận và độ chính xác."
 
 ### 3. Context (1:55–2:45, 50 s)
 
@@ -92,9 +101,19 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 - **VI:** "Khi Alice di chuyển, Bình thấy vị trí cập nhật. Khi cô ấy dừng lại, màn hình Ngữ cảnh cho
   thấy ứng dụng gửi thưa hơn, tối đa chín mươi giây, để tiết kiệm pin. Chín mươi giây vẫn giữ vị trí
   còn mới, vì mới nghĩa là nhận được trong hai phút gần nhất."
-- **Status:** Context screen and adaptive policy are not built and are on the cut list. If cut,
-  show only the moving marker and replace the second and third sentences with "Updates are sent
-  every thirty seconds while the app is open." <!-- PENDING: Context screen W3-T9 and UpdatePolicy W3-T7 (Tuấn Anh), W3-H7 (Huy), not drafted -->
+- **Status:** the Context screen is drafted *(draft: #186 on #164, owner Tuấn Anh)*: Settings →
+  Context shows network (live), permission, the Location setting (live), last fix accuracy and age,
+  battery, Alice's own share state and the latency of her own last sample only, and "Copy log" with
+  no coordinates or names. Its interval row is `FixedUpdatePolicy`: always 30 s, and no code sends on
+  that interval. The share sends **one** fix when it starts *(draft: #189)*, so B's marker does not
+  move and turns `STALE` two minutes later. The adaptive policy and repeated sending are not built.
+  Until they are, use this fallback: `A` on the Context screen only, and replace the whole
+  narration with "The Context screen shows what the app knows right now: the network, the
+  permission, how accurate and how old the last fix is, and how long the server took to receive
+  it." / "Màn hình Ngữ cảnh cho thấy những gì ứng dụng biết lúc này: mạng, quyền truy cập, độ chính
+  xác và độ cũ của vị trí gần nhất, và máy chủ mất bao lâu để nhận nó." Never say "every thirty
+  seconds" or "sends less often".
+  <!-- PENDING: adaptive UpdatePolicy F29 / W3-T7 (Tuấn Anh) and W3-H7 (Huy), research #98-#102, no PR --> <!-- PENDING: repeated location updates W3-H5 (Huy) and foreground service F24, no PR; without them B's marker never moves -->
 
 ### 4. Control (2:45–3:15, 30 s)
 
@@ -105,11 +124,15 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   her location, not even the last one."
 - **VI:** "Alice có thể dừng bất cứ lúc nào. Máy chủ thu hồi phiên chia sẻ, nên Bình không còn đọc
   được vị trí của cô ấy, kể cả vị trí cuối cùng."
+- **Status:** drafted *(draft: #189, owner Huy)*: the Stop bar is on the map for the whole share and
+  calls `POST /v1/shares/{id}/stop`; a network error keeps the bar so Alice can tap again. Needs the
+  stack #164 → #188 → #189 merged.
 
 ### 5. Check-in (3:15–3:45, 30 s)
 
-- **Shot:** `A` picks the place "Trường học" and checks in manually. `B` sees the new event in the
-  timeline.
+- **Shot:** `A` opens Places (map-pin button on Home), taps Check in on the shared place "Trường
+  học"; the result shows `MANUAL` and `VERIFIED` or `UNVERIFIED`. `B` opens the timeline (or the inbox
+  notification) and sees the new event.
 - **EN:** "Without sharing a live location, Alice can still say where she is. She checks in at
   school, and Bình sees it in the timeline."
 - **VI:** "Không cần chia sẻ vị trí liên tục, Alice vẫn có thể báo mình đang ở đâu. Cô ấy check-in
@@ -119,13 +142,16 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   the place, accurate to 50 m and at most 2 minutes old, otherwise `UNVERIFIED`. The client cannot
   set either. A check-in at a `SHARED` place notifies the other members' inbox; a `PRIVATE` place
   notifies nobody, so use a `SHARED` "Trường học". The narration stays true. The Android screens are
-  not drafted: if they are missing on `v1.0.0`, drop the step and give its 30 s to step 8.
-  <!-- PENDING: Saved places screen W3-T3 and Check-in screen W3-T4 (Tuấn Anh), not drafted -->
+  drafted *(draft: #182 on #180, owner Tuấn Anh)*: places are added with typed coordinates (no map
+  picker yet), Check in sends the current fix only if location is already allowed (with no fix the
+  server records `UNVERIFIED`), and the timeline pages newest first. Create the place before
+  recording. If #182 is not merged on `v1.0.0`, drop the step and give its 30 s to step 8.
 
 ### 6. Moments (3:45–4:30, 45 s)
 
-- **Shot:** `A` picks a photo, attaches the place, writes a caption, posts. `B` opens the feed,
-  reacts, comments. `A` sees the comment.
+- **Shot:** `A` picks a photo with the Photo Picker, types the place "Trường học", writes a caption,
+  posts. `B` opens the feed, taps a reaction chip, opens the moment and comments. `A` opens the
+  moment and sees the comment.
 - **EN:** "Alice posts a moment with a photo and a place. The place is optional and never added
   automatically. Bình reacts and comments. Photos are private to the family."
 - **VI:** "Alice đăng một khoảnh khắc có ảnh và địa điểm. Địa điểm là tùy chọn và không bao giờ được
@@ -134,10 +160,12 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   owner Tuấn Anh)*, post with photos and an optional place, feed, edit, soft delete and comments
   *(draft: #176, #177, #178, owner Tuấn Anh)*. "Photos are private to the family" is what the code
   does: `GET /v1/media/{id}` streams a moment's photo only to an active member of its family, with
-  no public URL, and to nobody once the moment is deleted. Reactions are not drafted: if they are
-  missing, drop "reacts and" from the narration. The Android screens are not drafted and the
-  capture and feed screens use mock data: if they are not wired on `v1.0.0`, drop the step and say
-  it is future work. <!-- PENDING: Create Moment W2-H4 (Huy), Feed W2-T7 (Tuấn Anh), comments sheet W3-N8 (Ngọc Anh), reactions #36 (W3-H6, Huy), not drafted -->
+  no public URL, and to nobody once the moment is deleted. Reactions are drafted *(draft: #185 API,
+  owner Huy; #187 reaction bar, owner Ngọc Anh)*: five types, one per member, a second tap on my
+  reaction removes it. The Android screens are drafted *(draft: #180, owners Huy for post, Tuấn Anh
+  for feed, Ngọc Anh for comments)*: 1-10 photos, each re-encoded so EXIF and GPS are dropped, one
+  `requestId` per post so a double tap makes one moment, and the place is a typed label, never the
+  current location. If #180 or #187 is not merged on `v1.0.0`, drop "reacts and" or the whole step.
 
 ### 7. Chat (4:30–5:10, 40 s)
 
@@ -149,17 +177,21 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   thời điểm, gửi bằng một lần chạm, không bao giờ tự cập nhật sau đó."
 - **Status:** chat, realtime refresh and the location bubble exist *(in review: API #122-#150, Android
   #130-#162)*. The snapshot is shown with its capture time and accuracy, and the server never updates
-  it (T09). The button that sends a snapshot from the thread is not built; if it is still missing on
-  `v1.0.0`, show only the text exchange and drop the second sentence of the narration. Photo in chat
+  it (T09). The snapshot button is drafted *(draft: #192 on #167, owner Tuấn Anh)*: the map-pin
+  button in the composer takes one fix, shows a preview (coordinates, accuracy, time) and sends
+  nothing until Send; a preview older than 2 minutes is not sent. B taps the card and the map opens
+  centered on it. If #192 is not merged on `v1.0.0`, show only the text exchange and drop the second
+  sentence of the narration. Photo in chat
   is drafted *(draft: #166 API, #167 Android, owner Văn Bảo; needs media #165, owner Tuấn Anh)*: a
   `PHOTO` message may reference only a photo the sender uploaded to that family, and only members of
   that conversation can download it. It is not part of the ten steps; show it only if all three are
-  merged. <!-- PENDING: snapshot send button W3-T5 (Tuấn Anh), not drafted -->
+  merged.
 
 ### 8. Failure (5:10–6:10, 60 s)
 
-- **Shot:** `A` turns on airplane mode (show the system toggle). `A` Context screen shows "offline".
-  `A` writes a message: it appears as "queued". `B` shows Alice's marker with "Updated 3 minutes ago"
+- **Shot:** `A` turns on airplane mode (show the system toggle). `A` Context screen shows airplane
+  mode. `A` opens the chat: the banner "Offline — showing saved data". `A` writes a message: it shows
+  "Sending…". `B` shows Alice's marker as "Last seen" with "Updated 3 minutes ago"
   instead of a live position (use a jump cut for the wait, with an `OVL` clock). `A` turns the
   network back on: the message is sent once; `B` sees exactly one copy.
 - **EN:** "Now Alice loses the network. Her app keeps working: the message waits in an outbox. Bình
@@ -169,11 +201,14 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   'Alice đang ở đây', mà thấy vị trí cuối cùng đã cũ bao lâu. Khi có mạng lại, tin nhắn được gửi một
   lần. Máy chủ dùng một khóa cho mỗi tin nhắn, nên gửi lại không bao giờ tạo bản trùng."
 - **Status:** the server side is built: a retried message is stored once (T13, *in review: #122*) and
-  the marker turns `STALE` two minutes after the last upload (on `main`). The Room outbox, the
-  "queued" state across app restarts and the Context screen are not built. Without them, show the
-  failed message being retried after the network returns (same key, one copy on B). The stale label
-  needs the share to stay active for more than two minutes after the last upload; plan the jump cut.
-  <!-- PENDING: outbox #39 and offline UI #41 (Huy), Context screen W3-T9 (Tuấn Anh), not drafted -->
+  the marker turns `STALE` two minutes after the last upload (on `main`). The app side is drafted,
+  owner Huy, stacked #167 → #181 → #183 → #184: Room cache *(draft: #181)*, a chat outbox that keeps
+  the message in Room and lets WorkManager send it with the same `clientMessageId` once the network
+  is back, also after the app is killed *(draft: #183)*, and the offline banner and delivery chips
+  *(draft: #184)*. The Context screen's network row is #186. Today the share sends one fix only
+  *(draft: #189)*, so Alice's marker is stale two minutes after she starts sharing whether or not she
+  is offline; the narration stays true, but do not imply that airplane mode caused it. Fallback if
+  the outbox is not merged: show the failed message retried by hand (same key, one copy on B).
 
 ### 9. Permission (6:10–6:45, 35 s)
 
@@ -183,6 +218,11 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   explains how to turn it back on, and chat and moments keep working."
 - **VI:** "Nếu Alice gỡ quyền vị trí, ứng dụng không bị lỗi. Nó ngừng thu thập, hướng dẫn cách bật
   lại, còn trò chuyện và khoảnh khắc vẫn hoạt động."
+- **Status:** drafted *(draft: #191 on #164, owner Huy)*: after a revoke the map cancels its fix,
+  drops the blue dot and shows "Location access was turned off" with a button to the app's settings;
+  granting again brings the dot back without a tap. It does not stop an active share on the server
+  (the share goes `STALE` and ends at expiry), so record this step with no share running.
+  <!-- PENDING: revoke also stops the active share, TODO(#189) in #191 (Huy, W3-H4), no PR -->
 
 ### 10. Security (6:45–7:25, 40 s)
 
@@ -220,8 +260,9 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 - [ ] Both phones run the release APK of `v1.0.0` (the same build as the submission), not a debug build.
 - [ ] The app points at the production server over HTTPS. `/health` answers before you start.
 - [ ] `MIN_SUPPORTED_APP_VERSION` does not block `v1.0.0` (no "update required" screen).
-- [ ] Each feature with a `PENDING` marker above has been checked on `v1.0.0`. Strike or rewrite its step
-      and narration if it is not there.
+- [ ] Each feature marked *(draft: …)* or with a `PENDING` marker above has been checked on
+      `v1.0.0`. Strike or rewrite its step and narration if it is not there.
+      <!-- PENDING: release-day check on v1.0.0 before recording (Huy W5-H2, Tuấn Anh W5-T5) -->
 
 **Accounts and data**
 
