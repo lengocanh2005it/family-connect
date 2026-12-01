@@ -169,7 +169,9 @@ describe("StartShareUseCase", () => {
           commandId: "cmd-invalid-expiry",
         })
       ).rejects.toBeInstanceOf(ValidationError);
-      expect(await shareRepo.findByCommandId("cmd-invalid-expiry")).toBeNull();
+      expect(
+        await shareRepo.findByCommandId(CALLER_ID, "cmd-invalid-expiry")
+      ).toBeNull();
     }
   );
 
@@ -270,12 +272,12 @@ describe("StartShareUseCase", () => {
     // findByCommandId → null on first call, then returns the record after CONFLICT
     let findCalled = 0;
     const racingRepo = new (class extends FakeLocationShareRepository {
-      override findByCommandId(cmd: string) {
+      override findByCommandId(owner: string, cmd: string) {
         if (cmd === "cmd-race" && findCalled++ === 0) {
           // First call: appears not to exist yet
           return Promise.resolve(null);
         }
-        return super.findByCommandId(cmd);
+        return super.findByCommandId(owner, cmd);
       }
     })();
 
@@ -309,7 +311,7 @@ describe("StartShareUseCase", () => {
 
   // ── Security: commandId from another user does not leak ───────────────
 
-  it("throws NotFoundError when the commandId exists but belongs to a different user", async () => {
+  it("creates the caller's own share when another user already used the commandId", async () => {
     // Another user created a share with the same commandId
     const anotherUsersRecord = {
       id: "another-id",
@@ -326,22 +328,25 @@ describe("StartShareUseCase", () => {
     };
     shareRepo._seed(anotherUsersRecord);
 
-    await expect(
-      useCase.execute({
-        callerId: CALLER_ID,
-        familyId: FAMILY_ID,
-        expiresAt: expiresAtIn(30 * 60 * 1_000),
-        commandId: "cmd-collision",
-      })
-    ).rejects.toBeInstanceOf(NotFoundError);
+    // The key is scoped to its owner: the other user can neither block the
+    // caller's command nor have their share returned to the caller.
+    const mine = await useCase.execute({
+      callerId: CALLER_ID,
+      familyId: FAMILY_ID,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
+      commandId: "cmd-collision",
+    });
+
+    expect(mine.id).not.toBe("another-id");
+    expect(mine.ownerUserId).toBe(CALLER_ID);
+    expect(await shareRepo.findById("another-id")).toEqual(anotherUsersRecord);
   });
 
   // ── Security: race-condition where winning insert belongs to another user ──
 
-  it("throws NotFoundError when COMMAND_ID_CONFLICT race resolves to a different user's record", async () => {
-    // Scenario: two different users race the same commandId.
-    // User A wins the INSERT; user B's INSERT fails with COMMAND_ID_CONFLICT.
-    // On re-fetch, B must receive 404, not A's share details.
+  it("throws NotFoundError if a lookup ever returns a different user's record", async () => {
+    // Defence in depth: the repository scopes commandId to its owner, but if a
+    // lookup ever returned another user's share, B must get 404, not A's share.
     const userARecord = {
       id: "user-a-share",
       familyId: FAMILY_ID,
@@ -356,15 +361,10 @@ describe("StartShareUseCase", () => {
       lastSeq: 0,
     };
 
-    let findCalled = 0;
     const racingRepo = new (class extends FakeLocationShareRepository {
-      override findByCommandId(cmd: string) {
-        // First call (pre-create check): appears not to exist yet for user B
-        if (cmd === "cmd-cross-user-race" && findCalled++ === 0) {
-          return Promise.resolve(null);
-        }
-        // Second call (post-CONFLICT re-fetch): returns user A's record
-        return super.findByCommandId(cmd);
+      // A broken lookup that ignores the owner
+      override findByCommandId(_owner: string, cmd: string) {
+        return super.findByCommandId("user-a", cmd);
       }
     })();
 

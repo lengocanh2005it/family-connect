@@ -83,6 +83,10 @@ export class FakeFamilyRepository extends FamilyRepository {
 
 // ── FakeLocationShareRepository ───────────────────────────────────────────
 
+/** commandId is unique per owner, like UNIQUE(owner_user_id, command_id). */
+const commandKey = (ownerUserId: string, commandId: string) =>
+  `${ownerUserId}:${commandId}`;
+
 export class FakeLocationShareRepository extends LocationShareRepository {
   private readonly _byId: Map<string, ShareRecord> = new Map();
   private readonly _byCommandId: Map<string, ShareRecord> = new Map();
@@ -102,8 +106,13 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     this._familyMembers.get(familyId)!.add(userId);
   }
 
-  findByCommandId(commandId: string): Promise<ShareRecord | null> {
-    return Promise.resolve(this._byCommandId.get(commandId) ?? null);
+  findByCommandId(
+    ownerUserId: string,
+    commandId: string
+  ): Promise<ShareRecord | null> {
+    return Promise.resolve(
+      this._byCommandId.get(commandKey(ownerUserId, commandId)) ?? null
+    );
   }
 
   findById(id: string): Promise<ShareRecord | null> {
@@ -123,7 +132,7 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     },
     _tx?: TransactionContext
   ): Promise<ShareRecord> {
-    if (this._byCommandId.has(data.commandId)) {
+    if (this._byCommandId.has(commandKey(data.ownerUserId, data.commandId))) {
       // Simulate the unique-constraint error from the DB
       const err = new Error("COMMAND_ID_CONFLICT");
       return Promise.reject(err);
@@ -142,7 +151,10 @@ export class FakeLocationShareRepository extends LocationShareRepository {
       lastSeq: -1,
     };
     this._byId.set(record.id, record);
-    this._byCommandId.set(record.commandId, record);
+    this._byCommandId.set(
+      commandKey(record.ownerUserId, record.commandId),
+      record
+    );
     return Promise.resolve(record);
   }
 
@@ -160,7 +172,10 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     }
     const updated: ShareRecord = { ...existing, state: "STOPPED", revokedAt };
     this._byId.set(shareId, updated);
-    this._byCommandId.set(existing.commandId, updated);
+    this._byCommandId.set(
+      commandKey(existing.ownerUserId, existing.commandId),
+      updated
+    );
     return Promise.resolve(updated);
   }
 
@@ -215,7 +230,10 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     // Update lastSeq on the share record
     const updatedShare: ShareRecord = { ...share, lastSeq: data.seq };
     this._byId.set(data.shareId, updatedShare);
-    this._byCommandId.set(share.commandId, updatedShare);
+    this._byCommandId.set(
+      commandKey(share.ownerUserId, share.commandId),
+      updatedShare
+    );
 
     return Promise.resolve(sample);
   }
@@ -244,7 +262,10 @@ export class FakeLocationShareRepository extends LocationShareRepository {
   /** Test helper: directly insert a pre-built record (bypass create logic). */
   _seed(record: ShareRecord): void {
     this._byId.set(record.id, record);
-    this._byCommandId.set(record.commandId, record);
+    this._byCommandId.set(
+      commandKey(record.ownerUserId, record.commandId),
+      record
+    );
   }
 
   /** Test helper: directly seed a sample record. */

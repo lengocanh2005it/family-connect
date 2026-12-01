@@ -49,7 +49,8 @@ function isCommandIdConflict(err: unknown): boolean {
   const adapterError = err.meta?.["driverAdapterError"] as
     { cause?: UniqueViolationCause } | undefined;
   return (
-    adapterError?.cause?.constraint?.index === "location_shares_command_id_key"
+    adapterError?.cause?.constraint?.index ===
+    "location_shares_owner_user_id_command_id_key"
   );
 }
 
@@ -143,9 +144,17 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     super();
   }
 
-  async findByCommandId(commandId: string): Promise<ShareRecord | null> {
+  async findByCommandId(
+    ownerUserId: string,
+    commandId: string
+  ): Promise<ShareRecord | null> {
     const raw = await this.prisma.locationShare.findUnique({
-      where: { command_id: commandId },
+      where: {
+        owner_user_id_command_id: {
+          owner_user_id: ownerUserId,
+          command_id: commandId,
+        },
+      },
       select: SHARE_SELECT,
     });
     return raw ? mapRecord(raw) : null;

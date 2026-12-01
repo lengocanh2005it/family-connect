@@ -73,7 +73,10 @@ export class StartShareUseCase {
 
   async execute(cmd: StartShareCommand): Promise<ShareRecord> {
     // ── 1. Idempotency: return existing record if commandId already exists ──
-    const existing = await this.shares.findByCommandId(cmd.commandId);
+    const existing = await this.shares.findByCommandId(
+      cmd.callerId,
+      cmd.commandId
+    );
     if (existing) return this.replay(existing, cmd);
 
     // ── 2. Membership check (throws NotFoundError for outsiders) ───────────
@@ -128,7 +131,10 @@ export class StartShareUseCase {
       // insert belongs to a different user (two users racing the same commandId),
       // return 404 rather than leaking the other user's share.
       if (err instanceof Error && err.message === "COMMAND_ID_CONFLICT") {
-        const raced = await this.shares.findByCommandId(cmd.commandId);
+        const raced = await this.shares.findByCommandId(
+          cmd.callerId,
+          cmd.commandId
+        );
         if (raced) return this.replay(raced, cmd);
       }
       throw err;

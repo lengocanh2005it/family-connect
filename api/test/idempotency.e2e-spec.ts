@@ -159,7 +159,7 @@ describe("Idempotency of location share commands", () => {
       const owner = await signFor(ownerId);
       const commandId = crypto.randomUUID();
       expect((await createShare(owner, commandId)).status).toBe(201);
-      const stored = await prisma.locationShare.findUniqueOrThrow({
+      const stored = await prisma.locationShare.findFirstOrThrow({
         where: { command_id: commandId },
       });
 
@@ -170,7 +170,7 @@ describe("Idempotency of location share commands", () => {
         message: "Command ID was used with a different request",
       });
       expect(
-        await prisma.locationShare.findUniqueOrThrow({
+        await prisma.locationShare.findFirstOrThrow({
           where: { command_id: commandId },
         })
       ).toEqual(stored);
@@ -218,6 +218,35 @@ describe("Idempotency of location share commands", () => {
     ).toBe(1);
   });
 
+  it("does not let another member block the caller's commandId", async () => {
+    await prisma.familyMember.create({
+      data: { family_id: familyId, user_id: outsiderId, role: "MEMBER" },
+    });
+    const [owner, other] = await Promise.all(
+      [ownerId, outsiderId].map(signFor)
+    );
+    const commandId = crypto.randomUUID();
+    // The other member takes the key first (guessed or leaked).
+    expect((await createShare(other, commandId)).status).toBe(201);
+
+    const mine = await createShare(owner, commandId);
+    expect(mine.status).toBe(201);
+    expect(await mine.json()).toMatchObject({ ownerUserId: ownerId });
+    expect(await countShares()).toBe(2);
+  });
+
+  it("answers 400 to an oversized commandId instead of 500", async () => {
+    const owner = await signFor(ownerId);
+
+    const res = await createShare(
+      owner,
+      Array.from({ length: 100 }, () => crypto.randomUUID()).join("")
+    );
+
+    expect(res.status).toBe(400);
+    expect(await countShares()).toBe(0);
+  });
+
   it("stops a share once and answers 204 to every retry", async () => {
     const [owner, outsider] = await Promise.all(
       [ownerId, outsiderId].map(signFor)
@@ -242,12 +271,12 @@ describe("Idempotency of location share commands", () => {
     ]);
     expect(stops.map(({ status }) => status)).toEqual([204, 204]);
     const { revoked_at: revokedAt } =
-      await prisma.locationShare.findUniqueOrThrow({ where: { id } });
+      await prisma.locationShare.findFirstOrThrow({ where: { id } });
     expect(revokedAt).not.toBeNull();
 
     expect((await post(`/shares/${id}/stop`, owner)).status).toBe(204);
     expect(
-      await prisma.locationShare.findUniqueOrThrow({ where: { id } })
+      await prisma.locationShare.findFirstOrThrow({ where: { id } })
     ).toMatchObject({ state: "STOPPED", revoked_at: revokedAt });
   });
 });
