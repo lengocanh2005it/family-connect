@@ -1,0 +1,283 @@
+/**
+ * Unit tests for UpdateShareUseCase (W2-T1).
+ *
+ * Seam: UpdateShareUseCase.execute(cmd) (with in-memory fakes for
+ * Clock, FamilyAccessPolicy, LocationShareRepository, TransactionRunner).
+ */
+
+import {
+  GoneError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
+import {
+  buildFakeAccessPolicy,
+  FakeClock,
+  FakeLocationShareRepository,
+  FakeTransactionRunner,
+} from "./fakes.js";
+import { UpdateShareUseCase } from "./update-share.use-case.js";
+
+const FAMILY_ID = "fam-1";
+const OWNER_ID = "user-owner";
+const MEMBER_A = "user-a";
+const MEMBER_B = "user-b";
+const MEMBER_C = "user-c";
+const OUTSIDER_ID = "user-outsider";
+
+describe("UpdateShareUseCase", () => {
+  let clock: FakeClock;
+  let shares: FakeLocationShareRepository;
+  let transactions: FakeTransactionRunner;
+  let useCase: UpdateShareUseCase;
+
+  beforeEach(() => {
+    clock = new FakeClock(new Date("2026-11-27T10:00:00.000Z"));
+    shares = new FakeLocationShareRepository();
+    transactions = new FakeTransactionRunner();
+
+    const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+    for (const memberId of [OWNER_ID, MEMBER_A, MEMBER_B, MEMBER_C]) {
+      familyRepo.addMember(FAMILY_ID, memberId);
+      shares.addFamilyMember(FAMILY_ID, memberId);
+    }
+
+    useCase = new UpdateShareUseCase(clock, familyAccess, shares, transactions);
+  });
+
+  function seedActiveShare(overrides?: {
+    id?: string;
+    ownerUserId?: string;
+    visibilityMode?: "FAMILY" | "RECIPIENTS";
+    recipients?: string[];
+    state?: "ACTIVE" | "STOPPED" | "EXPIRED";
+    expiresAt?: Date;
+    revokedAt?: Date | null;
+  }) {
+    const id = overrides?.id ?? "share-1";
+    shares._seed({
+      id,
+      familyId: FAMILY_ID,
+      ownerUserId: overrides?.ownerUserId ?? OWNER_ID,
+      state: overrides?.state ?? "ACTIVE",
+      visibilityMode: overrides?.visibilityMode ?? "FAMILY",
+      commandId: `cmd-${id}`,
+      startedAt: new Date("2026-11-27T09:50:00.000Z"),
+      expiresAt: overrides?.expiresAt ?? new Date("2026-11-27T10:30:00.000Z"),
+      revokedAt: overrides?.revokedAt ?? null,
+      recipients: overrides?.recipients ?? [],
+      lastSeq: 1,
+    });
+    return id;
+  }
+
+  it("switches from FAMILY to RECIPIENTS and updates visible recipients", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    const updated = await useCase.execute({
+      callerId: OWNER_ID,
+      shareId,
+      visibilityMode: "RECIPIENTS",
+      recipients: [MEMBER_A, MEMBER_B],
+    });
+
+    expect(updated.visibilityMode).toBe("RECIPIENTS");
+    expect(updated.recipients).toEqual([MEMBER_A, MEMBER_B]);
+
+    const visibleToA = await shares.listFamilySharesForRecipient(
+      FAMILY_ID,
+      MEMBER_A
+    );
+    const visibleToC = await shares.listFamilySharesForRecipient(
+      FAMILY_ID,
+      MEMBER_C
+    );
+    expect(visibleToA).toHaveLength(1);
+    expect(visibleToC).toHaveLength(0);
+  });
+
+  it("switches from RECIPIENTS to FAMILY and clears explicit recipients", async () => {
+    const shareId = seedActiveShare({
+      visibilityMode: "RECIPIENTS",
+      recipients: [MEMBER_A],
+    });
+
+    const updated = await useCase.execute({
+      callerId: OWNER_ID,
+      shareId,
+      visibilityMode: "FAMILY",
+    });
+
+    expect(updated.visibilityMode).toBe("FAMILY");
+    expect(updated.recipients).toEqual([]);
+
+    const visibleToC = await shares.listFamilySharesForRecipient(
+      FAMILY_ID,
+      MEMBER_C
+    );
+    expect(visibleToC).toHaveLength(1);
+  });
+
+  it("adds and removes recipients and revokes access for removed recipient immediately", async () => {
+    const shareId = seedActiveShare({
+      visibilityMode: "RECIPIENTS",
+      recipients: [MEMBER_A, MEMBER_B],
+    });
+
+    const updated = await useCase.execute({
+      callerId: OWNER_ID,
+      shareId,
+      visibilityMode: "RECIPIENTS",
+      recipients: [MEMBER_A, MEMBER_C],
+    });
+
+    expect(updated.recipients).toEqual([MEMBER_A, MEMBER_C]);
+
+    const visibleToA = await shares.listFamilySharesForRecipient(
+      FAMILY_ID,
+      MEMBER_A
+    );
+    const visibleToB = await shares.listFamilySharesForRecipient(
+      FAMILY_ID,
+      MEMBER_B
+    );
+    const visibleToC = await shares.listFamilySharesForRecipient(
+      FAMILY_ID,
+      MEMBER_C
+    );
+    expect(visibleToA).toHaveLength(1);
+    expect(visibleToB).toHaveLength(0);
+    expect(visibleToC).toHaveLength(1);
+  });
+
+  it("updates recipients when visibilityMode is omitted and deduplicates IDs", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    const updated = await useCase.execute({
+      callerId: OWNER_ID,
+      shareId,
+      recipients: [MEMBER_A, MEMBER_A, MEMBER_B],
+    });
+
+    expect(updated.visibilityMode).toBe("RECIPIENTS");
+    expect(updated.recipients).toEqual([MEMBER_A, MEMBER_B]);
+  });
+
+  it("rejects recipientId outside the family with NotFoundError", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "RECIPIENTS",
+        recipients: [MEMBER_A, OUTSIDER_ID],
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("rejects empty recipients for RECIPIENTS mode with ValidationError", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "RECIPIENTS",
+        recipients: [],
+      })
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("rejects switching from FAMILY to RECIPIENTS without recipients", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "RECIPIENTS",
+      })
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("rejects non-empty recipients when visibilityMode is FAMILY", async () => {
+    const shareId = seedActiveShare({
+      visibilityMode: "RECIPIENTS",
+      recipients: [MEMBER_A],
+    });
+
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "FAMILY",
+        recipients: [MEMBER_A],
+      })
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("returns NotFoundError when share does not exist", async () => {
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId: "non-existent",
+        visibilityMode: "FAMILY",
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("returns NotFoundError when another family member (non-owner) calls update", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    await expect(
+      useCase.execute({
+        callerId: MEMBER_A,
+        shareId,
+        visibilityMode: "RECIPIENTS",
+        recipients: [MEMBER_B],
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("returns NotFoundError when an outsider from another family calls update", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    await expect(
+      useCase.execute({
+        callerId: OUTSIDER_ID,
+        shareId,
+        visibilityMode: "FAMILY",
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("throws GoneError when share is revoked/stopped", async () => {
+    const shareId = seedActiveShare({
+      state: "STOPPED",
+      revokedAt: new Date("2026-11-27T09:55:00.000Z"),
+    });
+
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "FAMILY",
+      })
+    ).rejects.toBeInstanceOf(GoneError);
+  });
+
+  it("throws GoneError when share is expired (including now === expiresAt)", async () => {
+    const shareId = seedActiveShare({
+      expiresAt: clock.now(),
+    });
+
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "FAMILY",
+      })
+    ).rejects.toBeInstanceOf(GoneError);
+  });
+});

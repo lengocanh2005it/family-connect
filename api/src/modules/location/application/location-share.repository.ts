@@ -101,6 +101,18 @@ export abstract class LocationShareRepository {
   ): Promise<ShareRecord>;
 
   /**
+   * Atomically update visibilityMode and synchronize location_share_recipients.
+   */
+  abstract updateRecipients(
+    data: {
+      shareId: string;
+      visibilityMode: "FAMILY" | "RECIPIENTS";
+      recipients: string[]; // empty when FAMILY
+    },
+    tx?: TransactionContext
+  ): Promise<ShareRecord>;
+
+  /**
    * List all active family members for the given family.
    * Used to validate that every explicit recipient belongs to the family.
    */
