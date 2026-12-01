@@ -235,6 +235,53 @@ describe("Idempotency of location share commands", () => {
     expect(await countShares()).toBe(2);
   });
 
+  it("answers 400 VALIDATION_FAILED to a client time without a zone", async () => {
+    const owner = await signFor(ownerId);
+    const noZone = expiry.replace("Z", "");
+    const refused = await createShare(owner, crypto.randomUUID(), {
+      expiry: noZone,
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Validation failed",
+    });
+    expect(await countShares()).toBe(0);
+
+    const created = await createShare(owner, crypto.randomUUID());
+    const { id } = (await created.json()) as { id: string };
+    const sample = await fetch(`${url}/v1/shares/${id}/location`, {
+      method: "PUT",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${owner}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sampleId: crypto.randomUUID(),
+        lat: 10.77,
+        lon: 106.7,
+        accuracy: 5,
+        capturedAt: new Date().toISOString().replace("Z", ""),
+        seq: 1,
+      }),
+    });
+    expect(sample.status).toBe(400);
+    expect(await prisma.locationSample.count({ where: { share_id: id } })).toBe(
+      0
+    );
+
+    const { components } = createApiDocument(app);
+    const schemas = components?.schemas as Record<
+      string,
+      { properties: Record<string, { pattern?: string }> }
+    >;
+    expect(schemas.CreateShareDto.properties.expiry.pattern).toBeDefined();
+    expect(
+      schemas.PublishLocationDto.properties.capturedAt.pattern
+    ).toBeDefined();
+  });
+
   it("answers 400 to an oversized commandId instead of 500", async () => {
     const owner = await signFor(ownerId);
 

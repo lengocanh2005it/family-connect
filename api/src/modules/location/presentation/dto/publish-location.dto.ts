@@ -1,6 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
-  IsDateString,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -9,6 +8,11 @@ import {
   Max,
   Min,
 } from "class-validator";
+import {
+  ISO_TIMESTAMP_WITH_ZONE,
+  ISO_TIMESTAMP_WITH_ZONE_RULE,
+  IsIsoTimestampWithZone,
+} from "../../../../shared/iso-timestamp.js";
 
 const MAX_SEQUENCE = 2_147_483_647;
 
@@ -40,10 +44,12 @@ export class PublishLocationDto {
   accuracy!: number;
 
   @ApiProperty({
-    description: "Client capture time (ISO-8601).",
+    description: `Client capture time. ${ISO_TIMESTAMP_WITH_ZONE_RULE}`,
+    format: "date-time",
+    pattern: ISO_TIMESTAMP_WITH_ZONE.source,
     example: "2026-11-24T09:30:00Z",
   })
-  @IsDateString()
+  @IsIsoTimestampWithZone()
   capturedAt!: string;
 
   @ApiProperty({
