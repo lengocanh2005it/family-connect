@@ -66,7 +66,7 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
             approximate -> "Approximate location"
             else -> null
         }
-        vm.updateLocationPermission(precise, approximate)
+        vm.refreshLocationPermission()
         if (precise || approximate) {
             preferences.edit().remove("blocked").apply()
             showDisclosure = false

@@ -18,11 +18,11 @@ import kotlin.coroutines.resumeWithException
 @Singleton
 internal class FusedLocationSource @Inject constructor(
     @ApplicationContext context: Context,
-) {
+) : CurrentLocationSource {
     private val client = LocationServices.getFusedLocationProviderClient(context)
 
     @SuppressLint("MissingPermission")
-    suspend fun currentLocation(precise: Boolean): Location = suspendCancellableCoroutine { continuation ->
+    override suspend fun currentLocation(precise: Boolean): Location = suspendCancellableCoroutine { continuation ->
         val cancellation = CancellationTokenSource()
         continuation.invokeOnCancellation { cancellation.cancel() }
         val request = CurrentLocationRequest.Builder()

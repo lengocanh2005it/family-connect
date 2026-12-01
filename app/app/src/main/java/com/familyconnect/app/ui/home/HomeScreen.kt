@@ -64,6 +64,7 @@ internal fun HomeScreen(
     val location by vm.location.collectAsStateWithLifecycle()
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
     val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
+    val recovery by vm.recovery.collectAsStateWithLifecycle()
     val isLocating = locationStatus == "Getting location…"
     val canShare = isLocationEnabled && location != null
     val familyState by familyVm.state.collectAsStateWithLifecycle()
@@ -199,6 +200,7 @@ internal fun HomeScreen(
                     }
                 }
             }
+            recovery?.let { LocationRecoveryBanner(it, Modifier.padding(top = AppSpacing.small)) }
             val retry = mapRetry
             if (retry != null) {
                 MapFallbackPanel(
