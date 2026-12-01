@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.Freshness
@@ -69,6 +70,11 @@ internal fun HomeScreen(
     val members = (familyState as? FamilyMapUiState.Content)?.members.orEmpty()
     val selectedMember = members.firstOrNull { it.userId == selectedUserId }
     val liveCount = members.count { it.freshness == Freshness.FRESH }
+    // Poll the server's freshness only while the map is on screen (started), not in the background.
+    LifecycleStartEffect(familyVm) {
+        familyVm.startAutoRefresh()
+        onStopOrDispose { familyVm.stopAutoRefresh() }
+    }
     var showFamily by rememberSaveable { mutableStateOf(false) }
     var mapRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
     var measuringUserId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -220,7 +226,10 @@ internal fun HomeScreen(
                         canRecenter = location != null,
                         onRecenter = vm::recenterOnMe,
                         liveCount = liveCount,
-                        onFamily = { showFamily = true },
+                        onFamily = {
+                            showFamily = true
+                            familyVm.refresh()
+                        },
                         onFeed = onFeed,
                         onMessages = onMessages,
                         onCamera = onCamera,

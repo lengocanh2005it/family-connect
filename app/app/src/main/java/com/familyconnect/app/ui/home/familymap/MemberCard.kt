@@ -39,7 +39,6 @@ import com.composables.icons.lucide.MessageCircle
 import com.composables.icons.lucide.RulerDimensionLine
 import com.composables.icons.lucide.X
 import com.familyconnect.app.model.MemberPin
-import com.familyconnect.app.repository.familymaprepository.FamilyMapRepositoryImpl
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -83,7 +82,7 @@ internal fun MemberCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = pin.displayName,
+                        text = pin.label,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -240,7 +239,7 @@ private fun MemberCardPreview() {
             modifier = Modifier.verticalScroll(rememberScrollState()).padding(AppSpacing.regular),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
         ) {
-            FamilyMapRepositoryImpl.SAMPLE_MEMBERS.forEach { MemberCard(it) }
+            PreviewMembers.forEach { MemberCard(it) }
         }
     }
 }

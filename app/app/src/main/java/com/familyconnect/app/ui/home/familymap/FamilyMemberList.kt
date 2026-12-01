@@ -25,7 +25,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
-import com.familyconnect.app.repository.familymaprepository.FamilyMapRepositoryImpl
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -86,7 +85,7 @@ private fun MemberRow(
         AppAvatar(pin.displayName, dimmed.size(RowLeadingSize))
         Column(dimmed.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = pin.displayName,
+                text = pin.label,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -151,8 +150,8 @@ internal fun EmptyFamily() {
 private fun FamilyMemberListPreview() {
     FamilyConnectTheme {
         FamilyMemberList(
-            members = FamilyMapRepositoryImpl.SAMPLE_MEMBERS,
-            selectedUserId = FamilyMapRepositoryImpl.SAMPLE_MEMBERS.first().userId,
+            members = PreviewMembers,
+            selectedUserId = PreviewMembers.first().userId,
             onSelect = {},
             modifier = Modifier.padding(vertical = AppSpacing.regular),
         )
