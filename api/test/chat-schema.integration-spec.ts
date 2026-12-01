@@ -65,6 +65,17 @@ describe("Chat schema constraints", () => {
     }
   });
 
+  it("rejects a group row without a group key", async () => {
+    // A NULL group key would make the CHECK evaluate to NULL (which passes)
+    // and the nullable unique index allows many NULLs, so a family could get
+    // a second group conversation.
+    await expect(
+      prisma.conversation.create({
+        data: { family_id: familyId, type: "GROUP" },
+      })
+    ).rejects.toThrow(/conversations_type_keys_check/);
+  });
+
   it("keeps one direct conversation per pair within a family", async () => {
     const direct = {
       family_id: familyId,
