@@ -21,6 +21,15 @@ class AuthFieldRulesTest {
         assertEquals(AuthFieldError.DisplayNameInvalid, AuthFieldRules.displayNameError("a\uD800b"))
     }
 
+    @Test fun displayNameCountsUnicodeCodePointsLikeTheServer() {
+        // 60 emoji are 120 UTF-16 units but 60 code points, which the server accepts.
+        val emoji = "😀"
+        assertEquals(null, AuthFieldRules.displayNameError(emoji.repeat(60)))
+        assertEquals(AuthFieldError.DisplayNameTooLong, AuthFieldRules.displayNameError(emoji.repeat(61)))
+        // A lone surrogate is still invalid, whatever the length.
+        assertEquals(AuthFieldError.DisplayNameInvalid, AuthFieldRules.displayNameError("\uDE00"))
+    }
+
     @Test fun passwordCountsUnicodeCodePointsAndKeepsSpaces() {
         assertEquals(AuthFieldError.PasswordTooShort, AuthFieldRules.passwordError("x".repeat(14)))
         assertEquals(null, AuthFieldRules.passwordError("x".repeat(15)))

@@ -35,10 +35,13 @@ internal object AuthFieldRules {
         else -> null
     }
 
-    /** The server trims the display name, then requires 1–60 UTF-16 units with no NUL or lone surrogate. */
+    /**
+     * The server trims the display name, then requires 1–60 characters with no NUL or lone surrogate.
+     * Its `@Length` counts a surrogate pair once, so count Unicode code points, not UTF-16 units.
+     */
     fun displayNameError(trimmed: String): AuthFieldError? = when {
         trimmed.isEmpty() -> AuthFieldError.DisplayNameRequired
-        trimmed.length > DISPLAY_NAME_MAX -> AuthFieldError.DisplayNameTooLong
+        trimmed.codePointCount(0, trimmed.length) > DISPLAY_NAME_MAX -> AuthFieldError.DisplayNameTooLong
         '\u0000' in trimmed || trimmed.hasLoneSurrogate() -> AuthFieldError.DisplayNameInvalid
         else -> null
     }

@@ -52,7 +52,7 @@ class RealtimeClientTest {
     }
 
     @Test fun sendsBearerHeaderAndEmitsReadyThenHints() = runBlocking {
-        val hint = """{"event":"hint","data":{"type":"notification.created","notificationId":"n1",""" +
+        val hint = """{"event":"hint","data":{"v":1,"type":"notification.created","notificationId":"n1",""" +
             """"occurredAt":"2026-12-02T08:30:00.000Z","text":"never"}}"""
         server.enqueue(upgrade { it.send("""{"event":"ready"}"""); it.send("""{"event":"later"}"""); it.send(hint) })
 

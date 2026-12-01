@@ -48,7 +48,7 @@ sealed interface RealtimeFrame {
 
     data class HintFrame(val hint: Hint) : RealtimeFrame
 
-    /** Unknown event or hint type, or a malformed frame. Ignored for forward compatibility. */
+    /** Unknown event, hint type or hint version (`data.v`), or a malformed frame. Ignored for forward compatibility. */
     data object Ignored : RealtimeFrame
 }
 
@@ -70,7 +70,12 @@ object RealtimeFrameParser {
         RealtimeFrame.Ignored
     }
 
+    /** The hint payload version this app reads (`data.v`); other versions are ignored. */
+    const val HINT_VERSION = 1
+
     private fun JsonObject.toHint(): Hint? {
+        val version = this["v"] as? JsonPrimitive
+        if (version == null || version.isString || version.content != HINT_VERSION.toString()) return null
         val at = string("occurredAt")?.let(Instant::parse) ?: return null
         return when (string("type")) {
             "message.created" -> Hint.MessageCreated(
