@@ -46,6 +46,12 @@ interface Ids {
   mediaId: string;
   /** A SHARED saved place of Family A's Owner. */
   placeId: string;
+  /** An open Family Invite Family A's Owner created. */
+  inviteId: string;
+  /** A moment Family A's Owner posted (with its own photo, not `mediaId`). */
+  momentId: string;
+  /** A comment Family A's Owner wrote on `momentId`. */
+  commentId: string;
 }
 
 interface ClientRequest {
@@ -72,6 +78,10 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/notifications": { exempt: "The caller's own inbox." },
   "GET /v1/notifications/unread-count": { exempt: "The caller's own inbox." },
   "POST /v1/notifications/read-all": { exempt: "The caller's own inbox." },
+  "POST /v1/invites/claim": {
+    exempt:
+      "No Family id: holding the token is the grant. Unknown, used, expired and revoked tokens share one 410 (invite-claim.e2e-spec.ts).",
+  },
   "GET /v1/notifications/changes": {
     exempt:
       "The caller's own inbox; the cursor is bound to the caller (another user's gives 400).",
@@ -87,6 +97,11 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/invites`,
       body: {},
+    }),
+  },
+  "DELETE /v1/families/:id/invites/:inviteId": {
+    request: ({ familyId, inviteId }) => ({
+      path: `/v1/families/${familyId}/invites/${inviteId}`,
     }),
   },
   "GET /v1/families/:id/members/changes": {
@@ -183,6 +198,56 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/media/:id": {
     request: ({ mediaId }) => ({ path: `/v1/media/${mediaId}` }),
   },
+  "POST /v1/families/:id/moments": {
+    request: ({ familyId, mediaId }) => ({
+      path: `/v1/families/${familyId}/moments`,
+      body: { requestId: crypto.randomUUID(), mediaIds: [mediaId] },
+    }),
+  },
+  "GET /v1/families/:id/moments": {
+    request: ({ familyId }) => ({ path: `/v1/families/${familyId}/moments` }),
+  },
+  "GET /v1/moments/:id": {
+    request: ({ momentId }) => ({ path: `/v1/moments/${momentId}` }),
+  },
+  "PATCH /v1/moments/:id": {
+    request: ({ momentId }) => ({
+      path: `/v1/moments/${momentId}`,
+      body: { caption: "Edited caption" },
+    }),
+  },
+  "DELETE /v1/moments/:id": {
+    request: ({ momentId }) => ({ path: `/v1/moments/${momentId}` }),
+  },
+  "GET /v1/moments/:id/comments": {
+    request: ({ momentId }) => ({ path: `/v1/moments/${momentId}/comments` }),
+  },
+  "POST /v1/moments/:id/comments": {
+    request: ({ momentId }) => ({
+      path: `/v1/moments/${momentId}/comments`,
+      body: { requestId: crypto.randomUUID(), body: "Synthetic comment" },
+    }),
+  },
+  "PATCH /v1/moments/:id/comments/:commentId": {
+    request: ({ momentId, commentId }) => ({
+      path: `/v1/moments/${momentId}/comments/${commentId}`,
+      body: { body: "Edited comment" },
+    }),
+  },
+  "DELETE /v1/moments/:id/comments/:commentId": {
+    request: ({ momentId, commentId }) => ({
+      path: `/v1/moments/${momentId}/comments/${commentId}`,
+    }),
+  },
+  "PUT /v1/moments/:id/reaction": {
+    request: ({ momentId }) => ({
+      path: `/v1/moments/${momentId}/reaction`,
+      body: { type: "LOVE" },
+    }),
+  },
+  "DELETE /v1/moments/:id/reaction": {
+    request: ({ momentId }) => ({ path: `/v1/moments/${momentId}/reaction` }),
+  },
   "POST /v1/families/:id/places": {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/places`,
@@ -254,6 +319,9 @@ function guessedIds(): Ids {
     notificationId: crypto.randomUUID(),
     mediaId: crypto.randomUUID(),
     placeId: crypto.randomUUID(),
+    inviteId: crypto.randomUUID(),
+    momentId: crypto.randomUUID(),
+    commentId: crypto.randomUUID(),
   };
 }
 
@@ -290,7 +358,8 @@ describe("Route security table (T12)", () => {
 
   /**
    * Family A with an Owner holding an active share, a group chat, an inbox
-   * row and a shared place, and a second Member; Family B outside it.
+   * row, a shared place, an open invite and a moment with a comment, and a
+   * second Member; Family B outside it.
    */
   async function arrangeFamilyA() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
@@ -335,6 +404,7 @@ describe("Route security table (T12)", () => {
     const memberToken = await loginAs(api.url, owner);
     const uploaded = await uploadPhoto(api.url, memberToken, family.id);
     const { id: mediaId } = (await uploaded.json()) as { id: string };
+    const content = await arrangeContent(memberToken, family.id);
     return {
       ids: {
         familyId: family.id,
@@ -344,10 +414,37 @@ describe("Route security table (T12)", () => {
         notificationId: notification.id,
         mediaId,
         placeId: place.id,
+        ...content,
       } satisfies Ids,
       memberToken,
       outsiderToken: await loginAs(api.url, outsider),
     };
+  }
+
+  /** An invite, a moment and a comment, made through the API by the Owner. */
+  async function arrangeContent(token: string, familyId: string) {
+    const post = (path: string, body: unknown) =>
+      fetch(`${api.url}/v1${path}`, {
+        method: "POST",
+        headers: {
+          ...clientHeaders,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }).then((res) => res.json() as Promise<{ id: string }>);
+    const photo = await uploadPhoto(api.url, token, familyId);
+    const { id: photoId } = (await photo.json()) as { id: string };
+    const { id: inviteId } = await post(`/families/${familyId}/invites`, {});
+    const { id: momentId } = await post(`/families/${familyId}/moments`, {
+      requestId: crypto.randomUUID(),
+      mediaIds: [photoId],
+    });
+    const { id: commentId } = await post(`/moments/${momentId}/comments`, {
+      requestId: crypto.randomUUID(),
+      body: "Synthetic comment",
+    });
+    return { inviteId, momentId, commentId };
   }
 
   function send(route: string, token: string, { path, body }: ClientRequest) {
