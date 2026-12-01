@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -19,6 +21,7 @@ import {
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiHeader,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -33,6 +36,7 @@ import { SyncQueryDto, toSyncPageDto } from "../../../shared/sync.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { CreateFamilyInviteUseCase } from "../application/create-family-invite.use-case.js";
 import { GetFamilyUseCase } from "../application/get-family.use-case.js";
+import { RevokeFamilyInviteUseCase } from "../application/revoke-family-invite.use-case.js";
 import {
   CreateFamilyUseCase,
   ListFamilyMembersUseCase,
@@ -94,7 +98,8 @@ export class FamilyController {
     private readonly listFamilies: ListMyFamiliesUseCase,
     private readonly listMembers: ListFamilyMembersUseCase,
     private readonly createInvite: CreateFamilyInviteUseCase,
-    private readonly syncMembers: SyncFamilyMembersUseCase
+    private readonly syncMembers: SyncFamilyMembersUseCase,
+    private readonly revokeInvite: RevokeFamilyInviteUseCase
   ) {}
 
   @Post()
@@ -158,12 +163,40 @@ export class FamilyController {
     ) {
       throw new BadRequestException();
     }
-    const { token, expiresAt } = await this.createInvite.execute(
+    const { id, token, expiresAt } = await this.createInvite.execute(
       request.userId,
       familyId,
       body?.ttl
     );
-    return { token, expiresAt: expiresAt.toISOString() };
+    return { id, token, expiresAt: expiresAt.toISOString() };
+  }
+
+  @Delete(":id/invites/:inviteId")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Revoke a Family Invite as the active Family Owner",
+    description:
+      "The invite can no longer be claimed. Revoking an invite that is already used, expired or revoked also returns 204.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiParam({
+    name: "inviteId",
+    description: "Family Invite ID",
+    format: "uuid",
+  })
+  @ApiNoContentResponse({ description: "Revoked." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    example: { code: "FORBIDDEN", message: "Family Owner required" },
+  })
+  @ApiNotFoundResponse(notFound)
+  async revoke(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Param("inviteId", ParseUUIDPipe) inviteId: string,
+    @Req() request: AuthenticatedRequest
+  ): Promise<void> {
+    await this.revokeInvite.execute(request.userId, familyId, inviteId);
   }
 
   @Get()

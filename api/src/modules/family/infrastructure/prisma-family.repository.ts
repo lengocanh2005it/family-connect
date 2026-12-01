@@ -4,6 +4,7 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import type { SyncPosition } from "../../../shared/sync-cursor.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type {
+  ClaimableInvite,
   FamilyInviteRepository,
   NewFamilyInvite,
 } from "../application/family-invite.repository.js";
@@ -61,15 +62,104 @@ export class PrismaFamilyRepository
   async insertInvite(
     context: TransactionContext,
     invite: NewFamilyInvite
-  ): Promise<void> {
+  ): Promise<string> {
     const tx = context as unknown as Prisma.TransactionClient;
-    await tx.familyInvite.create({
+    const { id } = await tx.familyInvite.create({
       data: {
         family_id: invite.familyId,
         created_by: invite.profileId,
         token_hash: invite.tokenHash,
         expires_at: invite.expiresAt,
       },
+      select: { id: true },
+    });
+    return id;
+  }
+
+  async revokeInvite(
+    context: TransactionContext,
+    familyId: string,
+    inviteId: string,
+    revokedAt: Date
+  ): Promise<boolean> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    // The row lock orders this against a claim of the same invite.
+    const { count } = await tx.familyInvite.updateMany({
+      where: {
+        id: inviteId,
+        family_id: familyId,
+        used_at: null,
+        revoked_at: null,
+      },
+      data: { revoked_at: revokedAt },
+    });
+    if (count === 1) return true;
+    const existing = await tx.familyInvite.count({
+      where: { id: inviteId, family_id: familyId },
+    });
+    return existing === 1;
+  }
+
+  async lockInviteByHash(
+    context: TransactionContext,
+    tokenHash: string
+  ): Promise<ClaimableInvite | null> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    // FOR UPDATE queues concurrent claims (and revocation) of the same token.
+    const [row] = await tx.$queryRaw<
+      {
+        id: string;
+        family_id: string;
+        name: string;
+        expires_at: Date;
+        used_at: Date | null;
+        revoked_at: Date | null;
+      }[]
+    >`
+      SELECT i.id, i.family_id, f.name, i.expires_at, i.used_at, i.revoked_at
+      FROM family_invites AS i
+      JOIN families AS f ON f.id = i.family_id
+      WHERE i.token_hash = ${tokenHash}
+      FOR UPDATE OF i FOR KEY SHARE OF f
+    `;
+    return row
+      ? {
+          id: row.id,
+          family: { id: row.family_id, name: row.name },
+          expiresAt: row.expires_at,
+          usedAt: row.used_at,
+          revokedAt: row.revoked_at,
+        }
+      : null;
+  }
+
+  async joinAsMember(
+    context: TransactionContext,
+    familyId: string,
+    profileId: string,
+    joinedAt: Date
+  ): Promise<boolean> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    // A removed member rejoins as MEMBER. An active row is left untouched.
+    const changed = await tx.$executeRaw`
+      INSERT INTO family_members (family_id, user_id, role, status, joined_at)
+      VALUES (${familyId}::uuid, ${profileId}::uuid, 'MEMBER', 'ACTIVE', ${joinedAt})
+      ON CONFLICT (family_id, user_id) DO UPDATE
+        SET role = 'MEMBER', status = 'ACTIVE', joined_at = EXCLUDED.joined_at
+        WHERE family_members.status = 'INACTIVE'
+    `;
+    return changed === 1;
+  }
+
+  async markInviteUsed(
+    context: TransactionContext,
+    inviteId: string,
+    usedAt: Date
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyInvite.update({
+      where: { id: inviteId },
+      data: { used_at: usedAt },
     });
   }
 

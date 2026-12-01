@@ -16,6 +16,12 @@ export class CreateFamilyInviteDto {
 
 export class FamilyInviteDto {
   @ApiProperty({
+    format: "uuid",
+    description: "Family Invite ID, used to revoke it.",
+  })
+  id!: string;
+
+  @ApiProperty({
     description: "Single-use Family Invite Token, returned only on creation.",
     pattern: "^[0-9A-HJKMNP-TV-Z]{16}$",
   })
@@ -23,4 +29,16 @@ export class FamilyInviteDto {
 
   @ApiProperty({ type: String, format: "date-time" })
   expiresAt!: string;
+}
+
+export class ClaimFamilyInviteDto {
+  @ApiProperty({
+    type: String,
+    description:
+      "Family Invite Token from the QR or typed by hand. Case, hyphens and spaces are ignored; O reads as 0 and I or L as 1.",
+    example: "0123-4567-89AB-CDEF",
+    maxLength: 64,
+  })
+  @Allow()
+  token!: unknown;
 }
