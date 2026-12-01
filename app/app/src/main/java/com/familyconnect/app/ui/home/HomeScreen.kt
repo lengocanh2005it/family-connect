@@ -28,7 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.GeoPoint
+import com.familyconnect.app.core.location.LocationRecovery
 import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -68,6 +71,14 @@ internal fun HomeScreen(
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
     val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
     val recovery by vm.recovery.collectAsStateWithLifecycle()
+    val sharingStopped by vm.sharingStopped.collectAsStateWithLifecycle()
+    val toast = LocalAppToastState.current
+    LaunchedEffect(sharingStopped) {
+        val reason = sharingStopped ?: return@LaunchedEffect
+        val cause = if (reason == LocationRecovery.PERMISSION_REVOKED) "location permission was turned off" else "Location was turned off"
+        toast.show("Sharing stopped because $cause. Share again when it is back on.", type = AppToastType.Warning)
+        vm.sharingStoppedShown()
+    }
     val isLocating = locationStatus == "Getting location…"
     val canShare = isLocationEnabled && location != null
     val familyState by familyVm.state.collectAsStateWithLifecycle()
