@@ -141,6 +141,19 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     return raw ? mapRecord(raw) : null;
   }
 
+  async findByIdForUpdate(
+    id: string,
+    tx: TransactionContext
+  ): Promise<ShareRecord | null> {
+    const client = asTx(tx, this.prisma);
+    await client.$queryRaw`SELECT id FROM location_shares WHERE id = ${id}::uuid FOR UPDATE`;
+    const raw = await client.locationShare.findUnique({
+      where: { id },
+      select: SHARE_SELECT,
+    });
+    return raw ? mapRecord(raw) : null;
+  }
+
   async create(
     data: {
       id: string;
@@ -226,7 +239,7 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     data: {
       shareId: string;
       visibilityMode: "FAMILY" | "RECIPIENTS";
-      recipients: string[];
+      recipients?: string[];
     },
     tx?: TransactionContext
   ): Promise<ShareRecord> {
@@ -241,7 +254,7 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       await client.locationShareRecipient.deleteMany({
         where: { share_id: data.shareId },
       });
-    } else {
+    } else if (data.recipients !== undefined) {
       await client.locationShareRecipient.deleteMany({
         where: {
           share_id: data.shareId,

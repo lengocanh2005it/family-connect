@@ -280,4 +280,74 @@ describe("UpdateShareUseCase", () => {
       })
     ).rejects.toBeInstanceOf(GoneError);
   });
+
+  it("preserves concurrent recipient removal when visibilityMode is RECIPIENTS and recipients is omitted", async () => {
+    const shareId = seedActiveShare({
+      visibilityMode: "RECIPIENTS",
+      recipients: [MEMBER_A, MEMBER_B],
+    });
+
+    const originalFindByIdForUpdate = shares.findByIdForUpdate.bind(shares);
+    shares.findByIdForUpdate = async (id, tx) => {
+      // Simulate a concurrent update removing MEMBER_B before this write acquires the lock.
+      await shares.updateRecipients({
+        shareId: id,
+        visibilityMode: "RECIPIENTS",
+        recipients: [MEMBER_A],
+      });
+      return originalFindByIdForUpdate(id, tx);
+    };
+
+    const updated = await useCase.execute({
+      callerId: OWNER_ID,
+      shareId,
+      visibilityMode: "RECIPIENTS",
+    });
+
+    expect(updated.recipients).toEqual([MEMBER_A]);
+    expect(
+      await shares.listFamilySharesForRecipient(FAMILY_ID, MEMBER_B)
+    ).toHaveLength(0);
+  });
+
+  it("throws GoneError if share is stopped before acquiring write lock", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    const originalFindByIdForUpdate = shares.findByIdForUpdate.bind(shares);
+    shares.findByIdForUpdate = async (id, tx) => {
+      await shares.stop(id, clock.now());
+      return originalFindByIdForUpdate(id, tx);
+    };
+
+    await expect(
+      useCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "RECIPIENTS",
+        recipients: [MEMBER_A],
+      })
+    ).rejects.toBeInstanceOf(GoneError);
+  });
+
+  it("returns NotFoundError when share owner's family membership is inactive", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+
+    const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+    familyRepo.addMember(FAMILY_ID, MEMBER_A);
+    // OWNER_ID is not an active member of FAMILY_ID
+    const inactiveOwnerUseCase = new UpdateShareUseCase(
+      clock,
+      familyAccess,
+      shares,
+      transactions
+    );
+
+    await expect(
+      inactiveOwnerUseCase.execute({
+        callerId: OWNER_ID,
+        shareId,
+        visibilityMode: "FAMILY",
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
 });

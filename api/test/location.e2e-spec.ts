@@ -331,4 +331,69 @@ describe("Location Shares API with PostgreSQL (W2-T1)", () => {
     });
     expect(goneRes.status).toBe(410);
   });
+
+  it("preserves recipient revocation across concurrent PATCH updates when recipients is omitted", async () => {
+    const tokenA = await signFor(fixture.memberAId);
+    const tokenB = await signFor(fixture.memberBId);
+    const tokenC = await signFor(fixture.memberCId);
+
+    const share = await startShare(tokenA, [
+      fixture.memberBId,
+      fixture.memberCId,
+    ]);
+
+    const [revokeRes, keepModeRes] = await Promise.all([
+      patchShare(tokenA, share.id, {
+        visibilityMode: "RECIPIENTS",
+        recipients: [fixture.memberCId],
+      }),
+      patchShare(tokenA, share.id, {
+        visibilityMode: "RECIPIENTS",
+      }),
+    ]);
+
+    expect(revokeRes.status).toBe(200);
+    expect(keepModeRes.status).toBe(200);
+
+    const afterB = await getFamilyLocations(tokenB);
+    expect(afterB.members.map((m) => m.userId)).not.toContain(
+      fixture.memberAId
+    );
+
+    const afterC = await getFamilyLocations(tokenC);
+    expect(afterC.members.map((m) => m.userId)).toContain(fixture.memberAId);
+  });
+
+  it("returns 400 VALIDATION_FAILED when recipients is null", async () => {
+    const tokenA = await signFor(fixture.memberAId);
+    const share = await startShare(tokenA, [fixture.memberBId]);
+
+    const res = await patchShare(tokenA, share.id, {
+      visibilityMode: "RECIPIENTS",
+      recipients: null,
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code: string };
+    expect(body.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("returns 404 when share owner's family membership is inactive", async () => {
+    const tokenA = await signFor(fixture.memberAId);
+    const share = await startShare(tokenA);
+
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberAId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
+
+    const res = await patchShare(tokenA, share.id, {
+      visibilityMode: "FAMILY",
+    });
+    expect(res.status).toBe(404);
+  });
 });

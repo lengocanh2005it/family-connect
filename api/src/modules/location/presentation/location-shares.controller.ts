@@ -116,7 +116,7 @@ export class LocationSharesController {
   })
   @ApiResponse({
     status: 400,
-    description: "VALIDATION_ERROR.",
+    description: "VALIDATION_FAILED – invalid share ID or update payload.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
@@ -126,12 +126,13 @@ export class LocationSharesController {
   })
   @ApiResponse({
     status: 404,
-    description: "SHARE_NOT_FOUND.",
+    description:
+      "NOT_FOUND – share, caller membership, or recipient not found.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
     status: 410,
-    description: "SHARE_EXPIRED.",
+    description: "GONE – share has been revoked or has expired.",
     type: ErrorResponseDto,
   })
   async updateShare(

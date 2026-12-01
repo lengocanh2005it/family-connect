@@ -67,6 +67,74 @@ export class UpdateShareUseCase {
     );
 
     // ── 3. Session state via domain object ─────────────────────────────────
+    this.assertActiveShare(share);
+
+    // ── 4. Resolve target visibilityMode & validate explicit recipients ────
+    if (cmd.visibilityMode === undefined && cmd.recipients === undefined) {
+      return share;
+    }
+
+    const targetMode: VisibilityMode = cmd.visibilityMode ?? "RECIPIENTS";
+    let resolvedRecipients: string[] | undefined;
+
+    if (targetMode === "FAMILY") {
+      if (cmd.recipients && cmd.recipients.length > 0) {
+        throw new ValidationError(
+          "recipients must be empty or omitted when visibilityMode is FAMILY"
+        );
+      }
+      resolvedRecipients = [];
+    } else if (cmd.recipients !== undefined) {
+      if (!Array.isArray(cmd.recipients) || cmd.recipients.length === 0) {
+        throw new ValidationError(
+          "recipients must not be empty when visibilityMode is RECIPIENTS"
+        );
+      }
+
+      const members = await this.shares.listActiveFamilyMembers(share.familyId);
+      const memberSet = new Set(members.map((m) => m.userId));
+      const unknownRecipients = cmd.recipients.filter((r) => !memberSet.has(r));
+      if (unknownRecipients.length > 0) {
+        throw new NotFoundError(
+          `Recipients not in family: ${unknownRecipients.join(", ")}`
+        );
+      }
+
+      resolvedRecipients = [...new Set(cmd.recipients)];
+    }
+
+    // ── 5. Lock share row, recheck lifecycle & persist atomically ──────────
+    return this.transactions.run(async (tx) => {
+      const locked = await this.shares.findByIdForUpdate(share.id, tx);
+      if (!locked || locked.ownerUserId !== cmd.callerId) {
+        throw new NotFoundError("Not found");
+      }
+
+      this.assertActiveShare(locked);
+
+      if (targetMode === "RECIPIENTS" && resolvedRecipients === undefined) {
+        if (
+          locked.visibilityMode !== "RECIPIENTS" ||
+          locked.recipients.length === 0
+        ) {
+          throw new ValidationError(
+            "recipients must be provided when visibilityMode is RECIPIENTS"
+          );
+        }
+      }
+
+      return this.shares.updateRecipients(
+        {
+          shareId: locked.id,
+          visibilityMode: targetMode,
+          recipients: resolvedRecipients,
+        },
+        tx
+      );
+    });
+  }
+
+  private assertActiveShare(share: ShareRecord): void {
     const now = this.clock.now();
     const session = new ShareSession({
       id: share.id as ShareSessionId,
@@ -82,68 +150,5 @@ export class UpdateShareUseCase {
     if (session.isExpired(now) || share.state === "EXPIRED") {
       throw new GoneError("Share has expired");
     }
-
-    // ── 4. Resolve target visibilityMode & recipients ──────────────────────
-    if (cmd.visibilityMode === undefined && cmd.recipients === undefined) {
-      return share;
-    }
-
-    const targetMode: VisibilityMode = cmd.visibilityMode ?? "RECIPIENTS";
-    let resolvedRecipients: string[];
-
-    if (targetMode === "FAMILY") {
-      if (cmd.recipients && cmd.recipients.length > 0) {
-        throw new ValidationError(
-          "recipients must be empty or omitted when visibilityMode is FAMILY"
-        );
-      }
-      resolvedRecipients = [];
-    } else {
-      if (cmd.recipients === undefined) {
-        if (
-          share.visibilityMode === "RECIPIENTS" &&
-          share.recipients.length > 0
-        ) {
-          resolvedRecipients = share.recipients;
-        } else {
-          throw new ValidationError(
-            "recipients must be provided when visibilityMode is RECIPIENTS"
-          );
-        }
-      } else {
-        if (cmd.recipients.length === 0) {
-          throw new ValidationError(
-            "recipients must not be empty when visibilityMode is RECIPIENTS"
-          );
-        }
-
-        const members = await this.shares.listActiveFamilyMembers(
-          share.familyId
-        );
-        const memberSet = new Set(members.map((m) => m.userId));
-        const unknownRecipients = cmd.recipients.filter(
-          (r) => !memberSet.has(r)
-        );
-        if (unknownRecipients.length > 0) {
-          throw new NotFoundError(
-            `Recipients not in family: ${unknownRecipients.join(", ")}`
-          );
-        }
-
-        resolvedRecipients = [...new Set(cmd.recipients)];
-      }
-    }
-
-    // ── 5. Atomic persistence inside TransactionRunner ─────────────────────
-    return this.transactions.run((tx) =>
-      this.shares.updateRecipients(
-        {
-          shareId: share.id,
-          visibilityMode: targetMode,
-          recipients: resolvedRecipients,
-        },
-        tx
-      )
-    );
   }
 }

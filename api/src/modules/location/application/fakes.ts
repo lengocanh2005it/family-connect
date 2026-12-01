@@ -110,6 +110,13 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     return Promise.resolve(this._byId.get(id) ?? null);
   }
 
+  findByIdForUpdate(
+    id: string,
+    _tx: TransactionContext
+  ): Promise<ShareRecord | null> {
+    return this.findById(id);
+  }
+
   create(
     data: {
       id: string;
@@ -168,7 +175,7 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     data: {
       shareId: string;
       visibilityMode: "FAMILY" | "RECIPIENTS";
-      recipients: string[];
+      recipients?: string[];
     },
     _tx?: TransactionContext
   ): Promise<ShareRecord> {
@@ -179,7 +186,12 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     const updated: ShareRecord = {
       ...existing,
       visibilityMode: data.visibilityMode,
-      recipients: data.visibilityMode === "FAMILY" ? [] : [...data.recipients],
+      recipients:
+        data.visibilityMode === "FAMILY"
+          ? []
+          : data.recipients !== undefined
+            ? [...data.recipients]
+            : [...existing.recipients],
     };
     this._byId.set(data.shareId, updated);
     this._byCommandId.set(existing.commandId, updated);
