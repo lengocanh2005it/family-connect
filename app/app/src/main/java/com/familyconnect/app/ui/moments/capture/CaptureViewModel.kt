@@ -8,6 +8,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentPlaceDto
+import com.familyconnect.app.dto.UpdateMomentRequest
 import com.familyconnect.app.repository.momentsrepository.MomentsOutbox
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.repository.momentsrepository.QueuedPhoto
@@ -33,7 +34,16 @@ internal sealed interface PostStatus {
 
     /** Offline: saved in the outbox, posted with the same requestId once online (#41). */
     data object Queued : PostStatus
+
+    /** Edit mode (F12, W3-N9): the moment is being loaded. */
+    data object Loading : PostStatus
+
+    /** Edit mode: the moment could not be loaded or may not be edited. [canRetry] offers Try again. */
+    data class Unavailable(val message: String, val canRetry: Boolean) : PostStatus
 }
+
+/** The moment being edited. [originalPlace] keeps its coordinates when the label is unchanged. */
+internal data class EditTarget(val momentId: String, val originalPlace: MomentPlaceDto?)
 
 internal data class CaptureUiState(
     val photos: List<DraftPhoto> = emptyList(),
@@ -42,8 +52,10 @@ internal data class CaptureUiState(
     val placeLabel: String = "",
     val status: PostStatus = PostStatus.Editing,
     val notice: String? = null,
+    /** Set when this screen edits an existing moment instead of creating one. Photos cannot change then. */
+    val editing: EditTarget? = null,
 ) {
-    val canPost get() = photos.isNotEmpty() && (status == PostStatus.Editing || status is PostStatus.Failed) &&
+    val canPost get() = (photos.isNotEmpty() || editing != null) && (status == PostStatus.Editing || status is PostStatus.Failed) &&
         caption.trim().length <= MAX_CAPTION && placeLabel.trim().length <= MAX_PLACE
 
     companion object {
@@ -65,10 +77,80 @@ internal class CaptureViewModel @Inject constructor(
     private val drafts: Drafts,
     private val outbox: MomentsOutbox,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(CaptureUiState())
+    private val editId: String? = savedState.get<String>(MOMENT_ID)
+    private val _state = MutableStateFlow(
+        if (editId == null) CaptureUiState() else CaptureUiState(status = PostStatus.Loading, editing = EditTarget(editId, null)),
+    )
     val state = _state.asStateFlow()
 
-    init { keepCaptionDraft() }
+    init {
+        // An edit starts from the saved moment, never from the new-moment caption draft.
+        if (editId == null) keepCaptionDraft() else loadForEdit(editId)
+    }
+
+    /**
+     * W3-N9: fills the form from the moment. Only its author may edit; the server checks again (403).
+     * After process death the typed text is lost and the moment is loaded again.
+     */
+    private fun loadForEdit(momentId: String) {
+        _state.update { it.copy(status = PostStatus.Loading) }
+        viewModelScope.launch {
+            val moment = when (val loaded = repository.moment(momentId)) {
+                is ApiResult.Failure -> return@launch unavailable(loaded.error)
+                is ApiResult.Success -> loaded.value
+            }
+            val me = when (val context = repository.context(moment.familyId)) {
+                is ApiResult.Failure -> return@launch unavailable(context.error)
+                is ApiResult.Success -> context.value?.myUserId
+            }
+            if (me == null || moment.authorId != me) {
+                return@launch _state.update { it.copy(status = PostStatus.Unavailable("Only the author can edit this moment.", canRetry = false)) }
+            }
+            _state.update {
+                it.copy(
+                    caption = moment.caption.orEmpty(),
+                    placeLabel = moment.place?.label.orEmpty(),
+                    editing = EditTarget(momentId, moment.place),
+                    status = PostStatus.Editing,
+                )
+            }
+        }
+    }
+
+    /** Try again after the moment could not be loaded for editing. */
+    fun retryLoad() {
+        val id = editId ?: return
+        if ((_state.value.status as? PostStatus.Unavailable)?.canRetry == true) loadForEdit(id)
+    }
+
+    private fun unavailable(error: ApiError) = _state.update {
+        val gone = error is ApiError.Unexpected && error.status == 404
+        it.copy(
+            status = if (gone) {
+                PostStatus.Unavailable("This moment was deleted or is not available.", canRetry = false)
+            } else {
+                PostStatus.Unavailable(if (error == ApiError.Network) "No connection. Try again." else "Couldn't load the moment. Try again.", canRetry = true)
+            },
+        )
+    }
+
+    /** Saves caption and place with `PATCH /v1/moments/{id}`. Not queued offline: the author retries. */
+    private fun save(target: EditTarget) {
+        _state.update { it.copy(status = PostStatus.Posting) }
+        viewModelScope.launch {
+            val draft = _state.value
+            val label = draft.placeLabel.trim()
+            val place = when {
+                label.isEmpty() -> null
+                label == target.originalPlace?.label -> target.originalPlace
+                else -> MomentPlaceDto(label, null, null)
+            }
+            when (val saved = repository.editMoment(target.momentId, UpdateMomentRequest(draft.caption.trim().ifEmpty { null }, place))) {
+                is ApiResult.Success -> _state.update { it.copy(status = PostStatus.Posted) }
+                is ApiResult.Failure -> fail(saved.error, saved.error.saveMessage())
+            }
+        }
+    }
 
     /**
      * F21 (W3-H2): the caption is saved to Room as it is typed and restored after the app is killed.
@@ -113,6 +195,7 @@ internal class CaptureViewModel @Inject constructor(
     /** Post, or retry after a failure with the same requestId and without re-uploading. */
     fun post() {
         if (!_state.value.canPost) return
+        _state.value.editing?.let { return save(it) }
         _state.update { it.copy(status = PostStatus.Posting) }
         viewModelScope.launch {
             val familyId = savedState.get<String>(FAMILY_ID) ?: when (val context = repository.context()) {
@@ -166,8 +249,19 @@ internal class CaptureViewModel @Inject constructor(
 
     companion object {
         const val FAMILY_ID = "familyId"
+
+        /** Set to edit that moment instead of creating one (W3-N9). */
+        const val MOMENT_ID = "momentId"
         private const val REQUEST_ID = "requestId"
     }
+}
+
+private fun ApiError.saveMessage(): String = when {
+    this == ApiError.Network -> "Not saved: no connection. Tap Save to retry."
+    this is ApiError.Unexpected && status == 403 -> "Only the author can edit this moment."
+    this is ApiError.Unexpected && status == 404 -> "This moment was deleted or is not available."
+    this is ApiError.Validation -> "Check the caption and place."
+    else -> "Not saved. Tap Save to retry."
 }
 
 private fun ApiError?.postMessage(): String = when {

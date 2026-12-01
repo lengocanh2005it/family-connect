@@ -10,12 +10,14 @@ import com.familyconnect.app.dto.MomentResponse
 import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.dto.UpdateCommentRequest
+import com.familyconnect.app.dto.UpdateMomentRequest
 
 /** The moments, comments and reactions routes (F11–F14). Photos go through the media routes of `ChatApi`. */
 interface MomentsApi {
     suspend fun createMoment(familyId: String, request: CreateMomentRequest): ApiResult<MomentResponse>
     suspend fun feed(familyId: String, cursor: String?, limit: Int?): ApiResult<MomentFeedPage>
     suspend fun moment(momentId: String): ApiResult<MomentResponse>
+    suspend fun editMoment(momentId: String, request: UpdateMomentRequest): ApiResult<MomentResponse>
     suspend fun deleteMoment(momentId: String): ApiResult<Unit>
     suspend fun comments(momentId: String, cursor: String?, limit: Int?): ApiResult<CommentPage>
     suspend fun addComment(momentId: String, request: CreateCommentRequest): ApiResult<CommentResponse>

@@ -8,6 +8,7 @@ import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
 import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
+import com.familyconnect.app.dto.UpdateMomentRequest
 import com.familyconnect.app.repository.FamilyContext
 import java.time.Instant
 
@@ -41,6 +42,9 @@ interface MomentsRepository {
     /** Idempotent by `request.requestId`: a retry returns the first moment. */
     suspend fun create(familyId: String, request: CreateMomentRequest): ApiResult<MomentResponse>
     suspend fun moment(momentId: String): ApiResult<MomentResponse>
+
+    /** Author only (403 for another member). Changes caption and place; the saved copy is updated. */
+    suspend fun editMoment(momentId: String, request: UpdateMomentRequest): ApiResult<MomentResponse>
     suspend fun deleteMoment(momentId: String): ApiResult<Unit>
 
     /** One page of comments, oldest first. Pass the previous page's `nextCursor` for newer ones. */

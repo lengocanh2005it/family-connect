@@ -7,6 +7,7 @@ import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.UpdateMomentRequest
 import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.repository.FamilyContext
@@ -38,6 +39,8 @@ internal class FakeMomentsRepository : MomentsRepository {
 
     var momentResult: ApiResult<MomentResponse> = ApiResult.Success(com.familyconnect.app.testing.moment("m1"))
     var deleteMomentResult: ApiResult<Unit> = ApiResult.Success(Unit)
+    var editMomentResult: ApiResult<MomentResponse>? = null
+    val edits = mutableListOf<Pair<String, UpdateMomentRequest>>()
     val commentPages = mutableMapOf<String?, ApiResult<CommentPage>>(null to ApiResult.Success(CommentPage(emptyList(), null)))
     var addCommentResult: (String, String) -> ApiResult<CommentResponse> = { requestId, body -> ApiResult.Success(comment("c-$requestId", body = body)) }
     val addedRequestIds = mutableListOf<String>()
@@ -66,6 +69,10 @@ internal class FakeMomentsRepository : MomentsRepository {
     override suspend fun create(familyId: String, request: CreateMomentRequest) = createResult(request).also { creates += request }
     override suspend fun moment(momentId: String) = momentResult
     override suspend fun deleteMoment(momentId: String) = deleteMomentResult
+    override suspend fun editMoment(momentId: String, request: UpdateMomentRequest): ApiResult<MomentResponse> {
+        edits += momentId to request
+        return editMomentResult ?: momentResult
+    }
     override suspend fun comments(momentId: String, cursor: String?) = commentPages.getValue(cursor)
     override suspend fun addComment(momentId: String, requestId: String, body: String) =
         addCommentResult(requestId, body).also { result ->
