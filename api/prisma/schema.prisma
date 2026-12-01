@@ -26,7 +26,8 @@ model Profile {
   auth_sessions             AuthSession[]
   family_members            FamilyMember[]
   family_create_requests    FamilyCreateRequest[]
-  family_invites            FamilyInvite[]
+  family_invites            FamilyInvite[]           @relation("FamilyInvitesIssued")
+  claimed_family_invites    FamilyInvite[]           @relation("FamilyInvitesClaimed")
   location_shares           LocationShare[]
   location_share_recipients LocationShareRecipient[]
   @@map("profiles")
@@ -101,10 +102,12 @@ model FamilyInvite {
   expires_at DateTime  @db.Timestamptz(6)
   used_at    DateTime? @db.Timestamptz(6)
   revoked_at DateTime? @db.Timestamptz(6)
-  created_by String    @db.Uuid
+  created_by String?   @db.Uuid
+  claimed_by String?   @db.Uuid
   created_at DateTime  @default(now()) @db.Timestamptz(6)
   family     Family    @relation(fields: [family_id], references: [id], onDelete: Cascade)
-  creator    Profile   @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  creator    Profile?  @relation("FamilyInvitesIssued", fields: [created_by], references: [id], onDelete: SetNull)
+  claimant   Profile?  @relation("FamilyInvitesClaimed", fields: [claimed_by], references: [id], onDelete: SetNull)
   @@index([family_id])
   @@map("family_invites")
 }
