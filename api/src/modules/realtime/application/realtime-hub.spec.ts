@@ -90,6 +90,7 @@ describe("RealtimeHub", () => {
       {
         event: "hint",
         data: {
+          v: 1,
           type: "moment.created",
           familyId: FAMILY,
           momentId: ID,

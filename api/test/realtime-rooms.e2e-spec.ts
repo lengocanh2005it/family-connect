@@ -162,6 +162,7 @@ describe("Realtime rooms", () => {
     expect(await socket.next()).toEqual({
       event: "hint",
       data: {
+        v: 1,
         type: "moment.created",
         familyId,
         momentId: hint.momentId,
