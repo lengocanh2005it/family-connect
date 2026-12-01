@@ -98,6 +98,8 @@ internal class HomeViewModel @Inject constructor(
         when (access) {
             is LocationAccess.Stop -> {
                 // T04: collect nothing until the cause is fixed. The app keeps running.
+                // TODO(#189): once share start/stop (#189) merges, also call its stop path here when a share is
+                // active, so a revoked permission ends sharing on the server too (never resumed automatically).
                 pausedByRecovery = true
                 cancelLocationRequest()
                 _isLocationEnabled.value = false

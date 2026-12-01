@@ -32,6 +32,7 @@ internal sealed interface LocationAccess {
 
 /**
  * Pure decision, shared by the map and (later) the sharing session loop so both react the same way.
+ * TODO(#189): the share flow from #189 should call this and use its stop path on [LocationAccess.Stop].
  * [wantedPrecise] is whether the user had precise location when they turned location on.
  * Permission problems come first, then the Location setting, then the network.
  */
