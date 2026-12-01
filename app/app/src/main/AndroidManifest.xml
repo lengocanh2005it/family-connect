@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- F24 (disabled): needed by ShareForegroundService on Android 14+. Install-time permissions, no prompt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <application
         android:name=".FamilyConnectApp"
@@ -30,6 +33,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- TODO(F24): disabled until the spec covers the notification and permission UX. -->
+        <service
+            android:name=".core.location.ShareForegroundService"
+            android:enabled="false"
+            android:exported="false"
+            android:foregroundServiceType="location" />
     </application>
 
 </manifest>
