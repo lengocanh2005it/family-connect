@@ -78,8 +78,12 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
                 }
                 // T11: the server is the truth. Keep the local share only while the server still runs it.
                 local != null && server.any { it.id == local.id } -> {
+                    if (inMemory == null) {
+                        // A new process carries on from the saved seq; adopt() keeps it for the same share.
+                        nextSeq = readNextSeq()
+                        active.value = local
+                    }
                     adopt(server.first { it.id == local.id })
-                    if (inMemory == null) nextSeq = readNextSeq()
                 }
                 else -> {
                     if (local != null) forget()
@@ -114,6 +118,8 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
         active.value = share
         try {
             store.write(share)
+            // write() starts a fresh record, so put the seq back: it must survive process death.
+            store.writeNextSeq(nextSeq)
         } catch (_: IOException) {
             // Still shown in memory; the next restore asks the server again.
         }
