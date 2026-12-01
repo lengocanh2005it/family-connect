@@ -10,26 +10,28 @@ A step marked **(needs #N)** depends on a feature that was not on `main` when th
 
 ### Status of the needed issues (1 Dec 2026)
 
-Checked against `main`, the open pull requests and the issue tracker. *In review* means the code exists in an open PR with green CI (all of Văn Bảo's PRs also pass together on the integration branch #161); it is usable on the day of the run only once merged and deployed. `<!-- PENDING: … -->` marks what was not built. Re-check this table the day before each run.
+Checked against `main`, the open pull requests and the issue tracker. *In review* means the code exists in an open PR with green CI (all of Văn Bảo's PRs also pass together on the integration branch #161). *Draft* means the code exists in a draft PR that its owner may still change or close. Either one is usable on the day of the run only once merged and deployed. `<!-- PENDING: … -->` names what is not drafted yet and who owns it. Re-check this table the day before each run.
 
-| Issue | Feature | Status on 1 Dec | Used by |
-|---|---|---|---|
-| #16 | Register in the app | In review (#119) | T01 |
-| #18 | Create a family in the app | Screen on `main`; not wired to the API <!-- PENDING: #18 wiring --> | T01, Flow A |
-| #19 | QR invite and join | Invite creation API on `main`; claim and scan not built <!-- PENDING: #19 --> | T01, Flow A |
-| #21 | Start and stop sharing from the app | API on `main`; the share screen uses local data <!-- PENDING: #21 wiring --> | T02, T03, T11, T15, Flow B |
-| #22 | Map reads `/locations` | API on `main`; the map reads local sample data <!-- PENDING: #22 wiring --> | T02, T14, Flow B, Flow E |
-| #23 | Choose recipients | API on `main` (`recipients`); app not built <!-- PENDING: #23 app --> | T02 step 5 |
-| #27 | Group chat | API in review (#78-#123, #142); app in review (#130-#143) | T04, T06, T09, T13, Flow D |
-| #28 | Realtime hints | API in review (#120-#128, #142); app in review (#135-#137, #143) | Flow A step 1 (optional) |
-| #30 | Remove a member | Not built <!-- PENDING: #30 --> | T10, Flow D step 2 |
-| #32-#36 | Photo storage, moments, feed, comments, reactions | Not built <!-- PENDING: #32-#36 --> | T04 step 4, T08, Flow C |
-| #38-#41 | Room cache, outbox, drafts, offline UI | Not built <!-- PENDING: #38-#41 --> | T05, T06, Flow B step 4, Flow D |
-| #42 | Location in chat | API in review (#150); app shows the bubble (#162); the send button and map preview (W3-T5) are not built <!-- PENDING: W3-T5 --> | T09 |
-| #44, #45 | Saved places, check-in | Not built <!-- PENDING: #44, #45 --> | T07 |
-| #50 | Permission revoke recovery | Not built <!-- PENDING: #50 --> | T04 |
-| — | Demo seed (`seed:demo`, [demo-seed.md](demo-seed.md)) | In review (#153); it creates accounts, families and a share, not chat or notifications | Section 1.2 |
-| — | Server-side share expiry | On `main` (#97) | T15, Flow E |
+| Issue | Feature | Status on 1 Dec | Runnable once the drafts merge | Used by |
+|---|---|---|---|---|
+| #16 | Register in the app | In review (#119) | — | T01 |
+| #18 | Create a family in the app | Screen on `main`; not wired to the API <!-- PENDING: create-family screen wired to POST /v1/families (#18, Ngọc Anh), not drafted --> | Until it is wired, create the family from the laptop (`POST /v1/families`) | T01, Flow A |
+| #19 | QR invite and join | Invite creation API on `main`. Claim `POST /v1/invites/claim` and Owner revoke: draft #168 → #169 → #170 (Ngọc Anh). Join by typed code: draft #172 (Ngọc Anh). QR scan not drafted <!-- PENDING: QR scan with play-services-code-scanner (W2-N3, Ngọc Anh), not drafted --> | T01 steps 4–6 and Flow A steps 2–3 by **typing** the code (#168 + #169 + #172); revoke check from the laptop (#170) | T01, Flow A |
+| #21 | Start and stop sharing from the app | API on `main`; the share screen uses local data <!-- PENDING: share screen wired to POST /v1/shares and stop (#21, W2-H2, Huy), not drafted --> | Until it is wired, start and stop shares from the laptop (`POST /v1/shares`, `POST /v1/shares/:id/stop`) | T02, T03, T11, T15, Flow B |
+| #22 | Map reads `/locations` | Draft #164 (Huy): reads `GET /v1/families/{id}/locations` every 30 s while visible and when the Family sheet opens; badge from the server's `freshness`; `accuracyLow` from the server; no pull-to-refresh | Phone B's side of T02 step 3, T03 step 2, T14 step 2, T15 steps 4–5 and Flow E steps 1–3 (#164) | T02, T14, Flow B, Flow E |
+| #23 | Choose recipients | API on `main` (`recipients`); app not built <!-- PENDING: recipient picker W2-H3 (#23, Huy), not drafted --> | — | T02 step 5 |
+| #27 | Group chat | API in review (#78-#123, #142); app in review (#130-#143) | — | T04, T06, T09, T13, Flow D |
+| #28 | Realtime hints | API in review (#120-#128, #142); app in review (#135-#137, #143) | — | Flow A step 1 (optional) |
+| #30 | Remove a member | API: leave, transfer ownership and remove member with revocation in one transaction, draft #171 (Ngọc Anh, stacked on #166). App screen not drafted <!-- PENDING: Android remove-member screen (#30, Ngọc Anh), not drafted --> | T10 steps 1–2 from the laptop (`DELETE /v1/families/:id/members/:userId`, #171) | T10, Flow D step 2 |
+| #32-#36 | Photo storage, moments, feed, comments, reactions | API: media draft #165; post, feed, edit, delete and comments draft #176 → #177 → #178 (all Tuấn Anh). Reactions not drafted. Screens not drafted <!-- PENDING: Create Moment W2-H4 (Huy), Feed W2-T7 (Tuấn Anh), comments sheet W3-N8 (Ngọc Anh), reactions #36 (W3-H6, Huy), not drafted --> | T08 step 4 (outsider and no-token checks) from the laptop (#165 + #176 + #177) | T04 step 4, T08, Flow C |
+| #38-#41 | Room cache, outbox, drafts, offline UI | Not built <!-- PENDING: Room cache #38, outbox #39, drafts #40, offline UI #41 (Huy), not drafted --> | — | T05, T06, Flow B step 4, Flow D |
+| #42 | Location in chat | API in review (#150); app shows the bubble (#162); the send button and map preview (W3-T5) are not built <!-- PENDING: snapshot send button and map preview W3-T5 (Tuấn Anh), not drafted -->. Photo in chat: draft #166 (API) and #167 (app), Văn Bảo, need #165 | T09 with the laptop fallback below | T09 |
+| #44, #45 | Saved places, check-in | API: places draft #173, check-in draft #174, timeline draft #175 (Tuấn Anh, stacked on #142). Screens not drafted <!-- PENDING: Saved places W3-T3 and Check-in W3-T4 screens (Tuấn Anh), not drafted --> | T07 from the laptop (#173 + #174 + #175), see the fallback in T07 | T07 |
+| #50 | Permission revoke recovery | Not built <!-- PENDING: permission revoke recovery #50 (W3-H4, Huy), not drafted --> | — | T04 |
+| — | Demo seed (`seed:demo`, [demo-seed.md](demo-seed.md)) | In review (#153); it creates accounts, families and a share, not chat or notifications | — | Section 1.2 |
+| — | Server-side share expiry | On `main` (#97) | — | T15, Flow E |
+
+A step run from the laptop instead of the phone counts as `pass` only for its server-side check; write "API only, screen not built" in Notes.
 
 ## 1. Preparation (about 20 minutes)
 
@@ -107,21 +109,24 @@ To avoid redoing setup, run: T12 → T13 → Flow A/T01 → T02 → T14 → T03 
 
 Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or device is missing. Name the issue.
 
+"Refresh the map" on phone B means: open the Family sheet, or wait up to 30 seconds. The map in draft #164 polls every 30 s while it is visible and has no pull-to-refresh gesture.
+
 ---
 
 ## 2. Tests T01–T15
 
 ### T01: Owner A creates a family, B joins through the QR
 
-**Needs:** #18 (create family in the app), #19 (QR invite and join), #16 (register in the app).
+**Needs:** #18 (create family in the app), #19 (claim: draft #168–#170; join by typed code: draft #172; QR scan not drafted), #16 (register in the app). Until QR scan exists, do steps 4–6 by typing the code on New connection → Join with a code; the app accepts lowercase, spaces and hyphens.
 **Start:** phone A signed in as Owner A. Phone B signed out.
 
 1. Phone B: register a new account `t01-<ddmm>@demo.familyconnect.test`. → Signed in, no family yet.
 2. Phone A: Create Family, name it `T01 Family`. → The family shows Owner A as OWNER. Screenshot `s2_A`.
 3. Phone A: open the invite QR for `T01 Family`. → QR and expiry time shown. Screenshot `s3_A`.
-4. Phone B: scan the QR and join. → Phone B shows `T01 Family`. Phone A's member list shows the new account after a refresh. Screenshots `s4_A`, `s4_B`.
-5. Phone B: scan the same QR again (replay). → Error asking for a new code. No second membership in phone A's list. Screenshot `s5_B`.
-6. Expired code: create an invite, wait until it expires (or use one from an earlier day), then join with it on phone B. → Error, no new membership. Screenshot `s6_B`.
+4. Phone B: scan the QR (or type the code) and join. → Toast "You're in T01 Family", then the map. Phone A's member list shows the new account after a refresh. Screenshots `s4_A`, `s4_B`.
+5. Replay: phone B uses the same code again. → Succeeds as "already a member" (`200`), and phone A's list still has one membership for it. Then sign phone B in as Member A2 and use the same code. → "This code is invalid or has expired. Ask the family owner for a new one." (`410 INVITE_UNAVAILABLE`), no new member. Screenshot `s5_B`.
+6. Expired code: create an invite, wait until it expires (or use one from an earlier day), then join with it on phone B. → The same "invalid or has expired" message, no new membership. Screenshot `s6_B`.
+7. Revoked code (laptop, needs #170): create an invite as Owner A, note its `id`, then `call $OWNER -X DELETE $API/v1/families/$FAMILY_A/invites/<id>`. → `HTTP 204`. Claim it: `call $MEMBER -X POST $API/v1/invites/claim -H 'content-type: application/json' -d '{"token":"<code>"}'` → `HTTP 410`. Save as `T01_api.txt`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -148,7 +153,7 @@ Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or devi
 **Start:** after T02 (phone A is sharing with the family).
 
 1. Phone A: tap Stop Sharing. → Sharing shown as off at once. Screenshot `s1_A`.
-2. Phone B: refresh the map. → Owner A shows "not sharing", with no live marker. Screenshot `s2_B`.
+2. Phone B: open the Family sheet (or wait up to 30 s; #164 has no pull-to-refresh). → Owner A shows "Sharing off", with no marker. Screenshot `s2_B`.
 3. Server check: `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → Owner A has no position, or is missing from `members`. Save as `T03_api.txt`.
 
 | Result | Evidence | Issue |
@@ -200,8 +205,20 @@ Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or devi
 
 ### T07: A checks in manually
 
-**Needs:** #44 (saved places), #45 (check-in).
-**Start:** phone A has a saved place "Demo School" at a public spot.
+**Needs:** #44 (saved places, draft #173), #45 (check-in, draft #174; timeline, draft #175); the screens (W3-T3, W3-T4) are not drafted.
+**Start:** phone A has a SHARED saved place "Demo School" at a public spot. A check-in at a PRIVATE place is visible to its creator only and notifies nobody.
+
+**Laptop fallback while the screens are missing** (counts for the server side only):
+
+```bash
+PLACE=$(call $OWNER -X POST $API/v1/families/$FAMILY_A/places -H 'content-type: application/json' \
+  -d "{\"requestId\":\"$(uuidgen)\",\"name\":\"Demo School\",\"lat\":10.7769,\"lon\":106.7009,\"visibility\":\"SHARED\"}" | head -1 | jq -r .id)
+call $OWNER -X POST $API/v1/families/$FAMILY_A/checkins -H 'content-type: application/json' \
+  -d "{\"requestId\":\"$(uuidgen)\",\"placeId\":\"$PLACE\",\"type\":\"IN\"}"   # → 201, source MANUAL, verification UNVERIFIED (no fix sent)
+call $MEMBER "$API/v1/families/$FAMILY_A/checkins?limit=5"                     # → the IN event with placeName, MANUAL, UNVERIFIED
+```
+
+The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the place, accurate to 50 m or better and at most 2 minutes old. A second `IN` at the same place gets `409 ALREADY_CHECKED_IN`; `OUT` without an open `IN` gets `409 NOT_CHECKED_IN`. Save as `T07_api.txt`.
 
 1. Phone A: Check in at "Demo School". → Confirmation. Screenshot `s1_A`.
 2. Phone B: open the timeline. → The event shows `MANUAL` and `UNVERIFIED` (or verified if phone A was within the place radius with a good fix). Screenshot `s2_B`.
@@ -218,7 +235,7 @@ Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or devi
 1. Phone A: new moment, a test photo, caption `T08`, attach the place "Demo Park". Post. → The post is in the feed. Screenshot `s1_A`.
 2. Phone B: open the feed. → The same photo, caption and place. Comment `T08 comment`. Screenshot `s2_B`.
 3. Phone A: open the post. → The comment from Member A is shown. Screenshot `s3_A`.
-4. Outsider: run `call $OUTSIDER "$API/v1/families/$FAMILY_A/moments"` (use the path in Swagger). → `HTTP 404`. Opening the photo URL without a token → `401` or `404`. Save as `T08_api.txt`.
+4. Outsider: run `call $OUTSIDER "$API/v1/families/$FAMILY_A/moments"` and `call $OUTSIDER $API/v1/media/<mediaId of the T08 photo>`. → `HTTP 404` each, with the same body as for a random id. The same photo with no token: `curl -s -o /dev/null -w '%{http_code}\n' $API/v1/media/<mediaId>` → `401`. Save as `T08_api.txt`. (Routes from drafts #165, #176, #177; there is no public photo URL.)
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -238,11 +255,11 @@ Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or devi
 
 ### T10: B is removed from the family
 
-**Needs:** #30 (remove a member). Run this last, or re-run the seed afterwards.
+**Needs:** #30 (remove member API: draft #171; the app screen is not drafted). Run this last, or re-run the seed afterwards. Until the screen exists, do step 1 from the laptop: `call $OWNER -X DELETE $API/v1/families/$FAMILY_A/members/<Member A userId>` → `HTTP 204`.
 **Start:** phone B signed in as Member A, the map and chat have loaded once.
 
 1. Phone A: Family → members → remove Member A. → Member A is gone from the list. Screenshot `s1_A`.
-2. Laptop: `call $MEMBER $API/v1/families/$FAMILY_A/members` and `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → Both return `HTTP 404`. Save as `T10_api.txt`.
+2. Laptop: `call $MEMBER $API/v1/families/$FAMILY_A/members` and `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → Both return `HTTP 404`. If Member A was sharing, `call $OWNER $API/v1/families/$FAMILY_A/locations` no longer shows a position for them (their share is `STOPPED` in the same transaction, #171). Save as `T10_api.txt`.
 3. Phone B: pull to refresh, or reopen the app. → Family A's map, chat and feed are gone or show "no longer a member". Cached locations are cleared. Screenshot `s3_B`.
 
 | Result | Evidence | Issue |
@@ -301,7 +318,7 @@ Save as `T13_api.txt`.
 
 1. Laptop: publish a 500 m sample on the seeded share (`SHARE` from the seed output):
    `call $OWNER -X PUT $API/v1/shares/$SHARE/location -H 'content-type: application/json' -d "{\"sampleId\":\"t14-$(date +%s)\",\"seq\":100,\"lat\":10.7746,\"lon\":106.6925,\"accuracy\":500,\"capturedAt\":\"$(date -u +%FT%TZ)\"}"`. → `HTTP 204`.
-2. Phone B: refresh the map. → Owner A is shown as approximate (a wide circle or an "approximate" label), with no "arrived" or "is here" text. Screenshot `s2_B`.
+2. Phone B: open the Family sheet or wait up to 30 s. → Owner A is shown with "Low accuracy" (from the server's `accuracyLow`, #164), with no "arrived" or "is here" text. Screenshot `s2_B`.
 3. Optional on device: phone A indoors, location set to approximate only, shares. → Same result.
 
 | Result | Evidence | Issue |
@@ -334,8 +351,8 @@ Each flow reuses test steps above, so run it right after those tests and list on
 **Needs:** #18, #19.
 
 1. T01 steps 1–4 (QR join). Phone B is in the family. Phone A sees the new member, after a refresh or a realtime hint (#28).
-2. Join by typing the code instead of scanning. Use a fresh invite and phone B with another new account. → Joined. Screenshot `FA_s2_B`.
-3. T01 steps 5–6 (replay and expiry). → "Request a new code", and no duplicate member.
+2. Join by typing the code instead of scanning (New connection → Join with a code, draft #172). Use a fresh invite and phone B with another new account. → Joined. Screenshot `FA_s2_B`.
+3. T01 steps 5–6 (replay and expiry). → The same member's replay succeeds with no duplicate member; another account and an expired code get "invalid or has expired".
 
 | Result | Evidence | Issue |
 |---|---|---|
