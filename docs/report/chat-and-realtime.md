@@ -121,7 +121,7 @@ The token is checked before the upgrade, so no socket ever opens for a bad token
 
 ### 4.4 Activity inbox
 
-Other modules write inbox rows through `NotificationPort`. One SQL statement selects recipients from active family members other than the actor, so a caller cannot notify an outsider by mistake. Group messages use `ON CONFLICT DO UPDATE count = count + 1`, so five messages give one row "5 new messages"; opening the chat releases the key and the next message starts a new row. Other events use `ON CONFLICT DO NOTHING`, so a replayed event leaves one row.
+Other modules write inbox rows through `NotificationPort`. One SQL statement selects recipients from active family members other than the actor, so a caller cannot notify an outsider by mistake. Group messages use `ON CONFLICT DO UPDATE count = count + 1`, so five messages give one row "5 new messages"; opening the chat releases the key and the next message starts a new row. Other events use `ON CONFLICT DO NOTHING`, so a replayed event leaves one row. Check-in writes `CHECKIN_CREATED` *(draft: #174, owner Tuấn Anh)*. Invite claim (`MEMBER_JOINED`, family-scoped: the entity is the membership, so joining a second family notifies again but a rejoin does not), new moments (`moment.created` hint to the family room) and comments (`COMMENT_ADDED` to the moment author only) are wired in the integration draft *(draft: #202, owner Văn Bảo)*, each inside its own transaction and only on a real insert; reactions send nothing.
 
 ### 4.5 Catching up after being offline
 
