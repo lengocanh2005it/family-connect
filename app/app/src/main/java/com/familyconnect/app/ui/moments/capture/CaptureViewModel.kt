@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.drafts.Drafts
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentPlaceDto
@@ -258,6 +259,7 @@ internal class CaptureViewModel @Inject constructor(
 
 private fun ApiError.saveMessage(): String = when {
     this == ApiError.Network -> "Not saved: no connection. Tap Save to retry."
+    this is ApiError.RateLimited -> friendlyMessage()
     this is ApiError.Unexpected && status == 403 -> "Only the author can edit this moment."
     this is ApiError.Unexpected && status == 404 -> "This moment was deleted or is not available."
     this is ApiError.Validation -> "Check the caption and place."
@@ -266,6 +268,7 @@ private fun ApiError.saveMessage(): String = when {
 
 private fun ApiError?.postMessage(): String = when {
     this == ApiError.Network -> "Not posted: no connection. Tap Post to retry."
+    this is ApiError.RateLimited -> friendlyMessage()
     this is ApiError.Unexpected && status == 413 -> "A photo is too large."
     this is ApiError.Unexpected && status == 415 -> "A photo is not a JPEG, PNG or WebP image."
     this is ApiError.Unexpected && status == 409 -> "These photos are already in another moment."

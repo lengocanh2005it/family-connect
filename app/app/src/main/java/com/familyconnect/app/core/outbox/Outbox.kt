@@ -119,6 +119,7 @@ class Outbox @Inject constructor(
         fun result(error: ApiError): OutboxResult = when (error) {
             ApiError.Network -> OutboxResult.Retry("NETWORK")
             ApiError.Unauthorized -> OutboxResult.Retry("UNAUTHORIZED")
+            is ApiError.RateLimited -> OutboxResult.Retry("TOO_MANY_REQUESTS")
             is ApiError.Unexpected -> {
                 val status = error.status
                 val code = error.code ?: status?.let { "HTTP_$it" } ?: "UNEXPECTED"

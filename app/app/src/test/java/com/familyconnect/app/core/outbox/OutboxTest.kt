@@ -141,6 +141,7 @@ class OutboxTest {
             ApiError.Unauthorized,
             ApiError.Unexpected(408, null),
             ApiError.Unexpected(429, "RATE_LIMITED"),
+            ApiError.RateLimited(30),
             ApiError.Unexpected(500, null),
             ApiError.Unexpected(503, null),
         )

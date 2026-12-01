@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.dto.MomentResponse
 import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.ui.chat.thread.PhotoLoad
@@ -117,6 +118,7 @@ internal fun Message(text: String, action: @Composable () -> Unit = {}) {
 }
 
 internal fun ApiError.feedMessage(): String = when (this) {
+    is ApiError.RateLimited -> friendlyMessage()
     ApiError.Network -> "Cannot reach the server. Check your connection and try again."
     is ApiError.Unexpected -> if (status == 404) "This is not available any more." else "Something went wrong."
     else -> "Something went wrong."
