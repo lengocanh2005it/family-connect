@@ -11,6 +11,9 @@ import com.familyconnect.app.core.location.CurrentLocationSource
 import com.familyconnect.app.core.location.LocationAccess
 import com.familyconnect.app.core.location.LocationRecovery
 import com.familyconnect.app.core.location.locationAccess
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.repository.sharesessionrepository.ActiveShare
+import com.familyconnect.app.repository.sharesessionrepository.ShareSessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -28,6 +31,7 @@ internal class HomeViewModel @Inject constructor(
     private val permissionProvider: LocationPermissionProvider,
     locationServices: LocationServicesMonitor,
     connectivity: ConnectivityMonitor,
+    private val sessions: ShareSessionRepository,
 ) : ViewModel() {
     private val _is3D = MutableStateFlow(true)
     val is3D = _is3D.asStateFlow()
@@ -60,13 +64,43 @@ internal class HomeViewModel @Inject constructor(
 
     private var device: DeviceContext? = null
 
+    /** Why the app stopped the user's share (T04), until the screen has told them. */
+    private val _sharingStopped = MutableStateFlow<LocationRecovery?>(null)
+    val sharingStopped = _sharingStopped.asStateFlow()
+    private var stoppingShareId: String? = null
+
     init {
         viewModelScope.launch {
-            combine(permission, locationServices.enabled, connectivity.state) { _, servicesOn, network ->
-                DeviceContext(servicesOn, network)
-            }.collect {
-                device = it
+            combine(permission, locationServices.enabled, connectivity.state, sessions.activeShare) { _, servicesOn, network, share ->
+                DeviceContext(servicesOn, network) to share
+            }.collect { (context, share) ->
+                device = context
                 reconcile()
+                stopSharingIfLocationLost(share)
+            }
+        }
+    }
+
+    fun sharingStoppedShown() {
+        _sharingStopped.value = null
+    }
+
+    /**
+     * T04 + #189: a revoked permission or Location turned off ends an active share on the server, whether
+     * or not the map's own location is on. It is never resumed automatically; the user shares again.
+     * A failed stop (offline) is retried on the next permission, Location or network change.
+     */
+    private fun stopSharingIfLocationLost(share: ActiveShare?) {
+        val device = device ?: return
+        if (share == null || stoppingShareId == share.id) return
+        val access = locationAccess(permission.value, device.locationServicesOn, device.connectivity, wantedPrecise = false)
+        if (access !is LocationAccess.Stop) return
+        stoppingShareId = share.id
+        viewModelScope.launch {
+            try {
+                if (sessions.stop() is ApiResult.Success) _sharingStopped.value = access.recovery
+            } finally {
+                stoppingShareId = null
             }
         }
     }
@@ -98,8 +132,7 @@ internal class HomeViewModel @Inject constructor(
         when (access) {
             is LocationAccess.Stop -> {
                 // T04: collect nothing until the cause is fixed. The app keeps running.
-                // TODO(#189): once share start/stop (#189) merges, also call its stop path here when a share is
-                // active, so a revoked permission ends sharing on the server too (never resumed automatically).
+                // An active share is stopped by stopSharingIfLocationLost(), also when the map's location is off.
                 pausedByRecovery = true
                 cancelLocationRequest()
                 _isLocationEnabled.value = false

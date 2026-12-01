@@ -9,6 +9,10 @@ import com.familyconnect.app.testing.MemoryActiveShareStore
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import com.familyconnect.app.dto.ShareDto
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -134,5 +138,117 @@ class ShareSessionRepositoryImplTest {
         profiles.profileId = "u1"
         offline.restore()
         assertEquals("share-1", offline.activeShare.value?.id)
+    }
+
+    // ── T11: reconcile with GET /v1/shares?owner=me&active=true ─────────────────────────────
+
+    private fun serverShare(id: String, owner: String = "u1", expiresAt: Instant = now.plusSeconds(600)) = ShareDto(
+        id = id, familyId = "family-1", ownerUserId = owner, state = "ACTIVE", visibilityMode = "FAMILY",
+        startedAt = now.minusSeconds(60).toString(), expiresAt = expiresAt.toString(), recipients = emptyList(),
+    )
+
+    @Test fun savedShareTheServerNoLongerRunsIsDroppedOnSignInWithoutStop() = runTest {
+        repository().start(command)
+        api.running.clear() // stopped from another device, or ended by the server
+
+        val newLogin = repository()
+        newLogin.restore()
+
+        assertNull(newLogin.activeShare.value)
+        assertNull(store.share)
+        assertEquals(emptyList<String>(), api.stopped)
+        assertEquals(1, api.created.size) // never turned back on
+    }
+
+    @Test fun runningServerShareIsShownWhenNothingIsSavedForThisProfile() = runTest {
+        api.running += serverShare("share-remote")
+        api.running += serverShare("share-of-u2", owner = "u2")
+
+        val repository = repository()
+        repository.restore()
+
+        assertEquals(ActiveShare("share-remote", "u1", "family-1", now.plusSeconds(600)), repository.activeShare.value)
+        assertEquals("share-remote", store.share?.id)
+        assertEquals(0, api.created.size)
+        assertEquals(0, api.published.size)
+    }
+
+    @Test fun anotherProfilesSavedShareIsReplacedByThisProfilesServerShare() = runTest {
+        repository().start(command) // saved by u1
+        profiles.profileId = "u2"
+        api.owner = "u2"
+        api.running += serverShare("share-u2", owner = "u2")
+
+        val repository = repository()
+        repository.restore()
+
+        assertEquals("share-u2", repository.activeShare.value?.id)
+        assertEquals(emptyList<String>(), api.stopped)
+    }
+
+    @Test fun serverCopyRefreshesTheSavedShare() = runTest {
+        repository().start(command)
+        val extended = now.plusSeconds(3600)
+        api.running[0] = api.running[0].copy(expiresAt = extended.toString())
+
+        val repository = repository()
+        repository.restore()
+
+        assertEquals(extended, repository.activeShare.value?.expiresAt)
+        assertEquals(extended, store.share?.expiresAt)
+    }
+
+    @Test fun offlineListKeepsTheVerifiedSavedShare() = runTest {
+        repository().start(command)
+        api.running.clear()
+        api.listResult = ApiResult.Failure(ApiError.Network)
+
+        val repository = repository()
+        repository.restore()
+
+        assertEquals("share-1", repository.activeShare.value?.id)
+        assertEquals("share-1", store.share?.id)
+    }
+
+    @Test fun expiredOrStoppedServerSharesAreNeverAdopted() = runTest {
+        api.running += serverShare("share-past", expiresAt = now)
+        api.running += serverShare("share-stopped").copy(state = "STOPPED")
+
+        val repository = repository()
+        repository.restore()
+
+        assertNull(repository.activeShare.value)
+        assertNull(store.share)
+    }
+
+    @Test fun aStaleServerAnswerDoesNotDropAShareStartedMeanwhile() = runTest {
+        val repository = repository()
+        val release = CompletableDeferred<Unit>()
+        api.beforeListReturns = { release.await() } // this answer (no shares) is taken now, returned later
+        val slowRestore = async { repository.restore() }
+        runCurrent()
+
+        repository.start(command)
+        release.complete(Unit)
+        slowRestore.await()
+
+        assertEquals("share-1", repository.activeShare.value?.id)
+        assertEquals("share-1", store.share?.id)
+    }
+
+    @Test fun aStaleServerAnswerDoesNotBringBackAShareStoppedMeanwhile() = runTest {
+        val repository = repository()
+        repository.start(command)
+        val release = CompletableDeferred<Unit>()
+        api.beforeListReturns = { release.await() } // still lists share-1
+        val slowRestore = async { repository.restore() }
+        runCurrent()
+
+        repository.stop()
+        release.complete(Unit)
+        slowRestore.await()
+
+        assertNull(repository.activeShare.value)
+        assertNull(store.share)
     }
 }

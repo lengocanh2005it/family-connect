@@ -28,6 +28,10 @@ data class ShareDto(
     val recipients: List<String>? = null,
 )
 
+/** `GET /v1/shares?owner=me&active=true` (`ShareListResponseDto`): the caller's running shares, newest first. */
+@Serializable
+data class ShareListDto(val shares: List<ShareDto>)
+
 /** `PUT /v1/shares/{id}/location` body (`PublishLocationDto`). [seq] grows within one share. */
 @Serializable
 data class PublishLocationRequest(

@@ -35,6 +35,11 @@ internal interface ShareSessionRepository {
      * Shows the saved share only if it belongs to the signed-in profile (`/v1/me`) and has not expired.
      * Another profile's share is dropped locally without calling stop: its token is not ours, and the
      * server ends it at expiry. Call again whenever a screen opens; it re-checks the profile each time.
+     *
+     * T11 (sign-in, app start): then reconciles with `GET /v1/shares?owner=me&active=true`, the server
+     * being the truth. A saved share the server no longer runs is dropped. When nothing is saved for this
+     * profile, the server's newest running share is shown so it can be stopped; it is never re-created.
+     * Offline, the verified saved share is kept.
      */
     suspend fun restore()
 

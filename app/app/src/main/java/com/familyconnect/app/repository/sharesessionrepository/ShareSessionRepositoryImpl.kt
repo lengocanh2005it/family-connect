@@ -5,6 +5,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CreateShareRequest
 import com.familyconnect.app.dto.PublishLocationRequest
+import com.familyconnect.app.dto.ShareDto
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -32,8 +33,13 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
     private val lock = Mutex()
     private var nextSeq = 0
 
+    /** Bumped on every local start or forget, so a restore never applies a server answer older than them. */
+    private var generation = 0L
+
     override suspend fun restore() {
-        // Ask the server who is signed in before taking the lock; this is a network call.
+        // Network calls happen before taking the lock. A start or stop that lands meanwhile bumps
+        // [generation], and then this restore does not trust its (older) server answer.
+        val seen = lock.withLock { generation }
         val me = try {
             profiles.currentProfileId()
         } catch (error: CancellationException) {
@@ -41,22 +47,67 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
         } catch (_: Exception) {
             null
         }
+        val running = me?.let { runningOnServer(it) }
         lock.withLock {
+            // Read before any forget() below, which bumps [generation] itself.
+            val server = running?.takeIf { generation == seen }
             val saved = active.value ?: try {
                 store.read()
             } catch (_: IOException) {
                 null
             }
-            when {
-                saved == null -> Unit
-                !saved.expiresAt.isAfter(clock.instant()) -> forget()
-                // Not verified (offline): hide it, keep it saved, check again on the next restore.
-                me == null -> active.value = null
-                // Another profile's share: drop it without stop, its token is not ours. Expiry ends it on the server.
-                saved.ownerUserId != me -> forget()
-                // seq restarts at 0 in a new process; the server ignores samples until seq passes the last one it stored.
-                else -> active.value = saved
+            if (me == null) {
+                // Not verified (offline): hide it, keep it saved (unless expired), check again on the next restore.
+                if (saved != null && !saved.expiresAt.isAfter(clock.instant())) forget() else active.value = null
+                return@withLock
             }
+            val local = when {
+                saved == null -> null
+                !saved.expiresAt.isAfter(clock.instant()) -> null.also { forget() }
+                // Another profile's share: drop it without stop, its token is not ours. Expiry ends it on the server.
+                saved.ownerUserId != me -> null.also { forget() }
+                else -> saved
+            }
+            when {
+                // Server list unavailable: trust the verified local share (offline sign-in keeps the Stop bar).
+                server == null -> active.value = local
+                // T11: the server is the truth. Keep the local share only while the server still runs it.
+                local != null && server.any { it.id == local.id } -> adopt(server.first { it.id == local.id })
+                else -> {
+                    if (local != null) forget()
+                    // Started on another device (or saved state lost): show it so the user can see and stop it.
+                    // It is never re-created here, and nothing is published until the user shares again.
+                    server.firstOrNull()?.let { adopt(it) }
+                }
+            }
+        }
+    }
+
+    /** The caller's running shares, or null when the server cannot answer right now. */
+    private suspend fun runningOnServer(me: String): List<ActiveShare>? {
+        val result = try {
+            api.listMyActive()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return null
+        }
+        val shares = (result as? ApiResult.Success)?.value?.shares ?: return null
+        val now = clock.instant()
+        return shares.mapNotNull { dto ->
+            if (dto.state != "ACTIVE" || dto.ownerUserId != me) return@mapNotNull null
+            runCatching { dto.toActiveShare() }.getOrNull()?.takeIf { it.expiresAt.isAfter(now) }
+        }
+    }
+
+    /** Caller holds [lock]. Shows [share] and saves it, keeping [nextSeq] when it is the same share. */
+    private suspend fun adopt(share: ActiveShare) {
+        if (active.value?.id != share.id) nextSeq = 0
+        active.value = share
+        try {
+            store.write(share)
+        } catch (_: IOException) {
+            // Still shown in memory; the next restore asks the server again.
         }
     }
 
@@ -73,9 +124,9 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
         )
         return when (val result = api.create(request)) {
             is ApiResult.Success -> {
-                val dto = result.value
-                val share = ActiveShare(dto.id, dto.ownerUserId, dto.familyId, Instant.parse(dto.expiresAt), dto.recipients?.takeIf { it.isNotEmpty() })
+                val share = result.value.toActiveShare()
                 lock.withLock {
+                    generation++
                     nextSeq = 0
                     active.value = share
                     try {
@@ -135,6 +186,7 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
 
     /** Caller holds [lock] (or is the one-time restore). */
     private suspend fun forget() {
+        generation++
         active.value = null
         try {
             store.clear()
@@ -149,6 +201,9 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
         private const val SIGN_OUT_STOP_TIMEOUT_MS = 5_000L
     }
 }
+
+private fun ShareDto.toActiveShare() =
+    ActiveShare(id, ownerUserId, familyId, Instant.parse(expiresAt), recipients?.takeIf { it.isNotEmpty() })
 
 /** 410 (revoked or expired) or 404 (gone, or no longer ours): the server will never accept this share again. */
 private fun ApiResult<*>.endsShare(): Boolean {
