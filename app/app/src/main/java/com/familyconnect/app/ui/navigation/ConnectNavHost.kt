@@ -166,6 +166,8 @@ internal fun ConnectNavHost() {
                 onBack = ::back,
                 onContext = { nav.navigate("context") { launchSingleTop = true } },
                 onTemplate = { nav.navigate("state-template") },
+                // Leaving (and the owner's transfer flow) lives on the members screen (#30).
+                onOpenFamily = { familyId -> nav.navigate("family/${Uri.encode(familyId)}/members") },
             )
         }
         composable("context") {
