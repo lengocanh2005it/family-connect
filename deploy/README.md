@@ -15,6 +15,7 @@ phone --HTTPS / WSS (443)--> caddy (Let's Encrypt) --> api:3000 --> postgres
 | `.env.example` | `/srv/familyconnect/.env` (mode 600) | The only place secrets live. |
 | `backup.sh` | `/srv/familyconnect/backup.sh` | Nightly `pg_dump` + media archive, copied to a second place. |
 | `smoke.sh` | run from anywhere | `/health`, `/docs` locked, register, login. |
+| `deploy.sh` | `/srv/familyconnect/deploy.sh` | Pull, migrate, start, wait for healthy; `--rollback` returns to the previous image. |
 
 ## Images
 
@@ -59,6 +60,42 @@ These steps need a person with VPS and registrar access (#24 covers hardening).
    ./smoke.sh https://<domain>    # or run deploy/smoke.sh from a laptop
    ```
 
+## Pipeline
+
+`.github/workflows/deploy-staging.yml` runs on every push to `main` that touches `api/`,
+`deploy/` or the workflow (or by hand):
+
+1. **build**: builds the `runtime` and `migrate` targets and pushes
+   `ghcr.io/<owner>/family-connect-api[-migrate]:<sha>` and `:main` to GHCR.
+2. **deploy** (skipped while `STAGING_HOST` is unset): copies the deploy files over SSH,
+   logs the VPS into GHCR with the job's short-lived token, runs `deploy.sh <sha>`
+   (migrate, then `up --wait`), logs out, then runs `smoke.sh https://$STAGING_DOMAIN`.
+   If any of that fails, it runs `deploy.sh --rollback`.
+
+**Rollback** swaps only the image. A migration that already ran stays, so every
+migration must keep the previous API working. To roll back by hand:
+`ssh deploy@<host> /srv/familyconnect/deploy.sh --rollback`, or `deploy.sh <older-sha>`.
+
+`.github/workflows/uptime.yml` calls `https://$STAGING_DOMAIN/health` every 15 minutes.
+A failed run is the alert.
+
+### GitHub settings a human must add
+
+Create an environment named `staging` (Settings → Environments; optionally limit it
+to `main`) and add:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `STAGING_SSH_KEY` | Private key of a new key pair made only for CI; its public key goes in the deploy user's `~/.ssh/authorized_keys` |
+| Secret | `STAGING_SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <host>` output, checked against the fingerprint shown on the VPS console |
+| Variable | `STAGING_HOST` | VPS IP or host name |
+| Variable | `STAGING_SSH_USER` | `deploy` |
+| Variable | `STAGING_DOMAIN` | The domain, without `https://` |
+
+Put `STAGING_DOMAIN` under repository variables too (not only on the environment) so the
+uptime workflow can read it. The app's own secrets (database password, JWT secret,
+`/docs` password) are **not** GitHub secrets: they live only in the server `.env`.
+
 ## Checked locally
 
 With `DOMAIN=localhost` (Caddy's internal CA), the locally built images and a throwaway
@@ -66,3 +103,5 @@ With `DOMAIN=localhost` (Caddy's internal CA), the locally built images and a th
 `smoke.sh` passes, `/docs` returns 401 without credentials and 200 with them, HTTP
 redirects to HTTPS, an authenticated WebSocket upgrade on `/v1/realtime` returns `101`
 through Caddy, and `backup.sh` dumps, copies and restores the database and media.
+With a local registry standing in for GHCR, `deploy.sh v1`, `deploy.sh v2` and
+`deploy.sh --rollback` each end with a healthy API on the expected image.

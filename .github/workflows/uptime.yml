@@ -1,0 +1,23 @@
+name: Uptime check
+
+# Checks https://<STAGING_DOMAIN>/health every 15 minutes. A failed run is the alert
+# (GitHub emails the workflow's last editor; watch the Actions tab or add a team channel).
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    if: vars.STAGING_DOMAIN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: GET /health
+        env:
+          DOMAIN: ${{ vars.STAGING_DOMAIN }}
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 10 "https://$DOMAIN/health"
