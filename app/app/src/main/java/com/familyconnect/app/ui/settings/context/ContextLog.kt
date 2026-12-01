@@ -47,8 +47,18 @@ internal fun ContextSnapshot.toLogObject(): JsonObject = buildJsonObject {
     // The outbox (#39) is not on this build yet.
     put("outbox", JsonNull)
     putJsonObject("updatePolicy") {
+        put("mode", sendMode.name)
         put("intervalMs", update.interval.toMillis())
         put("reason", update.reason)
+    }
+    // F29 / W3-H7: sends against the fixed 30 s baseline, for the OS-limits report. No share ID, no coordinates.
+    putJsonObject("sends") {
+        val log = sendLog
+        put("mode", log?.mode?.name)
+        put("foregroundMs", log?.foreground?.toMillis())
+        put("attempts", log?.attempts)
+        put("acknowledged", log?.acknowledged)
+        put("baselineSends", log?.baselineSends)
     }
     put(
         "latency",

@@ -141,3 +141,43 @@
 **Exceptions:** speed unavailable (use the default); GPS jitter while stationary; poor accuracy (never speeds the interval up); the session ends or the user stops.
 
 **Done when:** the policy is a pure function with unit tests; it uses the speed of the fused location fix and `BatteryManager`, so it needs no extra permission (no `ActivityRecognition`); the server's expiry and freshness rules are unchanged; the report states the measured number of sends against the fixed baseline, with the test conditions.
+
+### F29 replay experiment (#98)
+
+**Purpose:** compare send policies on the same synthetic journey without a phone, a server or real data. It is evaluation tooling in the unit-test source set, not a production feature.
+
+**Input:** a trace in relative monotonic time. Each row holds the ground-truth position and, separately, what the phone observed: position, OS accuracy (68% radius), optional speed and provider, or nothing for a missing fix. Network events mark outage windows (the send fails at once) and delay windows (the send arrives later). Rows with a non-finite or out-of-range coordinate, a non-positive accuracy, partial observation columns or a time not after the previous row are rejected with the row number. Fixtures use synthetic coordinates only (around 0.5, 0.5 at sea) and are seeded, so the same fixture, configuration and seed give identical results.
+
+**Model:** the policy under test asks for a fix, sees it (or its absence) and decides whether to send it and when to ask again. Production policies are plugged in through thin adapters, never re-implemented. The receiver holds the delivered sample with the newest capture time; a delayed older sample never replaces a newer one.
+
+**Metrics:** on a 1-second grid from the trace start to its end (each tick weighs 1 s): fix requests, usable fixes, attempted, delivered and failed sends; seconds before the first delivery (unknown, reported separately and excluded from the statistics below); seconds where the held sample is older than 120 s (stale); nearest-rank median and P95 of the distance from the held sample to the truth; median, P95 and maximum of the held sample's capture age. The denominator for error and age is the number of ticks with a held sample.
+
+**Limits:** replaying a dense trace tests send decisions over a fixed observation stream. It is not evidence about battery, about real GPS behaviour, or that sparse acquisition detects motion as well as dense acquisition; those belong to the real-device measurement (#102).
+
+### F29 movement estimator (#99)
+
+**Method:** a constant-velocity Kalman filter per axis in a local east/north frame (`MovementEstimator`), fed with actual fixes and weighted by their OS accuracy (taken as 1.5 σ), followed by a STATIONARY / MOVING / UNKNOWN state machine with hysteresis. Kalman filtering is an established method; the team's contribution is the implementation, the parameters and their evaluation. The estimate is an internal decision input: published samples keep their own position, capture time and OS accuracy, and server freshness is unchanged.
+
+**Frozen initial parameters** (`MovementConfig`): process noise 0.05 m²/s³; MOVING at ≥ 1.0 m/s, STATIONARY at ≤ 0.8 m/s, in between the current evidence continues; evidence must hold for 3 fixes and 10 s (moving) or 30 s (stationary); fixes worse than 50 m are never evidence; an innovation above χ² 13.8 is an outlier and 3 in a row re-initialise the filter; no fix for 150 s, an invalid filter state or a re-initialisation returns UNKNOWN. Invalid, duplicate and out-of-order fixes are ignored with a reason.
+
+**Replay check** (synthetic fixtures, observing every 1, 15 or 30 s): stationary jitter with an 80 m outlier reaches STATIONARY once and never MOVING; stop-and-go gives STATIONARY → MOVING → STATIONARY → MOVING, starting within 15 s + 3 fixes and stopping within 35 s + 3 fixes of the true change. An abrupt stop from driving speed re-initialises the filter (UNKNOWN) before it re-learns. Context-screen integration waits for #186 (F28).
+
+### F29 event-based sending (#100)
+
+**Policy** (`EventSendPolicy`, frozen in `SendConfig`; first match wins): (1) nothing acknowledged yet → send the first fix; (2) last attempt under 5 s ago, or under 15 s after a failed one → hold; (3) 90 s since the last acknowledged fix → send (heartbeat, even a poor fix); (4) accuracy worse than 50 m → hold; (5) started moving, or stopped after moving → send; (6) moved more than 50 m and more than both accuracies together → send; (7) moving and turned more than 45° over at least 15 m → send; (8) hold. Every decision has a coordinate-free reason.
+
+**Semantics:** the shared state moves only on an acknowledged send; a failed send is dropped and a newer fix is tried later, so an old fix is never resent as current and its capture time is never refreshed. A new controller is created for every share, and stopping or expiry cancels the loop. The 90-second cap is a best-effort scheduling target; server freshness and access checks are unchanged. In this slice fixes are observed every 15 s (controlled acquisition), and the loop does not know the fix the start flow sent, so it sends its own first fix after 15 s.
+
+**Switch:** `ShareSessionModule.shareSendMode()` returns `FIXED_INTERVAL` (default, the 30 s baseline) or `ADAPTIVE`. #47's 15/30/90 policy joins the replay through `IntervalReplayPolicy` when it lands.
+
+### F29 adaptive acquisition (#101)
+
+**Decision** (`AcquisitionPolicy`, separate from the send decision; frozen in `AcquisitionConfig`): MOVING asks for a fix every 15 s, UNKNOWN (or a missing fix) every 30 s, STATIONARY every 90 s. A stationary fix more than 30 m plus its accuracy from the previous fix probes at 15 s until the estimator confirms or rejects movement. The wait is capped at 90 s and never passes the heartbeat deadline (90 s after the last acknowledged fix), so observation is never switched off while the session is active in the foreground. The fused priority stays high: every stationary observation is also a heartbeat send, and a coarse fix there would degrade what the receiver sees.
+
+**Diagnostics:** the controller counts fix requests, returned fixes, attempted and acknowledged sends, and keeps the cadence reason and last send reason, without coordinates. A request or callback is not a hardware GPS activation and fewer sends are not proof of energy saving.
+
+**Lifecycle:** stop, server expiry and leaving the foreground cancel the loop, including a fix request still waiting for its callback. No background permission or foreground service is added.
+
+**Replay versus closed loop:** the replay samples a dense synthetic trace at the requested times, so it shows the send and age trade-off of a sparser cadence but not how real sparse acquisition behaves (first-fix delay, provider warm-up, Doze). That evidence comes from #102.
+
+**Real-device check (#102):** with `shareSendMode()` set to `ADAPTIVE` and a debug build, start a 30-minute share; (1) keep the phone still 5 minutes, (2) walk 5 minutes with a turn, (3) stop 5 minutes, (4) turn on airplane mode for 2 minutes, (5) stop the share. Record from the coordinate-free log the time of every fix request, callback, send attempt and acknowledgement, and check: requests slow to about 90 s while still and recover to 15 s within a few fixes of walking; no gap between acknowledged sends exceeds about 90 s while online; nothing is requested or sent after stop. Repeat with the fixed baseline for the same route.

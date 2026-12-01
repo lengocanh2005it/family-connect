@@ -46,3 +46,5 @@
 - Every P0/P1 flow has a video/log/screenshot test case.
 - Network state, location permission, pending queue and errors are shown transparently.
 - Do not guess a "1-second real-time" latency before benchmarking; measure capture/receive/render timestamps and report them.
+- F29 send policies are first compared by replay (Section F29 replay experiment in `04-specs-location.md`): `./gradlew :app:testDebugUnitTest --tests '*ReplayExperimentTest*'` from `app/` writes `app/app/build/reports/f29/replay.md`. Replay results are synthetic and are reported separately from real-device results (#102); neither alone proves a battery saving.
+- F29 replay compares send policies over a fixed observation stream; adaptive acquisition in replay only samples that stream more sparsely. Closed-loop acquisition (requested versus observed cadence, recovery after stillness, stop behaviour) and energy are measured on real devices (#102) and reported separately.

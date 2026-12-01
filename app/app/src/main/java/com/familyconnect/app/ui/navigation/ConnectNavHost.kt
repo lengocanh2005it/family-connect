@@ -41,6 +41,7 @@ import com.familyconnect.app.ui.inbox.InboxViewModel
 import com.familyconnect.app.ui.inbox.UnreadBadgeViewModel
 import com.familyconnect.app.model.InboxTarget
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.familyconnect.app.ui.home.share.SharingStatusViewModel
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
@@ -117,8 +118,8 @@ internal fun ConnectNavHost() {
             ShareLocationScreen(
                 vm = vm,
                 onBack = ::back,
-                onStart = {
-                    toast.show("Location sharing is coming soon.")
+                onStarted = {
+                    toast.show("You are sharing your location.")
                     back()
                 },
             )
@@ -186,6 +187,8 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onPauseOrDispose {}
     }
     FollowRealtimeEffect(badgeVm) { badgeVm.followRealtime() }
+    val sharingVm: SharingStatusViewModel = hiltViewModel(entry)
+    val sharing by sharingVm.state.collectAsStateWithLifecycle()
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
@@ -199,6 +202,8 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
         unreadCount = unreadCount,
         onInbox = { nav.navigate("inbox") { launchSingleTop = true } },
+        sharing = sharing,
+        onStopSharing = sharingVm::stopSharing,
     )
 }
 

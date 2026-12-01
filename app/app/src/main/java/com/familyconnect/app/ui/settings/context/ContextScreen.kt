@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -18,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.core.device.LocationPermissionLevel
+import com.familyconnect.app.core.location.ShareSendMode
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
@@ -64,9 +67,22 @@ internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
                 }
                 item {
                     Section("Update interval") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Adaptive updates")
+                                Text(
+                                    "15 s when moving, 90 s when still. Off: every 30 s.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Switch(checked = s.sendMode == ShareSendMode.ADAPTIVE, onCheckedChange = vm::setAdaptive)
+                        }
                         Line("Every", durationText(s.update.interval))
                         Text(s.update.reason, style = MaterialTheme.typography.bodySmall)
-                        Text("Policy value; the interval of an active share comes with #189.", style = MaterialTheme.typography.bodySmall)
+                        s.sendLog?.let { log ->
+                            Line("Sends this share", "${log.acknowledged} of ${log.attempts}")
+                            Line("Fixed 30 s would send", "${log.baselineSends}")
+                        }
                     }
                 }
                 item {

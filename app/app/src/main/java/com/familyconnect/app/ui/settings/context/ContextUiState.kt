@@ -2,6 +2,8 @@ package com.familyconnect.app.ui.settings.context
 
 import com.familyconnect.app.core.device.Connectivity
 import com.familyconnect.app.core.device.LocationPermissionLevel
+import com.familyconnect.app.core.location.SendLogEntry
+import com.familyconnect.app.core.location.ShareSendMode
 import com.familyconnect.app.core.location.UpdateDecision
 import com.familyconnect.app.model.Freshness
 import java.time.Duration
@@ -26,7 +28,10 @@ internal data class ContextSnapshot(
     val lastFixAge: Duration?,
     val batteryPct: Int?,
     val ownShare: OwnShareState,
+    val sendMode: ShareSendMode,
     val update: UpdateDecision,
+    /** Sends of the current or last share against the fixed 30 s baseline (F29); null before the first share. */
+    val sendLog: SendLogEntry?,
     val latency: List<LatencyRow>,
 )
 

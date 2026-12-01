@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home.share
 
+import com.familyconnect.app.repository.sharesessionrepository.ActiveShare
 import java.time.Instant
 import java.time.LocalDateTime
 
@@ -33,9 +34,28 @@ internal sealed interface ShareLocationUiState {
         val selectedIds: Set<String>,
         val expiry: ShareExpiry,
         val expiryError: String? = null,
+        val starting: Boolean = false,
+        val startError: String? = null,
     ) : ShareLocationUiState {
         val everyone: Boolean get() = members.isNotEmpty() && members.all { it.id in selectedIds }
-        val canStart: Boolean get() = selectedIds.isNotEmpty() && expiryError == null
+        val canStart: Boolean get() = selectedIds.isNotEmpty() && expiryError == null && !starting
     }
+
+    /** The share was created and the first fix sent; the screen closes. */
+    data object Started : ShareLocationUiState
+
+    /**
+     * A share is already running: show it with Stop instead of creating a second one.
+     * [recipientNames] is null when the whole family can see it.
+     */
+    data class Active(
+        val share: ActiveShare,
+        val recipientNames: List<String>?,
+        val stopping: Boolean = false,
+        val stopError: String? = null,
+    ) : ShareLocationUiState
+
+    /** The user stopped the active share from this screen; the screen closes. */
+    data object Stopped : ShareLocationUiState
     data class Error(val message: String) : ShareLocationUiState
 }

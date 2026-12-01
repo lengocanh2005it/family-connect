@@ -65,6 +65,7 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -73,9 +74,13 @@ import kotlinx.coroutines.isActive
 internal fun ShareLocationScreen(
     vm: ShareLocationViewModel,
     onBack: () -> Unit,
-    onStart: (ShareRequest) -> Unit,
+    onStarted: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state) {
+        if (state == ShareLocationUiState.Started) onStarted()
+        if (state == ShareLocationUiState.Stopped) onBack()
+    }
     ShareLocationContent(
         state = state,
         onBack = onBack,
@@ -86,7 +91,9 @@ internal fun ShareLocationScreen(
         onToggleMember = vm::toggleMember,
         onToggleEveryone = vm::toggleEveryone,
         onRetry = vm::retry,
-        onStart = { vm.confirm()?.let(onStart) },
+        onStopSharing = vm::stopSharing,
+        onStopAndStartNew = vm::stopAndStartNew,
+        onStart = vm::start,
     )
 }
 
@@ -102,6 +109,8 @@ internal fun ShareLocationContent(
     onToggleEveryone: () -> Unit,
     onRetry: () -> Unit,
     onStart: () -> Unit,
+    onStopSharing: () -> Unit = {},
+    onStopAndStartNew: () -> Unit = {},
 ) {
     val editing = state as? ShareLocationUiState.Editing
     Column(
@@ -118,7 +127,8 @@ internal fun ShareLocationContent(
                 .padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular),
         ) {
             when (state) {
-                ShareLocationUiState.Loading -> LoadingBody()
+                ShareLocationUiState.Loading, ShareLocationUiState.Started, ShareLocationUiState.Stopped -> LoadingBody()
+                is ShareLocationUiState.Active -> ActiveShareBody(state, onStopSharing, onStopAndStartNew)
                 is ShareLocationUiState.Error -> ErrorBody(state.message, onRetry)
                 is ShareLocationUiState.Editing -> {
                     SectionLabel("Stop sharing")
@@ -133,7 +143,15 @@ internal fun ShareLocationContent(
                 }
             }
         }
-        StartBar(label = startLabel(editing), enabled = editing?.canStart == true, onStart = onStart)
+        editing?.startError?.let { error ->
+            Text(
+                error,
+                modifier = Modifier.padding(horizontal = AppSpacing.regular),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (state !is ShareLocationUiState.Active) StartBar(label = startLabel(editing), enabled = editing?.canStart == true, loading = editing?.starting == true, onStart = onStart)
     }
 }
 
@@ -449,7 +467,37 @@ private fun ErrorBody(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun StartBar(label: String, enabled: Boolean, onStart: () -> Unit) {
+private fun ActiveShareBody(state: ShareLocationUiState.Active, onStop: () -> Unit, onStopAndStartNew: () -> Unit) {
+    val until = state.share.expiresAt.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+    val who = state.recipientNames?.joinToString() ?: "Everyone in your family"
+    SectionLabel("You are sharing your location")
+    Card {
+        Column(Modifier.padding(AppSpacing.regular)) {
+            Text("Until $until", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text("Visible to: $who", modifier = Modifier.padding(top = AppSpacing.tiny), style = MaterialTheme.typography.bodyMedium)
+            state.stopError?.let {
+                Text(it, modifier = Modifier.padding(top = AppSpacing.small), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            AppButton(
+                text = "Stop sharing",
+                onClick = onStop,
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.medium),
+                enabled = !state.stopping,
+                isLoading = state.stopping,
+            )
+            AppButton(
+                text = "Stop and start new",
+                onClick = onStopAndStartNew,
+                modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.small),
+                style = AppButtonStyle.Outlined,
+                enabled = !state.stopping,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StartBar(label: String, enabled: Boolean, loading: Boolean, onStart: () -> Unit) {
     AppButton(
         text = label,
         onClick = onStart,
@@ -458,6 +506,7 @@ private fun StartBar(label: String, enabled: Boolean, onStart: () -> Unit) {
             .padding(start = AppSpacing.regular, end = AppSpacing.regular, top = AppSpacing.small, bottom = AppSpacing.medium),
         size = AppButtonSize.Large,
         enabled = enabled,
+        isLoading = loading,
     )
 }
 

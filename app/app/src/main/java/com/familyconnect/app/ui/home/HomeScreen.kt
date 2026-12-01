@@ -42,6 +42,8 @@ import com.familyconnect.app.ui.home.familymap.MemberCard
 import com.familyconnect.app.ui.home.familymap.MemberRouteUiState
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationButton
+import com.familyconnect.app.ui.home.share.SharingStatusUiState
+import com.familyconnect.app.ui.home.share.StopSharingBar
 import org.maplibre.android.geometry.LatLng
 
 @Composable
@@ -57,6 +59,8 @@ internal fun HomeScreen(
     onShareLocation: () -> Unit,
     unreadCount: Int = 0,
     onInbox: () -> Unit = {},
+    sharing: SharingStatusUiState = SharingStatusUiState.NotSharing,
+    onStopSharing: () -> Unit = {},
 ) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
@@ -146,6 +150,7 @@ internal fun HomeScreen(
                         visible = canShare,
                         onClick = onShareLocation,
                         modifier = Modifier.padding(start = AppSpacing.small),
+                        isSharing = sharing is SharingStatusUiState.Sharing,
                     )
                 }
                 Row(
@@ -158,6 +163,7 @@ internal fun HomeScreen(
                     }
                 }
             }
+            (sharing as? SharingStatusUiState.Sharing)?.let { StopSharingBar(it, onStopSharing) }
             val accuracyMeters = location?.accuracy?.toInt()
             AnimatedVisibility(
                 visible = accuracyMeters != null,

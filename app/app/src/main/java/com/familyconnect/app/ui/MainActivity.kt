@@ -9,7 +9,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.familyconnect.app.core.location.ShareUpdateLoop
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.SignOutResult
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -19,10 +23,12 @@ import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.navigation.AppNavHost
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
+    @Inject internal lateinit var shareUpdates: ShareUpdateLoop
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,6 +36,8 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
         )
+        // F07: the only activity, so STARTED means the app is visible. Updates pause in the background.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { shareUpdates.run() } }
         setContent {
             val sessionState by authSession.state.collectAsStateWithLifecycle()
             val signOutResult by authSession.signOutResult.collectAsStateWithLifecycle()
