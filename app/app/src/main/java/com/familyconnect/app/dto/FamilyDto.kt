@@ -25,6 +25,10 @@ data class MyFamilyDto(val id: String, val name: String, val role: String)
 @Serializable
 data class FamilyMemberDto(val userId: String, val displayName: String, val role: String)
 
+/** `POST /v1/families/{id}/transfer-ownership` body (`TransferOwnershipDto`): the new Owner's profile id. */
+@Serializable
+data class TransferOwnershipRequest(val userId: String)
+
 /** `GET /v1/families/{id}/locations` (`FamilyLocationsResponseDto`). */
 @Serializable
 data class FamilyLocationsResponse(val familyId: String, val members: List<MemberLocationDto>)
