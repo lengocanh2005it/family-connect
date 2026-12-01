@@ -92,8 +92,9 @@ to `main`) and add:
 | Variable | `STAGING_SSH_USER` | `deploy` |
 | Variable | `STAGING_DOMAIN` | The domain, without `https://` |
 
-Put `STAGING_DOMAIN` under repository variables too (not only on the environment) so the
-uptime workflow can read it. The app's own secrets (database password, JWT secret,
+Add the two secrets to the `staging` environment and the three variables as
+**repository** variables: the deploy job's `if:` and the uptime workflow run outside the
+environment, so they cannot read environment variables. The app's own secrets (database password, JWT secret,
 `/docs` password) are **not** GitHub secrets: they live only in the server `.env`.
 
 ## Checked locally
