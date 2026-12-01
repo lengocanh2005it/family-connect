@@ -27,6 +27,12 @@ internal class HomeViewModel @Inject constructor(
     fun recenterOnMe() { _recenterRequests.value++ }
     fun clearRecenterRequest() { _recenterRequests.value = 0 }
 
+    /** A point to center the map on once, such as a location snapshot opened from chat (T09). */
+    private val _focus = MutableStateFlow<org.maplibre.android.geometry.LatLng?>(null)
+    val focus = _focus.asStateFlow()
+    fun focusOn(lat: Double, lon: Double) { _focus.value = org.maplibre.android.geometry.LatLng(lat, lon) }
+    fun clearFocus() { _focus.value = null }
+
     var centeredLocationTime: Long? = null
     var mapCamera: org.maplibre.android.camera.CameraPosition? = null
 

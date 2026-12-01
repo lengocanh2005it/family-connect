@@ -126,7 +126,12 @@ internal fun ConnectNavHost() {
             ),
         ) {
             val vm: ChatThreadViewModel = hiltViewModel()
-            ChatThreadScreen(vm, onBack = ::back)
+            ChatThreadScreen(vm, onBack = ::back, onOpenLocation = { lat, lon ->
+                // T09: open the snapshot on the family map. It is a fixed point, never live tracking.
+                val map = runCatching { nav.getBackStackEntry("map") }.getOrNull() ?: return@ChatThreadScreen
+                map.savedStateHandle[SNAPSHOT] = doubleArrayOf(lat, lon)
+                nav.popBackStack("map", inclusive = false)
+            })
         }
         composable("feed") {
             val vm: FeedViewModel = hiltViewModel()
@@ -207,6 +212,13 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
     }
     FollowRealtimeEffect(badgeVm) { badgeVm.followRealtime() }
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
+    val snapshot by entry.savedStateHandle.getStateFlow<DoubleArray?>(SNAPSHOT, null).collectAsStateWithLifecycle()
+    LaunchedEffect(snapshot) {
+        val point = snapshot ?: return@LaunchedEffect
+        vm.focusOn(point[0], point[1])
+        entry.savedStateHandle["place"] = "Shared location"
+        entry.savedStateHandle[SNAPSHOT] = null
+    }
     HomeScreen(
         vm = vm,
         familyVm = familyVm,
@@ -222,6 +234,9 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onInbox = { nav.navigate("inbox") { launchSingleTop = true } },
     )
 }
+
+/** Map back-stack key for a chat location snapshot to center on: `doubleArrayOf(lat, lon)`. */
+private const val SNAPSHOT = "snapshot"
 
 /** Opens what an Inbox row points at. Rows stay in the back stack so Back returns to the Inbox. */
 private fun openInboxTarget(nav: NavHostController, target: InboxTarget) {

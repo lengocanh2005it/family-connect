@@ -31,8 +31,8 @@ import java.util.Locale
 import kotlin.math.roundToLong
 
 /**
- * One chat message. [onOpenLocation] is called with the coordinates of a tapped location card.
- * TODO(#42): the map preview (W3-T5) passes its handler here; until then tapping does nothing.
+ * One chat message. [onOpenLocation] is called with the coordinates of a tapped location card;
+ * the chat screen opens the family map there (W3-T5).
  * A photo shows [photo] and asks for it with [onLoadPhoto] (through the authenticated client).
  */
 @Composable
