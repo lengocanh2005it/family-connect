@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
 import { ConnectSocketUseCase } from "./application/connect-socket.use-case.js";
 import {
@@ -11,7 +12,7 @@ import { HintsGateway } from "./presentation/hints.gateway.js";
 import { RealtimeHubModule } from "./realtime-hub.module.js";
 
 @Module({
-  imports: [FamilyModule, RealtimeHubModule],
+  imports: [AuthModule, FamilyModule, RealtimeHubModule],
   providers: [
     HintsGateway,
     ConnectSocketUseCase,

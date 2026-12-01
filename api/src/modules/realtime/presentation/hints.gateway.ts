@@ -5,6 +5,7 @@ import {
   WebSocketGateway,
 } from "@nestjs/websockets";
 import type { WebSocket } from "ws";
+import { AccessTokenVerifier } from "../../auth/application/access-token.js";
 import { ConnectSocketUseCase } from "../application/connect-socket.use-case.js";
 import { RealtimeHub } from "../application/realtime-hub.js";
 import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
@@ -20,7 +21,8 @@ export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   constructor(
     private readonly connectSocket: ConnectSocketUseCase,
-    private readonly hub: RealtimeHub
+    private readonly hub: RealtimeHub,
+    private readonly verifier: AccessTokenVerifier
   ) {}
 
   async handleConnection(client: WebSocket, request: AuthenticatedRequest) {
@@ -44,6 +46,12 @@ export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const { userId, sessionId } = request.identity;
       await this.connectSocket.execute(client, userId, sessionId);
+      // A sign-out that landed between the handshake check and the socket registering
+      // found no socket to close. The socket is registered now, so check once more.
+      if (!(await this.verifier.authenticate(request.headers.authorization))) {
+        this.hub.disconnect(client);
+        client.close(4001, "Session ended");
+      }
     } catch (error) {
       this.logger.error(`Could not load realtime rooms: ${String(error)}`);
       this.hub.disconnect(client);
