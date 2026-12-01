@@ -4,10 +4,17 @@ import app.cash.turbine.test
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.InboxTarget
+import com.familyconnect.app.testing.FakeRealtimeEvents
+import com.familyconnect.app.testing.messageHint
+import com.familyconnect.app.testing.notificationHint
 import com.familyconnect.app.repository.notificationrepository.NotificationRepository.Page
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -26,6 +33,7 @@ class InboxViewModelTest {
         override fun finished(description: Description) { Dispatchers.resetMain() }
     }
     private val repository = FakeNotificationRepository()
+    private val realtime = FakeRealtimeEvents()
     private val group = inboxItem("n1", count = 5)
     private val dm = inboxItem("n2", target = InboxTarget.Conversation("dm-1"))
 
@@ -33,7 +41,7 @@ class InboxViewModelTest {
 
     @Test fun firstLoadEmitsLoadingThenRows() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(group, dm), "c1")
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         vm.state.test {
             assertEquals(InboxUiState.Loading, awaitItem())
             assertEquals(InboxUiState.Content(listOf(group, dm), "c1"), awaitItem())
@@ -41,7 +49,7 @@ class InboxViewModelTest {
     }
 
     @Test fun noRowsIsEmptyNotError() = runTest(dispatcher) {
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         assertEquals(InboxUiState.Empty(), vm.state.value)
     }
@@ -49,7 +57,7 @@ class InboxViewModelTest {
     @Test fun firstLoadFailureShowsErrorAndRetryRecovers() = runTest(dispatcher) {
         repository.pageFailures += ApiError.Network
         repository.pages[null] = Page(listOf(group), null)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         assertTrue(vm.state.value is InboxUiState.Error)
         vm.load()
@@ -62,7 +70,7 @@ class InboxViewModelTest {
         val older = inboxItem("n3")
         repository.pages[null] = Page(listOf(group, dm), "c1")
         repository.pages["c1"] = Page(listOf(moved, older), null)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.loadMore()
         assertTrue(content(vm).isLoadingMore)
@@ -75,7 +83,7 @@ class InboxViewModelTest {
 
     @Test fun loadMoreFailureKeepsRowsAndFlagsRetry() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(group), "c1")
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         repository.pageFailures += ApiError.Network
         vm.loadMore()
@@ -85,7 +93,7 @@ class InboxViewModelTest {
 
     @Test fun refreshReplacesRowsAndFailureKeepsThemWithMessage() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(group), null)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.events.test {
             repository.pageFailures += ApiError.Network
@@ -105,7 +113,7 @@ class InboxViewModelTest {
 
     @Test fun openingUnreadRowMarksItReadThenOpensTarget() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(group), null)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.events.test {
             vm.open(group)
@@ -119,7 +127,7 @@ class InboxViewModelTest {
     @Test fun openingReadRowDoesNotCallMarkRead() = runTest(dispatcher) {
         val read = inboxItem("n1", isRead = true)
         repository.pages[null] = Page(listOf(read), null)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.events.test {
             vm.open(read)
@@ -132,7 +140,7 @@ class InboxViewModelTest {
     @Test fun deletedTargetRemovesRowAndDoesNotNavigate() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(group, dm), null)
         repository.markReadResult = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.events.test {
             vm.open(group)
@@ -146,7 +154,7 @@ class InboxViewModelTest {
     @Test fun deletingLastRowLeavesEmptyState() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(group), null)
         repository.markReadResult = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.open(group)
         advanceUntilIdle()
@@ -156,7 +164,7 @@ class InboxViewModelTest {
     @Test fun markReadNetworkFailureStillOpensAndKeepsRowUnread() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(group), null)
         repository.markReadResult = ApiResult.Failure(ApiError.Network)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.events.test {
             vm.open(group)
@@ -169,7 +177,7 @@ class InboxViewModelTest {
     @Test fun markAllReadIsOptimisticAndRevertsOnFailure() = runTest(dispatcher) {
         val read = inboxItem("n3", isRead = true)
         repository.pages[null] = Page(listOf(group, dm, read), null)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.markAllRead()
         assertFalse(content(vm).hasUnread)
@@ -189,7 +197,7 @@ class InboxViewModelTest {
 
     @Test fun markAllReadWithNothingUnreadDoesNotCallApi() = runTest(dispatcher) {
         repository.pages[null] = Page(listOf(inboxItem("n1", isRead = true)), null)
-        val vm = InboxViewModel(repository)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
         advanceUntilIdle()
         vm.markAllRead()
         advanceUntilIdle()
@@ -199,5 +207,75 @@ class InboxViewModelTest {
     @Test fun groupRowTitleShowsCount() {
         assertEquals("5 new messages in the family chat", inboxTitle(group))
         assertEquals("1 new message in the family chat", inboxTitle(inboxItem("x")))
+    }
+
+    @Test fun notificationHintPutsNewRowsOnTopWithoutASpinnerAndKeepsOlderPages() = runTest(dispatcher) {
+        val older = inboxItem("n3")
+        repository.pages[null] = Page(listOf(group), "c1")
+        repository.pages["c1"] = Page(listOf(older), "c2")
+        val vm = InboxViewModel(repository, realtime.dispatcher)
+        settle()
+        vm.loadMore()
+        settle()
+        backgroundScope.launch { vm.followRealtime() }
+        settle()
+        val fresh = inboxItem("n9")
+        val groupUpdated = group.copy(count = 6)
+        repository.pages[null] = Page(listOf(fresh, groupUpdated), "c1")
+        vm.state.test {
+            assertEquals(listOf(group, older), (awaitItem() as InboxUiState.Content).items)
+            realtime.hint(notificationHint())
+            val content = awaitItem() as InboxUiState.Content
+            assertEquals(listOf(fresh, groupUpdated, older), content.items)
+            assertEquals("c2", content.nextCursor)
+            assertFalse(content.isRefreshing)
+        }
+    }
+
+    @Test fun notificationHintTurnsEmptyIntoRowsAndRetriesAnError() = runTest(dispatcher) {
+        repository.pageFailures += ApiError.Network
+        val vm = InboxViewModel(repository, realtime.dispatcher)
+        backgroundScope.launch { vm.followRealtime() }
+        settle()
+        assertTrue(vm.state.value is InboxUiState.Error)
+        realtime.hint(notificationHint())
+        settle()
+        assertEquals(InboxUiState.Empty(), vm.state.value)
+        repository.pages[null] = Page(listOf(dm), null)
+        realtime.ready()
+        settle()
+        assertEquals(listOf(dm), content(vm).items)
+    }
+
+    @Test fun aFailedHintRefreshKeepsRowsQuietly() = runTest(dispatcher) {
+        repository.pages[null] = Page(listOf(group), null)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
+        backgroundScope.launch { vm.followRealtime() }
+        settle()
+        vm.events.test {
+            repository.pageFailures += ApiError.Network
+            realtime.hint(notificationHint())
+            settle()
+            expectNoEvents()
+        }
+        assertEquals(listOf(group), content(vm).items)
+    }
+
+    @Test fun messageHintsDoNotRefreshTheInboxAndCollectionStops() = runTest(dispatcher) {
+        val vm = InboxViewModel(repository, realtime.dispatcher)
+        val following = backgroundScope.launch { vm.followRealtime() }
+        settle()
+        realtime.hint(messageHint("conv-1", "m1"))
+        settle()
+        assertEquals(listOf<String?>(null), repository.requestedCursors)
+        following.cancel()
+        settle()
+        assertFalse(realtime.hasSubscribers)
+    }
+
+    /** Runs the followers too: advanceUntilIdle stops once only backgroundScope work is left. */
+    private fun TestScope.settle() {
+        advanceTimeBy(1_000)
+        runCurrent()
     }
 }

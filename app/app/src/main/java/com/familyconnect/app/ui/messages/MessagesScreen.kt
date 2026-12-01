@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -36,6 +37,7 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onCrea
     }
 
     LaunchedEffect(vm) { vm.load() }
+    FollowRealtimeEffect(vm) { vm.followRealtime() }
     LaunchedEffect(vm) { vm.openChat.collect { chat -> closeAndContinue { onChat(chat) } } }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
