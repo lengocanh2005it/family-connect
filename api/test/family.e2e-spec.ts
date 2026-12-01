@@ -313,6 +313,35 @@ describe("Family API with PostgreSQL", () => {
     });
   }
 
+  async function withBlockedClaims(
+    token: string,
+    requests: (() => Promise<Response>)[],
+    onBlocked?: () => Promise<unknown>
+  ) {
+    const hash = createHash("sha256").update(token).digest("hex");
+    let results!: Promise<Response[]>;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM family_invites WHERE token_hash = ${hash} FOR UPDATE`;
+      results = Promise.all(requests.map((request) => request()));
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const [waiters] = await tx.$queryRaw<{ count: number }[]>`
+          SELECT count(DISTINCT waiting.pid)::int AS count
+          FROM pg_locks AS waiting
+          JOIN pg_locks AS invite ON invite.pid = waiting.pid
+          WHERE NOT waiting.granted AND invite.relation = 'family_invites'::regclass
+            AND invite.mode = 'RowShareLock'
+        `;
+        if (waiters?.count === requests.length) {
+          await onBlocked?.();
+          return;
+        }
+        await delay(10);
+      }
+      throw new Error("Claims did not all wait for the Family Invite lock");
+    });
+    return results;
+  }
+
   it("joins with a Family Invite Token and returns the same Family on retry", async () => {
     const owner = await signFor(fixture.ownerId);
     const guest = await signFor(fixture.outsiderId);
@@ -330,9 +359,20 @@ describe("Family API with PostgreSQL", () => {
     expect(await first.json()).toEqual(expected);
 
     const typedToken = token.toLowerCase().replace(/.{4}(?=.)/g, "$&-");
-    const retry = await claimInvite(guest, ` ${typedToken} `);
-    expect(retry.status).toBe(200);
-    expect(await retry.json()).toEqual(expected);
+    const [retry] = await withBlockedClaims(
+      token,
+      [() => claimInvite(guest, ` ${typedToken} `)],
+      () =>
+        prisma.family.update({
+          where: { id: fixture.familyId },
+          data: { name: "Renamed Family" },
+        })
+    );
+    expect(retry?.status).toBe(200);
+    expect(await retry?.json()).toEqual({
+      ...expected,
+      name: "Renamed Family",
+    });
 
     const otherMember = await signFor(fixture.memberId);
     const used = await claimInvite(otherMember, token);
@@ -357,8 +397,9 @@ describe("Family API with PostgreSQL", () => {
       signFor(fixture.ownerId),
       signFor(fixture.memberId),
     ]);
-    const results = await Promise.all(
-      claimants.map((auth) => claimInvite(auth, token))
+    const results = await withBlockedClaims(
+      token,
+      claimants.map((auth) => () => claimInvite(auth, token))
     );
     const statuses = results.map(({ status }) => status).sort();
     expect(statuses).toEqual([201, 409]);

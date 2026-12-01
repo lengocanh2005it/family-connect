@@ -17,15 +17,15 @@ class InviteUnavailableError extends GoneError {
   override readonly code = "INVITE_UNAVAILABLE";
 }
 
+const claimConflicts = {
+  INVITE_ALREADY_USED: "Family Invite already used",
+  ALREADY_FAMILY_MEMBER: "Already a Family Member",
+  FAMILY_MEMBERSHIP_INACTIVE: "Family Membership is inactive",
+};
+
 class InviteClaimConflict extends ConflictError {
-  constructor(
-    override readonly code:
-      | "INVITE_ALREADY_USED"
-      | "ALREADY_FAMILY_MEMBER"
-      | "FAMILY_MEMBERSHIP_INACTIVE",
-    message: string
-  ) {
-    super(message);
+  constructor(override readonly code: keyof typeof claimConflicts) {
+    super(claimConflicts[code]);
   }
 }
 
@@ -47,26 +47,23 @@ export class ClaimFamilyInviteUseCase {
           profileId
         );
         if (!invite) throw new NotFoundError("Not found");
-        const { family } = invite;
+        const { familyId } = invite;
 
         if (invite.usedAt) {
-          if (invite.claimedBy === profileId) {
-            const membership = await this.invites.readClaimMembership(
-              tx,
-              family.id,
-              profileId
-            );
-            if (membership?.status === "ACTIVE") {
-              return {
-                joined: false,
-                family: { ...family, role: membership.role },
-              };
-            }
-          }
-          throw new InviteClaimConflict(
-            "INVITE_ALREADY_USED",
-            "Family Invite already used"
+          if (invite.claimedBy !== profileId)
+            throw new InviteClaimConflict("INVITE_ALREADY_USED");
+          const membership = await this.invites.readClaimMembership(
+            tx,
+            familyId,
+            profileId
           );
+          if (membership?.status !== "ACTIVE")
+            throw new InviteClaimConflict("INVITE_ALREADY_USED");
+          const family = await this.invites.readClaimFamily(tx, familyId);
+          return {
+            joined: false,
+            family: { ...family, role: membership.role },
+          };
         }
 
         if (
@@ -78,22 +75,17 @@ export class ClaimFamilyInviteUseCase {
         }
 
         if (
-          !(await this.invites.insertClaimMembership(tx, family.id, profileId))
+          !(await this.invites.insertClaimMembership(tx, familyId, profileId))
         ) {
           const membership = await this.invites.readClaimMembership(
             tx,
-            family.id,
+            familyId,
             profileId
           );
-          if (membership?.status === "INACTIVE") {
-            throw new InviteClaimConflict(
-              "FAMILY_MEMBERSHIP_INACTIVE",
-              "Family Membership is inactive"
-            );
-          }
           throw new InviteClaimConflict(
-            "ALREADY_FAMILY_MEMBER",
-            "Already a Family Member"
+            membership?.status === "INACTIVE"
+              ? "FAMILY_MEMBERSHIP_INACTIVE"
+              : "ALREADY_FAMILY_MEMBER"
           );
         }
 
@@ -102,6 +94,7 @@ export class ClaimFamilyInviteUseCase {
           throw new InviteUnavailableError("Family Invite is unavailable");
         }
         await this.invites.markInviteUsed(tx, invite.id, profileId, usedAt);
+        const family = await this.invites.readClaimFamily(tx, familyId);
         return { joined: true, family: { ...family, role: "MEMBER" } };
       },
       { isolationLevel: "ReadCommitted" }

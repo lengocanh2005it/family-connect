@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Allow, IsString } from "class-validator";
 import { familyInviteTtl } from "../../application/create-family-invite.use-case.js";
+import { familyInviteTokenPattern } from "../../application/family-invite-token.js";
 
 export class CreateFamilyInviteDto {
   @ApiPropertyOptional({
@@ -17,7 +18,7 @@ export class CreateFamilyInviteDto {
 export class FamilyInviteDto {
   @ApiProperty({
     description: "Single-use Family Invite Token, returned only on creation.",
-    pattern: "^[0-9A-HJKMNP-TV-Z]{16}$",
+    pattern: familyInviteTokenPattern,
   })
   token!: string;
 

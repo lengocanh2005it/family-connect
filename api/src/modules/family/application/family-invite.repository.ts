@@ -9,9 +9,9 @@ export type NewFamilyInvite = {
   expiresAt: Date;
 };
 
-export type ClaimableFamilyInvite = {
+export type FamilyInviteForClaim = {
   id: string;
-  family: FamilySummary;
+  familyId: string;
   createdBy: string | null;
   claimedBy: string | null;
   expiresAt: Date;
@@ -35,7 +35,12 @@ export abstract class FamilyInviteRepository {
     tx: TransactionContext,
     tokenHash: string,
     profileId: string
-  ): Promise<ClaimableFamilyInvite | null>;
+  ): Promise<FamilyInviteForClaim | null>;
+
+  abstract readClaimFamily(
+    tx: TransactionContext,
+    familyId: string
+  ): Promise<FamilySummary>;
 
   abstract readClaimMembership(
     tx: TransactionContext,

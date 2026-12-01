@@ -7,17 +7,20 @@ import {
 } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "./family-access.policy.js";
-import { hashFamilyInviteToken } from "./family-invite-token.js";
+import {
+  familyInviteTokenAlphabet,
+  familyInviteTokenLength,
+  hashFamilyInviteToken,
+} from "./family-invite-token.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
 
 export const familyInviteTtl = { min: 60, default: 900, max: 3600 } as const;
-const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 function generateToken(): string {
   let random = BigInt(`0x${randomBytes(10).toString("hex")}`);
   let token = "";
-  for (let index = 0; index < 16; index++) {
-    token = alphabet[Number(random & 31n)] + token;
+  for (let index = 0; index < familyInviteTokenLength; index++) {
+    token = familyInviteTokenAlphabet[Number(random & 31n)] + token;
     random >>= 5n;
   }
   return token;

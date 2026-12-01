@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type {
-  ClaimableFamilyInvite,
+  FamilyInviteForClaim,
   FamilyInviteRepository,
   NewFamilyInvite,
 } from "../application/family-invite.repository.js";
@@ -72,11 +72,11 @@ export class PrismaFamilyRepository
     context: TransactionContext,
     tokenHash: string,
     profileId: string
-  ): Promise<ClaimableFamilyInvite | null> {
+  ): Promise<FamilyInviteForClaim | null> {
     const tx = context as unknown as Prisma.TransactionClient;
     // Lock the FK parents before the invite so cascades acquire locks in the same order.
-    const [family] = await tx.$queryRaw<FamilySummary[]>`
-      SELECT f.id, f.name
+    const [family] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT f.id
       FROM families AS f
       JOIN family_invites AS i ON i.family_id = f.id
       JOIN profiles AS p ON p.id = ${profileId}::uuid
@@ -84,16 +84,22 @@ export class PrismaFamilyRepository
       FOR KEY SHARE OF f, p
     `;
     if (!family) return null;
-    const [invite] = await tx.$queryRaw<
-      Omit<ClaimableFamilyInvite, "family">[]
-    >`
-      SELECT id, created_by AS "createdBy", claimed_by AS "claimedBy",
+    const [invite] = await tx.$queryRaw<FamilyInviteForClaim[]>`
+      SELECT id, family_id AS "familyId", created_by AS "createdBy", claimed_by AS "claimedBy",
              expires_at AS "expiresAt", revoked_at AS "revokedAt", used_at AS "usedAt"
       FROM family_invites
       WHERE token_hash = ${tokenHash} AND family_id = ${family.id}::uuid
       FOR UPDATE
     `;
-    return invite ? { ...invite, family } : null;
+    return invite ?? null;
+  }
+
+  readClaimFamily(context: TransactionContext, familyId: string) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    return tx.family.findUniqueOrThrow({
+      where: { id: familyId },
+      select: familySummary,
+    });
   }
 
   async readClaimMembership(
