@@ -188,6 +188,9 @@ describe("Family group chat (F16)", () => {
         body: "let me in",
       })
     );
+    await expectOutsider404(
+      await call(mallory.token, `/conversations/${group.id}/messages`)
+    );
     expect(
       await prisma.message.count({ where: { conversation_id: group.id } })
     ).toBe(1);
@@ -210,6 +213,52 @@ describe("Family group chat (F16)", () => {
         body: "still here?",
       })
     );
+    await expectOutsider404(
+      await call(bob.token, `/conversations/${group.id}/messages`)
+    );
+  });
+
+  it("pages history newest first and follows nextCursor to the end", async () => {
+    const { alice, bob, group } = await chatRoom();
+    for (let i = 1; i <= 5; i += 1) {
+      await send(i % 2 ? alice.token : bob.token, group.id, {
+        clientMessageId: crypto.randomUUID(),
+        body: `m${i}`,
+      });
+    }
+
+    const bodies: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const query: string = cursor ? `&cursor=${cursor}` : "";
+      const response = await call(
+        bob.token,
+        `/conversations/${group.id}/messages?limit=2${query}`
+      );
+      expect(response.status).toBe(200);
+      const page = (await response.json()) as {
+        items: { body: string }[];
+        nextCursor: string | null;
+      };
+      bodies.push(...page.items.map((m) => m.body));
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor);
+
+    expect(bodies).toEqual(["m5", "m4", "m3", "m2", "m1"]);
+    expect(pages).toBe(3);
+  });
+
+  it("rejects a cursor the server did not issue", async () => {
+    const { alice, group } = await chatRoom();
+
+    const response = await call(
+      alice.token,
+      `/conversations/${group.id}/messages?cursor=not-a-cursor`
+    );
+
+    expect(response.status).toBe(400);
   });
 
   it("answers an unknown conversation exactly like a hidden one", async () => {
@@ -220,6 +269,9 @@ describe("Family group chat (F16)", () => {
         clientMessageId: crypto.randomUUID(),
         body: "anyone?",
       })
+    );
+    await expectOutsider404(
+      await call(alice.token, `/conversations/${crypto.randomUUID()}/messages`)
     );
   });
 
