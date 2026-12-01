@@ -76,12 +76,12 @@
 - One server instance holds all live connections
 - No protection against brute force yet (rate limiting, #124, open)
 - No push when the app is closed; it catches up on open
-- Android limits background location; we share in the foreground only
+- Android limits background location; a share sends one fix, in the foreground
 - A revoked member's phone keeps its old cache until it reconnects
 
 **Visual:** two columns, "What we promise" and "What we do not promise", taken from SRS Section 13.1.
 
-**Speaker notes:** We prefer to state limits rather than overclaim. Live updates run in one server process; that is enough for a family app at demo scale, and the code already hides it behind one interface so a shared message bus can replace it. Login has no rate limit yet, which we would add before any public release. When the app is closed, nothing is pushed; it fetches what changed when it opens. Background location depends on the Android version and the battery saver, so we only promise foreground sharing with sessions that expire on the server. My colleague covers the operating-system limits in detail.
+**Speaker notes:** We prefer to state limits rather than overclaim. Live updates run in one server process; that is enough for a family app at demo scale, and the code already hides it behind one interface so a shared message bus can replace it. Login has no rate limit yet, which we would add before any public release. When the app is closed, nothing is pushed; it fetches what changed when it opens. Background location depends on the Android version and the battery saver, so we only promise foreground sharing with sessions that expire on the server. In the current build a share sends one location when it starts (*draft: #189*), so after two minutes the receiver sees it as "last seen", never as live. My colleague covers the operating-system limits in detail.
 
 ---
 
@@ -91,8 +91,8 @@
 - Live updates across several servers (shared bus)
 - Push notifications when the app is closed
 - Merge photo messages in chat (drafted: #165, #166, #167)
-- Background sharing (F24) after a policy study
+- Periodic updates (F07), then background sharing (F24) after a policy study <!-- PENDING: repeated updates W3-H5 (Huy) and foreground service F24, no PR; drop "next version" wording if W3-H5 merges before the defense -->
 
 **Visual:** a short roadmap arrow with the five items in this order, grouped as "before release" (first item) and "next version" (the rest).
 
-**Speaker notes:** The order follows risk. Rate limiting comes first because it protects accounts. Scaling live updates and push notifications improve the experience but do not change the security model, because the phone always fetches data through the same checked API. Location snapshots in chat are already built. Photo messages are drafted on the same private photo storage that Moments uses: a photo can only be sent by the member who uploaded it to that family, and only people in that conversation can download it. They ship once those drafts are reviewed and merged. Background sharing is last because it needs a study of Android foreground-service rules and Google Play policy, and consent rules if children use the app.
+**Speaker notes:** The order follows risk. Rate limiting comes first because it protects accounts. Scaling live updates and push notifications improve the experience but do not change the security model, because the phone always fetches data through the same checked API. Location snapshots in chat are built, and the button that sends one from the chat is drafted (*#192*). Photo messages are drafted on the same private photo storage that Moments uses: a photo can only be sent by the member who uploaded it to that family, and only people in that conversation can download it. They ship once those drafts are reviewed and merged. Sending updates during a share, not just the first fix, comes next. Background sharing is last because it needs a study of Android foreground-service rules and Google Play policy, and consent rules if children use the app.
