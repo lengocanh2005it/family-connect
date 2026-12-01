@@ -100,20 +100,22 @@ export class SyncCursors {
     limit: number
   ): Promise<SyncPage<T>> {
     const items = rows.slice(0, limit);
-    const hasMore = rows.length > limit;
     const last = items.at(-1);
-    let next: SyncPosition;
-    if (hasMore && last) {
-      next = last;
-    } else {
-      const settled = {
-        updatedAt: new Date((await this.clock.now()).getTime() - this.settleMs),
-        id: NIL_ID,
-      };
-      next = min(last ?? settled, settled);
-      if (after) next = max(after, next);
+    const settled = {
+      updatedAt: new Date((await this.clock.now()).getTime() - this.settleMs),
+      id: NIL_ID,
+    };
+    // The settle window applies to every page, not only the last one: a row
+    // stamped before `last` but committed after this read would otherwise sit
+    // behind the cursor forever. A full page that reaches into the window
+    // ends the sync (hasMore false), since an immediate retry would read the
+    // same rows; the rest arrives once the window has passed.
+    if (rows.length > limit && last && compare(last, settled) <= 0) {
+      return { items, hasMore: true, nextCursor: this.encode(stream, last) };
     }
-    return { items, hasMore, nextCursor: this.encode(stream, next) };
+    let next = min(last ?? settled, settled);
+    if (after) next = max(after, next);
+    return { items, hasMore: false, nextCursor: this.encode(stream, next) };
   }
 
   private encode(stream: string, position: SyncPosition): string {
