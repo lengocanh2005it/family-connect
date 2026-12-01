@@ -10,6 +10,7 @@ import com.familyconnect.app.dto.FamilyMemberDto
 import com.familyconnect.app.dto.MemberLocationDto
 import com.familyconnect.app.dto.MyFamilyDto
 import com.familyconnect.app.dto.OwnProfileDto
+import com.familyconnect.app.dto.TransferOwnershipRequest
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
 import java.time.Instant
@@ -175,6 +176,9 @@ class FamilyMapRepositoryImplTest {
         override suspend fun myFamilies() = families
         override suspend fun members(familyId: String) = members.also { requestedFamilyId = familyId }
         override suspend fun locations(familyId: String) = locations.also { requestedFamilyId = familyId }
+        override suspend fun leave(familyId: String): ApiResult<Unit> = error("Not used here")
+        override suspend fun transferOwnership(familyId: String, request: TransferOwnershipRequest): ApiResult<Unit> = error("Not used here")
+        override suspend fun removeMember(familyId: String, userId: String): ApiResult<Unit> = error("Not used here")
     }
 
     private companion object {

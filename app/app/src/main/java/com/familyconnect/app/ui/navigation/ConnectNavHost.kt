@@ -97,7 +97,11 @@ internal fun ConnectNavHost() {
             arguments = listOf(navArgument(FamilyMembersViewModel.ARG_FAMILY_ID) { type = NavType.StringType }),
         ) {
             val vm: FamilyMembersViewModel = hiltViewModel()
-            FamilyMembersScreen(vm, onBack = ::back)
+            val toast = LocalAppToastState.current
+            FamilyMembersScreen(vm, onBack = ::back, onLeft = {
+                toast.show("You are no longer in that family.")
+                nav.popBackStack("map", inclusive = false)
+            })
         }
         composable("share-location") {
             val vm: ShareLocationViewModel = hiltViewModel()
