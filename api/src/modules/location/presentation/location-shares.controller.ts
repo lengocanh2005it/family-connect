@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -8,6 +9,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -25,6 +27,11 @@ import { CreateShareDto } from "./dto/create-share.dto.js";
 import { PublishLocationDto } from "./dto/publish-location.dto.js";
 import { ShareResponseDto } from "./dto/share-response.dto.js";
 import { UpdateShareDto } from "./dto/update-share.dto.js";
+import {
+  ListSharesQueryDto,
+  ShareListResponseDto,
+} from "./dto/list-shares.dto.js";
+import { ListMyActiveSharesUseCase } from "../application/list-my-active-shares.use-case.js";
 import { StartShareUseCase } from "../application/start-share.use-case.js";
 import { StopShareUseCase } from "../application/stop-share.use-case.js";
 import { PublishLocationUseCase } from "../application/publish-location.use-case.js";
@@ -54,8 +61,42 @@ export class LocationSharesController {
   constructor(
     private readonly startShare: StartShareUseCase,
     private readonly stopShare: StopShareUseCase,
-    private readonly publishLocation: PublishLocationUseCase
+    private readonly publishLocation: PublishLocationUseCase,
+    private readonly listMyActiveShares: ListMyActiveSharesUseCase
   ) {}
+
+  /* GET /v1/shares?owner=me&active=true */
+  @Get()
+  @ApiOperation({
+    summary: "List the caller's own active location shares",
+    description:
+      "Used after sign-in or an app restart to reconcile the saved share state with the server (T11). Only shares owned by the caller that are ACTIVE and not yet past expiresAt on the server clock are returned, across all of the caller's families. Other Profiles' shares are never listed.",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "The caller's active shares (possibly empty).",
+    type: ShareListResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      "VALIDATION_FAILED – `owner` must be `me` and `active` must be `true`.",
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Missing or invalid token.",
+    type: ErrorResponseDto,
+  })
+  async listShares(
+    @Req() req: AuthenticatedRequest,
+    @Query() _query: ListSharesQueryDto
+  ): Promise<ShareListResponseDto> {
+    const records = await this.listMyActiveShares.execute(req.userId);
+    const dto = new ShareListResponseDto();
+    dto.shares = records.map(toDto);
+    return dto;
+  }
 
   /* POST /v1/shares */
   @Post()

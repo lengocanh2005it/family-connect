@@ -6,3 +6,4 @@ export {
   FamilyLocationsResponseDto,
   MemberLocationDto,
 } from "./family-locations-response.dto.js";
+export { ListSharesQueryDto, ShareListResponseDto } from "./list-shares.dto.js";

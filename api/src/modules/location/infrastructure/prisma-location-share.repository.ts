@@ -222,6 +222,22 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     return mapRecord(updated);
   }
 
+  async listActiveByOwner(
+    ownerUserId: string,
+    now: Date
+  ): Promise<ShareRecord[]> {
+    const rows = await this.prisma.locationShare.findMany({
+      where: {
+        owner_user_id: ownerUserId,
+        state: "ACTIVE",
+        expires_at: { gt: now },
+      },
+      orderBy: [{ started_at: "desc" }, { id: "asc" }],
+      select: SHARE_SELECT,
+    });
+    return rows.map(mapRecord);
+  }
+
   async listActiveFamilyMembers(
     familyId: string
   ): Promise<FamilyMemberRecord[]> {

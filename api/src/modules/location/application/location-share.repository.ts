@@ -101,6 +101,16 @@ export abstract class LocationShareRepository {
   ): Promise<ShareRecord>;
 
   /**
+   * The owner's shares that are still running at `now`: state ACTIVE and
+   * expiresAt > now. Newest first (by startedAt). Used to reconcile the app's
+   * saved share state with the server (T11).
+   */
+  abstract listActiveByOwner(
+    ownerUserId: string,
+    now: Date
+  ): Promise<ShareRecord[]>;
+
+  /**
    * List all active family members for the given family.
    * Used to validate that every explicit recipient belongs to the family.
    */

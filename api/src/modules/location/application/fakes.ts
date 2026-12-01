@@ -160,6 +160,18 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     return Promise.resolve(updated);
   }
 
+  listActiveByOwner(ownerUserId: string, now: Date): Promise<ShareRecord[]> {
+    const active = [...this._byId.values()]
+      .filter(
+        (share) =>
+          share.ownerUserId === ownerUserId &&
+          share.state === "ACTIVE" &&
+          share.expiresAt > now
+      )
+      .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+    return Promise.resolve(active);
+  }
+
   listActiveFamilyMembers(familyId: string): Promise<FamilyMemberRecord[]> {
     const set = this._familyMembers.get(familyId) ?? new Set<string>();
     return Promise.resolve([...set].map((userId) => ({ userId })));
