@@ -14,7 +14,7 @@ internal sealed interface OwnShareState {
     data class Known(val freshness: Freshness, val receivedAt: Instant?, val accuracyLow: Boolean) : OwnShareState
 }
 
-/** Capture (sender clock) to server receive, then server receive to this phone loading it. No names, no coordinates. */
+/** The user's own sample only (F28): capture (own clock) to server receive, then server receive to this phone loading it. */
 internal data class LatencyRow(val label: String, val captureToReceive: Duration, val receiveToRender: Duration)
 
 internal data class ContextSnapshot(

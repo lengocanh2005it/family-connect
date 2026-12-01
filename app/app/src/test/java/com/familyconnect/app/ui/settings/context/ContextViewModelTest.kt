@@ -132,18 +132,25 @@ class ContextViewModelTest {
         assertEquals(64, snapshot().batteryPct)
     }
 
-    @Test fun ownShareAndLatencyComeFromTheServerWithoutNames() = runTest(dispatcher) {
-        members = { listOf(self, other, stopped) }
+    @Test fun ownShareAndLatencyComeFromTheServer() = runTest(dispatcher) {
+        members = { listOf(self, stopped) }
         val vm = viewModel()
         val snapshot = subscribed(vm)
         assertEquals(OwnShareState.Known(Freshness.FRESH, now.minusSeconds(20), accuracyLow = false), snapshot().ownShare)
-        assertEquals(
-            listOf(
-                LatencyRow("You", Duration.ofSeconds(2), Duration.ofSeconds(20)),
-                LatencyRow("Member 1", Duration.ofSeconds(1), Duration.ofSeconds(50)),
-            ),
-            snapshot().latency,
-        )
+        assertEquals(listOf(LatencyRow("You", Duration.ofSeconds(2), Duration.ofSeconds(20))), snapshot().latency)
+    }
+
+    // F28: the screen shows only the user's own data on their own device.
+    @Test fun latencyNeverIncludesOtherMembersSamples() = runTest(dispatcher) {
+        members = { listOf(other, self, stopped) }
+        val vm = viewModel()
+        val snapshot = subscribed(vm)
+        assertEquals(listOf("You"), snapshot().latency.map { it.label })
+
+        members = { listOf(other) }
+        vm.refreshServer()
+        runCurrent()
+        assertEquals(emptyList<LatencyRow>(), snapshot().latency)
     }
 
     @Test fun serverFailureIsShownAndRefreshRecovers() = runTest(dispatcher) {

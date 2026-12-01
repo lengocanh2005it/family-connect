@@ -100,6 +100,8 @@ internal class ContextViewModel @Inject constructor(
             lastFixAge = fix?.let { nonNegative(Duration.between(it.capturedAt, now)) },
             batteryPct = batteryPct,
             ownShare = server.ownShare(),
+            // TODO(#189): once share start/stop (#189) merges, read the interval in effect from the active share
+            // and show "no active share" when there is none, instead of asking the policy directly.
             update = policy.next(UpdateInputs(fix?.speedMps, batteryPct, fix?.accuracyMeters)),
             latency = (server as? ServerLoad.Loaded)?.latencyRows().orEmpty(),
         )
@@ -125,15 +127,15 @@ internal class ContextViewModel @Inject constructor(
             ?: OwnShareState.Unavailable("No family yet")
     }
 
+    /** F28: only the user's own sample. Other members' samples never appear on this screen or in the log. */
     private fun ServerLoad.Loaded.latencyRows(): List<LatencyRow> {
-        var other = 0
-        return members.mapNotNull { pin ->
-            val captured = pin.capturedAt ?: return@mapNotNull null
-            val received = pin.receivedAt ?: return@mapNotNull null
-            if (pin.freshness == Freshness.SHARING_OFF) return@mapNotNull null
-            val label = if (pin.isSelf) MemberPin.SELF_LABEL else "Member ${++other}"
-            LatencyRow(label, Duration.between(captured, received), nonNegative(Duration.between(received, loadedAt)))
-        }
+        val self = members.firstOrNull { it.isSelf } ?: return emptyList()
+        if (self.freshness == Freshness.SHARING_OFF) return emptyList()
+        val captured = self.capturedAt ?: return emptyList()
+        val received = self.receivedAt ?: return emptyList()
+        return listOf(
+            LatencyRow(MemberPin.SELF_LABEL, Duration.between(captured, received), nonNegative(Duration.between(received, loadedAt))),
+        )
     }
 
     private fun nonNegative(duration: Duration): Duration = if (duration.isNegative) Duration.ZERO else duration

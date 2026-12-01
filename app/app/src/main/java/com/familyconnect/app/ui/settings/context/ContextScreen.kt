@@ -66,7 +66,7 @@ internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
                     Section("Update interval") {
                         Line("Every", durationText(s.update.interval))
                         Text(s.update.reason, style = MaterialTheme.typography.bodySmall)
-                        Text("Used by the sharing session loop once it lands (W3-H5).", style = MaterialTheme.typography.bodySmall)
+                        Text("Policy value; the interval of an active share comes with #189.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 item {
