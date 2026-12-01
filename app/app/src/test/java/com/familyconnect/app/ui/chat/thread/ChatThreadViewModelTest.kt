@@ -371,6 +371,68 @@ class ChatThreadViewModelTest {
         return vm
     }
 
+    @Test fun cachedMessagesShowFirstThenTheNewestPageIsMergedIn() = runTest(dispatcher) {
+        val newest = CompletableDeferred<ApiResult<MessagePageResponse>>()
+        val repository = FakeChatRepository().apply {
+            cachedById["a"] = message("a", "2026-12-01T10:00:01Z")
+            pages[null] = { newest.await() }
+        }
+        val vm = viewModel(repository)
+        vm.state.test {
+            assertEquals(ChatThreadUiState.Loading, awaitItem())
+            val cached = awaitItem() as ChatThreadUiState.Ready
+            assertEquals(listOf("a"), cached.messages.map { it.serverId })
+            assertNull(cached.olderCursor)
+
+            newest.complete(ApiResult.Success(MessagePageResponse(listOf(message("b", "2026-12-01T10:00:02Z")), "old-1")))
+            val fresh = awaitItem() as ChatThreadUiState.Ready
+            assertEquals(listOf("a", "b"), fresh.messages.map { it.serverId })
+            assertEquals("old-1", fresh.olderCursor)
+        }
+    }
+
+    @Test fun offlineWithCachedMessagesShowsThemInsteadOfAnError() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply {
+            cachedById["a"] = message("a", "2026-12-01T10:00:01Z")
+            pages[null] = { ApiResult.Failure(ApiError.Network) }
+        }
+        val vm = viewModel(repository)
+        runCurrent()
+        assertEquals(listOf("a"), vm.ready.messages.map { it.serverId })
+    }
+
+    @Test fun catchUpStartsFromTheCursorSavedByAnEarlierVisit() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply {
+            savedCursor = "saved"
+            changes["saved"] = changes(message("b", "2026-12-01T10:00:02Z"), gone = listOf("a"), next = "s2")
+        }
+        val vm = viewModel(repository)
+        backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+        realtime.hint(messageHint(CONVERSATION, "b"))
+        runCurrent()
+
+        assertEquals(listOf<String?>("saved"), repository.sinces)
+        assertEquals("s2", repository.savedCursor)
+        assertEquals(listOf("b"), repository.cachedById.keys.toList())
+    }
+
+    @Test fun aSnapshotReplacesTheCachedRowsAndSavesItsCursor() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply {
+            pages[null] = page(message("b", "2026-12-01T10:00:02Z"), message("a", "2026-12-01T10:00:01Z"))
+            changes[null] = changes(message("a", "2026-12-01T10:00:01Z"), next = "s1")
+        }
+        val vm = viewModel(repository)
+        backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+        repository.cachedById["b"] = message("b", "2026-12-01T10:00:02Z")
+        realtime.hint(messageHint(CONVERSATION, "c"))
+        runCurrent()
+
+        assertEquals(listOf("a"), repository.cachedById.keys.toList())
+        assertEquals("s1", repository.savedCursor)
+    }
+
     @Test fun firstCatchUpTakesASnapshotThatReplacesTheTimeline() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply {
             pages[null] = page(message("b", "2026-12-01T10:00:02Z"), message("a", "2026-12-01T10:00:01Z"), next = "old-1")

@@ -55,6 +55,8 @@ android {
     // GoldenContractTest decodes the API's golden responses (#158). Declaring the
     // folder as an input reruns the unit tests when a golden file changes.
     testOptions {
+        // Robolectric runs the Room (and WorkManager) tests on the JVM with the real framework SQLite.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             val golden = rootProject.file("../contracts/golden")
             test.systemProperty("contracts.golden.dir", golden.absolutePath)
@@ -63,8 +65,15 @@ android {
     }
 }
 
+ksp {
+    // Exported schemas are committed so each version bump ships a migration that can be checked.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
     testImplementation(libs.mockk)
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -102,4 +111,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.maplibre)
     implementation(libs.play.services.location)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
 }

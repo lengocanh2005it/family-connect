@@ -5,6 +5,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.di.NetworkModule
 import com.familyconnect.app.model.ChatLocation
 import com.familyconnect.app.repository.chatrepository.ChatRepositoryImpl
+import io.mockk.mockk
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -28,7 +29,7 @@ class ChatMessageTypesDtoTest {
             .baseUrl(server.url("/"))
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
-        ChatRepositoryImpl(ChatApiImpl(retrofit, json))
+        ChatRepositoryImpl(ChatApiImpl(retrofit, json), mockk(relaxed = true), java.time.Clock.systemUTC())
     }
 
     @After fun tearDown() = server.shutdown()

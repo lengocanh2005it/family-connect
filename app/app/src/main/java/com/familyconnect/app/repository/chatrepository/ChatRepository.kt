@@ -52,4 +52,22 @@ interface ChatRepository {
      * Pass null for a snapshot of the whole conversation.
      */
     suspend fun messageChanges(conversationId: String, since: String?): ApiResult<MessageChangesResponse>
+
+    // Offline cache (F21, Section 7.3). Messages the server stored are cached by server id; history
+    // pages and confirmed sends are saved on the way through.
+
+    /** The cached messages of [conversationId], oldest first; empty before the first visit. */
+    suspend fun cachedMessages(conversationId: String): List<MessageResponse>
+
+    /** The saved sync cursor of [conversationId] (`sync_metadata`), or null before the first catch-up. */
+    suspend fun syncCursor(conversationId: String): String?
+
+    /**
+     * Saves a catch-up result and its [cursor] in one transaction: upserts [changes] and deletes
+     * [removed] (tombstones, or rows a snapshot no longer lists).
+     */
+    suspend fun saveSyncPage(conversationId: String, changes: List<MessageResponse>, removed: Set<String>, cursor: String)
+
+    /** Forgets the cursor after `SYNC_CURSOR_INVALID`, so the next catch-up takes a snapshot. */
+    suspend fun dropSyncCursor(conversationId: String)
 }
