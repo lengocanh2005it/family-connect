@@ -44,7 +44,10 @@ import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
+import com.familyconnect.app.ui.moments.feed.FeedUiState
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
+import com.familyconnect.app.ui.moments.detail.MomentDetailScreen
+import com.familyconnect.app.ui.moments.detail.MomentDetailViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
 
@@ -123,14 +126,27 @@ internal fun ConnectNavHost() {
         }
         composable("feed") {
             val vm: FeedViewModel = hiltViewModel()
-            FeedScreen(vm, onBack = ::back, onCamera = { nav.navigate("capture") }, onPlace = { place ->
-                nav.getBackStackEntry("map").savedStateHandle["place"] = place
-                nav.popBackStack("map", inclusive = false)
+            FeedScreen(vm, onBack = ::back, onCreate = {
+                val familyId = (vm.state.value as? FeedUiState.Ready)?.context?.familyId
+                nav.navigate(if (familyId == null) "capture" else "capture?${CaptureViewModel.FAMILY_ID}=${Uri.encode(familyId)}")
+            }, onOpen = { nav.navigate("moment/${Uri.encode(it)}") })
+        }
+        composable(
+            "capture?${CaptureViewModel.FAMILY_ID}={${CaptureViewModel.FAMILY_ID}}",
+            arguments = listOf(navArgument(CaptureViewModel.FAMILY_ID) { type = NavType.StringType; nullable = true; defaultValue = null }),
+        ) {
+            val vm: CaptureViewModel = hiltViewModel()
+            CaptureScreen(vm, onBack = ::back, onPosted = {
+                // From the map, show the feed with the new moment; from the feed, go back to it.
+                if (!nav.popBackStack("feed", inclusive = false)) nav.navigate("feed") { popUpTo("map") }
             })
         }
-        composable("capture") {
-            val vm: CaptureViewModel = hiltViewModel()
-            CaptureScreen(vm, onBack = { vm.discardPhoto(); back() })
+        composable(
+            "moment/{${MomentDetailViewModel.MOMENT_ID}}",
+            arguments = listOf(navArgument(MomentDetailViewModel.MOMENT_ID) { type = NavType.StringType }),
+        ) {
+            val vm: MomentDetailViewModel = hiltViewModel()
+            MomentDetailScreen(vm, onBack = ::back)
         }
         if (BuildConfig.DEBUG) {
             composable("state-template") {
@@ -177,8 +193,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
 private fun openInboxTarget(nav: NavHostController, target: InboxTarget) {
     when (target) {
         is InboxTarget.Conversation -> nav.navigate("chat/${Uri.encode(target.conversationId)}")
-        // TODO(F19): scroll to target.momentId and open its comments once the feed loads moments from the API.
-        is InboxTarget.Moment -> nav.navigate("feed")
+        is InboxTarget.Moment -> nav.navigate("moment/${Uri.encode(target.momentId)}")
         // TODO(F19): open the check-in on the map once check-ins have a destination.
         is InboxTarget.CheckIn -> nav.popBackStack("map", inclusive = false)
         // TODO(F19): open the member's profile once a profile screen exists.

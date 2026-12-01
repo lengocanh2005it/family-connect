@@ -1,47 +1,139 @@
 package com.familyconnect.app.ui.moments.capture
 
-import android.graphics.Bitmap
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.CreateMomentRequest
+import com.familyconnect.app.dto.MomentPlaceDto
+import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
 import javax.inject.Inject
-import com.familyconnect.app.model.Conversation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
+/** A picked photo, already downscaled to JPEG. [mediaId] is set once the upload worked, so a retry skips it. */
+internal class DraftPhoto(val key: String, val jpeg: ByteArray, val mediaId: String? = null)
+
+internal sealed interface PostStatus {
+    data object Editing : PostStatus
+    data object Posting : PostStatus
+    data class Failed(val message: String) : PostStatus
+    data object Posted : PostStatus
+}
+
+internal data class CaptureUiState(
+    val photos: List<DraftPhoto> = emptyList(),
+    val caption: String = "",
+    /** Typed by the author. Empty means no place; the current location is never attached (F13). */
+    val placeLabel: String = "",
+    val status: PostStatus = PostStatus.Editing,
+    val notice: String? = null,
+) {
+    val canPost get() = photos.isNotEmpty() && status != PostStatus.Posting && status != PostStatus.Posted &&
+        caption.trim().length <= MAX_CAPTION && placeLabel.trim().length <= MAX_PLACE
+
+    companion object {
+        const val MAX_PHOTOS = 10
+        const val MAX_CAPTION = 2000
+        const val MAX_PLACE = 120
+        const val MAX_PHOTO_BYTES = 10 * 1024 * 1024
+    }
+}
+
+/**
+ * Create Moment (F12, F13): upload each photo once, then create the moment with one `requestId`
+ * that every retry reuses, so a double tap or a retry never makes a second moment.
+ */
 @HiltViewModel
 internal class CaptureViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
+    private val repository: MomentsRepository,
 ) : ViewModel() {
-    val caption = savedState.getStateFlow("caption", "")
-    val attachPlace = savedState.getStateFlow("attachPlace", false)
-    val audienceId = savedState.getStateFlow("audienceId", "")
-    val cameraError = savedState.getStateFlow<String?>("cameraError", null)
-    val conversations = listOf("friends", "project", "contact-1", "contact-2", "contact-3", "contact-4")
-        .mapIndexed { index, id ->
-            Conversation(
-                id = id,
-                name = "Lorem ipsum %02d".format(index + 1),
-                isGroup = index < 2,
-                detail = "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
-            )
+    private val _state = MutableStateFlow(CaptureUiState())
+    val state = _state.asStateFlow()
+
+    fun updateCaption(value: String) = _state.update { it.copy(caption = value) }
+    fun updatePlace(value: String) = _state.update { it.copy(placeLabel = value) }
+    fun dismissNotice() = _state.update { it.copy(notice = null) }
+
+    /** Adds encoded photos up to ten. Empty or over-10 MB photos are skipped with a notice. */
+    fun addPhotos(jpegs: List<ByteArray>) {
+        if (_state.value.status == PostStatus.Posting) return
+        val usable = jpegs.filter { it.isNotEmpty() && it.size <= CaptureUiState.MAX_PHOTO_BYTES }
+        _state.update { current ->
+            val room = CaptureUiState.MAX_PHOTOS - current.photos.size
+            val added = usable.take(room).map { DraftPhoto(UUID.randomUUID().toString(), it) }
+            val notice = when {
+                usable.size < jpegs.size -> "Some photos could not be used."
+                usable.size > room -> "A moment has at most ${CaptureUiState.MAX_PHOTOS} photos."
+                else -> null
+            }
+            current.copy(photos = current.photos + added, notice = notice)
         }
-    var capturedPhoto by mutableStateOf<Bitmap?>(null)
-        private set
+        newRequest()
+    }
 
-    fun updateCaption(value: String) { savedState["caption"] = value.take(1000) }
-    fun setAttachPlace(value: Boolean) { savedState["attachPlace"] = value }
-    fun selectAudience(id: String) { savedState["audienceId"] = id }
-    fun setCameraError(message: String?) { savedState["cameraError"] = message }
+    fun removePhoto(key: String) {
+        if (_state.value.status == PostStatus.Posting) return
+        _state.update { it.copy(photos = it.photos.filterNot { photo -> photo.key == key }) }
+        newRequest()
+    }
 
-    fun capture(photo: Bitmap?) {
-        if (photo != null) capturedPhoto = photo
-        if (photo == null && capturedPhoto == null) {
-            setCameraError("No photo was captured. Try again when you are ready.")
+    /** Post, or retry after a failure with the same requestId and without re-uploading. */
+    fun post() {
+        if (!_state.value.canPost) return
+        _state.update { it.copy(status = PostStatus.Posting) }
+        viewModelScope.launch {
+            val familyId = savedState.get<String>(FAMILY_ID) ?: when (val context = repository.context()) {
+                is ApiResult.Failure -> return@launch fail(context.error)
+                is ApiResult.Success -> context.value?.familyId ?: return@launch fail(null, "Join a family to post a moment.")
+            }.also { savedState[FAMILY_ID] = it }
+            for (photo in _state.value.photos.filter { it.mediaId == null }) {
+                when (val upload = repository.uploadPhoto(familyId, photo.jpeg)) {
+                    is ApiResult.Failure -> return@launch fail(upload.error)
+                    is ApiResult.Success -> _state.update { current ->
+                        current.copy(photos = current.photos.map { if (it.key == photo.key) DraftPhoto(it.key, it.jpeg, upload.value) else it })
+                    }
+                }
+            }
+            val draft = _state.value
+            val request = CreateMomentRequest(
+                requestId = requestId(),
+                mediaIds = draft.photos.mapNotNull { it.mediaId },
+                caption = draft.caption.trim().ifEmpty { null },
+                place = draft.placeLabel.trim().ifEmpty { null }?.let { MomentPlaceDto(it, null, null) },
+            )
+            when (val created = repository.create(familyId, request)) {
+                is ApiResult.Failure -> fail(created.error)
+                is ApiResult.Success -> _state.update { it.copy(status = PostStatus.Posted) }
+            }
         }
     }
 
-    fun discardPhoto() { capturedPhoto = null }
+    private fun fail(error: ApiError?, message: String = error.postMessage()) =
+        _state.update { it.copy(status = PostStatus.Failed(message)) }
 
+    /** The requestId of the current draft: kept across retries and process death, new when the photos change. */
+    private fun requestId(): String =
+        savedState.get<String>(REQUEST_ID) ?: UUID.randomUUID().toString().also { savedState[REQUEST_ID] = it }
+
+    private fun newRequest() { savedState.remove<String>(REQUEST_ID) }
+
+    companion object {
+        const val FAMILY_ID = "familyId"
+        private const val REQUEST_ID = "requestId"
+    }
+}
+
+private fun ApiError?.postMessage(): String = when {
+    this == ApiError.Network -> "Not posted: no connection. Tap Post to retry."
+    this is ApiError.Unexpected && status == 413 -> "A photo is too large."
+    this is ApiError.Unexpected && status == 415 -> "A photo is not a JPEG, PNG or WebP image."
+    this is ApiError.Unexpected && status == 409 -> "These photos are already in another moment."
+    else -> "Not posted. Tap Post to retry."
 }

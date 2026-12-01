@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "id": "6f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f",
+      "familyId": "0b6c5d4e-3f2a-4b1c-9d8e-7f6a5b4c3d2e",
+      "authorId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+      "caption": null,
+      "place": { "label": "Home", "lat": null, "lon": null },
+      "mediaIds": ["1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a"],
+      "momentAt": "2026-12-01T08:00:00.000Z",
+      "createdAt": "2026-12-01T08:00:01.000Z",
+      "updatedAt": "2026-12-01T08:00:01.000Z"
+    },
+    {
+      "id": "7a2d3e4f-1b5c-4d6e-9f0a-8b9c0d1e2f3a",
+      "familyId": "0b6c5d4e-3f2a-4b1c-9d8e-7f6a5b4c3d2e",
+      "authorId": "8b7c6d5e-4f3a-4b2c-9d1e-0f9a8b7c6d5e",
+      "caption": "Rain again",
+      "place": null,
+      "mediaIds": ["3f4a5b6c-7d8e-4f9a-0b1c-2d3e4f5a6b7c"],
+      "momentAt": "2026-11-30T17:30:00.000Z",
+      "createdAt": "2026-11-30T17:31:00.000Z",
+      "updatedAt": "2026-11-30T17:31:00.000Z"
+    }
+  ],
+  "nextCursor": "eyJ0IjoiMjAyNi0xMS0zMFQxNzozMDowMC4wMDBaIiwiaWQiOiI3YTJkIn0"
+}

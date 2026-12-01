@@ -1,0 +1,11 @@
+{
+  "id": "6f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f",
+  "familyId": "0b6c5d4e-3f2a-4b1c-9d8e-7f6a5b4c3d2e",
+  "authorId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  "caption": "Breakfast at the market",
+  "place": { "label": "Da Lat", "lat": 11.94, "lon": 108.44 },
+  "mediaIds": ["1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a", "2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b"],
+  "momentAt": "2026-12-01T08:00:00.000Z",
+  "createdAt": "2026-12-01T08:00:01.000Z",
+  "updatedAt": "2026-12-01T08:00:01.000Z"
+}
