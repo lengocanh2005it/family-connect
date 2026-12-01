@@ -160,8 +160,11 @@ export class PrismaChatRepository
       },
       select: conversationFields,
     });
+    // Insert in one fixed order: (alice, bob) and (bob, alice) opened at the
+    // same time otherwise lock the two rows in opposite order and deadlock.
+    const ordered = [...userIds].sort();
     await this.prisma.conversationMember.createMany({
-      data: userIds.map((user_id) => ({ conversation_id: row.id, user_id })),
+      data: ordered.map((user_id) => ({ conversation_id: row.id, user_id })),
       skipDuplicates: true,
     });
     // Both users were just verified active, so a past leave no longer applies.
