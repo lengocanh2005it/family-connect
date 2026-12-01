@@ -135,4 +135,34 @@ class ShareSessionRepositoryImplTest {
         offline.restore()
         assertEquals("share-1", offline.activeShare.value?.id)
     }
+
+    @Test fun stopWhileTheProfileCannotBeVerifiedStillStopsTheShownShare() = runTest {
+        val repository = repository()
+        repository.start(command)
+        profiles.profileId = null // `/v1/me` fails right now (5xx, timeout)
+
+        assertEquals(ApiResult.Success(Unit), repository.stop())
+        assertEquals(listOf("share-1"), api.stopped)
+        assertNull(repository.activeShare.value)
+    }
+
+    @Test fun failedStopWhileTheProfileCannotBeVerifiedIsReportedAndKeepsTheShare() = runTest {
+        val repository = repository()
+        repository.start(command)
+        profiles.profileId = null
+        api.stopResult = ApiResult.Failure(ApiError.Network)
+
+        assertEquals(ApiResult.Failure(ApiError.Network), repository.stop())
+        assertEquals("share-1", repository.activeShare.value?.id)
+    }
+
+    @Test fun signOutWhileTheProfileCannotBeVerifiedStillStopsTheShownShare() = runTest {
+        val repository = repository()
+        repository.start(command)
+        profiles.profileId = null
+
+        repository.stopForSignOut()
+        assertEquals(listOf("share-1"), api.stopped)
+        assertNull(store.share)
+    }
 }
