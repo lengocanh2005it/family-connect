@@ -10,6 +10,12 @@ import com.familyconnect.app.core.device.LocationPermissionProvider
 import com.familyconnect.app.core.device.LocationServicesMonitor
 import com.familyconnect.app.core.location.LastFix
 import com.familyconnect.app.core.location.LastFixStore
+import com.familyconnect.app.core.location.AcquisitionConfig
+import com.familyconnect.app.core.location.SendLogEntry
+import com.familyconnect.app.core.location.ShareSendLog
+import com.familyconnect.app.core.location.ShareSendMode
+import com.familyconnect.app.core.location.ShareSendModeStore
+import com.familyconnect.app.core.location.UpdateDecision
 import com.familyconnect.app.core.location.UpdateInputs
 import com.familyconnect.app.core.location.UpdatePolicy
 import com.familyconnect.app.model.Freshness
@@ -45,6 +51,8 @@ internal class ContextViewModel @Inject constructor(
     private val familyMap: FamilyMapRepository,
     private val policy: UpdatePolicy,
     private val clock: Clock,
+    private val modeStore: ShareSendModeStore,
+    sendLog: ShareSendLog,
 ) : ViewModel() {
     private val permissionLevel = MutableStateFlow(permission.current())
     private val server = MutableStateFlow<ServerLoad>(ServerLoad.Loading)
@@ -60,8 +68,10 @@ internal class ContextViewModel @Inject constructor(
 
     private val device = combine(connectivity.state, locationServices.enabled, permissionLevel, ::DeviceState)
 
-    val state: StateFlow<ContextUiState> = combine(device, lastFix.fix, server, tick) { device, fix, server, _ ->
-        ContextUiState.Content(snapshot(device, fix, server))
+    private val sending = combine(modeStore.mode, sendLog.current, ::SendingState)
+
+    val state: StateFlow<ContextUiState> = combine(device, lastFix.fix, server, sending, tick) { device, fix, server, sending, _ ->
+        ContextUiState.Content(snapshot(device, fix, server, sending))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContextUiState.Loading)
 
     init {
@@ -72,6 +82,11 @@ internal class ContextViewModel @Inject constructor(
     fun onResume() {
         permissionLevel.value = permission.current()
         refreshServer()
+    }
+
+    /** F29 toggle: saved on the device; a running share switches at once. */
+    fun setAdaptive(adaptive: Boolean) {
+        viewModelScope.launch { modeStore.set(if (adaptive) ShareSendMode.ADAPTIVE else ShareSendMode.FIXED_INTERVAL) }
     }
 
     fun refreshServer() {
@@ -88,7 +103,7 @@ internal class ContextViewModel @Inject constructor(
         }
     }
 
-    private fun snapshot(device: DeviceState, fix: LastFix?, server: ServerLoad): ContextSnapshot {
+    private fun snapshot(device: DeviceState, fix: LastFix?, server: ServerLoad, sending: SendingState): ContextSnapshot {
         val now = clock.instant()
         val batteryPct = battery.levelPct()
         return ContextSnapshot(
@@ -100,12 +115,26 @@ internal class ContextViewModel @Inject constructor(
             lastFixAge = fix?.let { nonNegative(Duration.between(it.capturedAt, now)) },
             batteryPct = batteryPct,
             ownShare = server.ownShare(),
-            // TODO(#189): once share start/stop (#189) merges, read the interval in effect from the active share
-            // and show "no active share" when there is none, instead of asking the policy directly.
-            update = policy.next(UpdateInputs(fix?.speedMps, batteryPct, fix?.accuracyMeters)),
+            sendMode = sending.mode,
+            update = sending.log?.inEffect(sending.mode) ?: idleUpdate(sending.mode, fix, batteryPct),
+            sendLog = sending.log,
             latency = (server as? ServerLoad.Loaded)?.latencyRows().orEmpty(),
         )
     }
+
+    /** The interval the running loop chose last, when the log belongs to the selected mode. */
+    private fun SendLogEntry.inEffect(mode: ShareSendMode): UpdateDecision? {
+        if (this.mode != mode) return null
+        return UpdateDecision(interval ?: return null, reason ?: return null)
+    }
+
+    /** No share in this mode yet: what the selected mode would start with. */
+    private fun idleUpdate(mode: ShareSendMode, fix: LastFix?, batteryPct: Int?): UpdateDecision = when (mode) {
+        ShareSendMode.FIXED_INTERVAL -> policy.next(UpdateInputs(fix?.speedMps, batteryPct, fix?.accuracyMeters))
+        ShareSendMode.ADAPTIVE -> UpdateDecision(AcquisitionConfig().unknown, "Adaptive: starts at 30 s, then 15 s moving or 90 s still")
+    }
+
+    private data class SendingState(val mode: ShareSendMode, val log: SendLogEntry?)
 
     private data class DeviceState(
         val connectivity: Connectivity,

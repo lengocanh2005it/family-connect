@@ -14,7 +14,11 @@ import kotlin.time.TimeSource
 import kotlin.time.toJavaDuration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * F07 / W3-H5: while a share is active, sends a fresh fix every [UpdatePolicy] interval.
@@ -31,10 +35,16 @@ internal class ShareUpdateLoop(
     private val policy: UpdatePolicy,
     private val clock: Clock,
     private val timeSource: TimeSource,
-    private val mode: ShareSendMode = ShareSendMode.FIXED_INTERVAL,
+    private val modes: Flow<ShareSendMode> = flowOf(ShareSendMode.FIXED_INTERVAL),
+    private val log: ShareSendLog = ShareSendLog(),
 ) {
-    @Inject constructor(sessions: ShareSessionRepository, policy: UpdatePolicy, clock: Clock, mode: ShareSendMode) :
-        this(sessions, policy, clock, TimeSource.Monotonic, mode)
+    @Inject constructor(
+        sessions: ShareSessionRepository,
+        policy: UpdatePolicy,
+        clock: Clock,
+        modeStore: ShareSendModeStore,
+        log: ShareSendLog,
+    ) : this(sessions, policy, clock, TimeSource.Monotonic, modeStore.mode, log)
 
     private class LastSent(val shareId: String, val at: TimeMark, val capturedAt: Instant)
 
@@ -43,13 +53,27 @@ internal class ShareUpdateLoop(
 
     /** Suspends until cancelled. A share saved before process death starts once the map restores it. */
     suspend fun run() {
-        sessions.activeShare.collectLatest { share ->
-            when {
-                share == null -> Unit
-                mode == ShareSendMode.ADAPTIVE -> publishAdaptively(share, AdaptiveSendController())
-                else -> publishWhileActive(share)
+        // A mode change from Settings takes effect at once: the running loop is cancelled and restarted.
+        combine(sessions.activeShare, modes.distinctUntilChanged(), ::Pair).collectLatest { (share, mode) ->
+            if (share == null) return@collectLatest
+            val segment = Segment(share.id, mode, log.foregroundSoFar(share.id, mode), timeSource.markNow())
+            try {
+                when (mode) {
+                    ShareSendMode.ADAPTIVE -> publishAdaptively(share, AdaptiveSendController(), segment)
+                    ShareSendMode.FIXED_INTERVAL -> publishWhileActive(share, segment)
+                }
+            } finally {
+                segment.report(null, null)
             }
         }
+    }
+
+    /** One stretch of foreground sending for the log; foreground time adds up across stretches of the same share. */
+    private inner class Segment(val shareId: String, val mode: ShareSendMode, val before: Duration, val started: TimeMark) {
+        fun report(interval: Duration?, reason: String?) =
+            log.observed(shareId, mode, before + started.elapsedNow().toJavaDuration(), interval, reason)
+
+        fun sent(acknowledged: Boolean) = log.sent(shareId, mode, acknowledged)
     }
 
     /**
@@ -57,7 +81,7 @@ internal class ShareUpdateLoop(
      * controller picks. A new controller per share, so no state leaks between sessions. Failed sends are not
      * queued; the controller waits its retry spacing and sends a newer fix.
      */
-    private suspend fun publishAdaptively(share: ActiveShare, controller: AdaptiveSendController) {
+    private suspend fun publishAdaptively(share: ActiveShare, controller: AdaptiveSendController, segment: Segment) {
         val started = timeSource.markNow()
         while (true) {
             delay(controller.nextObservationDelay().toMillis())
@@ -68,14 +92,16 @@ internal class ShareUpdateLoop(
             val fix = freshFix(share.id)
             val now = started.elapsedNow().inWholeMilliseconds
             val decision = controller.onFix(now, fix?.lat, fix?.lon, fix?.accuracyMeters)
+            segment.report(controller.nextObservationDelay(), controller.diagnostics.cadence?.reason)
             if (fix == null || !decision.send) continue
             val acknowledged = sessions.publish(fix) is ApiResult.Success
+            segment.sent(acknowledged)
             controller.onResult(now, fix.lat, fix.lon, fix.accuracyMeters, acknowledged)
             if (acknowledged) lastSent = LastSent(share.id, timeSource.markNow(), fix.capturedAt)
         }
     }
 
-    private suspend fun publishWhileActive(share: ActiveShare) {
+    private suspend fun publishWhileActive(share: ActiveShare, segment: Segment) {
         var failures = 0
         var wait = firstWait(share.id, policy.next(UNKNOWN).interval)
         while (true) {
@@ -85,10 +111,14 @@ internal class ShareUpdateLoop(
                 return
             }
             val fix = freshFix(share.id)
-            val interval = policy.next(UpdateInputs(null, null, fix?.accuracyMeters?.toFloat())).interval
+            val decision = policy.next(UpdateInputs(null, null, fix?.accuracyMeters?.toFloat()))
+            val interval = decision.interval
             wait = interval
+            segment.report(interval, decision.reason)
             if (fix == null) continue
-            when (sessions.publish(fix)) {
+            val result = sessions.publish(fix)
+            segment.sent(result is ApiResult.Success)
+            when (result) {
                 is ApiResult.Success -> {
                     failures = 0
                     lastSent = LastSent(share.id, timeSource.markNow(), fix.capturedAt)

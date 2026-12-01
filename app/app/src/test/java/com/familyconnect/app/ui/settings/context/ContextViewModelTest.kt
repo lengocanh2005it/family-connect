@@ -10,6 +10,9 @@ import com.familyconnect.app.core.location.FixedUpdatePolicy
 import com.familyconnect.app.core.location.LastFix
 import com.familyconnect.app.core.location.LastFixStore
 import com.familyconnect.app.core.location.UpdateDecision
+import com.familyconnect.app.core.location.ShareSendLog
+import com.familyconnect.app.core.location.ShareSendMode
+import com.familyconnect.app.core.location.ShareSendModeStore
 import com.familyconnect.app.core.location.UpdateInputs
 import com.familyconnect.app.core.location.UpdatePolicy
 import com.familyconnect.app.model.Freshness
@@ -60,6 +63,8 @@ class ContextViewModelTest {
     private var permissionLevel = LocationPermissionLevel.PRECISE
     private val lastFix = LastFixStore()
     private var members: () -> List<MemberPin> = { emptyList() }
+    private val modeStore = MemoryModeStore()
+    private val sendLog = ShareSendLog()
 
     // Synthetic coordinates only.
     private val self = MemberPin(
@@ -84,6 +89,8 @@ class ContextViewModelTest {
         familyMap = object : FamilyMapRepository { override suspend fun loadMembers() = members() },
         policy = policy,
         clock = clock,
+        modeStore = modeStore,
+        sendLog = sendLog,
     )
 
     private fun TestScope.subscribed(vm: ContextViewModel): () -> ContextSnapshot {
@@ -188,5 +195,48 @@ class ContextViewModelTest {
             .forEach { assertFalse("log must not contain $it", json.contains(it)) }
         assertTrue(json.contains("\"serverFreshness\": \"FRESH\""))
         assertTrue(json.contains("\"intervalMs\": 30000"))
+    }
+
+    @Test fun adaptiveToggleIsSavedAndShown() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.state.test {
+            assertEquals(ContextUiState.Loading, awaitItem())
+            runCurrent()
+            assertEquals(ShareSendMode.FIXED_INTERVAL, (expectMostRecentItem() as ContextUiState.Content).snapshot.sendMode)
+            vm.setAdaptive(true)
+            runCurrent()
+            val snapshot = (expectMostRecentItem() as ContextUiState.Content).snapshot
+            assertEquals(ShareSendMode.ADAPTIVE, snapshot.sendMode)
+            assertTrue(snapshot.update.reason.startsWith("Adaptive"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(ShareSendMode.ADAPTIVE, modeStore.mode.value)
+    }
+
+    @Test fun runningShareShowsItsIntervalAndSendsAgainstTheBaseline() = runTest(dispatcher) {
+        modeStore.mode.value = ShareSendMode.ADAPTIVE
+        sendLog.observed("share-1", ShareSendMode.ADAPTIVE, Duration.ofMinutes(5), Duration.ofSeconds(90), "stationary")
+        repeat(4) { sendLog.sent("share-1", ShareSendMode.ADAPTIVE, acknowledged = it != 0) }
+        val snapshot = subscribed(viewModel())
+        assertEquals(Duration.ofSeconds(90), snapshot().update.interval)
+        assertEquals("stationary", snapshot().update.reason)
+        assertEquals(3, snapshot().sendLog?.acknowledged)
+        assertEquals(10L, snapshot().sendLog?.baselineSends)
+        val json = snapshot().toLogJson()
+        assertTrue(json.contains("\"baselineSends\": 10"))
+        assertFalse("log must not contain the share id", json.contains("share-1"))
+    }
+
+    @Test fun aLogFromTheOtherModeIsNotShownAsTheIntervalInEffect() = runTest(dispatcher) {
+        sendLog.observed("share-1", ShareSendMode.ADAPTIVE, Duration.ofMinutes(1), Duration.ofSeconds(90), "stationary")
+        val snapshot = subscribed(viewModel())
+        assertEquals(Duration.ofSeconds(30), snapshot().update.interval)
+    }
+
+    private class MemoryModeStore : ShareSendModeStore {
+        override val mode = MutableStateFlow(ShareSendMode.FIXED_INTERVAL)
+        override suspend fun set(mode: ShareSendMode) {
+            this.mode.value = mode
+        }
     }
 }

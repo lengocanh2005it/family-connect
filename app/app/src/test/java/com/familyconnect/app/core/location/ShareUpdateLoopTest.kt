@@ -11,6 +11,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -26,6 +28,8 @@ class ShareUpdateLoopTest {
     private val start = Instant.parse("2026-12-01T10:00:00Z")
     private val share = ActiveShare("share-1", "u1", "family-1", start.plusSeconds(3600))
     private val sessions = FakeShareSessionRepository()
+    private val modes = MutableStateFlow(ShareSendMode.FIXED_INTERVAL)
+    private val log = ShareSendLog()
 
     /** Wall clock that follows the test's virtual time. */
     private fun TestScope.clock() = object : Clock() {
@@ -40,7 +44,7 @@ class ShareUpdateLoopTest {
     }
 
     private fun TestScope.loop(policy: UpdatePolicy = FixedUpdatePolicy) =
-        ShareUpdateLoop(sessions, policy, clock(), testScheduler.timeSource)
+        ShareUpdateLoop(sessions, policy, clock(), testScheduler.timeSource, modes, log)
 
     /** Starts the loop like the app does when it comes to the foreground; cancel the job to "leave the app". */
     private fun TestScope.foreground(loop: ShareUpdateLoop) = backgroundScope.launch { loop.run() }
@@ -171,7 +175,7 @@ class ShareUpdateLoopTest {
     }
 
     private fun TestScope.adaptiveLoop() =
-        ShareUpdateLoop(sessions, FixedUpdatePolicy, clock(), testScheduler.timeSource, ShareSendMode.ADAPTIVE)
+        ShareUpdateLoop(sessions, FixedUpdatePolicy, clock(), testScheduler.timeSource, flowOf(ShareSendMode.ADAPTIVE), log)
 
     /** Fixes captured now, [northM] metres north of a synthetic point. */
     private fun TestScope.fixesAt(northM: () -> Double) {
@@ -234,5 +238,38 @@ class ShareUpdateLoopTest {
         sessions.stop()
         advance(60)
         assertEquals(0, sessions.published.size)
+    }
+
+    @Test fun logCountsSendsAndForegroundTimeAgainstTheBaseline() = runTest {
+        freshFixes()
+        val first = foreground(loop())
+        sessions.activeShare.value = share
+        advance(90)
+        first.cancel()
+        runCurrent()
+        advance(600) // in the background: not counted
+        foreground(loop())
+        advance(30)
+        val entry = log.current.value!!
+        assertEquals(ShareSendMode.FIXED_INTERVAL, entry.mode)
+        assertEquals(4, entry.acknowledged)
+        assertEquals(Duration.ofSeconds(120), entry.foreground)
+        assertEquals(4L, entry.baselineSends)
+        assertEquals(Duration.ofSeconds(30), entry.interval)
+    }
+
+    @Test fun switchingToAdaptiveTakesEffectDuringTheShare() = runTest {
+        sessions.fixResult = { LocationFix(0.5, 0.5, 8.0, clock().instant()) }
+        foreground(loop())
+        sessions.activeShare.value = share
+        advance(30)
+        assertEquals(1, sessions.published.size)
+        modes.value = ShareSendMode.ADAPTIVE
+        runCurrent()
+        advance(15)
+        assertEquals(2, sessions.published.size) // the adaptive controller's first observation
+        assertEquals(ShareSendMode.ADAPTIVE, log.current.value?.mode)
+        advance(60)
+        assertEquals(2, sessions.published.size) // still: no send before the 90 s heartbeat
     }
 }
