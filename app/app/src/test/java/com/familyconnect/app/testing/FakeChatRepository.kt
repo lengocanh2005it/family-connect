@@ -90,13 +90,13 @@ internal class FakeChatRepository : ChatRepository {
     override suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageResponse> {
         val request = Sent(conversationId, clientMessageId, body)
         sent += request
-        return sendResult(request)
+        return sendResult(request).also { if (it is ApiResult.Success) cachedById[it.value.id] = it.value }
     }
 
     override suspend fun sendLocation(conversationId: String, clientMessageId: String, location: ChatLocation): ApiResult<MessageResponse> {
         val request = Sent(conversationId, clientMessageId, null, location)
         sent += request
-        return sendResult(request)
+        return sendResult(request).also { if (it is ApiResult.Success) cachedById[it.value.id] = it.value }
     }
 
     /** The JPEG of every upload call, in order. */
@@ -111,7 +111,7 @@ internal class FakeChatRepository : ChatRepository {
     override suspend fun sendPhoto(conversationId: String, clientMessageId: String, mediaId: String): ApiResult<MessageResponse> {
         val request = Sent(conversationId, clientMessageId, null, mediaId = mediaId)
         sent += request
-        return sendResult(request)
+        return sendResult(request).also { if (it is ApiResult.Success) cachedById[it.value.id] = it.value }
     }
 
     /** The media id of every photo fetch, in order. */

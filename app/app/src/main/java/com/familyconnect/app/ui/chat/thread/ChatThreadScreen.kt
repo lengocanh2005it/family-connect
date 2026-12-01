@@ -116,7 +116,10 @@ private fun Messages(state: ChatThreadUiState.Ready, photos: Map<String, PhotoLo
                 when (item.status) {
                     DeliveryStatus.Sent -> Unit
                     DeliveryStatus.Pending -> Text("Sending…", style = MaterialTheme.typography.labelSmall)
-                    DeliveryStatus.Failed -> AppButton("Not sent. Tap to retry", { vm.retry(item.clientMessageId) }, style = AppButtonStyle.Text)
+                    DeliveryStatus.Failed -> Row {
+                        AppButton("Not sent. Tap to retry", { vm.retry(item.clientMessageId) }, style = AppButtonStyle.Text)
+                        AppButton("Discard", { vm.discard(item.clientMessageId) }, style = AppButtonStyle.Text)
+                    }
                 }
             }
         }

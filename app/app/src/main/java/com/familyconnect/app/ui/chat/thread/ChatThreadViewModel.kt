@@ -11,11 +11,13 @@ import com.familyconnect.app.core.realtime.Refetch
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.model.ChatContent
 import com.familyconnect.app.model.ChatLocation
+import com.familyconnect.app.repository.chatrepository.ChatOutbox
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
@@ -56,6 +58,7 @@ internal sealed interface PhotoLoad {
 internal class ChatThreadViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: ChatRepository,
+    private val outbox: ChatOutbox,
     private val realtime: RealtimeDispatcher,
 ) : ViewModel() {
     private val conversationId: String = checkNotNull(savedState[CONVERSATION_ID])
@@ -69,8 +72,8 @@ internal class ChatThreadViewModel @Inject constructor(
     private val _photos = MutableStateFlow<Map<String, PhotoLoad>>(emptyMap())
     val photos = _photos.asStateFlow()
 
-    /** The JPEG of each photo not uploaded yet, by clientMessageId. Dropped once the server has it. */
-    private val photoUploads = mutableMapOf<String, ByteArray>()
+    /** Shows this conversation's outbox rows once the thread is ready; started once. */
+    private var outboxRows: Job? = null
 
     /** Whether the member list was refetched for a sender it did not know yet (at most once per screen). */
     private var namesRefreshed = false
@@ -97,6 +100,7 @@ internal class ChatThreadViewModel @Inject constructor(
                 // Offline with a cached copy: keep showing it; the next hint or resume catches up.
                 is ApiResult.Failure -> _state.update { it as? ChatThreadUiState.Ready ?: ChatThreadUiState.Failed(page.error) }
             }
+            followOutbox()
             loadSenderNames(refresh = false)
         }
     }
@@ -137,7 +141,7 @@ internal class ChatThreadViewModel @Inject constructor(
         val body = draft.value.trim()
         if (body.isEmpty() || body.length > MAX_BODY) return
         savedState[DRAFT] = ""
-        sendPending(ready, ChatContent.Text(body))
+        queue(ChatContent.Text(body))
     }
 
     /**
@@ -146,10 +150,9 @@ internal class ChatThreadViewModel @Inject constructor(
      * Not wired to the UI yet: the "send my location" flow (W3-T5) calls it.
      */
     fun sendLocation(lat: Double, lon: Double, accuracy: Double, capturedAt: Instant) {
-        val ready = _state.value as? ChatThreadUiState.Ready ?: return
         val location = ChatLocation(lat, lon, accuracy, capturedAt)
         if (!location.isValid) return
-        sendPending(ready, ChatContent.Location(location))
+        queue(ChatContent.Location(location))
     }
 
     /**
@@ -158,12 +161,8 @@ internal class ChatThreadViewModel @Inject constructor(
      * the photo is uploaded once. [jpeg] is already downscaled by the screen.
      */
     fun sendPhoto(jpeg: ByteArray) {
-        val ready = _state.value as? ChatThreadUiState.Ready ?: return
         if (jpeg.isEmpty() || jpeg.size > MAX_PHOTO_BYTES) return
-        val pending = ChatItem(UUID.randomUUID().toString(), ChatContent.Photo(null), ready.myUserId, DeliveryStatus.Pending)
-        photoUploads[pending.clientMessageId] = jpeg
-        updateReady { it.copy(messages = it.messages + pending) }
-        deliver(ready.conversationId, pending)
+        queue(ChatContent.Photo(null), jpeg)
     }
 
     /** Fetches a photo once; a failed fetch is tried again on the next call. */
@@ -180,20 +179,42 @@ internal class ChatThreadViewModel @Inject constructor(
         }
     }
 
-    private fun sendPending(ready: ChatThreadUiState.Ready, content: ChatContent) {
-        val pending = ChatItem(UUID.randomUUID().toString(), content, ready.myUserId, DeliveryStatus.Pending)
-        updateReady { it.copy(messages = it.messages + pending) }
-        deliver(ready.conversationId, pending)
+    /**
+     * Queues a message in the outbox (F21) under a new clientMessageId. It shows as pending through
+     * [followOutbox] and is sent by the outbox worker, now or once the device is back online.
+     */
+    private fun queue(content: ChatContent, photo: ByteArray? = null) {
+        if (_state.value !is ChatThreadUiState.Ready) return
+        viewModelScope.launch { outbox.send(conversationId, UUID.randomUUID().toString(), content, photo) }
     }
 
     /** Sends a failed message again with the same clientMessageId, so the server stores it at most once. */
     fun retry(clientMessageId: String) {
-        val ready = _state.value as? ChatThreadUiState.Ready ?: return
-        val failed = ready.messages.firstOrNull {
-            it.clientMessageId == clientMessageId && it.status == DeliveryStatus.Failed
-        } ?: return
-        setStatus(clientMessageId, DeliveryStatus.Pending)
-        deliver(ready.conversationId, failed)
+        viewModelScope.launch { outbox.retry(clientMessageId) }
+    }
+
+    /** Drops a failed message the user does not want to send any more. */
+    fun discard(clientMessageId: String) {
+        viewModelScope.launch { outbox.discard(clientMessageId) }
+    }
+
+    /**
+     * Shows this conversation's outbox rows as pending or failed bubbles. A row leaves the outbox once
+     * the server stored it, and the cache then has the stored message, which replaces the bubble.
+     */
+    private fun followOutbox() {
+        if (outboxRows != null || _state.value !is ChatThreadUiState.Ready) return
+        outboxRows = viewModelScope.launch {
+            outbox.pending(conversationId).collect { rows ->
+                val stored = repository.cachedMessages(conversationId)
+                updateReady { ready ->
+                    val local = rows.map {
+                        ChatItem(it.clientMessageId, it.content, ready.myUserId, if (it.failed) DeliveryStatus.Failed else DeliveryStatus.Pending)
+                    }
+                    ready.copy(messages = ChatTimeline.merge(ready.messages.filter { it.serverId != null } + local, stored))
+                }
+            }
+        }
     }
 
     fun loadOlder() {
@@ -298,51 +319,6 @@ internal class ChatThreadViewModel @Inject constructor(
             val local = it.messages.filter { item -> item.serverId == null }
             it.copy(messages = ChatTimeline.merge(local, page.items), olderCursor = page.nextCursor, olderFailed = false)
         }
-    }
-
-    private fun deliver(conversationId: String, item: ChatItem) {
-        viewModelScope.launch {
-            val result = when (val content = item.content) {
-                is ChatContent.Text -> repository.send(conversationId, item.clientMessageId, content.body)
-                is ChatContent.Location -> repository.sendLocation(conversationId, item.clientMessageId, content.location)
-                is ChatContent.Photo -> deliverPhoto(conversationId, item.clientMessageId, content)
-                // Never written by this app, so never pending.
-                ChatContent.Unsupported -> return@launch
-            }
-            when (result) {
-                is ApiResult.Success -> updateReady { it.copy(messages = ChatTimeline.merge(it.messages, listOf(result.value))) }
-                is ApiResult.Failure -> setStatus(item.clientMessageId, DeliveryStatus.Failed)
-            }
-        }
-    }
-
-    private suspend fun deliverPhoto(conversationId: String, clientMessageId: String, content: ChatContent.Photo): ApiResult<MessageResponse> {
-        val mediaId = content.mediaId ?: run {
-            val jpeg = photoUploads[clientMessageId] ?: return ApiResult.Failure(ApiError.Storage)
-            when (val uploaded = repository.uploadPhoto(conversationId, jpeg)) {
-                is ApiResult.Failure -> return uploaded
-                is ApiResult.Success -> uploaded.value
-            }
-        }
-        if (content.mediaId == null) {
-            photoUploads.remove(clientMessageId)
-            updateReady { ready ->
-                ready.copy(
-                    messages = ready.messages.map {
-                        if (it.serverId == null && it.clientMessageId == clientMessageId) it.copy(content = ChatContent.Photo(mediaId)) else it
-                    },
-                )
-            }
-        }
-        return repository.sendPhoto(conversationId, clientMessageId, mediaId)
-    }
-
-    private fun setStatus(clientMessageId: String, status: DeliveryStatus) = updateReady { ready ->
-        ready.copy(
-            messages = ready.messages.map {
-                if (it.serverId == null && it.clientMessageId == clientMessageId) it.copy(status = status) else it
-            },
-        )
     }
 
     private fun updateReady(transform: (ChatThreadUiState.Ready) -> ChatThreadUiState.Ready) {
