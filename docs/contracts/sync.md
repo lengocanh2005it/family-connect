@@ -83,9 +83,11 @@ whatever cursor it sends.
   Rows changed at the same millisecond are split by id, so paging never skips
   or repeats one of them.
 - **Monotonic.** A stream's cursor never moves backwards.
-- **At least once.** The last cursor of a sync stays 5 seconds behind the
+- **At least once.** A cursor never goes past the point 5 seconds behind the
   database clock, so a change committed just after the read is not lost.
-  Changes in those 5 seconds are sent again next time.
+  Changes in those 5 seconds are sent again next time. A page that is full
+  but reaches into those 5 seconds comes with `hasMore: false`; the rest
+  arrives on the next sync.
 - **Tombstones.** A member who left or was removed (`INACTIVE`) and a deleted
   message come back as tombstones only, with no name or body. A rename comes
   back as a change of every membership of that profile.
