@@ -42,6 +42,11 @@ import {
   ListFamilyMembersUseCase,
   ListMyFamiliesUseCase,
 } from "../application/family-management.use-cases.js";
+import {
+  LeaveFamilyUseCase,
+  RemoveMemberUseCase,
+  TransferOwnershipUseCase,
+} from "../application/membership.use-cases.js";
 import { SyncFamilyMembersUseCase } from "../application/sync-members.use-case.js";
 import { CreateFamilyDto } from "./dto/create-family.dto.js";
 import {
@@ -54,6 +59,7 @@ import {
   FamilyResponseDto,
   MyFamilyDto,
 } from "./dto/family-response.dto.js";
+import { TransferOwnershipDto } from "./dto/transfer-ownership.dto.js";
 
 type AuthenticatedRequest = { userId: string; body?: unknown };
 const badRequest = {
@@ -64,6 +70,12 @@ const notFound = {
   type: ErrorResponseDto,
   example: { code: "NOT_FOUND", message: "Not found" },
 };
+const ownerRequired = {
+  type: ErrorResponseDto,
+  example: { code: "FORBIDDEN", message: "Family Owner required" },
+};
+const revocation =
+  "In the same transaction the member's active location shares in this Family stop, they stop being a share recipient and they leave its conversations; their sockets then leave the Family's rooms.";
 
 @ApiTags("families")
 @ApiBearerAuth()
@@ -99,7 +111,10 @@ export class FamilyController {
     private readonly listMembers: ListFamilyMembersUseCase,
     private readonly createInvite: CreateFamilyInviteUseCase,
     private readonly syncMembers: SyncFamilyMembersUseCase,
-    private readonly revokeInvite: RevokeFamilyInviteUseCase
+    private readonly revokeInvite: RevokeFamilyInviteUseCase,
+    private readonly leaveFamily: LeaveFamilyUseCase,
+    private readonly transferOwnership: TransferOwnershipUseCase,
+    private readonly removeMember: RemoveMemberUseCase
   ) {}
 
   @Post()
@@ -146,10 +161,7 @@ export class FamilyController {
   @ApiBody({ type: CreateFamilyInviteDto, required: false })
   @ApiCreatedResponse({ type: FamilyInviteDto })
   @ApiBadRequestResponse(badRequest)
-  @ApiForbiddenResponse({
-    type: ErrorResponseDto,
-    example: { code: "FORBIDDEN", message: "Family Owner required" },
-  })
+  @ApiForbiddenResponse(ownerRequired)
   @ApiNotFoundResponse(notFound)
   async invite(
     @Param("id", ParseUUIDPipe) familyId: string,
@@ -197,6 +209,74 @@ export class FamilyController {
     @Req() request: AuthenticatedRequest
   ): Promise<void> {
     await this.revokeInvite.execute(request.userId, familyId, inviteId);
+  }
+
+  @Post(":id/leave")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Leave a Family",
+    description: `Any Member can leave. The Owner must transfer ownership first (409 OWNER_TRANSFER_REQUIRED) unless they are the last active member: then leaving dissolves the Family. ${revocation}`,
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiNoContentResponse({ description: "The caller is no longer a member." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiNotFoundResponse(notFound)
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    example: {
+      code: "OWNER_TRANSFER_REQUIRED",
+      message: "Transfer ownership before leaving the family",
+    },
+  })
+  async leave(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest
+  ): Promise<void> {
+    await this.leaveFamily.execute(request.userId, familyId);
+  }
+
+  @Post(":id/transfer-ownership")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Make another active member the Owner",
+    description:
+      "Owner only. The caller becomes a MEMBER and the target the OWNER in one transaction, so the Family always has exactly one Owner. Transferring to yourself is 400; a target who is not an active member is 404.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiNoContentResponse({ description: "Ownership transferred." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse(ownerRequired)
+  @ApiNotFoundResponse(notFound)
+  async transfer(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: TransferOwnershipDto
+  ): Promise<void> {
+    await this.transferOwnership.execute(request.userId, familyId, body.userId);
+  }
+
+  @Delete(":id/members/:userId")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Remove a member from the Family",
+    description: `Owner only. Removing yourself is 400 (leave instead); a target who is not an active member is 404. ${revocation}`,
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiParam({
+    name: "userId",
+    description: "Profile ID of the member",
+    format: "uuid",
+  })
+  @ApiNoContentResponse({ description: "The member was removed." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse(ownerRequired)
+  @ApiNotFoundResponse(notFound)
+  async remove(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Param("userId", ParseUUIDPipe) memberId: string,
+    @Req() request: AuthenticatedRequest
+  ): Promise<void> {
+    await this.removeMember.execute(request.userId, familyId, memberId);
   }
 
   @Get()

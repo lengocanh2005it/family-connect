@@ -1,4 +1,5 @@
-import { Module } from "@nestjs/common";
+import { Module, OnModuleInit } from "@nestjs/common";
+import { MembershipRevocationRegistry } from "../family/application/membership-revocation.js";
 import { FamilyModule } from "../family/family.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
@@ -10,6 +11,7 @@ import { PublishLocationUseCase } from "./application/publish-location.use-case.
 import { GetFamilyLocationsUseCase } from "./application/get-family-locations.use-case.js";
 import { LocationShareRepository } from "./application/location-share.repository.js";
 import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-share.repository.js";
+import { LocationMembershipRevocation } from "./infrastructure/location-membership-revocation.js";
 
 /**
  * Location module – composition root.
@@ -32,10 +34,21 @@ import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-
     StopShareUseCase,
     PublishLocationUseCase,
     GetFamilyLocationsUseCase,
+    LocationMembershipRevocation,
     {
       provide: LocationShareRepository,
       useClass: PrismaLocationShareRepository,
     },
   ],
 })
-export class LocationModule {}
+export class LocationModule implements OnModuleInit {
+  constructor(
+    private readonly revocations: MembershipRevocationRegistry,
+    private readonly revocation: LocationMembershipRevocation
+  ) {}
+
+  // Leaving or removal stops the member's shares in the same transaction (W2-N5).
+  onModuleInit(): void {
+    this.revocations.register(this.revocation);
+  }
+}
