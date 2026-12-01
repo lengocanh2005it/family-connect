@@ -11,7 +11,7 @@ import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 import { handshakeStatus } from "./ws-handshake.js";
 
-const SECRET = "e2e-secret-not-real";
+const SECRET = "e2e-secret-not-real-at-least-32-bytes";
 
 describe("WebSocket /v1/realtime", () => {
   let app: NestFastifyApplication;
@@ -34,6 +34,10 @@ describe("WebSocket /v1/realtime", () => {
     await app.listen(0, "127.0.0.1");
     wsUrl = (await app.getUrl()).replace(/^http/, "ws") + "/v1/realtime";
     prisma = app.get(PrismaService);
+  });
+
+  // The e2e harness empties the database before each test, so seed per test.
+  beforeEach(async () => {
     profileId = crypto.randomUUID();
     const profile = await prisma.profile.create({
       data: {
@@ -51,8 +55,6 @@ describe("WebSocket /v1/realtime", () => {
   });
 
   afterAll(async () => {
-    if (profileId)
-      await prisma.profile.deleteMany({ where: { id: profileId } });
     await app?.close();
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;

@@ -1,4 +1,4 @@
-# 0001. WebSocket hints work on Fastify + ESM
+# 0003. WebSocket hints work on Fastify + ESM
 
 - **Status:** Proposed (the team confirms or rejects it at the Fri 27/11 checkpoint)
 - **Date:** 2026-11-25

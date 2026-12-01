@@ -9,17 +9,22 @@
  *   ✓ Outsider (non-member) gets NotFoundError (→ 404)
  *   ✓ Recipient outside the family is rejected (NotFoundError)
  *   ✓ Preserve any valid future expiry and reject invalid or elapsed timestamps
- *   ✓ Duplicate commandId → returns existing record (idempotent)
+ *   ✓ Duplicate commandId + same body → returns existing record (idempotent)
+ *   ✓ Duplicate commandId + changed body → ConflictError COMMAND_ID_CONFLICT
+ *   ✓ Duplicate commandId after the caller lost membership → NotFoundError
  *   ✓ Race-condition duplicate commandId → re-fetches existing record
  */
 
 import {
+  ConflictError,
   NotFoundError,
   ValidationError,
 } from "../../../shared/domain-error.js";
 import { StartShareUseCase } from "./start-share.use-case.js";
+import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import {
   FakeClock,
+  FakeFamilyRepository,
   FakeIdGenerator,
   FakeLocationShareRepository,
   buildFakeAccessPolicy,
@@ -36,9 +41,10 @@ const OUTSIDER_ID = "user-outsider";
 
 function buildUseCase(
   shareRepo: FakeLocationShareRepository,
-  clock: FakeClock
+  clock: FakeClock,
+  familyRepo = buildFakeAccessPolicy().familyRepo
 ) {
-  const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+  const familyAccess = new FamilyAccessPolicy(familyRepo);
   // Seed family memberships
   familyRepo.addMember(FAMILY_ID, CALLER_ID);
   familyRepo.addMember(FAMILY_ID, MEMBER_A);
@@ -62,12 +68,14 @@ function expiresAtIn(ms: number, from: Date = NOW): string {
 describe("StartShareUseCase", () => {
   let clock: FakeClock;
   let shareRepo: FakeLocationShareRepository;
+  let familyRepo: FakeFamilyRepository;
   let useCase: StartShareUseCase;
 
   beforeEach(() => {
     clock = new FakeClock(NOW);
     shareRepo = new FakeLocationShareRepository();
-    useCase = buildUseCase(shareRepo, clock);
+    familyRepo = new FakeFamilyRepository();
+    useCase = buildUseCase(shareRepo, clock, familyRepo);
   });
 
   // ── Happy path: whole family ───────────────────────────────────────────
@@ -161,31 +169,78 @@ describe("StartShareUseCase", () => {
           commandId: "cmd-invalid-expiry",
         })
       ).rejects.toBeInstanceOf(ValidationError);
-      expect(await shareRepo.findByCommandId("cmd-invalid-expiry")).toBeNull();
+      expect(
+        await shareRepo.findByCommandId(CALLER_ID, "cmd-invalid-expiry")
+      ).toBeNull();
     }
   );
 
   // ── Idempotency: duplicate commandId ──────────────────────────────────
 
-  it("returns the existing share when called again with the same commandId", async () => {
-    const expiry = expiresAtIn(30 * 60 * 1_000);
-    const first = await useCase.execute({
+  it("returns the existing share when called again with the same body", async () => {
+    const original = {
       callerId: CALLER_ID,
       familyId: FAMILY_ID,
-      expiresAt: expiry,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
       commandId: "cmd-idempotent",
-    });
+      recipients: [MEMBER_A, MEMBER_B],
+    };
+    const first = await useCase.execute(original);
 
-    // Second call – same commandId
+    // The retry arrives after the expiry passed, with recipients reordered and
+    // repeated. It is still the same command, so it replays the stored share.
+    clock.advance(31 * 60 * 1_000);
     const second = await useCase.execute({
-      callerId: CALLER_ID,
-      familyId: FAMILY_ID,
-      expiresAt: expiresAtIn(45 * 60 * 1_000), // different expiry ignored
-      commandId: "cmd-idempotent",
+      ...original,
+      recipients: [MEMBER_B, MEMBER_A, MEMBER_B],
     });
 
-    expect(second.id).toBe(first.id);
-    expect(second.expiresAt.getTime()).toBe(first.expiresAt.getTime());
+    expect(second).toEqual(first);
+  });
+
+  it.each([
+    ["familyId", { familyId: "fam-other" }],
+    ["expiry", { expiresAt: expiresAtIn(45 * 60 * 1_000) }],
+    ["recipients", { recipients: [MEMBER_A] }],
+    ["recipients removed", { recipients: undefined }],
+  ])(
+    "rejects the same commandId with a changed %s (409 COMMAND_ID_CONFLICT)",
+    async (_field, change) => {
+      const original = {
+        callerId: CALLER_ID,
+        familyId: FAMILY_ID,
+        expiresAt: expiresAtIn(30 * 60 * 1_000),
+        commandId: "cmd-changed",
+        recipients: [MEMBER_A, MEMBER_B],
+      };
+      await useCase.execute(original);
+
+      const retry = useCase.execute({ ...original, ...change });
+
+      await expect(retry).rejects.toBeInstanceOf(ConflictError);
+      await expect(retry).rejects.toMatchObject({
+        code: "COMMAND_ID_CONFLICT",
+      });
+    }
+  );
+
+  it("returns NotFoundError on replay after the caller lost membership", async () => {
+    const command = {
+      callerId: CALLER_ID,
+      familyId: FAMILY_ID,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
+      commandId: "cmd-left-family",
+    };
+    await useCase.execute(command);
+    familyRepo.removeMember(FAMILY_ID, CALLER_ID);
+
+    // Membership is checked before the body, so a changed body is also 404.
+    await expect(useCase.execute(command)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+    await expect(
+      useCase.execute({ ...command, familyId: "fam-other" })
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   // ── Idempotency: race-condition concurrent duplicate ──────────────────
@@ -217,12 +272,12 @@ describe("StartShareUseCase", () => {
     // findByCommandId → null on first call, then returns the record after CONFLICT
     let findCalled = 0;
     const racingRepo = new (class extends FakeLocationShareRepository {
-      override findByCommandId(cmd: string) {
+      override findByCommandId(owner: string, cmd: string) {
         if (cmd === "cmd-race" && findCalled++ === 0) {
           // First call: appears not to exist yet
           return Promise.resolve(null);
         }
-        return super.findByCommandId(cmd);
+        return super.findByCommandId(owner, cmd);
       }
     })();
 
@@ -256,7 +311,7 @@ describe("StartShareUseCase", () => {
 
   // ── Security: commandId from another user does not leak ───────────────
 
-  it("throws NotFoundError when the commandId exists but belongs to a different user", async () => {
+  it("creates the caller's own share when another user already used the commandId", async () => {
     // Another user created a share with the same commandId
     const anotherUsersRecord = {
       id: "another-id",
@@ -273,22 +328,25 @@ describe("StartShareUseCase", () => {
     };
     shareRepo._seed(anotherUsersRecord);
 
-    await expect(
-      useCase.execute({
-        callerId: CALLER_ID,
-        familyId: FAMILY_ID,
-        expiresAt: expiresAtIn(30 * 60 * 1_000),
-        commandId: "cmd-collision",
-      })
-    ).rejects.toBeInstanceOf(NotFoundError);
+    // The key is scoped to its owner: the other user can neither block the
+    // caller's command nor have their share returned to the caller.
+    const mine = await useCase.execute({
+      callerId: CALLER_ID,
+      familyId: FAMILY_ID,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
+      commandId: "cmd-collision",
+    });
+
+    expect(mine.id).not.toBe("another-id");
+    expect(mine.ownerUserId).toBe(CALLER_ID);
+    expect(await shareRepo.findById("another-id")).toEqual(anotherUsersRecord);
   });
 
   // ── Security: race-condition where winning insert belongs to another user ──
 
-  it("throws NotFoundError when COMMAND_ID_CONFLICT race resolves to a different user's record", async () => {
-    // Scenario: two different users race the same commandId.
-    // User A wins the INSERT; user B's INSERT fails with COMMAND_ID_CONFLICT.
-    // On re-fetch, B must receive 404, not A's share details.
+  it("throws NotFoundError if a lookup ever returns a different user's record", async () => {
+    // Defence in depth: the repository scopes commandId to its owner, but if a
+    // lookup ever returned another user's share, B must get 404, not A's share.
     const userARecord = {
       id: "user-a-share",
       familyId: FAMILY_ID,
@@ -303,15 +361,10 @@ describe("StartShareUseCase", () => {
       lastSeq: 0,
     };
 
-    let findCalled = 0;
     const racingRepo = new (class extends FakeLocationShareRepository {
-      override findByCommandId(cmd: string) {
-        // First call (pre-create check): appears not to exist yet for user B
-        if (cmd === "cmd-cross-user-race" && findCalled++ === 0) {
-          return Promise.resolve(null);
-        }
-        // Second call (post-CONFLICT re-fetch): returns user A's record
-        return super.findByCommandId(cmd);
+      // A broken lookup that ignores the owner
+      override findByCommandId(_owner: string, cmd: string) {
+        return super.findByCommandId("user-a", cmd);
       }
     })();
 

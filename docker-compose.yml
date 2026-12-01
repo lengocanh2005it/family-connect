@@ -20,7 +20,7 @@ services:
     environment:
       PORT: "3000"
       DATABASE_URL: postgresql://family:family@db:5432/familyconnect
-      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET to at least 32 random bytes, e.g. openssl rand -base64 48}
     ports:
       - "3000:3000"
     depends_on:

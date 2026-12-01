@@ -1,0 +1,68 @@
+name: API contract
+
+# Fails a pull request that makes a breaking change to the OpenAPI contract
+# compared with its base branch. Policy and escape hatch:
+# docs/contracts/api-compatibility.md
+on:
+  pull_request:
+    # labeled/unlabeled: adding or removing the approval label re-runs the check.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - "api/**"
+      - ".github/workflows/api-contract.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  oasdiff:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          path: head
+      - name: Check out the base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Export the pull request spec
+        working-directory: head/api
+        run: |
+          bun install --frozen-lockfile
+          bun run openapi:export "$GITHUB_WORKSPACE/openapi-head.json"
+
+      # The exporter from the pull request also runs on the base source, so the
+      # check works even when the base branch has no exporter yet or an older one.
+      - name: Export the base spec
+        working-directory: base/api
+        run: |
+          bun install --frozen-lockfile
+          mkdir -p scripts
+          cp "$GITHUB_WORKSPACE/head/api/scripts/export-openapi.ts" scripts/export-openapi.ts
+          bun scripts/export-openapi.ts "$GITHUB_WORKSPACE/openapi-base.json"
+
+      - name: Changelog (all API changes)
+        uses: oasdiff/oasdiff-action/changelog@533dbf3adf9462a3f4fe58bd61231c977d837342 # v0.2.3
+        with:
+          base: openapi-base.json
+          revision: openapi-head.json
+          review: "false"
+          github-token: ""
+
+      # With the breaking-change-approved label the step still reports the
+      # breaking changes, but does not fail the job.
+      - name: Breaking changes (fails on ERR)
+        uses: oasdiff/oasdiff-action/breaking@533dbf3adf9462a3f4fe58bd61231c977d837342 # v0.2.3
+        continue-on-error: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change-approved') }}
+        with:
+          base: openapi-base.json
+          revision: openapi-head.json
+          fail-on: ERR
+          review: "false"
+          github-token: ""

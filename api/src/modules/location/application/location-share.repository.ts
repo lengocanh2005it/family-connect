@@ -57,10 +57,14 @@ export interface ShareWithSample {
 
 export abstract class LocationShareRepository {
   /**
-   * Find an existing share by its idempotency key.
+   * Find the owner's share by its idempotency key. The key is scoped to its
+   * owner, so another user's commandId never matches.
    * Returns null when no record matches.
    */
-  abstract findByCommandId(commandId: string): Promise<ShareRecord | null>;
+  abstract findByCommandId(
+    ownerUserId: string,
+    commandId: string
+  ): Promise<ShareRecord | null>;
 
   /**
    * Find a share by its primary key.
@@ -73,7 +77,7 @@ export abstract class LocationShareRepository {
    * The caller is responsible for supplying a transaction context when
    * idempotency requires atomicity.
    *
-   * Throws Error("COMMAND_ID_CONFLICT") when the commandId already exists.
+   * Throws Error("COMMAND_ID_CONFLICT") when the owner already used the commandId.
    */
   abstract create(
     data: {
