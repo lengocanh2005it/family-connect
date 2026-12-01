@@ -272,6 +272,14 @@ describe("ListMessagesUseCase", () => {
     expect(last.nextCursor).toBeNull();
   });
 
+  it("lists the same history for an upper-case conversation id", async () => {
+    const { list, group } = await withMessages(2);
+
+    const page = await list.execute(ALICE, group.id.toUpperCase(), {});
+
+    expect(page.items.map((m) => m.body)).toEqual(["m2", "m1"]);
+  });
+
   it("returns a null cursor when one page holds everything", async () => {
     const { list, group } = await withMessages(2);
 

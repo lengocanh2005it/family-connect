@@ -121,7 +121,11 @@ export class ListMessagesUseCase {
     conversationId: string,
     query: { cursor?: string; limit?: number }
   ): Promise<MessagePage> {
-    await this.access.requireMember(callerId, conversationId);
+    // Scope the query to the stored id, not the path id (see SendMessage).
+    const conversation = await this.access.requireMember(
+      callerId,
+      conversationId
+    );
     const before =
       query.cursor === undefined ? null : decodeMessageCursor(query.cursor);
     if (query.cursor !== undefined && before === null) {
@@ -130,7 +134,7 @@ export class ListMessagesUseCase {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     // One extra row tells whether an older page exists.
     const rows = await this.chat.listMessages(
-      conversationId,
+      conversation.id,
       before,
       limit + 1
     );
