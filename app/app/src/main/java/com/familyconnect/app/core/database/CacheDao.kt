@@ -25,6 +25,19 @@ abstract class CacheDao {
     @Query("DELETE FROM sync_metadata WHERE stream = :stream")
     abstract suspend fun deleteSync(stream: String)
 
+    @Query("INSERT OR IGNORE INTO sync_metadata (stream, cursor, fetchedAtMillis) VALUES (:stream, NULL, :nowMillis)")
+    protected abstract suspend fun insertSyncIfMissing(stream: String, nowMillis: Long)
+
+    @Query("UPDATE sync_metadata SET fetchedAtMillis = :nowMillis WHERE stream = :stream")
+    protected abstract suspend fun stampSync(stream: String, nowMillis: Long)
+
+    /** Records that the server answered for [stream] now, keeping its cursor. */
+    @Transaction
+    open suspend fun touchSync(stream: String, nowMillis: Long) {
+        insertSyncIfMissing(stream, nowMillis)
+        stampSync(stream, nowMillis)
+    }
+
     // Families
 
     @Query("SELECT * FROM cached_families ORDER BY position")

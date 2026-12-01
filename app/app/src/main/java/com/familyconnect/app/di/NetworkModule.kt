@@ -1,5 +1,7 @@
 package com.familyconnect.app.di
 
+import com.familyconnect.app.core.network.AndroidConnectivityObserver
+import com.familyconnect.app.core.network.ConnectivityObserver
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.core.network.AccessTokenProvider
 import com.familyconnect.app.core.network.BearerAuthenticator
@@ -22,6 +24,9 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides
+    fun connectivity(impl: AndroidConnectivityObserver): ConnectivityObserver = impl
+
     @Provides
     @Singleton
     fun json(): Json = Json { ignoreUnknownKeys = true }

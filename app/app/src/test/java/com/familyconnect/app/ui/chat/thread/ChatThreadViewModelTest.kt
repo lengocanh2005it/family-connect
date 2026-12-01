@@ -177,6 +177,27 @@ class ChatThreadViewModelTest {
         assertEquals(listOf("server-${repository.sent.first().clientMessageId}"), vm.ready.messages.map { it.serverId })
     }
 
+    @Test fun aFailedMessageCarriesTheReasonForItsChip() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { sendResult = { ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) } }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.updateDraft("hello")
+        vm.send()
+        runCurrent()
+
+        val failed = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Failed, failed.status)
+        assertEquals("NOT_FOUND", failed.error)
+    }
+
+    @Test fun theThreadSaysWhenTheServerLastAnswered() = runTest(dispatcher) {
+        val saved = Instant.parse("2026-12-01T09:00:00Z")
+        val repository = FakeChatRepository().apply { savedAt = saved }
+        val vm = viewModel(repository)
+        runCurrent()
+        assertEquals(saved, vm.ready.savedAt)
+    }
+
     @Test fun aFailedMessageCanBeDiscarded() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply { sendResult = { refused } }
         val vm = viewModel(repository)

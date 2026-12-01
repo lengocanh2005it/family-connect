@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.messages
 
+import com.familyconnect.app.ui.common.offline.OfflineBanner
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,6 +45,7 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onCrea
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
             Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            OfflineBanner()
             when (val current = state) {
                 MessagesUiState.Loading -> Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()

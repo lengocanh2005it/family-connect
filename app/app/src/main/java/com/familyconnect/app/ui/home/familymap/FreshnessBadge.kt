@@ -17,6 +17,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.formatting.toDisplayDateTime
+import com.familyconnect.app.ui.common.offline.OfflineText
+import java.time.Duration
+import java.time.Instant
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -50,8 +53,11 @@ internal fun Freshness.style(): FreshnessStyle {
     }
 }
 
-internal fun MemberPin.statusLine(): String = when (freshness) {
-    Freshness.FRESH, Freshness.STALE -> updatedLine() ?: "Location received"
+internal fun MemberPin.statusLine(now: Instant = Instant.now()): String = when (freshness) {
+    Freshness.FRESH -> updatedLine() ?: "Location received"
+    // A stale marker says how old it is (#41).
+    Freshness.STALE -> receivedAt?.let { "Last seen ${OfflineText.ago(Duration.between(it, now))} · ${it.toDisplayDateTime()}" }
+        ?: "Location received"
     Freshness.UNKNOWN -> "Sharing on · waiting for the first location"
     Freshness.SHARING_OFF -> listOfNotNull("Stopped sharing", updatedLine("last update")).joinToString(" · ")
     Freshness.NOT_SHARING -> "Not sharing their location with you"

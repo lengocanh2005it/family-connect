@@ -2,9 +2,13 @@ package com.familyconnect.app.ui.home.familymap
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.repository.familymaprepository.FamilyMapRepository
 import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +31,7 @@ class FamilyMapViewModelTest {
         override fun starting(description: Description) { Dispatchers.setMain(dispatcher) }
         override fun finished(description: Description) { Dispatchers.resetMain() }
     }
-    private val members = listOf(MemberPin("member", "Member"))
+    private var members = listOf(MemberPin("member", "Member"))
     private val repository = FakeRepository()
 
     @Test fun initialLoadAndRepeatedLoadUseOneRequest() = runTest(dispatcher) {
@@ -80,6 +84,21 @@ class FamilyMapViewModelTest {
         vm.load()
         advanceUntilIdle()
         assertEquals(FamilyMapUiState.Content(members), vm.state.value)
+    }
+
+    @Test fun aMarkerOlderThanTwoMinutesIsNeverLive() = runTest(dispatcher) {
+        val now = Instant.parse("2026-12-01T10:00:00Z")
+        members = listOf(
+            MemberPin("recent", "Recent", 10.0, 106.0, receivedAt = now.minusSeconds(120), freshness = Freshness.FRESH),
+            MemberPin("old", "Old", 10.0, 106.0, receivedAt = now.minusSeconds(121), freshness = Freshness.FRESH),
+            MemberPin("off", "Off", 10.0, 106.0, receivedAt = now.minusSeconds(3600), freshness = Freshness.SHARING_OFF),
+        )
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), Clock.fixed(now, ZoneOffset.UTC))
+        advanceUntilIdle()
+
+        val shown = (vm.state.value as FamilyMapUiState.Content).members
+        assertEquals(listOf(Freshness.FRESH, Freshness.STALE, Freshness.SHARING_OFF), shown.map { it.freshness })
+        assertEquals("Last seen 2 min ago", shown[1].statusLine(now).substringBefore(" · "))
     }
 
     private inner class FakeRepository : FamilyMapRepository {

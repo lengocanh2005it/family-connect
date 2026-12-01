@@ -16,6 +16,8 @@ internal data class ChatItem(
     val status: DeliveryStatus,
     val serverId: String? = null,
     val createdAt: Instant? = null,
+    /** The outbox error code of a [DeliveryStatus.Failed] message. */
+    val error: String? = null,
 ) {
     companion object {
         fun from(message: MessageResponse) = ChatItem(
