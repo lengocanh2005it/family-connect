@@ -5,6 +5,7 @@ import com.familyconnect.app.api.moments.MomentsApi
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CreateCommentRequest
 import com.familyconnect.app.dto.CreateMomentRequest
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.dto.UpdateCommentRequest
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 import com.familyconnect.app.repository.familyContext
@@ -41,6 +42,10 @@ class MomentsRepositoryImpl @Inject constructor(
         api.editComment(momentId, commentId, UpdateCommentRequest(body))
 
     override suspend fun deleteComment(momentId: String, commentId: String) = api.deleteComment(momentId, commentId)
+
+    override suspend fun setReaction(momentId: String, type: ReactionType) = api.setReaction(momentId, type)
+
+    override suspend fun removeReaction(momentId: String) = api.removeReaction(momentId)
 
     override suspend fun photo(mediaId: String) = chat.photo(mediaId)
 

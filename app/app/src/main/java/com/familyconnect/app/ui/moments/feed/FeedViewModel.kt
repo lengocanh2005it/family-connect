@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.repository.FamilyContext
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.PhotoLoader
+import com.familyconnect.app.ui.moments.ReactionSender
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -44,6 +46,17 @@ internal class FeedViewModel @Inject constructor(private val repository: Moments
     val notices = noticeChannel.receiveAsFlow()
     private val photoLoader = PhotoLoader(viewModelScope, repository::photo)
     val photos = photoLoader.photos
+    private val reactions = ReactionSender(
+        viewModelScope,
+        repository,
+        read = { id -> (_state.value as? FeedUiState.Ready)?.moments?.firstOrNull { it.id == id }?.reactions },
+        write = { id, summary ->
+            _state.update { current ->
+                (current as? FeedUiState.Ready)?.copy(moments = current.moments.map { if (it.id == id) it.copy(reactions = summary) else it }) ?: current
+            }
+        },
+        onFailure = { _, _ -> noticeChannel.send("Could not save your reaction.") },
+    )
 
     init { load() }
 
@@ -105,4 +118,7 @@ internal class FeedViewModel @Inject constructor(private val repository: Moments
     }
 
     fun loadPhoto(mediaId: String) = photoLoader.load(mediaId)
+
+    /** Adds, changes or (same type again) removes my reaction on one moment, optimistically. */
+    fun react(momentId: String, type: ReactionType) = reactions.toggle(momentId, type)
 }

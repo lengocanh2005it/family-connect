@@ -8,6 +8,9 @@ import com.familyconnect.app.dto.CreateCommentRequest
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.ReactionSummary
+import com.familyconnect.app.dto.ReactionType
+import com.familyconnect.app.dto.SetReactionRequest
 import com.familyconnect.app.dto.UpdateCommentRequest
 import javax.inject.Inject
 import kotlinx.serialization.json.Json
@@ -18,6 +21,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -49,6 +53,12 @@ internal interface MomentsService {
 
     @DELETE("v1/moments/{id}/comments/{commentId}")
     suspend fun deleteComment(@Path("id") momentId: String, @Path("commentId") commentId: String): Response<Unit>
+
+    @PUT("v1/moments/{id}/reaction")
+    suspend fun setReaction(@Path("id") momentId: String, @Body body: SetReactionRequest): Response<ReactionSummary>
+
+    @DELETE("v1/moments/{id}/reaction")
+    suspend fun removeReaction(@Path("id") momentId: String): Response<ReactionSummary>
 }
 
 class MomentsApiImpl @Inject constructor(
@@ -79,4 +89,9 @@ class MomentsApiImpl @Inject constructor(
 
     override suspend fun deleteComment(momentId: String, commentId: String) =
         json.apiCall(empty = Unit) { service.deleteComment(momentId, commentId) }
+
+    override suspend fun setReaction(momentId: String, type: ReactionType) =
+        json.apiCall { service.setReaction(momentId, SetReactionRequest(type)) }
+
+    override suspend fun removeReaction(momentId: String) = json.apiCall { service.removeReaction(momentId) }
 }

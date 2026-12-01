@@ -7,9 +7,11 @@ import com.familyconnect.app.dto.CreateCommentRequest
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.ReactionSummary
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.dto.UpdateCommentRequest
 
-/** The moments and comments routes (F11–F14). Photos go through the media routes of `ChatApi`. */
+/** The moments, comments and reactions routes (F11–F14). Photos go through the media routes of `ChatApi`. */
 interface MomentsApi {
     suspend fun createMoment(familyId: String, request: CreateMomentRequest): ApiResult<MomentResponse>
     suspend fun feed(familyId: String, cursor: String?, limit: Int?): ApiResult<MomentFeedPage>
@@ -19,4 +21,6 @@ interface MomentsApi {
     suspend fun addComment(momentId: String, request: CreateCommentRequest): ApiResult<CommentResponse>
     suspend fun editComment(momentId: String, commentId: String, request: UpdateCommentRequest): ApiResult<CommentResponse>
     suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit>
+    suspend fun setReaction(momentId: String, type: ReactionType): ApiResult<ReactionSummary>
+    suspend fun removeReaction(momentId: String): ApiResult<ReactionSummary>
 }

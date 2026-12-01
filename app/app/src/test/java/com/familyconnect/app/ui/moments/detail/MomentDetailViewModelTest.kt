@@ -4,6 +4,10 @@ import app.cash.turbine.test
 import androidx.lifecycle.SavedStateHandle
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CommentPage
+import com.familyconnect.app.dto.ReactionCounts
+import com.familyconnect.app.dto.ReactionSummary
+import com.familyconnect.app.dto.ReactionType
+import kotlinx.coroutines.CompletableDeferred
 import com.familyconnect.app.testing.FakeMomentsRepository
 import com.familyconnect.app.testing.ME
 import com.familyconnect.app.testing.NOT_FOUND
@@ -143,6 +147,71 @@ class MomentDetailViewModelTest {
         assertTrue(vm.state.value is MomentDetailUiState.Ready)
         repository.deleteMomentResult = ApiResult.Success(Unit)
         vm.deleteMoment()
+        advanceUntilIdle()
+        assertEquals(MomentDetailUiState.Gone, vm.state.value)
+    }
+
+    private fun reactions(vm: MomentDetailViewModel) = ready(vm).moment.reactions
+
+    @Test fun reactingShowsMyReactionAtOnceThenTheServerCounts() = runTest(dispatcher) {
+        val server = ReactionSummary(ReactionCounts(0, 3, 0, 0, 0), ReactionType.LOVE)
+        repository.reactionResult = { _, _ -> ApiResult.Success(server) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.state.test {
+            awaitItem()
+            vm.react(ReactionType.LOVE)
+            assertEquals("optimistic", ReactionSummary(ReactionCounts(0, 1, 0, 0, 0), ReactionType.LOVE), (awaitItem() as MomentDetailUiState.Ready).moment.reactions)
+            assertEquals(server, (awaitItem() as MomentDetailUiState.Ready).moment.reactions)
+        }
+        assertEquals(listOf("m1" to ReactionType.LOVE), repository.reactionCalls)
+    }
+
+    @Test fun tappingMyReactionAgainRemovesIt() = runTest(dispatcher) {
+        repository.momentResult = ApiResult.Success(moment("m1").copy(reactions = ReactionSummary(ReactionCounts(1, 0, 0, 0, 0), ReactionType.LIKE)))
+        val vm = vm()
+        advanceUntilIdle()
+        vm.react(ReactionType.LIKE)
+        assertEquals(ReactionSummary.NONE, reactions(vm))
+        advanceUntilIdle()
+        assertEquals(listOf("m1" to null), repository.reactionCalls)
+    }
+
+    @Test fun aFailedReactionRollsBackAndTellsTheUser() = runTest(dispatcher) {
+        repository.reactionResult = { _, _ -> OFFLINE }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.notices.test {
+            vm.react(ReactionType.WOW)
+            assertEquals(ReactionType.WOW, reactions(vm).myReaction)
+            assertEquals("Could not save your reaction.", awaitItem())
+            assertEquals(ReactionSummary.NONE, reactions(vm))
+        }
+    }
+
+    @Test fun rapidTapsSendInOrderAndOnlyTheLastReplyIsShown() = runTest(dispatcher) {
+        val first = CompletableDeferred<ApiResult<ReactionSummary>>()
+        repository.reactionResult = { _, type ->
+            if (type == ReactionType.LOVE) first.await()
+            else ApiResult.Success(ReactionSummary(ReactionCounts(0, 0, 1, 0, 0), ReactionType.HAHA))
+        }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.react(ReactionType.LOVE)
+        vm.react(ReactionType.HAHA)
+        assertEquals(ReactionType.HAHA, reactions(vm).myReaction)
+        // The first call fails late, after the second tap: the second tap still wins.
+        first.complete(OFFLINE)
+        advanceUntilIdle()
+        assertEquals(listOf("m1" to ReactionType.LOVE, "m1" to ReactionType.HAHA), repository.reactionCalls)
+        assertEquals(ReactionSummary(ReactionCounts(0, 0, 1, 0, 0), ReactionType.HAHA), reactions(vm))
+    }
+
+    @Test fun reactingOnAMomentThatIsGoneClosesIt() = runTest(dispatcher) {
+        repository.reactionResult = { _, _ -> NOT_FOUND }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.react(ReactionType.SAD)
         advanceUntilIdle()
         assertEquals(MomentDetailUiState.Gone, vm.state.value)
     }

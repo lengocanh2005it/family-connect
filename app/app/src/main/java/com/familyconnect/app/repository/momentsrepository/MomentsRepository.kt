@@ -6,6 +6,8 @@ import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.dto.ReactionSummary
+import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.repository.FamilyContext
 
 interface MomentsRepository {
@@ -30,6 +32,12 @@ interface MomentsRepository {
     suspend fun addComment(momentId: String, requestId: String, body: String): ApiResult<CommentResponse>
     suspend fun editComment(momentId: String, commentId: String, body: String): ApiResult<CommentResponse>
     suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit>
+
+    /** Adds or changes my one reaction; returns the moment's counts after the change. Idempotent. */
+    suspend fun setReaction(momentId: String, type: ReactionType): ApiResult<ReactionSummary>
+
+    /** Removes my reaction; removing none is fine. */
+    suspend fun removeReaction(momentId: String): ApiResult<ReactionSummary>
 
     /** The bytes of a photo, through the authenticated client. Shares the chat's in-memory cache. */
     suspend fun photo(mediaId: String): ApiResult<ByteArray>
