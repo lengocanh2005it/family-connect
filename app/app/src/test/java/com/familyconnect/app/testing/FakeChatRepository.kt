@@ -1,8 +1,11 @@
 package com.familyconnect.app.testing
 
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.DirectConversationResponse
+import com.familyconnect.app.dto.FamilyMemberResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
+import com.familyconnect.app.dto.MyFamilyResponse
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 
 internal const val ME = "user-me"
@@ -25,7 +28,24 @@ internal class FakeChatRepository : ChatRepository {
 
     override suspend fun myUserId() = me
 
-    override suspend fun groupConversationId(familyId: String): ApiResult<String> = ApiResult.Success(CONVERSATION)
+    var familyList: ApiResult<List<MyFamilyResponse>> = ApiResult.Success(emptyList())
+    var memberList: (String) -> ApiResult<List<FamilyMemberResponse>> = { ApiResult.Success(emptyList()) }
+    var directList: (String) -> ApiResult<List<DirectConversationResponse>> = { ApiResult.Success(emptyList()) }
+    var openDirect: suspend (familyId: String, userId: String) -> ApiResult<String> = { _, userId -> ApiResult.Success("dm-$userId") }
+    val opened = mutableListOf<Pair<String, String>>()
+
+    override suspend fun families() = familyList
+
+    override suspend fun members(familyId: String) = memberList(familyId)
+
+    override suspend fun groupConversationId(familyId: String): ApiResult<String> = ApiResult.Success("group-$familyId")
+
+    override suspend fun directConversations(familyId: String) = directList(familyId)
+
+    override suspend fun openDirectConversation(familyId: String, userId: String): ApiResult<String> {
+        opened += familyId to userId
+        return openDirect(familyId, userId)
+    }
 
     override suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageResponse> {
         val request = Sent(conversationId, clientMessageId, body)

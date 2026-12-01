@@ -18,10 +18,8 @@ import androidx.navigation.navArgument
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.ui.template.TemplateScreen
 import com.familyconnect.app.ui.template.TemplateViewModel
-import com.familyconnect.app.ui.chat.ChatScreen
-import com.familyconnect.app.ui.chat.ChatViewModel
-import com.familyconnect.app.ui.chat.group.GroupChatScreen
-import com.familyconnect.app.ui.chat.group.GroupChatViewModel
+import com.familyconnect.app.ui.chat.thread.ChatThreadScreen
+import com.familyconnect.app.ui.chat.thread.ChatThreadViewModel
 import com.familyconnect.app.ui.family.connections.ConnectionOptionsScreen
 import com.familyconnect.app.ui.family.connections.ConnectionOptionsViewModel
 import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
@@ -49,7 +47,7 @@ internal fun ConnectNavHost() {
     val nav = rememberNavController()
     fun back() { nav.popBackStack() }
     fun openChat(conversation: Conversation) {
-        nav.navigate("chat/${Uri.encode(conversation.id)}") {
+        nav.navigate("chat/${Uri.encode(conversation.id)}?${ChatThreadViewModel.TITLE}=${Uri.encode(conversation.name)}") {
             popUpTo("map")
             launchSingleTop = true
         }
@@ -102,21 +100,16 @@ internal fun ConnectNavHost() {
         composable("scan-qr") {
             QRScreen(onBack = ::back)
         }
+        // Group chat and DM threads. "chat/{id}" without a title (as the Inbox opens it) still matches.
         composable(
-            "chat/{conversationId}",
-            arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
-        ) { entry ->
-            val vm: ChatViewModel = hiltViewModel()
-            if (vm.conversation != null) ChatScreen(vm, onBack = ::back)
-            else LaunchedEffect(entry) { back() }
-        }
-        // Group chat for one family. Not linked yet: the app has no family list to open it from.
-        composable(
-            "family/{familyId}/chat",
-            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+            "chat/{${ChatThreadViewModel.CONVERSATION_ID}}?${ChatThreadViewModel.TITLE}={${ChatThreadViewModel.TITLE}}",
+            arguments = listOf(
+                navArgument(ChatThreadViewModel.CONVERSATION_ID) { type = NavType.StringType },
+                navArgument(ChatThreadViewModel.TITLE) { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
         ) {
-            val vm: GroupChatViewModel = hiltViewModel()
-            GroupChatScreen(vm, onBack = ::back)
+            val vm: ChatThreadViewModel = hiltViewModel()
+            ChatThreadScreen(vm, onBack = ::back)
         }
         composable("feed") {
             val vm: FeedViewModel = hiltViewModel()

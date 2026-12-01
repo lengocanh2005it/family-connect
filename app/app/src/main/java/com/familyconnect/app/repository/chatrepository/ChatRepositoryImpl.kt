@@ -8,6 +8,15 @@ import javax.inject.Inject
 class ChatRepositoryImpl @Inject constructor(private val api: ChatApi) : ChatRepository {
     override suspend fun myUserId() = api.me().map { it.id }
 
+    override suspend fun families() = api.families()
+
+    override suspend fun members(familyId: String) = api.members(familyId)
+
+    override suspend fun directConversations(familyId: String) = api.directConversations(familyId)
+
+    override suspend fun openDirectConversation(familyId: String, userId: String) =
+        api.openDirectConversation(familyId, userId).map { it.id }
+
     override suspend fun groupConversationId(familyId: String) = api.groupConversation(familyId).map { it.id }
 
     override suspend fun send(conversationId: String, clientMessageId: String, body: String) =

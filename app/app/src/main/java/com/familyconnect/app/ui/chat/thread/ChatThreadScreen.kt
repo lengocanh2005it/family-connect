@@ -1,4 +1,4 @@
-package com.familyconnect.app.ui.chat.group
+package com.familyconnect.app.ui.chat.thread
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,14 +34,14 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
 @Composable
-internal fun GroupChatScreen(vm: GroupChatViewModel, onBack: () -> Unit) {
+internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
-        AppHeader("Family chat", onBack)
+        AppHeader(vm.title, onBack)
         when (val current = state) {
-            GroupChatUiState.Loading -> AppLoadingOverlay(isLoading = true)
-            is GroupChatUiState.Failed -> Column(
+            ChatThreadUiState.Loading -> AppLoadingOverlay(isLoading = true)
+            is ChatThreadUiState.Failed -> Column(
                 Modifier.fillMaxSize().padding(AppSpacing.screen),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.medium, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -49,11 +49,11 @@ internal fun GroupChatScreen(vm: GroupChatViewModel, onBack: () -> Unit) {
                 Text(current.error.chatMessage(), style = MaterialTheme.typography.bodyLarge)
                 AppButton("Try again", vm::load)
             }
-            is GroupChatUiState.Ready -> {
+            is ChatThreadUiState.Ready -> {
                 Messages(current, vm, Modifier.weight(1f))
-                val sendable = draft.isNotBlank() && draft.trim().length <= GroupChatViewModel.MAX_BODY
+                val sendable = draft.isNotBlank() && draft.trim().length <= ChatThreadViewModel.MAX_BODY
                 Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
-                    AppTextField(draft, vm::updateDraft, "Message your family", Modifier.weight(1f), singleLine = false, maxLines = 4)
+                    AppTextField(draft, vm::updateDraft, "Write a message", Modifier.weight(1f), singleLine = false, maxLines = 4)
                     AppIconButton(onClick = vm::send, enabled = sendable) { Icon(Lucide.Send, "Send message") }
                 }
             }
@@ -62,7 +62,7 @@ internal fun GroupChatScreen(vm: GroupChatViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Messages(state: GroupChatUiState.Ready, vm: GroupChatViewModel, modifier: Modifier) {
+private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, modifier: Modifier) {
     // reverseLayout keeps the newest message at the bottom and in view.
     LazyColumn(
         modifier.fillMaxWidth(),
@@ -96,6 +96,6 @@ private fun Messages(state: GroupChatUiState.Ready, vm: GroupChatViewModel, modi
 
 private fun ApiError.chatMessage(): String = when (this) {
     ApiError.Network -> "Cannot reach the server. Check your connection and try again."
-    is ApiError.Unexpected -> if (status == 404) "This family chat is not available." else "Unable to open the chat."
+    is ApiError.Unexpected -> if (status == 404) "This conversation is not available." else "Unable to open the chat."
     else -> "Unable to open the chat."
 }
