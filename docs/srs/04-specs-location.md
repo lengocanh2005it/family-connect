@@ -169,3 +169,15 @@
 **Semantics:** the shared state moves only on an acknowledged send; a failed send is dropped and a newer fix is tried later, so an old fix is never resent as current and its capture time is never refreshed. A new controller is created for every share, and stopping or expiry cancels the loop. The 90-second cap is a best-effort scheduling target; server freshness and access checks are unchanged. In this slice fixes are observed every 15 s (controlled acquisition), and the loop does not know the fix the start flow sent, so it sends its own first fix after 15 s.
 
 **Switch:** `ShareSessionModule.shareSendMode()` returns `FIXED_INTERVAL` (default, the 30 s baseline) or `ADAPTIVE`. #47's 15/30/90 policy joins the replay through `IntervalReplayPolicy` when it lands.
+
+### F29 adaptive acquisition (#101)
+
+**Decision** (`AcquisitionPolicy`, separate from the send decision; frozen in `AcquisitionConfig`): MOVING asks for a fix every 15 s, UNKNOWN (or a missing fix) every 30 s, STATIONARY every 90 s. A stationary fix more than 30 m plus its accuracy from the previous fix probes at 15 s until the estimator confirms or rejects movement. The wait is capped at 90 s and never passes the heartbeat deadline (90 s after the last acknowledged fix), so observation is never switched off while the session is active in the foreground. The fused priority stays high: every stationary observation is also a heartbeat send, and a coarse fix there would degrade what the receiver sees.
+
+**Diagnostics:** the controller counts fix requests, returned fixes, attempted and acknowledged sends, and keeps the cadence reason and last send reason, without coordinates. A request or callback is not a hardware GPS activation and fewer sends are not proof of energy saving.
+
+**Lifecycle:** stop, server expiry and leaving the foreground cancel the loop, including a fix request still waiting for its callback. No background permission or foreground service is added.
+
+**Replay versus closed loop:** the replay samples a dense synthetic trace at the requested times, so it shows the send and age trade-off of a sparser cadence but not how real sparse acquisition behaves (first-fix delay, provider warm-up, Doze). That evidence comes from #102.
+
+**Real-device check (#102):** with `shareSendMode()` set to `ADAPTIVE` and a debug build, start a 30-minute share; (1) keep the phone still 5 minutes, (2) walk 5 minutes with a turn, (3) stop 5 minutes, (4) turn on airplane mode for 2 minutes, (5) stop the share. Record from the coordinate-free log the time of every fix request, callback, send attempt and acknowledgement, and check: requests slow to about 90 s while still and recover to 15 s within a few fixes of walking; no gap between acknowledged sends exceeds about 90 s while online; nothing is requested or sent after stop. Repeat with the fixed baseline for the same route.

@@ -1,5 +1,6 @@
 package com.familyconnect.app.core.location.replay
 
+import com.familyconnect.app.core.location.AdaptiveSendController
 import com.familyconnect.app.core.location.FixedUpdatePolicy
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -14,7 +15,8 @@ class ReplayExperimentTest {
     /** Every policy under comparison. Each factory gives a fresh instance per replay. */
     private val policies: List<() -> ReplayPolicy> = listOf(
         { IntervalReplayPolicy(FixedUpdatePolicy, "fixed-30s") },
-        { AdaptiveReplayPolicy() },
+        { AdaptiveReplayPolicy(AdaptiveSendController(acquisition = null), "events-at-15s") },
+        { AdaptiveReplayPolicy(AdaptiveSendController(), "events+adaptive-acquisition") },
     )
 
     @Test fun writesTheComparisonTable() {

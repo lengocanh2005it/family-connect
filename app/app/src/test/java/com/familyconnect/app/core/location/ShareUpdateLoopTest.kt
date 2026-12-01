@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -196,7 +197,7 @@ class ShareUpdateLoopTest {
         sessions.activeShare.value = share
         advance(15)
         north = 120.0
-        advance(15)
+        advance(30) // movement still unknown after one fix: the default 30 s cadence
         assertEquals(2, sessions.published.size)
     }
 
@@ -206,11 +207,32 @@ class ShareUpdateLoopTest {
         foreground(adaptiveLoop())
         sessions.activeShare.value = share
         advance(15)
-        advance(15)
+        advance(30)
         assertEquals(2, sessions.published.size) // nothing acknowledged yet: still the first fix
         assertEquals(2, sessions.published.map { it.capturedAt }.toSet().size)
         sessions.stop()
         advance(300)
         assertEquals(2, sessions.published.size)
+    }
+
+    @Test fun adaptiveObservesLessOftenWhileStillButStillSendsTheHeartbeat() = runTest {
+        var requests = 0
+        sessions.fixResult = { requests++; LocationFix(0.5, 0.5, 8.0, clock().instant()) }
+        foreground(adaptiveLoop())
+        sessions.activeShare.value = share
+        advance(600)
+        assertTrue("requests $requests", requests < 20) // the fixed 30 s loop asks 20 times
+        val gaps = sessions.published.zipWithNext { a, b -> Duration.between(a.capturedAt, b.capturedAt).seconds }
+        assertTrue("gaps $gaps", gaps.isNotEmpty() && gaps.all { it <= 90 })
+    }
+
+    @Test fun adaptiveDropsAFixThatArrivesAfterStop() = runTest {
+        sessions.fixResult = { kotlinx.coroutines.delay(10_000); LocationFix(0.5, 0.5, 8.0, clock().instant()) }
+        foreground(adaptiveLoop())
+        sessions.activeShare.value = share
+        advance(20) // the request started at 15 s and is still waiting for its callback
+        sessions.stop()
+        advance(60)
+        assertEquals(0, sessions.published.size)
     }
 }
