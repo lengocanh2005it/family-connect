@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post } from "@nestjs/common";
 import { SkipMinimumAppVersion } from "../../../presentation/min-app-version.guard.js";
+import { RateLimit } from "../../../presentation/rate-limit/rate-limit.decorator.js";
 import {
   LoginUseCase,
   LogoutUseCase,
@@ -25,6 +26,7 @@ export class AuthController {
 
   @Post("register")
   @AuthOperation.register
+  @RateLimit("register-ip")
   register(@Body() input: RegisterRequestDto) {
     return this.registerProfile.execute(
       input.email,
@@ -36,6 +38,7 @@ export class AuthController {
   @Post("login")
   @HttpCode(200)
   @AuthOperation.login
+  @RateLimit("login-ip", "login-email")
   login(@Body() input: LoginRequestDto) {
     return this.startSession.execute(input.email, input.password);
   }
