@@ -39,8 +39,14 @@ describe("Sync updated_at stamping (W3-B6)", () => {
   });
 
   afterAll(async () => {
-    await prisma.family.deleteMany({ where: { id: familyId } });
-    await prisma.profile.deleteMany({ where: { id: userId } });
+    // If beforeAll failed part-way, an id is unset. Prisma drops an undefined
+    // filter, so an unguarded deleteMany would delete every row.
+    if (familyId) {
+      await prisma.family.deleteMany({ where: { id: familyId } });
+    }
+    if (userId) {
+      await prisma.profile.deleteMany({ where: { id: userId } });
+    }
     await prisma.$disconnect();
   });
 
