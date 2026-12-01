@@ -69,6 +69,15 @@ export abstract class LocationShareRepository {
   abstract findById(id: string): Promise<ShareRecord | null>;
 
   /**
+   * Lock and find a share by its primary key inside an active transaction.
+   * Returns null when no record exists.
+   */
+  abstract findByIdForUpdate(
+    id: string,
+    tx: TransactionContext
+  ): Promise<ShareRecord | null>;
+
+  /**
    * Persist a new share together with its recipient rows in one atomic unit.
    * The caller is responsible for supplying a transaction context when
    * idempotency requires atomicity.
@@ -97,6 +106,20 @@ export abstract class LocationShareRepository {
   abstract stop(
     shareId: string,
     revokedAt: Date,
+    tx?: TransactionContext
+  ): Promise<ShareRecord>;
+
+  /**
+   * Atomically update visibilityMode and synchronize location_share_recipients.
+   * When visibilityMode is "RECIPIENTS" and recipients is omitted, the existing
+   * recipient rows are preserved untouched.
+   */
+  abstract updateRecipients(
+    data: {
+      shareId: string;
+      visibilityMode: "FAMILY" | "RECIPIENTS";
+      recipients?: string[]; // empty when FAMILY; omitted preserves current recipients
+    },
     tx?: TransactionContext
   ): Promise<ShareRecord>;
 
