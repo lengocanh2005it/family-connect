@@ -155,6 +155,7 @@ abstract class CacheDao {
         deleteSync(SyncStreams.members(familyId))
         deleteSync(SyncStreams.conversations(familyId))
         deleteFamilyNotifications(familyId)
+        forgetMoments(familyId)
     }
 
     @Query(
@@ -195,4 +196,112 @@ abstract class CacheDao {
         insertNotifications(notifications)
         saveSync(SyncMetadataEntity(SyncStreams.NOTIFICATIONS, null, nowMillis))
     }
+
+    // Moments (#38, #41)
+
+    /** Every cached feed page of [familyId], newest first. */
+    @Query("SELECT * FROM cached_moments WHERE familyId = :familyId AND feedPosition IS NOT NULL ORDER BY feedPosition")
+    abstract suspend fun feed(familyId: String): List<CachedMomentEntity>
+
+    @Query("SELECT * FROM cached_moments WHERE id = :momentId")
+    abstract suspend fun moment(momentId: String): CachedMomentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertMomentIfMissing(moment: CachedMomentEntity)
+
+    @Query("UPDATE cached_moments SET json = :json WHERE id = :momentId")
+    abstract suspend fun updateMomentJson(momentId: String, json: String)
+
+    /** Saves a moment opened in detail, keeping its place in the feed. */
+    @Transaction
+    open suspend fun saveMoment(momentId: String, familyId: String, json: String) {
+        insertMomentIfMissing(CachedMomentEntity(momentId, familyId, null, json))
+        updateMomentJson(momentId, json)
+    }
+
+    @Upsert
+    protected abstract suspend fun saveMoments(moments: List<CachedMomentEntity>)
+
+    @Query("DELETE FROM cached_moments WHERE familyId = :familyId AND id NOT IN (:keep)")
+    protected abstract suspend fun deleteMomentsExcept(familyId: String, keep: Collection<String>)
+
+    @Query("DELETE FROM cached_moment_comments WHERE momentId NOT IN (SELECT id FROM cached_moments)")
+    protected abstract suspend fun deleteOrphanComments()
+
+    @Query("DELETE FROM sync_metadata WHERE stream LIKE 'comments:%' AND substr(stream, 10) NOT IN (SELECT id FROM cached_moments)")
+    protected abstract suspend fun deleteOrphanCommentCursors()
+
+    /**
+     * Replaces the cached feed with its newest page (a first load or a refresh). Older moments go with
+     * their comments, so the cache holds what the feed shows and nothing that grew stale.
+     */
+    @Transaction
+    open suspend fun replaceFeed(familyId: String, page: List<CachedMomentEntity>, cursor: String?, nowMillis: Long) {
+        deleteMomentsExcept(familyId, page.map { it.id })
+        deleteOrphanComments()
+        deleteOrphanCommentCursors()
+        saveMoments(page.mapIndexed { i, m -> m.copy(feedPosition = i) })
+        saveSync(SyncMetadataEntity(SyncStreams.moments(familyId), cursor, nowMillis))
+    }
+
+    /** Adds an older page after the cached ones and moves the cursor; the feed keeps its saved-at time. */
+    @Transaction
+    open suspend fun appendFeed(familyId: String, page: List<CachedMomentEntity>, cursor: String?, nowMillis: Long) {
+        val cached = feed(familyId)
+        val shown = cached.mapTo(HashSet()) { it.id }
+        val start = (cached.lastOrNull()?.feedPosition ?: -1) + 1
+        saveMoments(page.filter { it.id !in shown }.mapIndexed { i, m -> m.copy(feedPosition = start + i) })
+        val savedAt = sync(SyncStreams.moments(familyId))?.fetchedAtMillis ?: nowMillis
+        saveSync(SyncMetadataEntity(SyncStreams.moments(familyId), cursor, savedAt))
+    }
+
+    /** Oldest first, in the contract's order. */
+    @Query("SELECT * FROM cached_moment_comments WHERE momentId = :momentId ORDER BY createdAt, id")
+    abstract suspend fun comments(momentId: String): List<CachedCommentEntity>
+
+    @Upsert
+    abstract suspend fun saveComments(comments: List<CachedCommentEntity>)
+
+    @Query("DELETE FROM cached_moment_comments WHERE id = :commentId")
+    abstract suspend fun deleteComment(commentId: String)
+
+    @Query("DELETE FROM cached_moment_comments WHERE momentId = :momentId")
+    protected abstract suspend fun deleteComments(momentId: String)
+
+    @Transaction
+    open suspend fun replaceComments(momentId: String, page: List<CachedCommentEntity>, cursor: String?, nowMillis: Long) {
+        deleteComments(momentId)
+        saveComments(page)
+        saveSync(SyncMetadataEntity(SyncStreams.comments(momentId), cursor, nowMillis))
+    }
+
+    @Transaction
+    open suspend fun appendComments(momentId: String, page: List<CachedCommentEntity>, cursor: String?, nowMillis: Long) {
+        saveComments(page)
+        val savedAt = sync(SyncStreams.comments(momentId))?.fetchedAtMillis ?: nowMillis
+        saveSync(SyncMetadataEntity(SyncStreams.comments(momentId), cursor, savedAt))
+    }
+
+    /** Drops a moment the caller can no longer see (deleted, or 404) with its comments. */
+    @Transaction
+    open suspend fun forgetMoment(momentId: String) {
+        deleteComments(momentId)
+        deleteSync(SyncStreams.comments(momentId))
+        deleteMoment(momentId)
+    }
+
+    @Query("DELETE FROM cached_moments WHERE id = :momentId")
+    protected abstract suspend fun deleteMoment(momentId: String)
+
+    /** Drops every cached moment, comment and cursor of a family the caller lost (404, or left it). */
+    @Transaction
+    open suspend fun forgetMoments(familyId: String) {
+        deleteFamilyMoments(familyId)
+        deleteOrphanComments()
+        deleteOrphanCommentCursors()
+        deleteSync(SyncStreams.moments(familyId))
+    }
+
+    @Query("DELETE FROM cached_moments WHERE familyId = :familyId")
+    protected abstract suspend fun deleteFamilyMoments(familyId: String)
 }

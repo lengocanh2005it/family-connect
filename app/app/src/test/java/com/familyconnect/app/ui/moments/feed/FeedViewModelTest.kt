@@ -7,7 +7,10 @@ import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.ReactionCounts
 import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
+import com.familyconnect.app.repository.momentsrepository.SavedFeed
 import com.familyconnect.app.testing.FakeMomentsRepository
+import com.familyconnect.app.testing.NOT_FOUND
+import java.time.Instant
 import com.familyconnect.app.testing.OFFLINE
 import com.familyconnect.app.testing.moment
 import com.familyconnect.app.ui.chat.thread.PhotoLoad
@@ -142,5 +145,47 @@ class FeedViewModelTest {
         }
         assertEquals(liked, ready(vm).moments[1].reactions)
         assertEquals(listOf("m1" to ReactionType.LIKE, "m1" to ReactionType.SAD), repository.reactionCalls)
+    }
+
+    // Offline cache (#38)
+
+    private val savedAt = Instant.parse("2020-01-01T08:00:00Z")
+    private fun cache(vararg ids: String) {
+        repository.savedFeed = SavedFeed(MomentFeedPage(ids.map { moment(it) }, "c-cached"), savedAt)
+    }
+
+    @Test fun offlineKeepsTheCachedPagesWithTheirCursorAndAge() = runTest(dispatcher) {
+        cache("m2", "m1")
+        repository.feedPages[null] = OFFLINE
+        val vm = FeedViewModel(repository)
+        advanceUntilIdle()
+        val ready = ready(vm)
+        assertEquals(listOf("m2", "m1"), ready.moments.map { it.id })
+        assertEquals("c-cached", ready.nextCursor)
+        assertEquals(savedAt, ready.savedAt)
+        assertEquals(false, ready.refreshing)
+    }
+
+    @Test fun cachedPagesShowFirstThenTheNewestPageReplacesThem() = runTest(dispatcher) {
+        cache("m1")
+        repository.feedPages[null] = ApiResult.Success(MomentFeedPage(listOf(moment("m2"), moment("m1")), null))
+        val vm = FeedViewModel(repository)
+        vm.state.test {
+            assertEquals(FeedUiState.Loading, awaitItem())
+            val cached = awaitItem() as FeedUiState.Ready
+            assertEquals(listOf("m1"), cached.moments.map { it.id })
+            assertTrue(cached.refreshing)
+            val fresh = awaitItem() as FeedUiState.Ready
+            assertEquals(listOf("m2", "m1"), fresh.moments.map { it.id })
+            assertTrue(fresh.savedAt!! > savedAt)
+        }
+    }
+
+    @Test fun aFamilyTheCallerLostShowsNoCachedMoments() = runTest(dispatcher) {
+        cache("m1")
+        repository.feedPages[null] = NOT_FOUND
+        val vm = FeedViewModel(repository)
+        advanceUntilIdle()
+        assertEquals(FeedUiState.Failed(NOT_FOUND.error), vm.state.value)
     }
 }

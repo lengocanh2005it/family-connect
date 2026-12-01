@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.chat.thread
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.drafts.Drafts
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.isSyncCursorInvalid
@@ -20,6 +21,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
@@ -62,6 +64,7 @@ internal class ChatThreadViewModel @Inject constructor(
     private val repository: ChatRepository,
     private val outbox: ChatOutbox,
     private val realtime: RealtimeDispatcher,
+    private val drafts: Drafts,
 ) : ViewModel() {
     private val conversationId: String = checkNotNull(savedState[CONVERSATION_ID])
     private val _state = MutableStateFlow<ChatThreadUiState>(ChatThreadUiState.Loading)
@@ -80,7 +83,26 @@ internal class ChatThreadViewModel @Inject constructor(
     /** Whether the member list was refetched for a sender it did not know yet (at most once per screen). */
     private var namesRefreshed = false
 
-    init { load() }
+    init {
+        load()
+        keepDraft()
+    }
+
+    /**
+     * F21 (W3-H2): restores this conversation's saved draft once, then saves every change to Room, so
+     * a half-written message survives the app being killed. Sending clears it. A value already in
+     * [savedState] (the process was only recreated) wins over the stored one.
+     */
+    private fun keepDraft() {
+        val key = Drafts.message(conversationId)
+        viewModelScope.launch {
+            if (draft.value.isEmpty()) {
+                val saved = drafts.load(key)
+                if (saved.isNotEmpty() && draft.value.isEmpty()) savedState[DRAFT] = saved
+            }
+            draft.collectLatest { drafts.save(key, it) }
+        }
+    }
 
     fun load() {
         if (_state.value is ChatThreadUiState.Ready) return

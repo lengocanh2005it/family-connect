@@ -9,7 +9,9 @@ import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.MomentResponse
 import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.repository.FamilyContext
+import com.familyconnect.app.repository.momentsrepository.MomentsOutbox
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
+import com.familyconnect.app.repository.momentsrepository.PendingComment
 import com.familyconnect.app.ui.moments.PhotoLoader
 import com.familyconnect.app.ui.moments.ReactionSender
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,16 +45,23 @@ internal sealed interface MomentDetailUiState {
         val loadingMore: Boolean = false,
         /** The comment whose text is in the composer for editing, or null when composing a new one. */
         val editingId: String? = null,
+        /** When the server last answered for this moment's comments, for the offline banner's age. */
+        val savedAt: Instant? = null,
     ) : MomentDetailUiState {
         val isMine get() = moment.authorId == context.myUserId
     }
 }
 
-/** One moment with its comments (F12 delete, F14 comments): optimistic add, edit and delete with rollback. */
+/**
+ * One moment with its comments (F12 delete, F14 comments): optimistic edit and delete with rollback.
+ * The cached copy is shown first, then the server's (#38). A new comment goes through the outbox with
+ * its requestId, so one written offline is sent when the device is back online (#41).
+ */
 @HiltViewModel
 internal class MomentDetailViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: MomentsRepository,
+    private val outbox: MomentsOutbox,
 ) : ViewModel() {
     private val momentId: String = checkNotNull(savedState[MOMENT_ID])
     private val _state = MutableStateFlow<MomentDetailUiState>(MomentDetailUiState.Loading)
@@ -73,11 +82,33 @@ internal class MomentDetailViewModel @Inject constructor(
         },
     )
 
-    init { load() }
+    /** Comments of this moment still in the outbox, shown after the sent ones. */
+    private var pending: List<PendingComment> = emptyList()
+
+    init {
+        load()
+        viewModelScope.launch {
+            outbox.pendingComments(momentId).collect { rows ->
+                // A comment left the outbox: sent and cached (or discarded), so show the cached comments.
+                val sent = pending.any { old -> rows.none { it.requestId == old.requestId } }
+                pending = rows
+                if (sent) repository.cachedMoment(momentId)?.let { saved ->
+                    updateReady { it.copy(comments = saved.comments.items.map(::CommentRow)) }
+                }
+                updateReady(::withPending)
+            }
+        }
+    }
 
     fun load() {
         _state.value = MomentDetailUiState.Loading
         viewModelScope.launch {
+            repository.cachedMoment(momentId)?.let { saved ->
+                val context = (repository.context(saved.moment.familyId) as? ApiResult.Success)?.value ?: return@let
+                _state.value = withPending(
+                    MomentDetailUiState.Ready(context, saved.moment, saved.comments.items.map(::CommentRow), saved.comments.nextCursor, savedAt = saved.savedAt),
+                )
+            }
             val moment = when (val result = repository.moment(momentId)) {
                 is ApiResult.Failure -> return@launch failed(result.error)
                 is ApiResult.Success -> result.value
@@ -88,8 +119,9 @@ internal class MomentDetailViewModel @Inject constructor(
             }
             when (val page = repository.comments(momentId, null)) {
                 is ApiResult.Failure -> failed(page.error)
-                is ApiResult.Success -> _state.value =
-                    MomentDetailUiState.Ready(context, moment, page.value.items.map(::CommentRow), page.value.nextCursor)
+                is ApiResult.Success -> _state.value = withPending(
+                    MomentDetailUiState.Ready(context, moment, page.value.items.map(::CommentRow), page.value.nextCursor, savedAt = Instant.now()),
+                )
             }
         }
     }
@@ -141,37 +173,26 @@ internal class MomentDetailViewModel @Inject constructor(
         updateDraft("")
         val editing = ready.editingId
         if (editing != null) return edit(editing, body)
-        val requestId = UUID.randomUUID().toString()
-        val now = Instant.now().toString()
-        val pending = CommentResponse("pending:$requestId", momentId, ready.context.myUserId, body, now, now)
-        updateReady { it.copy(comments = it.comments + CommentRow(pending, CommentStatus.Pending, requestId)) }
-        submit(requestId)
+        viewModelScope.launch { outbox.addComment(momentId, UUID.randomUUID().toString(), body) }
     }
 
     /** Retries a failed comment with its first requestId, so it is added at most once. */
     fun retry(requestId: String) {
-        updateReady { shown -> shown.copy(comments = shown.comments.map { if (it.requestId == requestId) it.copy(status = CommentStatus.Pending) else it }) }
-        submit(requestId)
+        viewModelScope.launch { outbox.retry(requestId) }
     }
 
     /** Drops a comment that failed to send. */
-    fun discard(requestId: String) = updateReady { shown -> shown.copy(comments = shown.comments.filterNot { it.requestId == requestId }) }
-
-    private fun submit(requestId: String) {
-        val row = (_state.value as? MomentDetailUiState.Ready)?.comments?.firstOrNull { it.requestId == requestId } ?: return
-        viewModelScope.launch {
-            val result = repository.addComment(momentId, requestId, row.comment.body)
-            updateReady { shown ->
-                shown.copy(comments = shown.comments.map {
-                    when {
-                        it.requestId != requestId -> it
-                        result is ApiResult.Success -> CommentRow(result.value)
-                        else -> it.copy(status = CommentStatus.Failed)
-                    }
-                })
-            }
-        }
+    fun discard(requestId: String) {
+        viewModelScope.launch { outbox.discard(requestId) }
     }
+
+    /** [ready] with the outbox's comments after the sent ones: "Sending…" while queued, retry or discard once failed. */
+    private fun withPending(ready: MomentDetailUiState.Ready) = ready.copy(
+        comments = ready.comments.filter { it.requestId == null } + pending.map {
+            val comment = CommentResponse("pending:${it.requestId}", momentId, ready.context.myUserId, it.body, "", "")
+            CommentRow(comment, if (it.failed) CommentStatus.Failed else CommentStatus.Pending, it.requestId)
+        },
+    )
 
     private fun edit(commentId: String, body: String) {
         val before = (_state.value as? MomentDetailUiState.Ready)?.comments?.firstOrNull { it.comment.id == commentId }?.comment ?: return
@@ -216,8 +237,15 @@ internal class MomentDetailViewModel @Inject constructor(
         }
     }
 
+    /** A 404 closes the moment (its cache is already dropped); any other failure keeps a cached copy on screen. */
     private fun failed(error: ApiError) {
-        _state.value = if (error.isNotFound) MomentDetailUiState.Gone else MomentDetailUiState.Failed(error)
+        _state.update {
+            when {
+                error.isNotFound -> MomentDetailUiState.Gone
+                it is MomentDetailUiState.Ready -> it
+                else -> MomentDetailUiState.Failed(error)
+            }
+        }
     }
 
     private fun replaceComment(commentId: String, comment: CommentResponse) = updateReady { shown ->

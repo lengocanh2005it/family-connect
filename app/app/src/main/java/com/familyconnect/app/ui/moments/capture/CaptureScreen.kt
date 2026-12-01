@@ -32,6 +32,7 @@ import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,11 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state.status) { if (state.status == PostStatus.Posted) onPosted() }
+    val toast = LocalAppToastState.current
+    LaunchedEffect(state.status) {
+        if (state.status == PostStatus.Queued) toast.show("Saved. It will be posted when you are back online.")
+        if (state.status == PostStatus.Posted || state.status == PostStatus.Queued) onPosted()
+    }
     // Android Photo Picker: no storage permission. Each photo is downscaled and re-encoded (drops EXIF/GPS).
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(CaptureUiState.MAX_PHOTOS)) { uris ->
         if (uris.isNotEmpty()) scope.launch {

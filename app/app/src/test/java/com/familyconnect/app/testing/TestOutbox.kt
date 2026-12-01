@@ -9,6 +9,10 @@ import com.familyconnect.app.di.NetworkModule
 import com.familyconnect.app.repository.chatrepository.ChatMessageHandler
 import com.familyconnect.app.repository.chatrepository.ChatOutboxImpl
 import com.familyconnect.app.repository.chatrepository.ChatRepository
+import com.familyconnect.app.repository.momentsrepository.MomentCommentHandler
+import com.familyconnect.app.repository.momentsrepository.MomentPostHandler
+import com.familyconnect.app.repository.momentsrepository.MomentsOutboxImpl
+import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -56,4 +60,25 @@ internal class TestChatOutbox(repository: ChatRepository, dir: File, dispatcher:
     }
 
     fun drainAgain() = scheduler.drain()
+}
+
+/** The real moments outbox (handlers, payloads, files) over [InMemoryOutboxDao]. Drains only while [online]. */
+internal class TestMomentsOutbox(repository: MomentsRepository, dir: File, private val dispatcher: CoroutineDispatcher) {
+    val dao = InMemoryOutboxDao()
+    val files = OutboxFiles(dir, dispatcher)
+    private val json = NetworkModule.json()
+    private val scheduler = ImmediateScheduler()
+    val outbox = Outbox(dao, setOf(MomentCommentHandler(repository, json), MomentPostHandler(repository, files, json)), scheduler, MutableClock())
+    val moments = MomentsOutboxImpl(outbox, files, json)
+    var online = true
+
+    init {
+        scheduler.drain = { if (online) CoroutineScope(dispatcher).launch { outbox.drain() } }
+    }
+
+    /** Back online: WorkManager runs the drain it was waiting to run. */
+    fun reconnect() {
+        online = true
+        scheduler.drain()
+    }
 }

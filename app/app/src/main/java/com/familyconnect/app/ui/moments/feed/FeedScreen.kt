@@ -24,6 +24,7 @@ import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.offline.OfflineBanner
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.MomentPhoto
@@ -44,6 +45,7 @@ internal fun FeedScreen(vm: FeedViewModel, onBack: () -> Unit, onCreate: () -> U
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         AppHeader("Moments", onBack, actions = { AppIconButton(onClick = onCreate) { Icon(Lucide.Camera, "Post a moment") } })
+        OfflineBanner((state as? FeedUiState.Ready)?.savedAt)
         when (val current = state) {
             FeedUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             FeedUiState.NoFamily -> Message("Join or create a family to share moments.")

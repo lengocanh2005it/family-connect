@@ -13,6 +13,8 @@ import com.familyconnect.app.model.ChatLocation
 import com.familyconnect.app.testing.CONVERSATION
 import com.familyconnect.app.testing.FakeChatRepository
 import com.familyconnect.app.testing.FakeRealtimeEvents
+import com.familyconnect.app.testing.InMemoryDraftDao
+import com.familyconnect.app.testing.testDrafts
 import com.familyconnect.app.testing.messageHint
 import com.familyconnect.app.testing.ME
 import com.familyconnect.app.testing.TestChatOutbox
@@ -56,10 +58,14 @@ class ChatThreadViewModelTest {
     /** The real outbox over an in-memory table; set by [viewModel]. */
     private lateinit var outbox: TestChatOutbox
 
-    private fun viewModel(repository: FakeChatRepository): ChatThreadViewModel {
+    /** The drafts table; it outlives each ViewModel, as Room outlives the process. */
+    private val draftRows = InMemoryDraftDao()
+
+    private fun viewModel(repository: FakeChatRepository, conversationId: String = CONVERSATION): ChatThreadViewModel {
         outbox = TestChatOutbox(repository, tmp.root, dispatcher)
         return ChatThreadViewModel(
-            SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to CONVERSATION)), repository, outbox.chat, realtime.dispatcher,
+            SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to conversationId)), repository, outbox.chat, realtime.dispatcher,
+            testDrafts(draftRows),
         )
     }
 
@@ -86,7 +92,7 @@ class ChatThreadViewModelTest {
     @Test fun titleComesFromTheNavArgumentOrDefaults() {
         val repository = FakeChatRepository()
         val titled = SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to CONVERSATION, ChatThreadViewModel.TITLE to "Mom"))
-        assertEquals("Mom", ChatThreadViewModel(titled, repository, TestChatOutbox(repository, tmp.root, dispatcher).chat, realtime.dispatcher).title)
+        assertEquals("Mom", ChatThreadViewModel(titled, repository, TestChatOutbox(repository, tmp.root, dispatcher).chat, realtime.dispatcher, testDrafts()).title)
         assertEquals("Chat", viewModel(repository).title)
     }
 
@@ -724,5 +730,60 @@ class ChatThreadViewModelTest {
         runCurrent()
         assertEquals(listOf(false, true), repository.nameLoads)
         assertEquals(listOf("Anh", "Chi", ChatTimeline.FORMER_MEMBER), vm.ready.senderLabels)
+    }
+
+    // F21 drafts (W3-H2)
+
+    @Test fun aDraftIsRestoredAfterTheAppIsKilled() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val first = viewModel(repository)
+        runCurrent()
+        first.updateDraft("half written")
+        runCurrent()
+
+        // A killed process loses the SavedStateHandle; only the drafts table is left.
+        val reopened = viewModel(repository)
+        reopened.draft.test {
+            assertEquals("", awaitItem())
+            assertEquals("half written", awaitItem())
+        }
+    }
+
+    @Test fun sendingClearsTheSavedDraft() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.updateDraft("on my way")
+        runCurrent()
+        assertEquals("on my way", draftRows.rows["message:$CONVERSATION"])
+
+        vm.send()
+        runCurrent()
+        assertNull(draftRows.rows["message:$CONVERSATION"])
+        assertEquals("", viewModel(repository).also { runCurrent() }.draft.value)
+    }
+
+    @Test fun eachConversationKeepsItsOwnDraft() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val a = viewModel(repository)
+        runCurrent()
+        a.updateDraft("for A")
+        runCurrent()
+
+        val b = viewModel(repository, conversationId = "other-conversation")
+        runCurrent()
+        assertEquals("", b.draft.value)
+        b.updateDraft("for B")
+        runCurrent()
+        assertEquals(mapOf("message:$CONVERSATION" to "for A", "message:other-conversation" to "for B"), draftRows.rows)
+    }
+
+    @Test fun textTypedBeforeTheDraftLoadsIsNotOverwritten() = runTest(dispatcher) {
+        draftRows.rows["message:$CONVERSATION"] = "old draft"
+        val vm = viewModel(FakeChatRepository())
+        vm.updateDraft("typed now")
+        runCurrent()
+        assertEquals("typed now", vm.draft.value)
+        assertEquals("typed now", draftRows.rows["message:$CONVERSATION"])
     }
 }
