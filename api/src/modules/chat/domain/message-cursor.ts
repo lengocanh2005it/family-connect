@@ -1,6 +1,12 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Opaque history cursor: the (createdAt, id) of the last message on a page. */
+/**
+ * Opaque history cursor: the (createdAt, id) of the last message on a page.
+ * It is only a position, not a credential: membership of the conversation is
+ * checked before it is used and the query stays scoped to that conversation,
+ * so a hand-built cursor can reveal nothing that paging could not. Unsigned
+ * on purpose.
+ */
 export type CursorPosition = { createdAt: Date; id: string };
 
 export function encodeMessageCursor(position: CursorPosition): string {
@@ -9,7 +15,7 @@ export function encodeMessageCursor(position: CursorPosition): string {
   ).toString("base64url");
 }
 
-/** Returns null when the cursor was not produced by `encodeMessageCursor`. */
+/** Returns null when the cursor is malformed (not the `encodeMessageCursor` shape). */
 export function decodeMessageCursor(cursor: string): CursorPosition | null {
   try {
     const value: unknown = JSON.parse(

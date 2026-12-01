@@ -74,8 +74,9 @@ ALTER TABLE "messages" ADD CONSTRAINT "messages_sender_id_fkey" FOREIGN KEY ("se
 
 -- Hand-written: Prisma cannot model CHECK constraints.
 -- GROUP rows carry group_family_id = family_id; DIRECT rows carry a pair key.
+-- Every branch names its key IS NOT NULL: a CHECK that evaluates to NULL passes.
 ALTER TABLE "conversations" ADD CONSTRAINT "conversations_type_keys_check" CHECK (
-    ("type" = 'GROUP' AND "group_family_id" = "family_id" AND "direct_pair_key" IS NULL)
+    ("type" = 'GROUP' AND "group_family_id" IS NOT NULL AND "group_family_id" = "family_id" AND "direct_pair_key" IS NULL)
     OR ("type" = 'DIRECT' AND "group_family_id" IS NULL AND "direct_pair_key" IS NOT NULL)
 );
 
