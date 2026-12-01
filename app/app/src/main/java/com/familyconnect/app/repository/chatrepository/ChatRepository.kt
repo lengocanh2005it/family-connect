@@ -7,6 +7,7 @@ import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.dto.MyFamilyResponse
+import com.familyconnect.app.model.ChatLocation
 
 interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
@@ -14,12 +15,22 @@ interface ChatRepository {
     suspend fun members(familyId: String): ApiResult<List<FamilyMemberResponse>>
     suspend fun groupConversationId(familyId: String): ApiResult<String>
 
+    /**
+     * Display names by user id of the family whose group chat is [conversationId], or null when it is
+     * not the group chat of one of the caller's families (a DM). Members are cached per family: [members]
+     * refreshes the cache, and [refresh] refetches them here.
+     */
+    suspend fun groupMemberNames(conversationId: String, refresh: Boolean = false): ApiResult<Map<String, String>?>
+
     /** The caller's DMs in [familyId], newest first. */
     suspend fun directConversations(familyId: String): ApiResult<List<DirectConversationResponse>>
 
     /** Get-or-create the one DM with [userId]; returns its conversation id. */
     suspend fun openDirectConversation(familyId: String, userId: String): ApiResult<String>
     suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageResponse>
+
+    /** Sends a LOCATION message (F18). Same idempotency as [send]: retry with the same [clientMessageId]. */
+    suspend fun sendLocation(conversationId: String, clientMessageId: String, location: ChatLocation): ApiResult<MessageResponse>
 
     /** One page, newest first. Pass the previous page's `nextCursor` for older messages. */
     suspend fun messages(conversationId: String, cursor: String?): ApiResult<MessagePageResponse>

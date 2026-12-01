@@ -9,8 +9,11 @@ import com.familyconnect.app.core.network.isSyncCursorInvalid
 import com.familyconnect.app.core.realtime.RealtimeDispatcher
 import com.familyconnect.app.core.realtime.Refetch
 import com.familyconnect.app.dto.MessageResponse
+import com.familyconnect.app.model.ChatContent
+import com.familyconnect.app.model.ChatLocation
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +36,12 @@ internal sealed interface ChatThreadUiState {
         val olderCursor: String?,
         val loadingOlder: Boolean = false,
         val olderFailed: Boolean = false,
-    ) : ChatThreadUiState
+        /** Sender names by user id in a group chat; null in a DM, or until (or if) they could not be loaded. */
+        val senderNames: Map<String, String>? = null,
+    ) : ChatThreadUiState {
+        /** The sender label above each of [messages], from [ChatTimeline.senderLabels]. */
+        val senderLabels: List<String?> by lazy { ChatTimeline.senderLabels(messages, myUserId, senderNames) }
+    }
 }
 
 /** One conversation thread, group or DM: the same send, pagination and pending logic for both. */
@@ -58,6 +66,9 @@ internal class ChatThreadViewModel @Inject constructor(
      */
     private var syncCursor: String? = null
 
+    /** Whether the member list was refetched for a sender it did not know yet (at most once per screen). */
+    private var namesRefreshed = false
+
     init { load() }
 
     fun load() {
@@ -68,7 +79,30 @@ internal class ChatThreadViewModel @Inject constructor(
                 is ApiResult.Success -> result.value
                 is ApiResult.Failure -> ChatThreadUiState.Failed(result.error)
             }
+            loadSenderNames(refresh = false)
         }
+    }
+
+    /**
+     * Loads the group's member names from the repository cache. Without them the chat shows no sender
+     * labels, as in a DM. A failure keeps the names it had.
+     */
+    private suspend fun loadSenderNames(refresh: Boolean) {
+        if (_state.value !is ChatThreadUiState.Ready) return
+        val names = (repository.groupMemberNames(conversationId, refresh) as? ApiResult.Success)?.value ?: return
+        updateReady { it.copy(senderNames = names) }
+        refreshNamesForUnknownSender()
+    }
+
+    /** A sender missing from a cached member list may have joined since: refetch the list once. */
+    private suspend fun refreshNamesForUnknownSender() {
+        val ready = _state.value as? ChatThreadUiState.Ready ?: return
+        val names = ready.senderNames ?: return
+        if (namesRefreshed) return
+        val unknown = ready.messages.any { it.senderId != null && it.senderId != ready.myUserId && it.senderId !in names }
+        if (!unknown) return
+        namesRefreshed = true
+        loadSenderNames(refresh = true)
     }
 
     fun updateDraft(value: String) { savedState[DRAFT] = value }
@@ -77,8 +111,24 @@ internal class ChatThreadViewModel @Inject constructor(
         val ready = _state.value as? ChatThreadUiState.Ready ?: return
         val body = draft.value.trim()
         if (body.isEmpty() || body.length > MAX_BODY) return
-        val pending = ChatItem(UUID.randomUUID().toString(), body, ready.myUserId, DeliveryStatus.Pending)
         savedState[DRAFT] = ""
+        sendPending(ready, ChatContent.Text(body))
+    }
+
+    /**
+     * Sends a one-off location snapshot (F18) through the same pending and retry path as text.
+     * Values outside the contract's ranges are dropped, since the server would reject them with 400.
+     * Not wired to the UI yet: the "send my location" flow (W3-T5) calls it.
+     */
+    fun sendLocation(lat: Double, lon: Double, accuracy: Double, capturedAt: Instant) {
+        val ready = _state.value as? ChatThreadUiState.Ready ?: return
+        val location = ChatLocation(lat, lon, accuracy, capturedAt)
+        if (!location.isValid) return
+        sendPending(ready, ChatContent.Location(location))
+    }
+
+    private fun sendPending(ready: ChatThreadUiState.Ready, content: ChatContent) {
+        val pending = ChatItem(UUID.randomUUID().toString(), content, ready.myUserId, DeliveryStatus.Pending)
         updateReady { it.copy(messages = it.messages + pending) }
         deliver(ready.conversationId, pending)
     }
@@ -109,12 +159,13 @@ internal class ChatThreadViewModel @Inject constructor(
                 }
                 is ApiResult.Failure -> updateReady { it.copy(loadingOlder = false, olderFailed = true) }
             }
+            refreshNamesForUnknownSender()
         }
     }
 
     /** Catches up with the messages changes route (see [catchUp]). */
     fun refresh() {
-        viewModelScope.launch { catchUp() }
+        viewModelScope.launch { catchUpAndName() }
     }
 
     /**
@@ -131,10 +182,15 @@ internal class ChatThreadViewModel @Inject constructor(
                     is ChatThreadUiState.Failed -> load()
                     is ChatThreadUiState.Ready -> {
                         val shown = refetch is Refetch.Changed && current.messages.any { it.serverId == refetch.hint.messageId }
-                        if (!shown) catchUp()
+                        if (!shown) catchUpAndName()
                     }
                 }
             }
+    }
+
+    private suspend fun catchUpAndName() {
+        catchUp()
+        refreshNamesForUnknownSender()
     }
 
     /**
@@ -210,7 +266,13 @@ internal class ChatThreadViewModel @Inject constructor(
 
     private fun deliver(conversationId: String, item: ChatItem) {
         viewModelScope.launch {
-            when (val result = repository.send(conversationId, item.clientMessageId, item.body.orEmpty())) {
+            val result = when (val content = item.content) {
+                is ChatContent.Text -> repository.send(conversationId, item.clientMessageId, content.body)
+                is ChatContent.Location -> repository.sendLocation(conversationId, item.clientMessageId, content.location)
+                // Only text and location are ever sent from this app, so nothing else is pending.
+                ChatContent.Photo, ChatContent.Unsupported -> return@launch
+            }
+            when (result) {
                 is ApiResult.Success -> updateReady { it.copy(messages = ChatTimeline.merge(it.messages, listOf(result.value))) }
                 is ApiResult.Failure -> setStatus(item.clientMessageId, DeliveryStatus.Failed)
             }

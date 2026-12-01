@@ -2,7 +2,7 @@ package com.familyconnect.app.dto
 
 import kotlinx.serialization.Serializable
 
-// Mirrors api/src/modules/chat/presentation/dto (PRs #122, #123, #134) and the family DTOs it needs.
+// Mirrors api/src/modules/chat/presentation/dto (PRs #122, #123, #134, #150) and the family DTOs it needs.
 // `type` stays a String: the contract says clients must tolerate unknown values.
 
 @Serializable
@@ -21,8 +21,36 @@ data class DirectConversationResponse(
 @Serializable
 data class OpenDirectConversationRequest(val userId: String)
 
+/** Message types of the contract (`MESSAGE_TYPES` in send-message.dto.ts). Responses may carry others. */
+object MessageType {
+    const val TEXT = "TEXT"
+    const val LOCATION = "LOCATION"
+    const val PHOTO = "PHOTO"
+}
+
+/** `LocationSnapshotDto`: a location taken once on the sender's device (F18), never updated (T09). */
 @Serializable
-data class SendMessageRequest(val clientMessageId: String, val body: String)
+data class LocationSnapshotDto(
+    val lat: Double,
+    val lon: Double,
+    /** Horizontal accuracy radius in metres. */
+    val accuracy: Double,
+    /** ISO-8601. At most 5 minutes ahead of the server clock, otherwise 400. */
+    val capturedAt: String,
+)
+
+/**
+ * `SendMessageDto`. [type] picks the payload: [body] for TEXT, [location] for LOCATION, [mediaId]
+ * for PHOTO. Null fields are not sent; an omitted [type] means TEXT.
+ */
+@Serializable
+data class SendMessageRequest(
+    val clientMessageId: String,
+    val type: String? = null,
+    val body: String? = null,
+    val location: LocationSnapshotDto? = null,
+    val mediaId: String? = null,
+)
 
 @Serializable
 data class MessageResponse(
@@ -33,6 +61,8 @@ data class MessageResponse(
     val type: String,
     val body: String? = null,
     val createdAt: String,
+    /** The snapshot for LOCATION, null for other types. */
+    val location: LocationSnapshotDto? = null,
 )
 
 @Serializable
