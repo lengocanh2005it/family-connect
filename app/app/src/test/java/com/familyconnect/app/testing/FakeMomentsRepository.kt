@@ -7,7 +7,7 @@ import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
-import com.familyconnect.app.repository.momentsrepository.MomentsContext
+import com.familyconnect.app.repository.FamilyContext
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 
 internal const val FAMILY = "family-1"
@@ -22,7 +22,7 @@ internal fun comment(id: String, authorId: String = ME, body: String = "comment 
 
 /** Results are scripted per call; every call is recorded. */
 internal class FakeMomentsRepository : MomentsRepository {
-    var context: ApiResult<MomentsContext?> = ApiResult.Success(MomentsContext(FAMILY, ME, mapOf(ME to "Me", "user-other" to "Other")))
+    var context: ApiResult<FamilyContext?> = ApiResult.Success(FamilyContext(FAMILY, ME, mapOf(ME to "Me", "user-other" to "Other")))
     val feedPages = mutableMapOf<String?, ApiResult<MomentFeedPage>>(null to ApiResult.Success(MomentFeedPage(emptyList(), null)))
     val feedCursors = mutableListOf<String?>()
 

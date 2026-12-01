@@ -7,6 +7,7 @@ import com.familyconnect.app.dto.CreateCommentRequest
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.UpdateCommentRequest
 import com.familyconnect.app.repository.chatrepository.ChatRepository
+import com.familyconnect.app.repository.familyContext
 import javax.inject.Inject
 
 /** Profile, family, member and media calls reuse the chat client and its caches. */
@@ -15,20 +16,7 @@ class MomentsRepositoryImpl @Inject constructor(
     private val chatApi: ChatApi,
     private val chat: ChatRepository,
 ) : MomentsRepository {
-    override suspend fun context(familyId: String?): ApiResult<MomentsContext?> {
-        val me = when (val result = chat.myUserId()) {
-            is ApiResult.Failure -> return result
-            is ApiResult.Success -> result.value
-        }
-        val family = familyId ?: when (val result = chat.families()) {
-            is ApiResult.Failure -> return result
-            is ApiResult.Success -> result.value.firstOrNull()?.id ?: return ApiResult.Success(null)
-        }
-        return when (val members = chat.members(family)) {
-            is ApiResult.Failure -> members
-            is ApiResult.Success -> ApiResult.Success(MomentsContext(family, me, members.value.associate { it.userId to it.displayName }))
-        }
-    }
+    override suspend fun context(familyId: String?) = chat.familyContext(familyId)
 
     override suspend fun feed(familyId: String, cursor: String?) = api.feed(familyId, cursor, PAGE_SIZE)
 

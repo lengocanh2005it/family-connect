@@ -6,13 +6,11 @@ import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentFeedPage
 import com.familyconnect.app.dto.MomentResponse
-
-/** Who is looking at which family: the caller's id and the member names to show for author ids. */
-data class MomentsContext(val familyId: String, val myUserId: String, val names: Map<String, String>)
+import com.familyconnect.app.repository.FamilyContext
 
 interface MomentsRepository {
     /** The context of [familyId], or of the caller's first family when null. Success(null) when not in any. */
-    suspend fun context(familyId: String? = null): ApiResult<MomentsContext?>
+    suspend fun context(familyId: String? = null): ApiResult<FamilyContext?>
 
     /** One feed page, newest first. Pass the previous page's `nextCursor` for older moments. */
     suspend fun feed(familyId: String, cursor: String?): ApiResult<MomentFeedPage>
