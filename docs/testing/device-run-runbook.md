@@ -8,7 +8,7 @@ Step-by-step script for running the end-to-end flows ([05-e2e-flows.md](../srs/0
 
 A step marked **(needs #N)** depends on a feature that was not on `main` when this runbook was written. If that issue is still open on the day of the run, mark the test `blocked` and name the issue. Do not try to work around it.
 
-### Status of the needed issues (1 Dec 2026, drafts up to #193)
+### Status of the needed issues (1 Dec 2026, drafts up to #202)
 
 Checked against `main`, the open pull requests and the issue tracker. *In review* means the code exists in an open PR with green CI (all of Văn Bảo's PRs also pass together on the integration branch #161). *Draft* means the code exists in a draft PR that its owner may still change or close. Either one is usable on the day of the run only once merged and deployed, **together with every PR below it in its stack**. `<!-- PENDING: … -->` names what has no PR yet and who owns it. Re-check this table the day before each run.
 
@@ -18,31 +18,37 @@ Checked against `main`, the open pull requests and the issue tracker. *In review
 |---|---|---|
 | API chat | #78 → #112 → #122 → #123 → #134 → #142 → #144 → #145 → #146 → #149 → #150 (merge order and the realtime/notification PRs #116, #120, #121, #126-#128 in the body of #161) | Văn Bảo, in review |
 | App chat | #130 → #131 → #139 → #141 → #143 → #151 → #160 → #162 (realtime client #135 → #136 → #137 inside #143) | Văn Bảo, in review |
-| Map stack | #164 → #188 → #189 → #190; #164 → #186; #164 → #191 | Huy (#164, #189, #190, #191), Ngọc Anh (#188), Tuấn Anh (#186) |
+| Map stack | #164 → #188 → #189 → #190; #164 → #186; #164 → #191; #190 → #197 (updates every 30 s); #190 → #201 (reconcile and stop on revoke, includes #191) | Huy (#164, #189, #190, #191, #197, #201), Ngọc Anh (#188), Tuấn Anh (#186) |
+| Members app | #164 → #188 → #195 (leave, transfer, remove) | Ngọc Anh |
+| Invite link | API #199 on `main` (`/join` page, `assetlinks.json`); app #172 → #179 → #200 (App Link) | Ngọc Anh |
 | Photo stack | API chat → #165 → #166; App chat → #167 | Tuấn Anh (#165), Văn Bảo (#166, #167) |
+| API integration | #166 → #202, which merges #168 → #169 → #170, #171, #176 → #177 → #178 → #185 and #173 → #174 → #175 and adds the notification and hint wiring | Văn Bảo (#202); parents by their owners |
 | Moments app | #167 → #180 → #182 → #187 | Huy, Tuấn Anh, Ngọc Anh |
 | Offline app | #167 → #181 → #183 → #184 → #193 | Huy |
 
-The map stack starts from `main` and the moments and offline stacks start from #167, so a build with both needs them merged into one branch. Until then, a phone build from one stack does not have the screens of the other.
+The map stack starts from `main` and the moments and offline stacks start from #167, so a build with both needs them merged into one branch. Until then, a phone build from one stack does not have the screens of the other. The same holds for siblings: #197 and #201 both sit on #190, and #195 sits on #188, so the run build needs all three merged together.
 
 | Issue | Feature | Status on 1 Dec | Runnable once these merge | Used by |
 |---|---|---|---|---|
 | #16 | Register in the app | In review (#119) | #119 | T01 |
 | #18 | Create a family in the app | Draft #188 (Ngọc Anh): `POST /v1/families` with one `requestId` per create (a retry of the same name reuses it), then the members screen with the caller as Owner. Entry: Messages → + → Create group | #164 → #188 | T01, Flow A |
-| #19 | QR invite and join | Invite creation API on `main`. Claim and Owner revoke: draft #168 → #169 → #170 (Ngọc Anh). Join by typed code: draft #172. QR: draft #179 on #172 (Ngọc Anh): New connection → Invite with QR shows the QR `https://<host>/join#<code>`, the typed code and a countdown (900 s, renewed up to 3 times); Join a family → Scan QR code uses the Google code scanner (no camera permission) and rejects any other QR without a server call | API #168 → #169 → #170; app #172 → #179 | T01, Flow A |
-| #21 | Start and stop sharing from the app | API on `main`. Draft #189 (Huy, with Tuấn Anh): one fix (20 s timeout, permission must already be granted from the map's location button), then `POST /v1/shares` and one `PUT .../location`. Durations 15 min, 30 min, 1 hour or a custom end time. Stop bar on the map for the whole share. The share is saved per profile, restored after process death, stopped on sign-out, and a second share cannot start while one is active. **No periodic updates**: the marker is `STALE` two minutes after the start | #164 → #188 → #189 (server stop fix: #117 → #156) | T02, T03, T11, T15, Flow B |
+| #19 | QR invite and join | Invite creation API on `main`. Claim and Owner revoke: draft #168 → #169 → #170 (Ngọc Anh). Join by typed code: draft #172. QR: draft #179 on #172 (Ngọc Anh): New connection → Invite with QR shows the QR `https://<host>/join#<code>`, the typed code and a countdown (900 s, renewed up to 3 times); Join a family → Scan QR code uses the Google code scanner (no camera permission) and rejects any other QR without a server call. Invite link: draft #199 (`GET /join` page reads the code from the fragment, makes no request, offers "Open in FamilyConnect"; `/.well-known/assetlinks.json` from `ANDROID_APP_PACKAGE` and `ANDROID_APP_SHA256_FINGERPRINTS`) and draft #200 on #179 (verified App Link and `familyconnect://join?code=` open the Join screen with the code prefilled; nothing is claimed until Join) | API #168 → #169 → #170; app #172 → #179; link: #199 and #179 → #200 | T01, Flow A (step 4: link) |
+| #21 | Start and stop sharing from the app | API on `main`. Draft #189 (Huy, with Tuấn Anh): one fix (20 s timeout, permission must already be granted from the map's location button), then `POST /v1/shares` and one `PUT .../location`. Durations 15 min, 30 min, 1 hour or a custom end time. Stop bar on the map for the whole share. The share is saved per profile, restored after process death, stopped on sign-out, and a second share cannot start while one is active. Without #197 there are no periodic updates and the marker is `STALE` two minutes after the start | #164 → #188 → #189 (server stop fix: #117 → #156) | T02, T03, T11, T15, Flow B |
 | #22 | Map reads `/locations` | Draft #164 (Huy): reads `GET /v1/families/{id}/locations` every 30 s while visible and when the Family sheet opens; badge from the server's `freshness`; `accuracyLow` from the server; no pull-to-refresh | #164 | T02, T14, Flow B, Flow E |
 | #23 | Choose recipients | Draft #190 (Huy, with Tuấn Anh): "Everyone" or picked members, sent as `recipients`; a retry resends the same recipients. Changing recipients of a running share is not possible (`PATCH /v1/shares/:id` is a stub on `main`) | #164 → #188 → #189 → #190 | T02 step 5 |
 | #27 | Group chat | API in review (API chat); app in review (App chat) | API chat, App chat | T04, T06, T09, T13, Flow D |
 | #28 | Realtime hints | API in review (#120-#128, #142); app in review (#135-#137, #143) | API chat, App chat | Flow A step 1 (optional) |
-| #30 | Remove a member | API: leave, transfer ownership and remove member with revocation in one transaction, draft #171 (Ngọc Anh, stacked on #166). App screen has no PR <!-- PENDING: Android leave / remove-member screen (#30, W2-N4, Ngọc Anh), no PR --> | API chat → #165 → #166 → #171 (step 1 from the laptop) | T10, Flow D step 2 |
+| #30 | Remove a member | API: leave, transfer ownership and remove member with revocation in one transaction, draft #171 (Ngọc Anh, stacked on #166). App: draft #195 on #188 (Ngọc Anh): on the members screen the Owner has "Make owner" and "Remove" for each other member, anyone has "Leave family" (an Owner with other members must choose a new owner first); after a leave, or a `404` meaning "no longer a member", the app drops that family's local data and returns to the map with a toast | API chat → #165 → #166 → #171; app #164 → #188 → #195 | T10, Flow D step 2 |
 | #32-#36 | Photo storage, moments, feed, comments, reactions | API: media #165; post, feed, edit, delete, comments #176 → #177 → #178 (Tuấn Anh); reactions #185 (Huy). App: feed, post (1-10 photos, typed place), detail and comments, draft #180 (Huy, Tuấn Anh, Ngọc Anh); reaction bar, draft #187 (Ngọc Anh) | API #165 → #176 → #177 → #178 → #185; app #167 → #180 (→ #182 → #187 for reactions) | T04 step 4, T08, Flow C |
 | #38-#41 | Room cache, outbox, drafts, offline UI | Drafts (Huy): Room cache #181 (chat, members, inbox; sync cursor saved; purge on sign-out and on a family `404`), outbox #183 (chat sends only, WorkManager, same `clientMessageId`), offline banner and "Sending…" / "Not sent" chips on the chat screens #184, message drafts #193. Moments are not cached and the feed has no banner on this stack | Offline app (#167 → #181 → #183 → #184 → #193) | T05, T06, Flow B step 4, Flow D |
 | #42 | Location in chat | API in review (#150); app shows the bubble (#162). Send button: draft #192 on #167 (Tuấn Anh): one fix, a text preview, nothing sent until Send; tapping a card centers the map on it. Photo in chat: drafts #166 (API) and #167 (app), Văn Bảo, need #165 | API chat; App chat → #167 → #192 | T09 |
 | #44, #45 | Saved places, check-in | API: places #173, check-in #174, timeline #175 (Tuấn Anh, stacked on #142). App: draft #182 (Tuấn Anh): Places screen (map-pin button on Home), places with typed coordinates, Check in / Check out with the current fix only if location is already allowed, timeline with `MANUAL` and `VERIFIED`/`UNVERIFIED` | API #142 → #173 → #174 → #175; app #167 → #180 → #182 | T07 |
 | #48 | Context screen | Draft #186 (Tuấn Anh): network, permission, Location setting, last fix, battery, own share and own latency; interval from a fixed 30 s policy | #164 → #186 | (optional) T05 step 1 |
-| #50 | Permission revoke recovery | Draft #191 (Huy): revoke or Location off stops the map's fix and shows a banner with a settings link; approximate keeps coarse fixes; resumes by itself. Does not stop an active share <!-- PENDING: revoke also stops the active share, TODO(#189) in #191 (Huy, W3-H4), no PR --> | #164 → #191 | T04 |
-| — | Repeated location updates during a share | Not built: a share sends one fix <!-- PENDING: repeated updates W3-H5 (Huy) and foreground service F24, no PR --> | — | Flow B step 2, T06 step 4 |
+| #50 | Permission revoke recovery | Draft #191 (Huy): revoke or Location off stops the map's fix and shows a banner with a settings link; approximate keeps coarse fixes; resumes by itself. Stop on revoke: draft #201 (Huy): a revoke or Location off also stops an active share (retried on the next change if offline), shows a toast, never resumes it; approximate or offline keep it | #164 → #191; stop on revoke: #164 → #188 → #189 → #190 → #201 | T04 |
+| #21, #50 | Share reconcile on sign-in and start (T11) | API: draft #196 (Huy or Tuấn Anh), `GET /v1/shares?owner=me&active=true` lists the caller's `ACTIVE`, unexpired shares. App: draft #201 (Huy): a saved share the server does not list is dropped without Stop or re-create; a running server share is adopted (Stop bar) so it can be stopped; offline keeps the saved share | API #196; app #164 → #188 → #189 → #190 → #201 | T11 |
+| #21 | Repeated location updates during a share | Draft #197 (Huy): while a share is active and the app is in the **foreground**, a fresh fix every 30 s; skips a tick with no new fix, backs off to 60 and 90 s on failures, stops on Stop, expiry or `410`; nothing is queued. The Stop bar says "Updates only while FamilyConnect is open". Nothing is sent in the background <!-- PENDING: background sharing F24 stays future work, not scheduled (skeleton #198 closed; W5-N3, Ngọc Anh, records it) --> | #164 → #188 → #189 → #190 → #197 | Flow B step 2, T06 step 4 |
+| #54 | Update-required screen | API `MinAppVersionGuard` on `main`. App: draft #194 (Ngọc Anh can take it over): on `426 APP_UPDATE_REQUIRED` a blocking "Update required" screen with the minimum version, Update and "View saved data"; the latter shows the app again under a banner | #194 | Section 1.1 step 6 (staging only) |
+| #43 | Inbox rows and hints for joins and moments | Draft #202 (Văn Bảo, on #166, merges the invite, revocation, moments and check-in stacks): `MEMBER_JOINED` to every other active member on a claim (keyed by the membership: a replay or a rejoin of the same family adds nothing), `moment.created` hint to the family room, `COMMENT_ADDED` to the moment author only; reactions notify nobody | API integration (#166 → #202) | Flow A step 3, T08 step 3 (optional) |
 | — | Demo seed (`seed:demo`, [demo-seed.md](demo-seed.md)) | In review (#153); it creates accounts, families and a share, not chat or notifications | #153 | Section 1.2 |
 | — | Server-side share expiry | On `main` (#97) | — | T15, Flow E |
 
@@ -53,24 +59,24 @@ The map stack starts from `main` and the moments and offline stacks start from #
 | Test | Runnable once these merge | Still blocked |
 |---|---|---|
 | T01 | #119; API #168 → #169 → #170; app #164 → #188 and #172 → #179 | — |
-| T02 | #164 → #188 → #189; step 5: → #190 | — |
+| T02 | #164 → #188 → #189; step 5: → #190; a marker that stays fresh: → #190 → #197 | — |
 | T03 | #164 → #188 → #189; #117 → #156 | — |
-| T04 | #164 → #191, plus #189 for the share; step 4: App chat and #167 → #180 | Share not stopped on revoke (#191 TODO) |
+| T04 | #164 → #188 → #189 → #190 → #201 (includes #191, stops the share on revoke); step 4: App chat and #167 → #180 | — (with #191 alone the share is not stopped: write it in Notes) |
 | T05 | Offline app (App chat → #167 → #181 → #183 → #184 → #193) on phone A; #164 → #188 → #189 on phone A for the share and #164 on phone B | Feed offline: moments not cached (step 2, feed part) |
-| T06 | Offline app (#167 → #181 → #183 → #184); API chat | Step 4: a share sends one fix (W3-H5) |
+| T06 | Offline app (#167 → #181 → #183 → #184); API chat; step 4: #164 → #188 → #189 → #190 → #197 on phone A | — |
 | T07 | API chat → #173 → #174 → #175; app #167 → #180 → #182 | — |
-| T08 | API #165 → #176 → #177 → #178; app #167 → #180 | — |
+| T08 | API #165 → #176 → #177 → #178; app #167 → #180; the `COMMENT_ADDED` inbox row: API integration (#202) | — |
 | T09 | API chat; App chat → #167 → #192 | — |
-| T10 | API chat → #165 → #166 → #171; Offline app #181 for the cache purge on phone B | Step 1 screen: from the laptop (#30 has no app PR) |
-| T11 | #164 → #188 → #189 | Server reconcile on sign-in (W3-H4) |
+| T10 | API chat → #165 → #166 → #171; step 1 on phone A: #164 → #188 → #195; Offline app #181 for the cache purge on phone B | — (without #195, step 1 from the laptop) |
+| T11 | API #196; app #164 → #188 → #189 → #190 → #201 | — (with #189 alone, step 3's `/v1/shares` call and step 4 are blocked: no reconcile) |
 | T12 | `main` (laptop) | — |
 | T13 | API chat (#122); App chat for step 4 | — |
 | T14 | #164; the seeded share (#153) | — |
 | T15 | #164 → #188 → #189 (5-minute share via Custom end time) | — |
-| Flow A | as T01 | — |
-| Flow B | #164 → #188 → #189 | Step 2: the marker does not move (W3-H5) |
+| Flow A | as T01; step 1 inbox row: API integration (#202); step 4: #199 and #179 → #200 | — (step 4 needs a host whose `assetlinks.json` lists the build's signing key) |
+| Flow B | #164 → #188 → #189 → #190 → #197 | — (background updates are future work, F24) |
 | Flow C | API #165 → #176 → #177 → #178 → #185; app #167 → #180 → #182 → #187 | — |
-| Flow D | API chat; Offline app (#167 → #181 → #183 → #184 → #193); step 2: #171 | Step 2 removal from the laptop (#30) |
+| Flow D | API chat; Offline app (#167 → #181 → #183 → #184 → #193); step 2: #171, and #188 → #195 for the removal on phone A | — (without #195, the removal from the laptop) |
 | Flow E | #164; the seeded share (#153) | — |
 
 A step run from the laptop instead of the phone counts as `pass` only for its server-side check; write "API only, screen not built" in Notes.
@@ -90,6 +96,7 @@ A step run from the laptop instead of the phone counts as `pass` only for its se
 3. Check that the API answers: open `<api>/health` in the phone browser. You should see `{"status":"ok"}`.
 4. Turn off battery optimisation for the app on phone A, so the OS does not stop it in the middle of a test. Undo this for T15.
 5. Set both phones to automatic time. Freshness is computed against the server clock.
+6. Staging only, optional (needs #54, draft #194): set `MIN_SUPPORTED_APP_VERSION=9.0.0` on the staging API and restart it. Open the app on phone B. → A blocking "Update required" screen with the minimum version and an Update button. Tap "View saved data". → The app is back under a banner, and screens keep what they showed. Screenshot `<run>_SEC15_B.png`. Reset the variable and restart before any other step. Never do this on production.
 
 ### 1.2 Accounts and data
 
@@ -153,7 +160,7 @@ Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or devi
 
 "Refresh the map" on phone B means: open the Family sheet, or wait up to 30 seconds. The map in draft #164 polls every 30 s while it is visible and has no pull-to-refresh gesture.
 
-A share started from the app sends **one** fix (#189): the sharer's marker is `FRESH` for 2 minutes, then `STALE`, until a new share. Plan the steps that need a fresh marker right after the start.
+A share started from the app sends one fix at start (#189), then a fresh fix every 30 s **only while the app is in the foreground** (#197). Keep phone A's app on screen during steps that need a fresh marker; once it leaves the foreground, the marker turns `STALE` two minutes after the last upload. On a build without #197, the marker is `FRESH` for 2 minutes after the start, then `STALE`, until a new share.
 
 ---
 
@@ -182,7 +189,7 @@ A share started from the app sends **one** fix (#189): the sharer's marker is `F
 **Start:** phone A = Owner A, phone B = Member A, both in Family A, location on for phone A.
 
 1. Phone A: if the app shows the seeded share as active, tap Stop Sharing first.
-2. Phone A: tap the location button on the map and allow location (the share screen does not ask). Then Share Location, Everyone, 30 min, Share. → The bar "Sharing your location until HH:mm · Stop" on the map. Screenshot `s2_A`. The share sends one fix only, so do step 3 within 2 minutes.
+2. Phone A: tap the location button on the map and allow location (the share screen does not ask). Then Share Location, Everyone, 30 min, Share. → The bar "Sharing your location until HH:mm · Stop" on the map. Screenshot `s2_A`. Keep phone A's app on screen (#197 sends a fix every 30 s only in the foreground); without #197, do step 3 within 2 minutes.
 3. Phone B: open the map, refresh. → Owner A's marker with "updated X ago" and accuracy. Screenshot `s3_B`.
 4. Only permitted data: run `call $OUTSIDER $API/v1/families/$FAMILY_A/locations`. → `HTTP 404`. Save as `T02_api.txt`.
 5. Recipients (needs #190): Stop, then open Share Location (the editor is back), pick Member A2 only, Share. Phone B refreshes. → No marker for Owner A on phone B. Screenshot `s5_B`. While a share is running, opening Share Location shows the current share ("Stop sharing", "Stop and start new") instead of a second one.
@@ -206,12 +213,12 @@ A share started from the app sends **one** fix (#189): the sharer's marker is `F
 
 ### T04: A revokes location permission
 
-**Needs:** #50 (draft #191). Chat (#27) and Moments (#34, draft #180) for step 4.
+**Needs:** #50 (draft #191; stop on revoke: draft #201). Chat (#27) and Moments (#34, draft #180) for step 4.
 **Start:** phone A has location on (blue dot on the map) and is sharing.
 
 1. Phone A: Android Settings → Apps → FamilyConnect → Permissions → Location → Don't allow. Return to the app.
-2. Phone A: → No crash. The banner "Location access was turned off" with a button to the app's settings; the blue dot is gone; no new fixes go out. The share itself is **not** stopped (known gap: #191 does not call #189's stop; write it in Notes). Screenshot `s2_A`.
-3. Phone B: refresh after 2 minutes. → Owner A's marker is `STALE` or off, never live. Screenshot `s3_B`.
+2. Phone A: → No crash. The banner "Location access was turned off" with a button to the app's settings; the blue dot is gone; no new fixes go out. With #201 the share is stopped too: a warning toast explains why, the sharing bar goes, and the share does not come back when the permission is restored. Screenshot `s2_A`. On a build with #191 but not #201 the share is **not** stopped: write it in Notes.
+3. Phone B: refresh. → With #201, Owner A shows "Sharing off" with no marker. Without #201, after 2 minutes the marker is `STALE`, never live. Screenshot `s3_B`. Optional: repeat with Location off in Quick Settings instead of the revoke (same result), and with airplane mode (the share is kept).
 4. Phone A: send a chat message and open the Moments feed. → Both work. Screenshot `s4_A`.
 5. Phone A: give the permission back (Allow only while using the app) and return. → The blue dot comes back without a tap. Optional: Precise → Approximate shows "Only approximate location"; Location off in Quick Settings with the map open shows a banner and resumes when on.
 
@@ -241,7 +248,7 @@ A share started from the app sends **one** fix (#189): the sharer's marker is `F
 1. Phone A, still without network: send 2 chat messages, `T06 one` and `T06 two`. → Both show "Sending…". Optional: swipe the app away; the rows stay in the Room outbox. Screenshot `s1_A`.
 2. Phone A: turn Wi-Fi or mobile data back on. → WorkManager sends both (backoff starts at 15 s, so allow about a minute); the chips go away. Stop the recording.
 3. Phone B: open the chat. → Each message appears exactly once, in order. Screenshot `s3_B`.
-4. Skip: a share sends one fix when it starts (#189), so Owner A does not become fresh again without a new share. Write "blocked: W3-H5" in Notes. <!-- PENDING: repeated updates W3-H5 (Huy), no PR -->
+4. Phone A: keep the app in the foreground with the share from T05 still active (needs #197). Phone B: refresh within 2 minutes of the network coming back. → Owner A is `FRESH` again (the loop backs off to at most 90 s while offline, so the next fix goes out within 90 s), and no burst of old samples arrives: the marker jumps to the current point. Screenshot `s4_B`. Without #197, write "blocked: #197" in Notes.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -279,7 +286,7 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 1. Phone A: new moment, a test photo from the Photo Picker, caption `T08`, type the place "Demo Park". Post. → The post is in the feed. Screenshot `s1_A`.
 2. Phone B: open the feed. → The same photo, caption and place. Comment `T08 comment`. Screenshot `s2_B`.
-3. Phone A: open the post (pull to refresh the feed first). → The comment from Member A is shown. Screenshot `s3_A`.
+3. Phone A: open the post (pull to refresh the feed first). → The comment from Member A is shown. Screenshot `s3_A`. With #202, Owner A (the author) also has one `COMMENT_ADDED` inbox row; Member A gets none for their own comment.
 4. Outsider: run `call $OUTSIDER "$API/v1/families/$FAMILY_A/moments"` and `call $OUTSIDER $API/v1/media/<mediaId of the T08 photo>`. → `HTTP 404` each, with the same body as for a random id. The same photo with no token: `curl -s -o /dev/null -w '%{http_code}\n' $API/v1/media/<mediaId>` → `401`. Save as `T08_api.txt`. (Routes from drafts #165, #176, #177; there is no public photo URL.)
 
 | Result | Evidence | Issue |
@@ -300,12 +307,12 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 ### T10: B is removed from the family
 
-**Needs:** #30 (remove member API: draft #171; the app screen has no PR), #38 (cache purge on `404`: draft #181). Run this last, or re-run the seed afterwards. Do step 1 from the laptop: `call $OWNER -X DELETE $API/v1/families/$FAMILY_A/members/<Member A userId>` → `HTTP 204`.
+**Needs:** #30 (remove member API: draft #171; members screen: draft #195), #38 (cache purge on `404`: draft #181). Run this last, or re-run the seed afterwards. Without #195, do step 1 from the laptop: `call $OWNER -X DELETE $API/v1/families/$FAMILY_A/members/<Member A userId>` → `HTTP 204`.
 **Start:** phone B signed in as Member A, the map and chat have loaded once.
 
-1. Phone A: Family → members → remove Member A. → Member A is gone from the list. Screenshot `s1_A`.
+1. Phone A: Family → members → Remove on Member A, confirm. → The list reloads and Member A is gone. Screenshot `s1_A`. Optional before this step: "Leave family" as Owner A with other members shows "Choose a new owner first" and sends nothing.
 2. Laptop: `call $MEMBER $API/v1/families/$FAMILY_A/members` and `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → Both return `HTTP 404`. If Member A was sharing, `call $OWNER $API/v1/families/$FAMILY_A/locations` no longer shows a position for them (their share is `STOPPED` in the same transaction, #171). Save as `T10_api.txt`.
-3. Phone B: reopen the app and open Messages and the map. → Family A's chat and map are gone or show "no longer a member"; with #181 the `404` on members deletes that family's cached members, chats, messages and cursors. Screenshot `s3_B`.
+3. Phone B: reopen the app and open Messages and the map. → Family A's chat and map are gone or show "no longer a member"; with #181 the `404` on members deletes that family's cached members, chats, messages and cursors, and with #195 the members screen drops that family's local data and returns to the map with a toast. Screenshot `s3_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -313,13 +320,14 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 ### T11: B signs in on another device
 
-**Needs:** #21 (draft #189). Uses phone A as the "other device" for Member A.
+**Needs:** #21 (draft #189); reconcile: API draft #196, app draft #201. Uses phone A as the "other device" for Member A.
 **Start:** phone B (Member A) had a share and stopped it, or let it expire.
 
 1. Phone B: start sharing for 5 minutes, then Stop Sharing.
-2. Phone A: sign out (Settings; this also stops any share of Owner A's), then sign in as Member A. → No sharing bar; nothing starts sharing by itself. A share saved by Owner A on this phone is dropped without a stop call. Screenshot `s2_A`. The app does not ask the server about the saved share on sign-in. <!-- PENDING: T11 reconcile of the saved share with the server on sign-in (W3-H4, Huy) and T11 backend test (W3-T8, Tuấn Anh), no PR -->
-3. Laptop: `call $OWNER $API/v1/families/$FAMILY_A/locations`. → Member A is not sharing. Save as `T11_api.txt`.
-4. Phone A: sign back in as Owner A.
+2. Phone A: sign out (Settings; this also stops any share of Owner A's), then sign in as Member A. → No sharing bar; nothing starts sharing by itself. A share saved by Owner A on this phone is dropped without a stop call. Screenshot `s2_A`.
+3. Laptop: `call $OWNER $API/v1/families/$FAMILY_A/locations` → Member A is not sharing. `call $MEMBER "$API/v1/shares?owner=me&active=true"` → `{"shares":[]}`. Save as `T11_api.txt`.
+4. Reconcile, the other way round (needs #196, #201): phone B (Member A) starts sharing for 15 minutes. Phone A, still signed in as Member A: swipe the app away and reopen it (restore runs on app start and on sign-in). → The Stop bar shows phone B's share (adopted from the server). Tap Stop on phone A. Phone B: swipe the app away and reopen it. → Its Stop bar is gone and it does not start a new share. Screenshots `s4_A`, `s4_B`.
+5. Phone A: sign back in as Owner A.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -397,7 +405,8 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 1. T01 steps 1–4 (QR join). Phone B is in the family. Phone A sees the new member, after a refresh or a realtime hint (#28).
 2. Join by typing the code instead of scanning (New connection → Join a family, type the code shown under phone A's QR). Use a fresh invite and phone B with another new account. → Joined. Screenshot `FA_s2_B`.
-3. T01 steps 5–6 (replay and expiry). → The same member's replay succeeds with no duplicate member; another account and an expired code get "invalid or has expired".
+3. T01 steps 5–6 (replay and expiry). → The same member's replay succeeds with no duplicate member; another account and an expired code get "invalid or has expired". With #202, phone A's inbox has one "joined" row per new member, and the replay adds none.
+4. Invite link (needs #199, #200; the host's `assetlinks.json` must list the build's signing key, so check `curl -s $API/.well-known/assetlinks.json` first). Phone B: open phone A's QR with the system camera instead of the app. → FamilyConnect opens on the Join screen with the code prefilled; nothing is joined until Join is tapped. Without the app, or if the link opens in the browser, the `/join` page shows the code in groups of four and "Open in FamilyConnect". Screenshot `FA_s4_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -405,12 +414,12 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 ### Flow B: Share, view the map, stop
 
-**Needs:** #21, #22 (drafts #164 → #188 → #189).
+**Needs:** #21, #22 (drafts #164 → #188 → #189; step 2: → #190 → #197).
 
 1. T02 steps 2–3.
-2. Blocked: a share sends one fix (#189), so the marker does not move. Write "blocked: W3-H5" and skip. <!-- PENDING: repeated updates W3-H5 (Huy) and foreground service F24, no PR -->
+2. Phone A: keep the app on screen and walk about 100 m in a public place. Phone B: watch the map (it refreshes every 30 s). → Owner A's marker moves about every 30 s and stays `FRESH`. Then press Home on phone A for 3 minutes. → Phone B shows `STALE` two minutes after the last upload (nothing is sent in the background). Reopen the app on phone A. → A fix is sent at once. Screenshots `FB_s2_B`. Without #197, write "blocked: #197" and skip.
 3. T03 steps 1–3.
-4. Offline stop (#189; the outbox does not carry Stop): start sharing, turn on airplane mode on phone A, tap Stop. → The stop fails and the bar stays, so the user can tap again; no new fixes are sent. Turn the network back on and tap Stop. → The bar goes; phone B sees "Sharing off" after a refresh. Screenshot `FB_s4_B`.
+4. Offline stop (#189; the outbox does not carry Stop): start sharing, turn on airplane mode on phone A, tap Stop. → The stop fails and the bar stays, so the user can tap again; uploads fail while offline. Turn the network back on and tap Stop. With #197, one more fix may reach the server before this tap, since the share is still active on the phone. → The bar goes; phone B sees "Sharing off" after a refresh. Screenshot `FB_s4_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -431,7 +440,7 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 ### Flow D: Chat while offline
 
-**Needs:** #27, #39, #40 (offline app drafts #181 → #183 → #184 → #193); step 2 also #171.
+**Needs:** #27, #39, #40 (offline app drafts #181 → #183 → #184 → #193); step 2 also #171, and #195 to remove from phone A.
 
 1. T06 steps 1–3 (queued, then sent once).
 2. Failure without endless retry: phone B (Member A) turns on airplane mode and queues `FD after removal`. Phone A removes Member A (T10 step 1). Phone B turns off airplane mode. → The message ends with a failed chip and its reason (a `404` is final in #183), Retry and Discard, and no retry loop. Screenshot `FD_s2_B`. Do this only as part of T10, at the end of the run.
