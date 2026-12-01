@@ -367,13 +367,41 @@ class ShareLocationViewModelTest {
         assertTrue(sessions.startCalls.isEmpty())
     }
 
-    @Test fun someRecipientsAreNotSentYet() = runTest(dispatcher) {
+    @Test fun pickedMembersAreSentAsRecipientsInFamilyOrder() = runTest(dispatcher) {
         val vm = loadedVm()
+        vm.toggleEveryone()
+        vm.toggleMember("c")
+        vm.toggleMember("a")
+        vm.start()
+        advanceUntilIdle()
+        assertEquals(ShareLocationUiState.Started, vm.state.value)
+        assertEquals(listOf("a", "c"), sessions.startCalls.single().recipients)
+    }
+
+    @Test fun retryAfterProcessDeathKeepsTheSameRecipients() = runTest(dispatcher) {
+        sessions.startResult = { ApiResult.Failure(ApiError.Network) }
+        val savedState = SavedStateHandle()
+        loadedVm(savedState = savedState).apply { toggleMember("b"); start() }
+        advanceUntilIdle()
+
+        sessions.startResult = { ApiResult.Success(ActiveShare("share-1", it.expiresAt)) }
+        loadedVm(savedState = savedState).start()
+        advanceUntilIdle()
+        assertEquals(listOf("a", "c"), sessions.startCalls[0].recipients)
+        assertEquals(sessions.startCalls[0], sessions.startCalls[1])
+    }
+
+    @Test fun changingRecipientsAfterAFailureIsANewCommand() = runTest(dispatcher) {
+        sessions.startResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.start()
+        advanceUntilIdle()
         vm.toggleMember("b")
         vm.start()
         advanceUntilIdle()
-        assertNotNull(vm.editing.startError)
-        assertTrue(sessions.startCalls.isEmpty())
+        assertNull(sessions.startCalls[0].recipients)
+        assertEquals(listOf("a", "c"), sessions.startCalls[1].recipients)
+        assertTrue(sessions.startCalls[0].commandId != sessions.startCalls[1].commandId)
     }
 
     private companion object {

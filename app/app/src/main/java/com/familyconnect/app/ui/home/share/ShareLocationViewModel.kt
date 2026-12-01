@@ -108,18 +108,19 @@ internal class ShareLocationViewModel @Inject constructor(
         }
     }
 
+    // TODO(#23): changing recipients of an active share needs PATCH /v1/shares/:id. On main it is still a stub
+    // (the handler throws "Not implemented"), so recipients can only be chosen when the share is created.
+    // Once W2-T1 lands, open this screen for the active share and send the new recipients with PATCH.
     private fun newCommand(): StartShareCommand? {
         val family = familyId ?: return null
         val request = confirm() ?: return null
-        // TODO(#23): send request.recipientIds once the recipient picker PR lands.
-        if (!request.everyone) {
-            edit { it.copy(startError = "Sharing with only some people is coming next. Choose Everyone for now.") }
-            return null
-        }
-        val command = StartShareCommand(family, request.expiresAt, UUID.randomUUID().toString())
+        // Everyone → omit recipients (visibilityMode FAMILY), so members who join later also see the share.
+        val recipients = request.recipientIds.takeUnless { request.everyone }
+        val command = StartShareCommand(family, request.expiresAt, UUID.randomUUID().toString(), recipients)
         savedState[KEY_PENDING_COMMAND] = command.commandId
         savedState[KEY_PENDING_FAMILY] = command.familyId
         savedState[KEY_PENDING_EXPIRY] = command.expiresAt.toString()
+        savedState[KEY_PENDING_RECIPIENTS] = recipients?.let(::ArrayList)
         return command
     }
 
@@ -127,13 +128,14 @@ internal class ShareLocationViewModel @Inject constructor(
         val commandId = savedState.get<String>(KEY_PENDING_COMMAND) ?: return null
         val family = savedState.get<String>(KEY_PENDING_FAMILY) ?: return null
         val expiry = savedState.get<String>(KEY_PENDING_EXPIRY)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-        return StartShareCommand(family, expiry, commandId)
+        return StartShareCommand(family, expiry, commandId, savedState.get<ArrayList<String>>(KEY_PENDING_RECIPIENTS)?.toList())
     }
 
     private fun clearPending() {
         savedState.remove<String>(KEY_PENDING_COMMAND)
         savedState.remove<String>(KEY_PENDING_FAMILY)
         savedState.remove<String>(KEY_PENDING_EXPIRY)
+        savedState.remove<ArrayList<String>>(KEY_PENDING_RECIPIENTS)
     }
 
     private fun startFailure(error: ApiError): String {
@@ -232,6 +234,7 @@ internal class ShareLocationViewModel @Inject constructor(
         const val KEY_PENDING_COMMAND = "share_pending_command"
         const val KEY_PENDING_FAMILY = "share_pending_family"
         const val KEY_PENDING_EXPIRY = "share_pending_expiry"
+        const val KEY_PENDING_RECIPIENTS = "share_pending_recipients"
         const val MIN_LEAD_MINUTES = 1L
     }
 }
