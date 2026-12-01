@@ -1,5 +1,6 @@
 package com.familyconnect.app.core.location.replay
 
+import com.familyconnect.app.core.location.AdaptiveSendController
 import com.familyconnect.app.core.location.LocalFrame
 import com.familyconnect.app.core.location.UpdateInputs
 import com.familyconnect.app.core.location.UpdatePolicy
@@ -35,6 +36,20 @@ internal class IntervalReplayPolicy(private val policy: UpdatePolicy, name: Stri
         val decision = policy.next(UpdateInputs(obs?.speedMps?.toFloat(), null, obs?.accuracyM?.toFloat()))
         return ReplayStep(obs != null, decision.interval.toMillis(), decision.reason)
     }
+}
+
+/** Drives the production [AdaptiveSendController] (estimator + event policy) exactly as the share loop does. */
+internal class AdaptiveReplayPolicy(
+    private val controller: AdaptiveSendController = AdaptiveSendController(),
+    override val config: String = "adaptive-events",
+) : ReplayPolicy {
+    override fun onObservation(nowMs: Long, obs: Observation?): ReplayStep {
+        val decision = controller.onFix(nowMs, obs?.lat, obs?.lon, obs?.accuracyM)
+        return ReplayStep(decision.send, controller.nextObservationDelay().toMillis(), decision.reason)
+    }
+
+    override fun onResult(sentAtMs: Long, obs: Observation, acked: Boolean) =
+        controller.onResult(sentAtMs, obs.lat, obs.lon, obs.accuracyM, acked)
 }
 
 /** One send the receiver saw: the actual sample (capture time and position) and when it arrived. */

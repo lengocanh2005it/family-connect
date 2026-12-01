@@ -161,3 +161,11 @@
 **Frozen initial parameters** (`MovementConfig`): process noise 0.05 m²/s³; MOVING at ≥ 1.0 m/s, STATIONARY at ≤ 0.8 m/s, in between the current evidence continues; evidence must hold for 3 fixes and 10 s (moving) or 30 s (stationary); fixes worse than 50 m are never evidence; an innovation above χ² 13.8 is an outlier and 3 in a row re-initialise the filter; no fix for 150 s, an invalid filter state or a re-initialisation returns UNKNOWN. Invalid, duplicate and out-of-order fixes are ignored with a reason.
 
 **Replay check** (synthetic fixtures, observing every 1, 15 or 30 s): stationary jitter with an 80 m outlier reaches STATIONARY once and never MOVING; stop-and-go gives STATIONARY → MOVING → STATIONARY → MOVING, starting within 15 s + 3 fixes and stopping within 35 s + 3 fixes of the true change. An abrupt stop from driving speed re-initialises the filter (UNKNOWN) before it re-learns. Context-screen integration waits for #186 (F28).
+
+### F29 event-based sending (#100)
+
+**Policy** (`EventSendPolicy`, frozen in `SendConfig`; first match wins): (1) nothing acknowledged yet → send the first fix; (2) last attempt under 5 s ago, or under 15 s after a failed one → hold; (3) 90 s since the last acknowledged fix → send (heartbeat, even a poor fix); (4) accuracy worse than 50 m → hold; (5) started moving, or stopped after moving → send; (6) moved more than 50 m and more than both accuracies together → send; (7) moving and turned more than 45° over at least 15 m → send; (8) hold. Every decision has a coordinate-free reason.
+
+**Semantics:** the shared state moves only on an acknowledged send; a failed send is dropped and a newer fix is tried later, so an old fix is never resent as current and its capture time is never refreshed. A new controller is created for every share, and stopping or expiry cancels the loop. The 90-second cap is a best-effort scheduling target; server freshness and access checks are unchanged. In this slice fixes are observed every 15 s (controlled acquisition), and the loop does not know the fix the start flow sent, so it sends its own first fix after 15 s.
+
+**Switch:** `ShareSessionModule.shareSendMode()` returns `FIXED_INTERVAL` (default, the 30 s baseline) or `ADAPTIVE`. #47's 15/30/90 policy joins the replay through `IntervalReplayPolicy` when it lands.

@@ -14,6 +14,7 @@ class ReplayExperimentTest {
     /** Every policy under comparison. Each factory gives a fresh instance per replay. */
     private val policies: List<() -> ReplayPolicy> = listOf(
         { IntervalReplayPolicy(FixedUpdatePolicy, "fixed-30s") },
+        { AdaptiveReplayPolicy() },
     )
 
     @Test fun writesTheComparisonTable() {

@@ -3,6 +3,7 @@ package com.familyconnect.app.di
 import com.familyconnect.app.api.share.ShareApi
 import com.familyconnect.app.api.share.ShareApiImpl
 import com.familyconnect.app.core.location.FixedUpdatePolicy
+import com.familyconnect.app.core.location.ShareSendMode
 import com.familyconnect.app.core.location.UpdatePolicy
 import com.familyconnect.app.repository.sharesessionrepository.ActiveShareStore
 import com.familyconnect.app.repository.sharesessionrepository.CurrentProfileSource
@@ -41,5 +42,9 @@ internal abstract class ShareSessionModule {
         /** The F07 send interval. The adaptive policy (W3-T7) replaces the fixed 30 s baseline here. */
         @Provides
         fun updatePolicy(): UpdatePolicy = FixedUpdatePolicy
+
+        /** F29 flag: the fixed 30 s baseline stays the default. Set [ShareSendMode.ADAPTIVE] to try #100/#101. */
+        @Provides
+        fun shareSendMode(): ShareSendMode = ShareSendMode.FIXED_INTERVAL
     }
 }

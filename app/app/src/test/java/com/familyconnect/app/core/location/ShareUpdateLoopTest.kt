@@ -168,4 +168,49 @@ class ShareUpdateLoopTest {
         advance(1)
         assertEquals(2, sessions.published.size)
     }
+
+    private fun TestScope.adaptiveLoop() =
+        ShareUpdateLoop(sessions, FixedUpdatePolicy, clock(), testScheduler.timeSource, ShareSendMode.ADAPTIVE)
+
+    /** Fixes captured now, [northM] metres north of a synthetic point. */
+    private fun TestScope.fixesAt(northM: () -> Double) {
+        sessions.fixResult = { LocationFix(0.5 + northM() / LocalFrame.METRES_PER_DEG, 0.5, 8.0, clock().instant()) }
+    }
+
+    @Test fun adaptiveSendsTheFirstFixThenOnlyTheHeartbeatWhileStill() = runTest {
+        fixesAt { 0.0 }
+        foreground(adaptiveLoop())
+        sessions.activeShare.value = share
+        advance(15)
+        assertEquals(1, sessions.published.size) // first observation
+        advance(89)
+        assertEquals(1, sessions.published.size)
+        advance(1)
+        assertEquals(2, sessions.published.size) // 90 s after the shared fix
+    }
+
+    @Test fun adaptiveSendsWhenTheProfileMovesFar() = runTest {
+        var north = 0.0
+        fixesAt { north }
+        foreground(adaptiveLoop())
+        sessions.activeShare.value = share
+        advance(15)
+        north = 120.0
+        advance(15)
+        assertEquals(2, sessions.published.size)
+    }
+
+    @Test fun adaptiveRetriesAFailedSendWithANewerFixAndStopsWithTheShare() = runTest {
+        freshFixes()
+        sessions.publishResult = { ApiResult.Failure(ApiError.Network) }
+        foreground(adaptiveLoop())
+        sessions.activeShare.value = share
+        advance(15)
+        advance(15)
+        assertEquals(2, sessions.published.size) // nothing acknowledged yet: still the first fix
+        assertEquals(2, sessions.published.map { it.capturedAt }.toSet().size)
+        sessions.stop()
+        advance(300)
+        assertEquals(2, sessions.published.size)
+    }
 }

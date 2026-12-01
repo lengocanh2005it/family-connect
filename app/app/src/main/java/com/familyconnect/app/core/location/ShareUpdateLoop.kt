@@ -31,9 +31,10 @@ internal class ShareUpdateLoop(
     private val policy: UpdatePolicy,
     private val clock: Clock,
     private val timeSource: TimeSource,
+    private val mode: ShareSendMode = ShareSendMode.FIXED_INTERVAL,
 ) {
-    @Inject constructor(sessions: ShareSessionRepository, policy: UpdatePolicy, clock: Clock) :
-        this(sessions, policy, clock, TimeSource.Monotonic)
+    @Inject constructor(sessions: ShareSessionRepository, policy: UpdatePolicy, clock: Clock, mode: ShareSendMode) :
+        this(sessions, policy, clock, TimeSource.Monotonic, mode)
 
     private class LastSent(val shareId: String, val at: TimeMark, val capturedAt: Instant)
 
@@ -42,7 +43,36 @@ internal class ShareUpdateLoop(
 
     /** Suspends until cancelled. A share saved before process death starts once the map restores it. */
     suspend fun run() {
-        sessions.activeShare.collectLatest { share -> if (share != null) publishWhileActive(share) }
+        sessions.activeShare.collectLatest { share ->
+            when {
+                share == null -> Unit
+                mode == ShareSendMode.ADAPTIVE -> publishAdaptively(share, AdaptiveSendController())
+                else -> publishWhileActive(share)
+            }
+        }
+    }
+
+    /**
+     * F29 (#100): observe every [AdaptiveSendController.nextObservationDelay] and publish only the fixes the
+     * controller picks. A new controller per share, so no state leaks between sessions. Failed sends are not
+     * queued; the controller waits its retry spacing and sends a newer fix.
+     */
+    private suspend fun publishAdaptively(share: ActiveShare, controller: AdaptiveSendController) {
+        val started = timeSource.markNow()
+        while (true) {
+            delay(controller.nextObservationDelay().toMillis())
+            if (!share.expiresAt.isAfter(clock.instant())) {
+                sessions.expire(share.id)
+                return
+            }
+            val fix = freshFix(share.id)
+            val now = started.elapsedNow().inWholeMilliseconds
+            val decision = controller.onFix(now, fix?.lat, fix?.lon, fix?.accuracyMeters)
+            if (fix == null || !decision.send) continue
+            val acknowledged = sessions.publish(fix) is ApiResult.Success
+            controller.onResult(now, fix.lat, fix.lon, fix.accuracyMeters, acknowledged)
+            if (acknowledged) lastSent = LastSent(share.id, timeSource.markNow(), fix.capturedAt)
+        }
     }
 
     private suspend fun publishWhileActive(share: ActiveShare) {
