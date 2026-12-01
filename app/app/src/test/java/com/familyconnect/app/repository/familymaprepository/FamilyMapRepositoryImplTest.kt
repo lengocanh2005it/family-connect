@@ -3,6 +3,8 @@ package com.familyconnect.app.repository.familymaprepository
 import com.familyconnect.app.api.family.FamilyApi
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.CreateFamilyRequest
+import com.familyconnect.app.dto.FamilyDto
 import com.familyconnect.app.dto.FamilyLocationsResponse
 import com.familyconnect.app.dto.FamilyMemberDto
 import com.familyconnect.app.dto.MemberLocationDto
@@ -169,6 +171,7 @@ class FamilyMapRepositoryImplTest {
         var requestedFamilyId: String? = null
 
         override suspend fun me() = me
+        override suspend fun createFamily(request: CreateFamilyRequest): ApiResult<FamilyDto> = error("Not used here")
         override suspend fun myFamilies() = families
         override suspend fun members(familyId: String) = members.also { requestedFamilyId = familyId }
         override suspend fun locations(familyId: String) = locations.also { requestedFamilyId = familyId }

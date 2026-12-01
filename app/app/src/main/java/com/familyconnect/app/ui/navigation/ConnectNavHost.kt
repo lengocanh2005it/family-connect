@@ -24,6 +24,8 @@ import com.familyconnect.app.ui.family.connections.ConnectionOptionsScreen
 import com.familyconnect.app.ui.family.connections.ConnectionOptionsViewModel
 import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
+import com.familyconnect.app.ui.family.members.FamilyMembersScreen
+import com.familyconnect.app.ui.family.members.FamilyMembersViewModel
 import com.familyconnect.app.ui.family.qr.QRScreen
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
@@ -83,7 +85,19 @@ internal fun ConnectNavHost() {
         }
         composable("create-group") {
             val vm: CreateGroupViewModel = hiltViewModel()
-            CreateGroupScreen(vm, onBack = ::back)
+            CreateGroupScreen(vm, onBack = ::back, onCreated = { familyId ->
+                nav.navigate("family/${Uri.encode(familyId)}/members") {
+                    popUpTo("map")
+                    launchSingleTop = true
+                }
+            })
+        }
+        composable(
+            "family/{${FamilyMembersViewModel.ARG_FAMILY_ID}}/members",
+            arguments = listOf(navArgument(FamilyMembersViewModel.ARG_FAMILY_ID) { type = NavType.StringType }),
+        ) {
+            val vm: FamilyMembersViewModel = hiltViewModel()
+            FamilyMembersScreen(vm, onBack = ::back)
         }
         composable("share-location") {
             val vm: ShareLocationViewModel = hiltViewModel()
