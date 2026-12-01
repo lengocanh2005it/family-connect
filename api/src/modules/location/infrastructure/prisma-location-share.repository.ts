@@ -334,6 +334,11 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       where: {
         family_id: familyId,
         state: "ACTIVE",
+        // SEC-09: a share outlives a membership until it is stopped, so only
+        // owners who are still ACTIVE members of this Family are shown.
+        owner: {
+          family_members: { some: { family_id: familyId, status: "ACTIVE" } },
+        },
         OR: [
           { visibility_mode: "FAMILY" },
           {

@@ -146,6 +146,7 @@ export abstract class LocationShareRepository {
    * Filtering rules (enforced server-side, never on the client):
    *   - share.family_id === familyId
    *   - share.state === "ACTIVE"
+   *   - the share's owner is still an ACTIVE member of familyId (SEC-09)
    *   - share.visibilityMode === "FAMILY"
    *     OR callerId ∈ location_share_recipients for that share
    *
