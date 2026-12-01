@@ -31,6 +31,9 @@ function setup(roles: Record<string, FamilyRole>) {
       log.push(`deactivate ${profileId}`);
       members.delete(profileId);
     },
+    async revokeOpenInvites(_tx, familyId, at) {
+      log.push(`revoke invites ${familyId} ${at.toISOString()}`);
+    },
   };
   const committed: (() => void)[] = [];
   const transactions: TransactionRunner = {
@@ -100,6 +103,23 @@ describe("LeaveFamilyUseCase", () => {
     await leave.execute("owner", FAMILY);
     expect(members.size).toBe(0);
     expect(revoked).toHaveLength(1);
+  });
+
+  it("revokes the open invites of a dissolved Family, so nobody can join it later", async () => {
+    const { leave, log } = setup({ owner: "OWNER" });
+    await leave.execute("owner", FAMILY);
+    expect(log).toContain(`revoke invites ${FAMILY} ${NOW.toISOString()}`);
+    expect(
+      log.indexOf(`revoke invites ${FAMILY} ${NOW.toISOString()}`)
+    ).toBeLessThan(log.indexOf("commit"));
+  });
+
+  it("keeps the open invites when the Family still has members", async () => {
+    const { leave, log } = setup({ owner: "OWNER", bao: "MEMBER" });
+    await leave.execute("bao", FAMILY);
+    expect(log.filter((entry) => entry.startsWith("revoke invites"))).toEqual(
+      []
+    );
   });
 
   it("answers 404 for an outsider or a missing Family", async () => {

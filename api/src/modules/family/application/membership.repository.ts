@@ -25,4 +25,11 @@ export abstract class MembershipRepository {
     familyId: string,
     profileId: string
   ): Promise<void>;
+
+  /** Revokes the Family's unused invites, so nobody joins a dissolved Family. */
+  abstract revokeOpenInvites(
+    tx: TransactionContext,
+    familyId: string,
+    revokedAt: Date
+  ): Promise<void>;
 }

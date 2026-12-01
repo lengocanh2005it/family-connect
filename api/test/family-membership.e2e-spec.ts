@@ -127,6 +127,24 @@ describe("Family membership changes", () => {
       );
     });
 
+    it("revokes the open invites of a dissolved Family", async () => {
+      const { owner, bao, familyId } = await arrange();
+      const created = await call(
+        owner,
+        "POST",
+        `/families/${familyId}/invites`
+      );
+      expect(created.status).toBe(201);
+      await call(bao, "POST", `/families/${familyId}/leave`);
+      expect(
+        (await call(owner, "POST", `/families/${familyId}/leave`)).status
+      ).toBe(204);
+      const open = await api.prisma.familyInvite.count({
+        where: { family_id: familyId, used_at: null, revoked_at: null },
+      });
+      expect(open).toBe(0);
+    });
+
     it("hides the Family from an outsider (404)", async () => {
       const { outsider, familyId } = await arrange();
       await expectOutsider404(

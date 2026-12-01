@@ -121,6 +121,18 @@ export class PrismaFamilyRepository
     });
   }
 
+  async revokeOpenInvites(
+    context: TransactionContext,
+    familyId: string,
+    revokedAt: Date
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyInvite.updateMany({
+      where: { family_id: familyId, used_at: null, revoked_at: null },
+      data: { revoked_at: revokedAt },
+    });
+  }
+
   findForActiveMember(
     familyId: string,
     profileId: string

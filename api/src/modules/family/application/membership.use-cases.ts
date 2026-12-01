@@ -48,7 +48,7 @@ abstract class MembershipChange {
     private readonly transactions: TransactionRunner,
     private readonly revocation: MembershipRevocationRegistry,
     private readonly eviction: FamilyRoomEviction,
-    private readonly clock: Clock
+    protected readonly clock: Clock
   ) {}
 
   protected change(
@@ -100,6 +100,11 @@ export class LeaveFamilyUseCase extends MembershipChange {
         );
       }
       await this.deactivate(tx, familyId, profileId);
+      // A dissolved Family has no Owner to revoke its invites, so an invite
+      // already sent must not let anyone in to read its history.
+      if (members.length === 1) {
+        await this.members.revokeOpenInvites(tx, familyId, this.clock.now());
+      }
     });
   }
 }
