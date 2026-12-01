@@ -27,15 +27,20 @@ export class OpenDirectConversationUseCase {
     }
     // Both checks throw the same NotFoundError, so the caller cannot tell an
     // unknown user from a member of another family.
-    await this.families.getFamilyForActiveMember(callerId, familyId);
-    await this.families.getFamilyForActiveMember(peerUserId, familyId);
+    // The stored family id from here on, not the path id: socket rooms are
+    // keyed by string, so an upper-case id would reach no one.
+    const family = await this.families.getFamilyForActiveMember(
+      callerId,
+      familyId
+    );
+    await this.families.getFamilyForActiveMember(peerUserId, family.id);
     const conversation = await this.chat.findOrCreateDirect(
-      familyId,
+      family.id,
       directPairKey(callerId, peerUserId),
       [callerId, peerUserId]
     );
     // Both participants hear the conversation without reconnecting.
-    this.rooms.joinConversation(conversation.id, familyId, [
+    this.rooms.joinConversation(conversation.id, family.id, [
       callerId,
       peerUserId,
     ]);
@@ -54,7 +59,10 @@ export class ListDirectConversationsUseCase {
     callerId: string,
     familyId: string
   ): Promise<DirectConversationRecord[]> {
-    await this.families.getFamilyForActiveMember(callerId, familyId);
-    return this.chat.listDirectForUser(familyId, callerId);
+    const family = await this.families.getFamilyForActiveMember(
+      callerId,
+      familyId
+    );
+    return this.chat.listDirectForUser(family.id, callerId);
   }
 }

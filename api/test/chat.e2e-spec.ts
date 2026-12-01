@@ -96,6 +96,27 @@ describe("Family group chat (F16, T13)", () => {
     expect(await api.prisma.message.count()).toBe(1);
   });
 
+  it("accepts an upper-case conversation id and treats retries as one message", async () => {
+    // ParseUUIDPipe accepts upper case; PostgreSQL returns lower case.
+    const { bobToken, group } = await chatRoom();
+    const message = { clientMessageId: crypto.randomUUID(), body: "Hi" };
+
+    const first = await send(bobToken, group.id.toUpperCase(), message);
+    const upperRetry = await send(bobToken, group.id.toUpperCase(), message);
+    const lowerRetry = await send(bobToken, group.id, message);
+
+    expect([first, upperRetry, lowerRetry].map((r) => r.status)).toEqual([
+      201, 201, 201,
+    ]);
+    const stored = (await first.json()) as { id: string };
+    expect(stored).toMatchObject({ conversationId: group.id });
+    expect(await upperRetry.json()).toEqual(stored);
+    expect(await lowerRetry.json()).toEqual(stored);
+    expect(
+      await api.prisma.message.count({ where: { conversation_id: group.id } })
+    ).toBe(1);
+  });
+
   it("stores one row when duplicates race", async () => {
     const { group, aliceToken } = await chatRoom();
     const message = { clientMessageId: crypto.randomUUID(), body: "race" };

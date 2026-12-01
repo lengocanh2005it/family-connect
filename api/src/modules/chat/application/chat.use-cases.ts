@@ -62,6 +62,10 @@ function matches(message: MessageRecord, content: MessageContent): boolean {
  * The one place that decides who may use a conversation. A missing
  * conversation and one the caller may not see both throw the same
  * NotFoundError, so outsiders learn nothing.
+ *
+ * Callers use the returned conversation's id from here on, never the path id:
+ * ParseUUIDPipe accepts upper case, PostgreSQL returns lower case, and a
+ * string comparison, room name or cursor stream would see two ids.
  */
 @Injectable()
 export class ConversationAccessPolicy {
@@ -84,7 +88,7 @@ export class ConversationAccessPolicy {
     );
     if (
       conversation.type === "DIRECT" &&
-      !(await this.chat.isActiveParticipant(conversationId, callerId))
+      !(await this.chat.isActiveParticipant(conversation.id, callerId))
     ) {
       throw new NotFoundError("Not found");
     }
@@ -104,10 +108,14 @@ export class GetGroupConversationUseCase {
     callerId: string,
     familyId: string
   ): Promise<ConversationRecord> {
-    await this.families.getFamilyForActiveMember(callerId, familyId);
-    const group = await this.chat.findOrCreateGroup(familyId);
+    // The stored family id, not the path id (rooms are keyed by string).
+    const family = await this.families.getFamilyForActiveMember(
+      callerId,
+      familyId
+    );
+    const group = await this.chat.findOrCreateGroup(family.id);
     // Members connected before the group existed hear it without reconnecting.
-    this.rooms.joinConversation(group.id, familyId);
+    this.rooms.joinConversation(group.id, family.id);
     return group;
   }
 }
@@ -182,7 +190,7 @@ export class SendMessageUseCase {
       async (transaction) => {
         const stored = await this.chat.insertMessageOnce(
           {
-            conversationId: command.conversationId,
+            conversationId: conversation.id,
             senderId: command.callerId,
             clientMessageId: command.clientMessageId,
             content,
@@ -198,7 +206,7 @@ export class SendMessageUseCase {
     // A retry matches the original; anything else is a client bug. This is
     // also why a snapshot can never be changed by resending it.
     if (
-      message.conversationId !== command.conversationId ||
+      message.conversationId !== conversation.id ||
       !matches(message, content)
     ) {
       throw new ClientMessageIdReusedError();
@@ -272,11 +280,11 @@ export class ListMessagesUseCase {
     conversationId: string,
     query: { cursor?: string; limit?: number }
   ): Promise<MessagePage> {
-    await this.access.requireMember(callerId, conversationId);
+    const { id } = await this.access.requireMember(callerId, conversationId);
     // Reading the newest page is opening the chat: its inbox rows become
     // read and the next group message starts a new row.
     if (query.cursor === undefined) {
-      await this.notifications.conversationOpened(callerId, conversationId);
+      await this.notifications.conversationOpened(callerId, id);
     }
     const before =
       query.cursor === undefined ? null : decodeMessageCursor(query.cursor);
@@ -285,11 +293,7 @@ export class ListMessagesUseCase {
     }
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     // One extra row tells whether an older page exists.
-    const rows = await this.chat.listMessages(
-      conversationId,
-      before,
-      limit + 1
-    );
+    const rows = await this.chat.listMessages(id, before, limit + 1);
     const items = rows.slice(0, limit);
     const last = items.at(-1);
     return {

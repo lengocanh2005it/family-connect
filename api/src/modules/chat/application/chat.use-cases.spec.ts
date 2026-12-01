@@ -36,10 +36,10 @@ class FakeFamilies extends FamilyRepository {
     familyId: string,
     profileId: string
   ): Promise<FamilySummary | null> {
+    // Like PostgreSQL's uuid type: lookup ignores case, the row is canonical.
+    const id = familyId.toLowerCase();
     return Promise.resolve(
-      this.active.has(`${familyId}:${profileId}`)
-        ? { id: familyId, name: "Family" }
-        : null
+      this.active.has(`${id}:${profileId}`) ? { id, name: "Family" } : null
     );
   }
 }
@@ -87,7 +87,9 @@ class FakeChat extends ChatRepository {
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {
-    return Promise.resolve(this.conversations.find((c) => c.id === id) ?? null);
+    return Promise.resolve(
+      this.conversations.find((c) => c.id === id.toLowerCase()) ?? null
+    );
   }
 
   insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
@@ -186,6 +188,17 @@ describe("GetGroupConversationUseCase", () => {
       { conversationId: group.id, familyId: FAMILY, profileIds: undefined },
     ]);
   });
+
+  it("joins the room under the stored family id, whatever case was sent", async () => {
+    const { getGroup, ports } = setup();
+
+    const group = await getGroup.execute(ALICE, FAMILY.toUpperCase());
+
+    expect(group.familyId).toBe(FAMILY);
+    expect(ports.joined).toEqual([
+      { conversationId: group.id, familyId: FAMILY, profileIds: undefined },
+    ]);
+  });
 });
 
 describe("SendMessageUseCase", () => {
@@ -229,6 +242,18 @@ describe("SendMessageUseCase", () => {
     const first = await send(useCase, group.id);
     const retry = await send(useCase, group.id);
 
+    expect(retry).toEqual(first);
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  it("accepts an upper-case conversation id and its retries (T13)", async () => {
+    const { getGroup, send: useCase, chat } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    const first = await send(useCase, group.id.toUpperCase());
+    const retry = await send(useCase, group.id);
+
+    expect(first.conversationId).toBe(group.id);
     expect(retry).toEqual(first);
     expect(chat.messages).toHaveLength(1);
   });
@@ -522,6 +547,17 @@ describe("ListMessagesUseCase", () => {
       [...first.items, ...second.items, ...last.items].map((m) => m.body)
     ).toEqual(["m5", "m4", "m3", "m2", "m1"]);
     expect(last.nextCursor).toBeNull();
+  });
+
+  it("lists and opens by the stored id for an upper-case conversation id", async () => {
+    const { list, group, ports } = await withMessages(2);
+
+    const page = await list.execute(ALICE, group.id.toUpperCase(), {});
+
+    expect(page.items.map((m) => m.body)).toEqual(["m2", "m1"]);
+    expect(ports.opened).toEqual([
+      { recipientId: ALICE, conversationId: group.id },
+    ]);
   });
 
   it("returns a null cursor when one page holds everything", async () => {

@@ -27,19 +27,23 @@ const at = (iso: string, id: string): MessageChange => ({
 function setup() {
   const members = new Set([ALICE]);
   const calls: (SyncPosition | null)[] = [];
+  const listedIds: string[] = [];
   const rows = [
     at("2026-12-09T09:00:00.000Z", "10000000-0000-4000-8000-000000000001"),
     at("2026-12-09T09:00:00.000Z", "10000000-0000-4000-8000-000000000002"),
   ];
   const repository: MessageChangesRepository = {
-    async listMessageChanges(_conversationId, after, limit) {
+    async listMessageChanges(conversationId, after, limit) {
+      listedIds.push(conversationId);
       calls.push(after);
       return rows.slice(0, limit);
     },
   };
   const access = {
-    async requireMember(callerId: string) {
+    async requireMember(callerId: string, conversationId: string) {
       if (!members.has(callerId)) throw new NotFoundError("Not found");
+      // Like PostgreSQL's uuid type: the stored id is lower case.
+      return { id: conversationId.toLowerCase(), type: "GROUP" };
     },
   } as unknown as ConversationAccessPolicy;
   const cursors = new SyncCursors("secret", { now: async () => NOW });
@@ -52,6 +56,7 @@ function setup() {
   return {
     members,
     calls,
+    listedIds,
     opened,
     sync: new SyncMessagesUseCase(repository, access, cursors, notifications),
   };
@@ -91,5 +96,21 @@ it("marks the conversation read for the caller, since an open chat catches up he
 
   expect(opened).toEqual([
     { recipientId: ALICE, conversationId: CONVERSATION },
+  ]);
+});
+
+it("uses the stored conversation id for the stream, the query and the read mark", async () => {
+  const { sync, listedIds, opened } = setup();
+
+  const first = await sync.execute(ALICE, CONVERSATION.toUpperCase(), {
+    limit: 1,
+  });
+  // A cursor from the upper-case URL still works on the lower-case one.
+  await sync.execute(ALICE, CONVERSATION, { since: first.nextCursor });
+
+  expect(listedIds).toEqual([CONVERSATION, CONVERSATION]);
+  expect(opened.map((o) => o.conversationId)).toEqual([
+    CONVERSATION,
+    CONVERSATION,
   ]);
 });

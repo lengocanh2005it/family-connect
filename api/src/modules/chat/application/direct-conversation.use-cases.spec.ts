@@ -35,10 +35,10 @@ class FakeFamilies extends FamilyRepository {
     familyId: string,
     profileId: string
   ): Promise<FamilySummary | null> {
+    // Like PostgreSQL's uuid type: lookup ignores case, the row is canonical.
+    const id = familyId.toLowerCase();
     return Promise.resolve(
-      this.active.has(`${familyId}:${profileId}`)
-        ? { id: familyId, name: "Family" }
-        : null
+      this.active.has(`${id}:${profileId}`) ? { id, name: "Family" } : null
     );
   }
 }
@@ -95,7 +95,9 @@ class FakeDirectChat extends ChatRepository {
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {
-    return Promise.resolve(this.conversations.find((c) => c.id === id) ?? null);
+    return Promise.resolve(
+      this.conversations.find((c) => c.id === id.toLowerCase()) ?? null
+    );
   }
 
   findOrCreateGroup(): Promise<ConversationRecord> {
@@ -200,6 +202,29 @@ describe("OpenDirectConversationUseCase", () => {
     expect(ports.joined).toEqual([
       { conversationId: dm.id, familyId: FAMILY, profileIds: [ALICE, BOB] },
     ]);
+  });
+
+  it("uses the stored family id, whatever case the client sent", async () => {
+    const { open, list, ports } = setup();
+
+    const dm = await open.execute(ALICE, FAMILY.toUpperCase(), BOB);
+
+    expect(dm.familyId).toBe(FAMILY);
+    expect(ports.joined).toEqual([
+      { conversationId: dm.id, familyId: FAMILY, profileIds: [ALICE, BOB] },
+    ]);
+    expect(
+      (await list.execute(ALICE, FAMILY.toUpperCase())).map((c) => c.id)
+    ).toEqual([dm.id]);
+  });
+
+  it("lets a participant in with an upper-case conversation id", async () => {
+    const { open, access } = setup();
+    const dm = await open.execute(ALICE, FAMILY, BOB);
+
+    await expect(
+      access.requireMember(BOB, dm.id.toUpperCase())
+    ).resolves.toMatchObject({ id: dm.id });
   });
 
   it("rejects a conversation with yourself", async () => {
