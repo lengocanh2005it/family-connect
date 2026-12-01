@@ -91,4 +91,6 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.maplibre)
     implementation(libs.play.services.location)
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
 }

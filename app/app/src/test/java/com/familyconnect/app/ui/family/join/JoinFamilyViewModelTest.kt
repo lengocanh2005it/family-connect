@@ -6,6 +6,8 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiError
 import com.familyconnect.app.dto.ClaimedFamily
+import com.familyconnect.app.dto.CreatedInvite
+import com.familyconnect.app.model.InviteQrPayload
 import com.familyconnect.app.repository.inviterepository.InviteRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -40,6 +43,8 @@ class JoinFamilyViewModelTest {
             claimed += token
             return result()
         }
+        override suspend fun myFamilies(): ApiResult<List<ClaimedFamily>> = error("not used when joining")
+        override suspend fun createInvite(familyId: String): ApiResult<CreatedInvite> = error("not used when joining")
     }
 
     @Test
@@ -121,5 +126,65 @@ class JoinFamilyViewModelTest {
         assertEquals("Check the code. It has 16 letters and numbers.", ApiError.Validation(null).joinMessage())
         assertEquals("Unable to join the family. Please try again.", ApiError.Unexpected(500, null).joinMessage())
         assertNull(canonicalInviteCode("0123456789ABCDEU"))
+    }
+
+    @Test
+    fun scannedInviteQrTakesTheSameClaimPath() = runTest(dispatcher) {
+        val repository = FakeInviteRepository().apply { result = { ApiResult.Success(family) } }
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        vm.state.test {
+            assertEquals(JoinFamilyUiState.Idle, awaitItem())
+            vm.onScanned("familyconnect://join?code=0123456789ABCDEF")
+            assertEquals(JoinFamilyUiState.Submitting, awaitItem())
+            assertEquals(JoinFamilyUiState.Joined(family), awaitItem())
+        }
+        assertEquals(listOf("0123456789ABCDEF"), repository.claimed)
+    }
+
+    @Test
+    fun foreignQrCodesAreRejectedWithoutCallingTheServer() = runTest(dispatcher) {
+        val repository = FakeInviteRepository()
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        val foreign = listOf(
+            null,
+            "",
+            "0123456789ABCDEF",
+            "https://example.com/join?code=0123456789ABCDEF",
+            "familyconnect://join?code=0123456789abcdef",
+            "familyconnect://join?code=0123456789ABCDEU",
+            "familyconnect://join?code=0123456789ABCDEF&next=x",
+            "familyconnect://leave?code=0123456789ABCDEF",
+        )
+        for (raw in foreign) {
+            vm.onScanned(raw)
+            assertEquals(raw, JoinFamilyUiState.NotAnInviteQr, vm.state.value)
+            vm.errorShown()
+            assertEquals(JoinFamilyUiState.Idle, vm.state.value)
+        }
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), repository.claimed)
+    }
+
+    @Test
+    fun scanWhileSubmittingIsIgnored() = runTest(dispatcher) {
+        val response = CompletableDeferred<ApiResult<ClaimedFamily>>()
+        val repository = FakeInviteRepository().apply { result = { response.await() } }
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        vm.onScanned(InviteQrPayload.encode("0123456789ABCDEF"))
+        vm.onScanned(InviteQrPayload.encode("FEDCBA9876543210"))
+        vm.onScanned("not an invite")
+        advanceUntilIdle()
+        assertEquals(JoinFamilyUiState.Submitting, vm.state.value)
+        response.complete(ApiResult.Failure(ApiError.InviteUnavailable))
+        advanceUntilIdle()
+        assertEquals(JoinFamilyUiState.Failed(ApiError.InviteUnavailable), vm.state.value)
+        assertEquals(listOf("0123456789ABCDEF"), repository.claimed)
+    }
+
+    @Test
+    fun payloadRoundTripsAndRefusesNonCanonicalTokens() {
+        assertEquals("familyconnect://join?code=0123456789ABCDEF", InviteQrPayload.encode("0123456789ABCDEF"))
+        assertEquals("0123456789ABCDEF", InviteQrPayload.decode(" familyconnect://join?code=0123456789ABCDEF\n"))
+        assertThrows(IllegalArgumentException::class.java) { InviteQrPayload.encode("0123-4567") }
     }
 }
