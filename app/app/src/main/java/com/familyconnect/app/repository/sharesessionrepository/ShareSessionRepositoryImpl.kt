@@ -104,8 +104,7 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
     }
 
     override suspend fun stop(): ApiResult<Unit> {
-        restore()
-        val share = active.value ?: return ApiResult.Success(Unit)
+        val share = shownOrRestored() ?: return ApiResult.Success(Unit)
         val result = api.stop(share.id)
         if (result is ApiResult.Success || result.endsShare()) {
             lock.withLock { if (active.value?.id == share.id) forget() }
@@ -115,8 +114,7 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
     }
 
     override suspend fun stopForSignOut() {
-        restore()
-        val share = active.value
+        val share = shownOrRestored()
         if (share != null) {
             try {
                 withTimeoutOrNull(SIGN_OUT_STOP_TIMEOUT_MS) { api.stop(share.id) }
@@ -127,6 +125,16 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
             }
         }
         lock.withLock { forget() }
+    }
+
+    /**
+     * The share the user sees, else the saved one. A shown share is stopped as is: re-checking `/v1/me`
+     * first would hide it when that call fails and report a stop that never reached the server.
+     * The server only stops the caller's own share (404 otherwise), so this never ends another profile's.
+     */
+    private suspend fun shownOrRestored(): ActiveShare? = active.value ?: run {
+        restore()
+        active.value
     }
 
     override suspend fun expire(shareId: String) = lock.withLock {
