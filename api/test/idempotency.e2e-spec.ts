@@ -247,6 +247,46 @@ describe("Idempotency of location share commands", () => {
     expect(await countShares()).toBe(0);
   });
 
+  it("refuses publish and stop from an owner who is no longer an active member", async () => {
+    const owner = await signFor(ownerId);
+    const created = await createShare(owner, crypto.randomUUID());
+    const { id } = (await created.json()) as { id: string };
+    await prisma.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: ownerId } },
+      data: { status: "INACTIVE" },
+    });
+
+    // Share ownership alone is not enough: a removed member is an outsider.
+    const published = await fetch(`${url}/v1/shares/${id}/location`, {
+      method: "PUT",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${owner}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sampleId: crypto.randomUUID(),
+        lat: 10.77,
+        lon: 106.7,
+        accuracy: 5,
+        capturedAt: new Date().toISOString(),
+        seq: 1,
+      }),
+    });
+    expect(published.status).toBe(404);
+    expect(await published.json()).toEqual(notFound);
+    expect(await prisma.locationSample.count({ where: { share_id: id } })).toBe(
+      0
+    );
+
+    const stopped = await post(`/shares/${id}/stop`, owner);
+    expect(stopped.status).toBe(404);
+    expect(await stopped.json()).toEqual(notFound);
+    expect(
+      await prisma.locationShare.findFirstOrThrow({ where: { id } })
+    ).toMatchObject({ state: "ACTIVE", revoked_at: null });
+  });
+
   it("stops a share once and answers 204 to every retry", async () => {
     const [owner, outsider] = await Promise.all(
       [ownerId, outsiderId].map(signFor)
