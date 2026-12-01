@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
 import { GoneError, ValidationError } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
+import { NotificationPort } from "../../notifications/application/notification.port.js";
 import {
   hashInviteToken,
   normalizeInviteToken,
@@ -26,7 +27,8 @@ export class ClaimFamilyInviteUseCase {
   constructor(
     private readonly invites: FamilyInviteRepository,
     private readonly transactions: TransactionRunner,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly notifications: NotificationPort
   ) {}
 
   async execute(profileId: string, input: unknown): Promise<ClaimResult> {
@@ -69,7 +71,19 @@ export class ClaimFamilyInviteUseCase {
           return { family: { ...family, role: current }, joined: false };
         }
         await this.invites.markInviteUsed(tx, invite.id, now);
-        // TODO(#43): emit MEMBER_JOINED through NotificationPort once it is on main.
+        // Commits with the join. The port skips the joiner, and its dedup key
+        // (recipient, MEMBER_JOINED, profile) means a rejoin only reaches
+        // members who were never told about this profile (#43).
+        await this.notifications.notify(
+          {
+            type: "MEMBER_JOINED",
+            familyId: family.id,
+            actorId: profileId,
+            entityId: profileId,
+            occurredAt: now,
+          },
+          tx
+        );
         return { family: { ...family, role: "MEMBER" }, joined: true };
       },
       { isolationLevel: "ReadCommitted" }

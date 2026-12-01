@@ -1,5 +1,12 @@
 import type { Clock } from "../../../shared/clock.js";
-import type { TransactionRunner } from "../../../shared/transaction-runner.js";
+import type {
+  TransactionContext,
+  TransactionRunner,
+} from "../../../shared/transaction-runner.js";
+import type {
+  NotificationPort,
+  NotifyCommand,
+} from "../../notifications/application/notification.port.js";
 import { ClaimFamilyInviteUseCase } from "./claim-family-invite.use-case.js";
 import { hashInviteToken } from "./family-invite-token.js";
 import type {
@@ -44,10 +51,24 @@ function setup(overrides: Partial<ClaimableInvite> = {}) {
     afterCommit: (_transaction, callback) => callback(),
   };
   const clock: Clock = { now: () => now };
+  const notified: { command: NotifyCommand; tx?: TransactionContext }[] = [];
+  const notifications: NotificationPort = {
+    notify: async (command, tx) => {
+      notified.push({ command, tx });
+    },
+    conversationOpened: async () => {},
+    entityDeleted: async () => {},
+  };
   return {
     invite,
     roles,
-    claim: new ClaimFamilyInviteUseCase(repository, transactions, clock),
+    notified,
+    claim: new ClaimFamilyInviteUseCase(
+      repository,
+      transactions,
+      clock,
+      notifications
+    ),
   };
 }
 
@@ -113,3 +134,28 @@ it.each([undefined, null, 42, "", "TOO-SHORT", "0123456789ABCDEU"])(
     });
   }
 );
+
+it("tells the family a member joined, inside the claim transaction, once", async () => {
+  const { claim, notified } = setup();
+  await claim.execute("user", token);
+  await claim.execute("user", token);
+  expect(notified).toEqual([
+    {
+      command: {
+        type: "MEMBER_JOINED",
+        familyId: "family",
+        actorId: "user",
+        entityId: "user",
+        occurredAt: now,
+      },
+      tx: {},
+    },
+  ]);
+});
+
+it("does not notify when an active member claims again", async () => {
+  const { claim, notified, roles } = setup();
+  roles.set("owner", "OWNER");
+  await claim.execute("owner", token);
+  expect(notified).toEqual([]);
+});

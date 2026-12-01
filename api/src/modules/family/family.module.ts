@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
 import { Clock, SystemClock } from "../../shared/clock.js";
 import { ClaimFamilyInviteUseCase } from "./application/claim-family-invite.use-case.js";
 import { CreateFamilyInviteUseCase } from "./application/create-family-invite.use-case.js";
@@ -29,7 +30,7 @@ import { FamilyController } from "./presentation/family.controller.js";
 import { InviteController } from "./presentation/invite.controller.js";
 
 @Module({
-  imports: [AuthModule, PrismaModule],
+  imports: [AuthModule, NotificationsModule, PrismaModule],
   controllers: [FamilyController, InviteController],
   providers: [
     FamilyAccessPolicy,
