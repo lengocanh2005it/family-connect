@@ -145,7 +145,13 @@ internal fun ConnectNavHost() {
         }
         composable("settings") {
             val vm: SettingsViewModel = hiltViewModel()
-            SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") })
+            SettingsScreen(
+                vm,
+                onBack = ::back,
+                onTemplate = { nav.navigate("state-template") },
+                // Leaving (and the owner's transfer flow) lives on the members screen (#30).
+                onOpenFamily = { familyId -> nav.navigate("family/${Uri.encode(familyId)}/members") },
+            )
         }
     }
 }
