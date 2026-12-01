@@ -5,7 +5,7 @@
 - **Sources:** demo steps from [Section 14](../srs/14-demo-and-defense.md) and their timing from the video script [`docs/demo/video-script.md`](../demo/video-script.md) (#115); questions from [Section 15](../srs/14-demo-and-defense.md#15-defense-questions-and-answers) (#154); slide content for testing and limits from `docs/report/slides-testing-limits.md` (#148).
 - **Goal (acceptance criterion of #69):** every member answers questions about a module they did not write, out loud, on time, without overclaiming.
 
-`<!-- PENDING: … -->` names the screen a step still waits for and who owns it; the fallback in the video script applies until it lands. *(draft: #N)* means the server side is in a draft PR: the step works only once that PR is merged and deployed.
+`<!-- PENDING: … -->` names the work a step still waits for and who owns it; the fallback in the video script applies until it lands. *(draft: #N)* means the code is in a draft PR (API or Android): the step works only once that PR and the PRs below it in its stack (written `#A → #B`) are merged and deployed.
 
 ## 1. Before the rehearsal (owner: Văn Bảo, the day before)
 
@@ -36,15 +36,15 @@ The target lengths are those of the video script (#115), which add up to 7:45. T
 | Step (Section 14) | Target | Ends at | Phones | Actual | Fallback if not in the build |
 |---|---|---|---|---|---|
 | Opening | 0:20 | 0:20 | A, B | | — |
-| 1. Onboarding (create family, QR, join) | 0:50 | 1:10 | A, B | | Claim API *(draft: #168–#170)* and join by typed code *(draft: #172)*: if merged, B types the code; otherwise show family creation and the QR only. <!-- PENDING: QR scan (W2-N3, Ngọc Anh), not drafted --> |
-| 2. Location (share 30 min, marker with time and accuracy) | 0:45 | 1:55 | A, B | | Map reads `/locations` every 30 s *(draft: #164)*. <!-- PENDING: share screen wired to the API (#21, W2-H2, Huy), not drafted --> |
-| 3. Context (moving marker, interval grows) | 0:50 | 2:45 | A, B | | Moving marker only; "updates every thirty seconds". <!-- PENDING: Context screen W3-T9 and UpdatePolicy W3-T7 (Tuấn Anh), W3-H7 (Huy), not drafted --> |
-| 4. Control (stop sharing) | 0:30 | 3:15 | A, B | | B opens the Family sheet to refresh (no pull-to-refresh in #164). <!-- PENDING: stop button wired to the API (#21, W2-H2, Huy), not drafted --> |
-| 5. Check-in | 0:30 | 3:45 | A, B | | API *(draft: #173–#175)*; drop the step and give its time to step 8 while the screens are missing. <!-- PENDING: Saved places W3-T3 and Check-in W3-T4 screens (Tuấn Anh), not drafted --> |
-| 6. Moments (photo, place, reaction, comment) | 0:45 | 4:30 | A, B | | API *(draft: #165, #176–#178)*; drop the step and say the screens are future work while they are missing. <!-- PENDING: Create Moment W2-H4 (Huy), Feed W2-T7 (Tuấn Anh), comments sheet W3-N8 (Ngọc Anh), reactions #36 (W3-H6, Huy), not drafted --> |
-| 7. Chat (group message, location snapshot) | 0:40 | 5:10 | A, B | | Text only if the snapshot button is missing. <!-- PENDING: snapshot send button W3-T5 (Tuấn Anh), not drafted --> |
-| 8. Failure (offline, stale marker, no duplicate) | 1:00 | 6:10 | A, B | | Failed message retried with the same key; one copy on B. <!-- PENDING: outbox #39 and offline UI #41 (Huy), not drafted --> |
-| 9. Permission (revoke GPS, no crash) | 0:35 | 6:45 | A | | <!-- PENDING: permission revoke recovery #50 (W3-H4, Huy), not drafted --> |
+| 1. Onboarding (create family, QR, join) | 0:50 | 1:10 | A, B | | Needs API #168 → #169 → #170 and Android #164 → #188 (create family), #172 → #179 (QR invite and scan, *draft, owner Ngọc Anh*). The scan joins at once, with no confirm screen. If the scanner module is missing, B types the code; if #179 is not merged, show family creation only. |
+| 2. Location (share 30 min, marker with time and accuracy) | 0:45 | 1:55 | A, B | | Needs #164 → #188 → #189 (→ #190 for recipients), *draft, owner Huy*. Grant location from the map's button first: the share screen does not ask. The share sends one fix. |
+| 3. Context (moving marker, interval grows) | 0:50 | 2:45 | A, B | | Context screen only *(draft: #186 on #164, owner Tuấn Anh)*; its interval is a fixed 30 s and nothing sends on it, and the marker does not move (one fix per share). Use the fallback narration of the video script; never say "every thirty seconds". <!-- PENDING: adaptive UpdatePolicy F29 / W3-T7 (Tuấn Anh), W3-H7 (Huy), #98-#102, no PR --> <!-- PENDING: repeated updates W3-H5 (Huy) and foreground service F24, no PR --> |
+| 4. Control (stop sharing) | 0:30 | 3:15 | A, B | | Stop bar on the map *(draft: #189, owner Huy)*. B opens the Family sheet to refresh (no pull-to-refresh in #164). |
+| 5. Check-in | 0:30 | 3:45 | A, B | | Needs API #173 → #174 → #175 and Android #167 → #180 → #182 *(draft, owner Tuấn Anh)*. Create the shared place beforehand (typed coordinates). If not merged, drop the step and give its time to step 8. |
+| 6. Moments (photo, place, reaction, comment) | 0:45 | 4:30 | A, B | | Needs API #165 → #176 → #177 → #178 → #185 and Android #180 → #182 → #187 *(draft, owners Tuấn Anh, Huy, Ngọc Anh)*. The place is typed. Without #185/#187, skip the reaction. |
+| 7. Chat (group message, location snapshot) | 0:40 | 5:10 | A, B | | Snapshot button *(draft: #192 on #167, owner Tuấn Anh)*; text only if it is not merged. |
+| 8. Failure (offline, stale marker, no duplicate) | 1:00 | 6:10 | A, B | | Needs #167 → #181 → #183 → #184 *(draft, owner Huy)* and #186 for the Context network row. Without the outbox: failed message retried with the same key; one copy on B. The marker is stale two minutes after the share starts, offline or not. |
+| 9. Permission (revoke GPS, no crash) | 0:35 | 6:45 | A | | Banner and auto-resume *(draft: #191 on #164, owner Huy)*. Run it with no share active: a revoke does not stop the share. <!-- PENDING: revoke also stops the active share, TODO(#189) in #191 (Huy, W3-H4), no PR --> |
 | 10. Security (outsider gets `404`, member gets `200`) | 0:40 | 7:25 | laptop | | — (on `main`) |
 | Closing | 0:20 | 7:45 | A, B | | — |
 
@@ -52,7 +52,7 @@ The target lengths are those of the video script (#115), which add up to 7:45. T
 
 **Rule:** each member answers **4 questions** from Section 15 about modules they did not write (N = 4). An answer is at most 60 s, said aloud, without notes. If it scores 4 or less (Section 5), the question's owner gives the reference answer in at most 30 s. Then the next question.
 
-Owners, from the "Answer" field of Section 15: Văn Bảo (A1, A4, A5, S3, C1–C7, O2, T1–T4, X3), Ngọc Anh (S1, S2, S4, S5, U1–U5, X1), Tuấn Anh (A2, A3, L1–L5, X2), Huy (L6, O1, O3, O4). Draft questions in 15.9.1 and 15.9.2 are not used until their owners confirm them.
+Owners, from the "Answer" field of Section 15: Văn Bảo (A1, A4, A5, S3, C1–C7, O2, T1–T4, X3), Ngọc Anh (S1, S2, S4, S5, U1–U6, X1), Tuấn Anh (A2, A3, L1–L5, X2), Huy (L6, O1, O3, O4). Draft questions in 15.9.1 and 15.9.2 are not used until their owners confirm them.
 
 | Round | Văn Bảo answers | Ngọc Anh answers | Tuấn Anh answers | Huy answers |
 |---|---|---|---|---|
