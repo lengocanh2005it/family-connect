@@ -22,6 +22,7 @@ import {
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { SyncQueryDto, toSyncPageDto } from "../../../shared/sync.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   CountUnreadNotificationsUseCase,
@@ -30,8 +31,10 @@ import {
   MarkNotificationReadUseCase,
 } from "../application/inbox.use-cases.js";
 import type { InboxItem } from "../application/notification-inbox.repository.js";
+import { SyncNotificationsUseCase } from "../application/sync-notifications.use-case.js";
 import {
   ListNotificationsQueryDto,
+  NotificationChangesResponseDto,
   NotificationDto,
   NotificationPageDto,
   UnreadCountDto,
@@ -39,18 +42,20 @@ import {
 
 type AuthenticatedRequest = { userId: string };
 
-const toDto = ({
-  eventType,
-  latestAt,
-  readAt,
-  createdAt,
-  ...item
-}: InboxItem): NotificationDto => ({
-  ...item,
-  type: eventType,
-  latestAt: latestAt.toISOString(),
-  readAt: readAt?.toISOString() ?? null,
-  createdAt: createdAt.toISOString(),
+// Field by field, so the sync fields of a NotificationChange never leak.
+const toDto = (item: InboxItem): NotificationDto => ({
+  id: item.id,
+  familyId: item.familyId,
+  type: item.eventType,
+  entityType: item.entityType,
+  entityId: item.entityId,
+  parentId: item.parentId,
+  actorId: item.actorId,
+  actorDisplayName: item.actorDisplayName,
+  count: item.count,
+  latestAt: item.latestAt.toISOString(),
+  readAt: item.readAt?.toISOString() ?? null,
+  createdAt: item.createdAt.toISOString(),
 });
 
 @ApiTags("notifications")
@@ -66,7 +71,8 @@ export class NotificationsController {
     private readonly listNotifications: ListNotificationsUseCase,
     private readonly markRead: MarkNotificationReadUseCase,
     private readonly markAllRead: MarkAllNotificationsReadUseCase,
-    private readonly countUnread: CountUnreadNotificationsUseCase
+    private readonly countUnread: CountUnreadNotificationsUseCase,
+    private readonly syncNotifications: SyncNotificationsUseCase
   ) {}
 
   @Get()
@@ -90,6 +96,26 @@ export class NotificationsController {
       query.cursor
     );
     return { items: page.items.map(toDto), nextCursor: page.nextCursor };
+  }
+
+  @Get("changes")
+  @ApiOperation({
+    summary: "The caller's notification changes since a cursor (offline sync)",
+    description:
+      "Notifications created or changed (collapse bump, read) and tombstones (target deleted, or the caller left the family) after `since`, oldest change first. Without `since`, a snapshot of what the inbox shows. Repeat with `nextCursor` while `hasMore` is true. Only the caller's own stream. See docs/contracts/sync.md.",
+  })
+  @ApiOkResponse({ type: NotificationChangesResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      "VALIDATION_FAILED: bad limit. SYNC_CURSOR_INVALID: a cursor this route did not issue to the caller (including another user's); drop it and sync without `since`.",
+    type: ErrorResponseDto,
+  })
+  async changes(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: SyncQueryDto
+  ): Promise<NotificationChangesResponseDto> {
+    const page = await this.syncNotifications.execute(req.userId, query);
+    return toSyncPageDto(page, toDto);
   }
 
   @Get("unread-count")

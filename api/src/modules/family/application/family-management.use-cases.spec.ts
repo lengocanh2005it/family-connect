@@ -46,6 +46,7 @@ function setup() {
     async run(work) {
       return work({});
     },
+    afterCommit: (_transaction, callback) => callback(),
   };
   const access = new FamilyAccessPolicy({
     async findForActiveMember() {

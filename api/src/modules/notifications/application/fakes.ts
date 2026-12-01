@@ -8,6 +8,7 @@ import type {
 import type {
   NotificationRepository,
   NotificationWrite,
+  RecordedNotification,
 } from "./notification.repository.js";
 
 export type StoredNotification = Omit<
@@ -34,8 +35,9 @@ export class InMemoryNotificationRepository
   readonly members = new Map<string, string[]>();
   readonly displayNames = new Map<string, string>();
 
-  async record(write: NotificationWrite): Promise<void> {
+  async record(write: NotificationWrite): Promise<RecordedNotification[]> {
     const { recipientIds, collapse, ...row } = write;
+    const recorded: RecordedNotification[] = [];
     const active = this.members.get(write.familyId) ?? [];
     const recipients = active.filter(
       (id) => id !== write.actorId && (recipientIds ?? active).includes(id)
@@ -45,21 +47,25 @@ export class InMemoryNotificationRepository
         (r) => r.recipientId === recipientId && r.dedupKey === write.dedupKey
       );
       if (!existing) {
+        const id = randomUUID();
         this.rows.push({
           ...row,
-          id: randomUUID(),
+          id,
           recipientId,
           count: 1,
           readAt: null,
           createdAt: write.latestAt,
         });
+        recorded.push({ id, recipientId });
       } else if (collapse) {
         existing.count += 1;
         existing.actorId = write.actorId;
         if (write.latestAt > existing.latestAt)
           existing.latestAt = write.latestAt;
+        recorded.push({ id: existing.id, recipientId });
       }
     }
+    return recorded;
   }
 
   async deleteForEntity(entityId: string): Promise<void> {

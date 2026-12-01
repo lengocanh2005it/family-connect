@@ -29,6 +29,8 @@ model Profile {
   family_invites            FamilyInvite[]
   location_shares           LocationShare[]
   location_share_recipients LocationShareRecipient[]
+  conversation_members      ConversationMember[]
+  messages                  Message[]
   notifications_received    Notification[]           @relation("NotificationRecipient")
   notifications_caused      Notification[]           @relation("NotificationActor")
   @@map("profiles")
@@ -65,6 +67,7 @@ model Family {
   create_requests FamilyCreateRequest[]
   family_invites  FamilyInvite[]
   location_shares LocationShare[]
+  conversations   Conversation[]
   notifications   Notification[]
   @@map("families")
 }
@@ -91,9 +94,15 @@ model FamilyMember {
   status_text       String?
   status_emoji      String?
   status_expires_at DateTime?          @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6). A database trigger stamps it (database clock) on
+  /// every insert and update, also when the member's profile name changes;
+  /// the @default is never used. Millisecond precision so a cursor built from
+  /// a JS Date matches exactly.
+  updated_at        DateTime           @default(now()) @db.Timestamptz(3)
   family            Family             @relation(fields: [family_id], references: [id], onDelete: Cascade)
   profile           Profile            @relation(fields: [user_id], references: [id], onDelete: Cascade)
   @@id([family_id, user_id])
+  @@index([family_id, updated_at, user_id])
   @@map("family_members")
 }
 
@@ -180,6 +189,80 @@ model LocationSample {
 }
 
 // ---------------------------------------------------------------------------
+// Chat module (W1-B4, F16/F17/F18)
+// ---------------------------------------------------------------------------
+
+enum ConversationType {
+  GROUP
+  DIRECT
+}
+
+enum MessageType {
+  TEXT
+  PHOTO
+  LOCATION
+}
+
+model Conversation {
+  id              String               @id @default(uuid()) @db.Uuid
+  family_id       String               @db.Uuid
+  type            ConversationType
+  /// Equals family_id for the GROUP conversation, null for DIRECT. Its UNIQUE
+  /// constraint keeps one group chat per family (F16).
+  group_family_id String?              @unique @db.Uuid
+  /// "<smaller user id>:<larger user id>" for DIRECT, null for GROUP (F17).
+  direct_pair_key String?
+  created_at      DateTime             @default(now()) @db.Timestamptz(6)
+  family          Family               @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  members         ConversationMember[]
+  messages        Message[]
+  @@unique([family_id, direct_pair_key])
+  @@map("conversations")
+}
+
+/// Participants of a DIRECT conversation. Group chat access follows active
+/// family membership instead. left_at is set on leave/remove (W2-N5).
+model ConversationMember {
+  conversation_id String       @db.Uuid
+  user_id         String       @db.Uuid
+  joined_at       DateTime     @default(now()) @db.Timestamptz(6)
+  left_at         DateTime?    @db.Timestamptz(6)
+  conversation    Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  profile         Profile      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  @@id([conversation_id, user_id])
+  @@index([user_id])
+  @@map("conversation_members")
+}
+
+model Message {
+  id                String       @id @default(uuid()) @db.Uuid
+  conversation_id   String       @db.Uuid
+  /// Always the caller from the JWT, never from the request body.
+  sender_id         String       @db.Uuid
+  /// Client-generated idempotency key (T13).
+  client_message_id String       @db.Uuid
+  type              MessageType  @default(TEXT)
+  body              String?
+  /// Private storage path for PHOTO (F18).
+  attachment_path   String?
+  /// Coordinate/time snapshot for LOCATION (F18), never a live share.
+  location_snapshot Json?
+  /// Millisecond precision so a cursor built from a JS Date matches exactly.
+  /// Stamped by a database trigger (database clock) on insert.
+  created_at        DateTime     @default(now()) @db.Timestamptz(3)
+  deleted_at        DateTime?    @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6), stamped by a database trigger (database clock)
+  /// on every insert and update; the @default is never used.
+  updated_at        DateTime     @default(now()) @db.Timestamptz(3)
+  conversation      Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  sender            Profile      @relation(fields: [sender_id], references: [id], onDelete: Cascade)
+  @@unique([sender_id, client_message_id])
+  @@index([conversation_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([conversation_id, updated_at, id])
+  @@map("messages")
+}
+
+// ---------------------------------------------------------------------------
 // Notifications module (W2-B7, F19)
 // ---------------------------------------------------------------------------
 
@@ -219,11 +302,18 @@ model Notification {
   /// "<event_type>:<entity_id>". Unique per recipient. Cleared when a collapsed
   /// GROUP_MESSAGES row is read, so the next message opens a new row.
   dedup_key    String?
+  /// Sync cursor key (W3-B6). A database trigger stamps it (database clock) on
+  /// insert, on every update (a collapse bump, a read) and when the recipient's
+  /// membership status changes.
+  updated_at   DateTime               @default(now()) @db.Timestamptz(3)
+  /// Soft delete (entityDeleted), so sync can send a tombstone. Hidden everywhere else.
+  deleted_at   DateTime?              @db.Timestamptz(6)
   recipient    Profile                @relation("NotificationRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
   actor        Profile?               @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
   family       Family                 @relation(fields: [family_id], references: [id], onDelete: Cascade)
   @@unique([recipient_id, dedup_key])
   @@index([recipient_id, latest_at(sort: Desc), id(sort: Desc)])
+  @@index([recipient_id, updated_at, id])
   @@index([family_id])
   @@index([entity_id])
   @@index([parent_id])

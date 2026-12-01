@@ -19,10 +19,10 @@ A hint says "something changed, go and look". It carries ids and a time only. **
 The client does **not** subscribe to rooms. On connect the server puts the socket in:
 
 - one room per family where the profile has an **active** membership (`family:<familyId>`),
-- one room per conversation the profile is a member of (`conversation:<conversationId>`, wired when chat lands),
+- one room per conversation the profile may read (`conversation:<conversationId>`): the group chat of each of those families and the direct conversations it has not left,
 - its own profile room (`profile:<profileId>`).
 
-Rooms are fixed when the socket connects. A family joined later is picked up on the next connect. When a membership ends (leave or removal), the server takes that profile's open sockets out of the family room at once. The socket stays open but receives nothing more for that family; REST calls for that family then return `404`.
+Family rooms are fixed when the socket connects: a family joined later is picked up on the next connect. A conversation created or reopened while the socket is open (the group chat on first access, a direct conversation when it is opened) is joined at once by the sockets of its members that are in that family's room. When a membership ends (leave or removal), the server takes that profile's open sockets out of the family room and every conversation room of that family at once. The socket stays open but receives nothing more for that family; REST calls for that family then return `404`.
 
 ## Refusals and close codes
 
@@ -53,7 +53,7 @@ Every frame from the server is a JSON text frame. Apart from the single `{"event
 
 ### `message.created`
 
-Sent to the conversation room.
+Sent to the conversation room, including the sender's own sockets, once per new message (a retried send sends nothing).
 
 ```json
 { "event": "hint", "data": { "type": "message.created", "familyId": "0b8f3b4e-7a52-4b8e-9a51-2f3c4d5e6f70", "conversationId": "1c9a4c5f-8b63-4c9f-8b62-3a4d5e6f7a81", "messageId": "2dab5d60-9c74-4dab-9c73-4b5e6f7a8b92", "occurredAt": "2026-12-02T08:30:00.000Z" } }
@@ -83,7 +83,7 @@ Refetch: the family's moments feed (F11; endpoint defined by the moments contrac
 
 ### `notification.created`
 
-Sent to the recipient's profile room only.
+Sent to the recipient's profile room only, after the notification is committed: when a row is created, and again when a group chat row collapses another message into it.
 
 ```json
 { "event": "hint", "data": { "type": "notification.created", "notificationId": "50de8093-cfa7-40de-8fa6-7e8b9cadbec5", "occurredAt": "2026-12-02T08:30:00.000Z" } }

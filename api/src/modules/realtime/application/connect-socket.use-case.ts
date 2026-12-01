@@ -3,8 +3,6 @@ import { RealtimeHub, type HintSocket } from "./realtime-hub.js";
 import {
   ActiveFamilyMemberships,
   ConversationMemberships,
-  conversationRoom,
-  familyRoom,
 } from "./realtime-memberships.js";
 
 /** Puts a new socket in the rooms its profile may hear, then tells the client it is ready. */
@@ -18,15 +16,11 @@ export class ConnectSocketUseCase {
 
   async execute(socket: HintSocket, profileId: string, sessionId: string) {
     this.hub.register(socket, profileId, sessionId);
-    const [familyIds, conversationIds] = await Promise.all([
+    const [familyIds, conversations] = await Promise.all([
       this.families.listActiveFamilyIds(profileId),
-      this.conversations.listActiveConversationIds(profileId),
+      this.conversations.listActiveConversations(profileId),
     ]);
-    const rooms = [
-      ...familyIds.map(familyRoom),
-      ...conversationIds.map(conversationRoom),
-    ];
-    if (this.hub.join(socket, rooms)) {
+    if (this.hub.join(socket, familyIds, conversations)) {
       socket.send(JSON.stringify({ event: "ready" }));
     }
   }
