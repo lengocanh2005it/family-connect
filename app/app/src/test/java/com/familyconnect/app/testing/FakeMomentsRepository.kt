@@ -1,0 +1,61 @@
+package com.familyconnect.app.testing
+
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.CommentPage
+import com.familyconnect.app.dto.CommentResponse
+import com.familyconnect.app.dto.CreateMomentRequest
+import com.familyconnect.app.dto.MomentFeedPage
+import com.familyconnect.app.dto.MomentResponse
+import com.familyconnect.app.repository.momentsrepository.MomentsContext
+import com.familyconnect.app.repository.momentsrepository.MomentsRepository
+
+internal const val FAMILY = "family-1"
+internal val NOT_FOUND = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
+internal val OFFLINE = ApiResult.Failure(ApiError.Network)
+
+internal fun moment(id: String, authorId: String = "user-other", mediaIds: List<String> = listOf("media-$id")) =
+    MomentResponse(id, FAMILY, authorId, "caption $id", null, mediaIds, "2026-12-01T08:00:00Z", "2026-12-01T08:00:00Z", "2026-12-01T08:00:00Z")
+
+internal fun comment(id: String, authorId: String = ME, body: String = "comment $id", momentId: String = "m1") =
+    CommentResponse(id, momentId, authorId, body, "2026-12-01T09:00:00Z", "2026-12-01T09:00:00Z")
+
+/** Results are scripted per call; every call is recorded. */
+internal class FakeMomentsRepository : MomentsRepository {
+    var context: ApiResult<MomentsContext?> = ApiResult.Success(MomentsContext(FAMILY, ME, mapOf(ME to "Me", "user-other" to "Other")))
+    val feedPages = mutableMapOf<String?, ApiResult<MomentFeedPage>>(null to ApiResult.Success(MomentFeedPage(emptyList(), null)))
+    val feedCursors = mutableListOf<String?>()
+
+    /** Upload results in order; when empty, uploads succeed with `media-<n>`. */
+    val uploadResults = ArrayDeque<ApiResult<String>>()
+    val uploads = mutableListOf<ByteArray>()
+    var createResult: (CreateMomentRequest) -> ApiResult<MomentResponse> = { ApiResult.Success(com.familyconnect.app.testing.moment("new", ME, it.mediaIds)) }
+    val creates = mutableListOf<CreateMomentRequest>()
+
+    var momentResult: ApiResult<MomentResponse> = ApiResult.Success(com.familyconnect.app.testing.moment("m1"))
+    var deleteMomentResult: ApiResult<Unit> = ApiResult.Success(Unit)
+    val commentPages = mutableMapOf<String?, ApiResult<CommentPage>>(null to ApiResult.Success(CommentPage(emptyList(), null)))
+    var addCommentResult: (String, String) -> ApiResult<CommentResponse> = { requestId, body -> ApiResult.Success(comment("c-$requestId", body = body)) }
+    val addedRequestIds = mutableListOf<String>()
+    var editCommentResult: (String, String) -> ApiResult<CommentResponse> = { id, body -> ApiResult.Success(comment(id, body = body).copy(updatedAt = "2026-12-01T10:00:00Z")) }
+    var deleteCommentResult: ApiResult<Unit> = ApiResult.Success(Unit)
+    val deletedComments = mutableListOf<String>()
+    var photoResult: ApiResult<ByteArray> = ApiResult.Success(byteArrayOf(1))
+    val photoRequests = mutableListOf<String>()
+
+    override suspend fun context(familyId: String?) = context
+    override suspend fun feed(familyId: String, cursor: String?) = feedPages.getValue(cursor).also { feedCursors += cursor }
+    override suspend fun uploadPhoto(familyId: String, jpeg: ByteArray): ApiResult<String> {
+        uploads += jpeg
+        return uploadResults.removeFirstOrNull() ?: ApiResult.Success("media-${uploads.size}")
+    }
+    override suspend fun create(familyId: String, request: CreateMomentRequest) = createResult(request).also { creates += request }
+    override suspend fun moment(momentId: String) = momentResult
+    override suspend fun deleteMoment(momentId: String) = deleteMomentResult
+    override suspend fun comments(momentId: String, cursor: String?) = commentPages.getValue(cursor)
+    override suspend fun addComment(momentId: String, requestId: String, body: String) =
+        addCommentResult(requestId, body).also { addedRequestIds += requestId }
+    override suspend fun editComment(momentId: String, commentId: String, body: String) = editCommentResult(commentId, body)
+    override suspend fun deleteComment(momentId: String, commentId: String) = deleteCommentResult.also { deletedComments += commentId }
+    override suspend fun photo(mediaId: String) = photoResult.also { photoRequests += mediaId }
+}
