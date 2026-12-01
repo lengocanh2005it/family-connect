@@ -54,7 +54,10 @@ class FakeChat extends ChatRepository {
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {
-    return Promise.resolve(this.conversations.find((c) => c.id === id) ?? null);
+    // Like PostgreSQL's uuid type: lookup ignores case, the row is canonical.
+    return Promise.resolve(
+      this.conversations.find((c) => c.id === id.toLowerCase()) ?? null
+    );
   }
 
   insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
@@ -149,6 +152,18 @@ describe("SendMessageUseCase", () => {
     const first = await send(useCase, group.id);
     const retry = await send(useCase, group.id);
 
+    expect(retry).toEqual(first);
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  it("accepts an upper-case conversation id and its retries (T13)", async () => {
+    const { getGroup, send: useCase, chat } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    const first = await send(useCase, group.id.toUpperCase());
+    const retry = await send(useCase, group.id);
+
+    expect(first.conversationId).toBe(group.id);
     expect(retry).toEqual(first);
     expect(chat.messages).toHaveLength(1);
   });
