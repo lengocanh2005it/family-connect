@@ -2,7 +2,12 @@ package com.familyconnect.app.ui.home.share
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
+import com.familyconnect.app.repository.sharesessionrepository.ActiveShare
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.testing.FakeShareSessionRepository
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -41,6 +46,8 @@ class ShareLocationViewModelTest {
     private val now: Instant = Instant.parse("2026-11-28T10:00:00Z")
     private val clock: Clock = Clock.fixed(now, ZoneOffset.UTC)
 
+    private val sessions = FakeShareSessionRepository()
+
     private val members = listOf(
         ShareMember("a", "Mom"),
         ShareMember("b", "Dad"),
@@ -49,10 +56,10 @@ class ShareLocationViewModelTest {
 
     private class FakeRepository(var result: () -> List<ShareMember>) : ConnectedMembersRepository {
         var calls = 0
-        override suspend fun connectedMembers(): List<ShareMember> {
+        override suspend fun connectedFamily(): ConnectedFamily {
             calls++
             delay(10)
-            return result()
+            return ConnectedFamily(FAMILY_ID, result())
         }
     }
 
@@ -63,7 +70,7 @@ class ShareLocationViewModelTest {
         savedState: SavedStateHandle = SavedStateHandle(),
         clock: Clock = this@ShareLocationViewModelTest.clock,
     ): ShareLocationViewModel {
-        val vm = ShareLocationViewModel(savedState, repository, clock)
+        val vm = ShareLocationViewModel(savedState, repository, clock, sessions)
         advanceUntilIdle()
         return vm
     }
@@ -73,7 +80,7 @@ class ShareLocationViewModelTest {
 
     @Test fun startsLoadingThenEveryoneSelectedWithDefaultDuration() = runTest(dispatcher) {
         val repository = repo()
-        val vm = ShareLocationViewModel(SavedStateHandle(), repository, clock)
+        val vm = ShareLocationViewModel(SavedStateHandle(), repository, clock, sessions)
         vm.state.test {
             assertEquals(ShareLocationUiState.Loading, awaitItem())
             advanceUntilIdle()
@@ -120,7 +127,7 @@ class ShareLocationViewModelTest {
     }
 
     @Test fun editsBeforeLoadingFinishesAreIgnored() = runTest(dispatcher) {
-        val vm = ShareLocationViewModel(SavedStateHandle(), repo(), clock)
+        val vm = ShareLocationViewModel(SavedStateHandle(), repo(), clock, sessions)
         vm.toggleMember("a")
         vm.selectDuration(ShareDuration.H1)
         vm.selectExactTime()
@@ -290,5 +297,86 @@ class ShareLocationViewModelTest {
 
         val restored = loadedVm(repo(members.filter { it.id != "c" }), savedState)
         assertEquals(setOf("a"), restored.editing.selectedIds)
+    }
+
+    @Test fun startTakesOneFixCreatesTheShareAndPublishesTheFix() = runTest(dispatcher) {
+        val vm = loadedVm()
+        vm.state.test {
+            assertTrue(awaitItem() is ShareLocationUiState.Editing)
+            vm.start()
+            assertTrue((awaitItem() as ShareLocationUiState.Editing).starting)
+            assertEquals(ShareLocationUiState.Started, awaitItem())
+        }
+        val command = sessions.startCalls.single()
+        assertEquals(FAMILY_ID, command.familyId)
+        assertEquals(now.plusSeconds(30 * 60), command.expiresAt)
+        assertNull(command.recipients)
+        assertEquals(listOf(sessions.fix), sessions.published)
+    }
+
+    @Test fun retryAfterNetworkFailureResendsTheSameCommand() = runTest(dispatcher) {
+        sessions.startResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.start()
+        advanceUntilIdle()
+        assertNotNull(vm.editing.startError)
+        assertFalse(vm.editing.starting)
+
+        sessions.startResult = { ApiResult.Success(ActiveShare("share-1", it.expiresAt)) }
+        vm.start()
+        advanceUntilIdle()
+        assertEquals(ShareLocationUiState.Started, vm.state.value)
+        assertEquals(sessions.startCalls[0], sessions.startCalls[1])
+    }
+
+    @Test fun pendingCommandSurvivesRecreation() = runTest(dispatcher) {
+        sessions.startResult = { ApiResult.Failure(ApiError.Network) }
+        val savedState = SavedStateHandle()
+        loadedVm(savedState = savedState).start()
+        advanceUntilIdle()
+
+        loadedVm(savedState = savedState).start()
+        advanceUntilIdle()
+        assertEquals(sessions.startCalls[0], sessions.startCalls[1])
+    }
+
+    @Test fun editOrConflictAfterFailureStartsANewCommand() = runTest(dispatcher) {
+        sessions.startResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.start()
+        advanceUntilIdle()
+        vm.selectDuration(ShareDuration.H1)
+        vm.start()
+        advanceUntilIdle()
+        assertTrue(sessions.startCalls[0].commandId != sessions.startCalls[1].commandId)
+
+        sessions.startResult = { ApiResult.Failure(ApiError.Unexpected(409, "COMMAND_ID_CONFLICT")) }
+        vm.start()
+        advanceUntilIdle()
+        vm.start()
+        advanceUntilIdle()
+        assertTrue(sessions.startCalls[2].commandId != sessions.startCalls[3].commandId)
+    }
+
+    @Test fun failedFixCreatesNoShare() = runTest(dispatcher) {
+        sessions.fixResult = { throw SecurityException("denied") }
+        val vm = loadedVm()
+        vm.start()
+        advanceUntilIdle()
+        assertNotNull(vm.editing.startError)
+        assertTrue(sessions.startCalls.isEmpty())
+    }
+
+    @Test fun someRecipientsAreNotSentYet() = runTest(dispatcher) {
+        val vm = loadedVm()
+        vm.toggleMember("b")
+        vm.start()
+        advanceUntilIdle()
+        assertNotNull(vm.editing.startError)
+        assertTrue(sessions.startCalls.isEmpty())
+    }
+
+    private companion object {
+        const val FAMILY_ID = "family-1"
     }
 }

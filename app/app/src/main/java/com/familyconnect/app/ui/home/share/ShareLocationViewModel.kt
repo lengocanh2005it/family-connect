@@ -3,7 +3,11 @@ package com.familyconnect.app.ui.home.share
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.repository.sharesessionrepository.ShareSessionRepository
+import com.familyconnect.app.repository.sharesessionrepository.StartShareCommand
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.Instant
@@ -11,6 +15,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -24,10 +29,12 @@ internal class ShareLocationViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: ConnectedMembersRepository,
     @DeviceZoneClock private val clock: Clock,
+    private val sessions: ShareSessionRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ShareLocationUiState>(ShareLocationUiState.Loading)
     val state: StateFlow<ShareLocationUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
+    private var familyId: String? = null
 
     init {
         load()
@@ -72,6 +79,80 @@ internal class ShareLocationViewModel @Inject constructor(
         )
     }
 
+    /**
+     * F06: take one fix, create the share, send the fix. A retry after a failure resends the saved
+     * command (same `commandId`, expiry and recipients) so a lost response never creates a second share.
+     * Any edit drops the saved command; the next tap is a new share.
+     */
+    fun start() {
+        val current = _state.value as? ShareLocationUiState.Editing ?: return
+        if (current.starting) return
+        val command = pendingCommand() ?: newCommand() ?: return
+        _state.value = current.copy(starting = true, startError = null)
+        viewModelScope.launch {
+            val fix = try {
+                sessions.currentFix()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                return@launch failStart("Couldn't get your location. Check that location is on and try again.")
+            }
+            when (val result = sessions.start(command)) {
+                is ApiResult.Success -> {
+                    clearPending()
+                    sessions.publish(fix)
+                    _state.value = ShareLocationUiState.Started
+                }
+                is ApiResult.Failure -> failStart(startFailure(result.error))
+            }
+        }
+    }
+
+    private fun newCommand(): StartShareCommand? {
+        val family = familyId ?: return null
+        val request = confirm() ?: return null
+        // TODO(#23): send request.recipientIds once the recipient picker PR lands.
+        if (!request.everyone) {
+            edit { it.copy(startError = "Sharing with only some people is coming next. Choose Everyone for now.") }
+            return null
+        }
+        val command = StartShareCommand(family, request.expiresAt, UUID.randomUUID().toString())
+        savedState[KEY_PENDING_COMMAND] = command.commandId
+        savedState[KEY_PENDING_FAMILY] = command.familyId
+        savedState[KEY_PENDING_EXPIRY] = command.expiresAt.toString()
+        return command
+    }
+
+    private fun pendingCommand(): StartShareCommand? {
+        val commandId = savedState.get<String>(KEY_PENDING_COMMAND) ?: return null
+        val family = savedState.get<String>(KEY_PENDING_FAMILY) ?: return null
+        val expiry = savedState.get<String>(KEY_PENDING_EXPIRY)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+        return StartShareCommand(family, expiry, commandId)
+    }
+
+    private fun clearPending() {
+        savedState.remove<String>(KEY_PENDING_COMMAND)
+        savedState.remove<String>(KEY_PENDING_FAMILY)
+        savedState.remove<String>(KEY_PENDING_EXPIRY)
+    }
+
+    private fun startFailure(error: ApiError): String {
+        val status = (error as? ApiError.Unexpected)?.status
+        // Only a network error or a server error can succeed when retried with the same command.
+        if (error !is ApiError.Network && (status == null || status < 500)) clearPending()
+        return when {
+            error is ApiError.Network -> "Couldn't reach the server. Tap Share again to retry."
+            error is ApiError.Validation -> "That end time has passed. Pick a new one."
+            status == 404 -> "You are no longer in this family."
+            else -> "Couldn't start sharing. Please try again."
+        }
+    }
+
+    private fun failStart(message: String) {
+        val current = _state.value as? ShareLocationUiState.Editing ?: return
+        _state.value = current.copy(starting = false, startError = message)
+    }
+
     private fun expiresAt(expiry: ShareExpiry): Instant = when (expiry) {
         is ShareExpiry.After -> clock.instant().plus(expiry.duration.minutes, ChronoUnit.MINUTES)
         is ShareExpiry.At -> expiry.dateTime.atZone(clock.zone).toInstant()
@@ -93,7 +174,9 @@ internal class ShareLocationViewModel @Inject constructor(
         _state.value = ShareLocationUiState.Loading
         loadJob = viewModelScope.launch {
             try {
-                val members = repository.connectedMembers()
+                val family = repository.connectedFamily()
+                familyId = family.familyId
+                val members = family.members
                 val ids = members.map { it.id }.toSet()
                 val restored = savedState.get<ArrayList<String>>(KEY_SELECTED)
                 save(
@@ -125,7 +208,9 @@ internal class ShareLocationViewModel @Inject constructor(
 
     private fun edit(transform: (ShareLocationUiState.Editing) -> ShareLocationUiState.Editing) {
         val current = _state.value as? ShareLocationUiState.Editing ?: return
-        save(transform(current))
+        if (current.starting) return
+        clearPending()
+        save(transform(current.copy(startError = null)))
     }
 
     private fun save(state: ShareLocationUiState.Editing) {
@@ -144,6 +229,9 @@ internal class ShareLocationViewModel @Inject constructor(
         const val KEY_SELECTED = "share_selected"
         const val KEY_DURATION = "share_duration"
         const val KEY_EXACT = "share_exact"
+        const val KEY_PENDING_COMMAND = "share_pending_command"
+        const val KEY_PENDING_FAMILY = "share_pending_family"
+        const val KEY_PENDING_EXPIRY = "share_pending_expiry"
         const val MIN_LEAD_MINUTES = 1L
     }
 }

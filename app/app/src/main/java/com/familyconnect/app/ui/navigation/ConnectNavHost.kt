@@ -35,6 +35,7 @@ import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationScreen
 import com.familyconnect.app.ui.home.share.ShareLocationViewModel
+import com.familyconnect.app.ui.home.share.SharingStatusViewModel
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.model.Conversation
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
@@ -105,8 +106,8 @@ internal fun ConnectNavHost() {
             ShareLocationScreen(
                 vm = vm,
                 onBack = ::back,
-                onStart = {
-                    toast.show("Location sharing is coming soon.")
+                onStarted = {
+                    toast.show("You are sharing your location.")
                     back()
                 },
             )
@@ -151,6 +152,8 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
     val vm: HomeViewModel = hiltViewModel(entry)
     val familyVm: FamilyMapViewModel = hiltViewModel(entry)
     val routeVm: MemberRouteViewModel = hiltViewModel(entry)
+    val sharingVm: SharingStatusViewModel = hiltViewModel(entry)
+    val sharing by sharingVm.state.collectAsStateWithLifecycle()
     val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
@@ -162,5 +165,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onFeed = { nav.navigate("feed") },
         onCamera = { nav.navigate("capture") },
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
+        sharing = sharing,
+        onStopSharing = sharingVm::stopSharing,
     )
 }

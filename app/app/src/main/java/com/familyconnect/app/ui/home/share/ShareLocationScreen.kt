@@ -73,9 +73,10 @@ import kotlinx.coroutines.isActive
 internal fun ShareLocationScreen(
     vm: ShareLocationViewModel,
     onBack: () -> Unit,
-    onStart: (ShareRequest) -> Unit,
+    onStarted: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state) { if (state == ShareLocationUiState.Started) onStarted() }
     ShareLocationContent(
         state = state,
         onBack = onBack,
@@ -86,7 +87,7 @@ internal fun ShareLocationScreen(
         onToggleMember = vm::toggleMember,
         onToggleEveryone = vm::toggleEveryone,
         onRetry = vm::retry,
-        onStart = { vm.confirm()?.let(onStart) },
+        onStart = vm::start,
     )
 }
 
@@ -118,7 +119,7 @@ internal fun ShareLocationContent(
                 .padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular),
         ) {
             when (state) {
-                ShareLocationUiState.Loading -> LoadingBody()
+                ShareLocationUiState.Loading, ShareLocationUiState.Started -> LoadingBody()
                 is ShareLocationUiState.Error -> ErrorBody(state.message, onRetry)
                 is ShareLocationUiState.Editing -> {
                     SectionLabel("Stop sharing")
@@ -133,7 +134,15 @@ internal fun ShareLocationContent(
                 }
             }
         }
-        StartBar(label = startLabel(editing), enabled = editing?.canStart == true, onStart = onStart)
+        editing?.startError?.let { error ->
+            Text(
+                error,
+                modifier = Modifier.padding(horizontal = AppSpacing.regular),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        StartBar(label = startLabel(editing), enabled = editing?.canStart == true, loading = editing?.starting == true, onStart = onStart)
     }
 }
 
@@ -449,7 +458,7 @@ private fun ErrorBody(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun StartBar(label: String, enabled: Boolean, onStart: () -> Unit) {
+private fun StartBar(label: String, enabled: Boolean, loading: Boolean, onStart: () -> Unit) {
     AppButton(
         text = label,
         onClick = onStart,
@@ -458,6 +467,7 @@ private fun StartBar(label: String, enabled: Boolean, onStart: () -> Unit) {
             .padding(start = AppSpacing.regular, end = AppSpacing.regular, top = AppSpacing.small, bottom = AppSpacing.medium),
         size = AppButtonSize.Large,
         enabled = enabled,
+        isLoading = loading,
     )
 }
 

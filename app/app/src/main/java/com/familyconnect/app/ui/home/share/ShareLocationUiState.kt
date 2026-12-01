@@ -33,9 +33,14 @@ internal sealed interface ShareLocationUiState {
         val selectedIds: Set<String>,
         val expiry: ShareExpiry,
         val expiryError: String? = null,
+        val starting: Boolean = false,
+        val startError: String? = null,
     ) : ShareLocationUiState {
         val everyone: Boolean get() = members.isNotEmpty() && members.all { it.id in selectedIds }
-        val canStart: Boolean get() = selectedIds.isNotEmpty() && expiryError == null
+        val canStart: Boolean get() = selectedIds.isNotEmpty() && expiryError == null && !starting
     }
+
+    /** The share was created and the first fix sent; the screen closes. */
+    data object Started : ShareLocationUiState
     data class Error(val message: String) : ShareLocationUiState
 }
