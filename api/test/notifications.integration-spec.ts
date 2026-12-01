@@ -126,6 +126,31 @@ describe("NotificationPort with PostgreSQL", () => {
     ]);
   });
 
+  it("keeps the actor of the latest group message when events arrive out of order", async () => {
+    const conversation = crypto.randomUUID();
+    const groupMessage = (actorId: string, second: number) =>
+      port.notify({
+        type: "GROUP_MESSAGES",
+        familyId: ids.family,
+        actorId,
+        entityId: conversation,
+        occurredAt: new Date(`2026-12-01T08:00:0${second}Z`),
+        recipientIds: [ids.anh],
+      });
+    await groupMessage(ids.bao, 1);
+    await groupMessage(ids.tuan, 5);
+    // An older event from Bảo that arrives last must not take over the row.
+    await groupMessage(ids.bao, 3);
+
+    expect(await rows({ recipient_id: ids.anh })).toEqual([
+      expect.objectContaining({
+        count: 3,
+        actor_id: ids.tuan,
+        latest_at: new Date("2026-12-01T08:00:05Z"),
+      }),
+    ]);
+  });
+
   it("starts a new group row once the open one is closed", async () => {
     const conversation = crypto.randomUUID();
     const message = {
