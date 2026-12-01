@@ -11,6 +11,7 @@ import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.PhotoLoader
 import com.familyconnect.app.ui.moments.ReactionSender
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,10 +33,15 @@ internal sealed interface FeedUiState {
         val refreshing: Boolean = false,
         val loadingMore: Boolean = false,
         val moreFailed: Boolean = false,
+        /** When the server last answered for the shown moments, for the offline banner's age. */
+        val savedAt: Instant? = null,
     ) : FeedUiState
 }
 
-/** The family Moments feed (F11): newest first, cursor paged, pull to refresh. */
+/**
+ * The family Moments feed (F11): newest first, cursor paged, pull to refresh. The cached pages are
+ * shown first, then the newest page replaces them; offline the cached pages stay (#38).
+ */
 @HiltViewModel
 internal class FeedViewModel @Inject constructor(private val repository: MomentsRepository) : ViewModel() {
     private val _state = MutableStateFlow<FeedUiState>(FeedUiState.Loading)
@@ -67,9 +73,16 @@ internal class FeedViewModel @Inject constructor(private val repository: Moments
                 is ApiResult.Failure -> return@launch run { _state.value = FeedUiState.Failed(result.error) }
                 is ApiResult.Success -> result.value ?: return@launch run { _state.value = FeedUiState.NoFamily }
             }
-            _state.value = when (val page = repository.feed(context.familyId, null)) {
-                is ApiResult.Failure -> FeedUiState.Failed(page.error)
-                is ApiResult.Success -> FeedUiState.Ready(context, page.value.items, page.value.nextCursor)
+            val saved = repository.cachedFeed(context.familyId)
+            if (saved != null) {
+                _state.value = FeedUiState.Ready(context, saved.page.items, saved.page.nextCursor, refreshing = true, savedAt = saved.savedAt)
+            }
+            val page = repository.feed(context.familyId, null)
+            _state.value = when {
+                page is ApiResult.Success -> FeedUiState.Ready(context, page.value.items, page.value.nextCursor, savedAt = Instant.now())
+                // A 404 already emptied the cache: the family is gone, so nothing cached is shown.
+                page is ApiResult.Failure && (saved == null || page.error.isNotFound) -> FeedUiState.Failed(page.error)
+                else -> (_state.value as? FeedUiState.Ready)?.copy(refreshing = false) ?: _state.value
             }
         }
     }
@@ -82,7 +95,9 @@ internal class FeedViewModel @Inject constructor(private val repository: Moments
         viewModelScope.launch {
             when (val page = repository.feed(ready.context.familyId, null)) {
                 is ApiResult.Success -> _state.update {
-                    (it as? FeedUiState.Ready)?.copy(moments = page.value.items, nextCursor = page.value.nextCursor, refreshing = false, moreFailed = false) ?: it
+                    (it as? FeedUiState.Ready)?.copy(
+                        moments = page.value.items, nextCursor = page.value.nextCursor, refreshing = false, moreFailed = false, savedAt = Instant.now(),
+                    ) ?: it
                 }
                 is ApiResult.Failure -> {
                     _state.update { (it as? FeedUiState.Ready)?.copy(refreshing = false) ?: it }
@@ -122,3 +137,5 @@ internal class FeedViewModel @Inject constructor(private val repository: Moments
     /** Adds, changes or (same type again) removes my reaction on one moment, optimistically. */
     fun react(momentId: String, type: ReactionType) = reactions.toggle(momentId, type)
 }
+
+private val ApiError.isNotFound get() = this is ApiError.Unexpected && status == 404

@@ -8,7 +8,9 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CreateMomentRequest
 import com.familyconnect.app.dto.MomentPlaceDto
+import com.familyconnect.app.repository.momentsrepository.MomentsOutbox
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
+import com.familyconnect.app.repository.momentsrepository.QueuedPhoto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
@@ -28,6 +30,9 @@ internal sealed interface PostStatus {
     data object Posting : PostStatus
     data class Failed(val message: String) : PostStatus
     data object Posted : PostStatus
+
+    /** Offline: saved in the outbox, posted with the same requestId once online (#41). */
+    data object Queued : PostStatus
 }
 
 internal data class CaptureUiState(
@@ -38,7 +43,7 @@ internal data class CaptureUiState(
     val status: PostStatus = PostStatus.Editing,
     val notice: String? = null,
 ) {
-    val canPost get() = photos.isNotEmpty() && status != PostStatus.Posting && status != PostStatus.Posted &&
+    val canPost get() = photos.isNotEmpty() && (status == PostStatus.Editing || status is PostStatus.Failed) &&
         caption.trim().length <= MAX_CAPTION && placeLabel.trim().length <= MAX_PLACE
 
     companion object {
@@ -58,6 +63,7 @@ internal class CaptureViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: MomentsRepository,
     private val drafts: Drafts,
+    private val outbox: MomentsOutbox,
 ) : ViewModel() {
     private val _state = MutableStateFlow(CaptureUiState())
     val state = _state.asStateFlow()
@@ -115,27 +121,38 @@ internal class CaptureViewModel @Inject constructor(
             }.also { savedState[FAMILY_ID] = it }
             for (photo in _state.value.photos.filter { it.mediaId == null }) {
                 when (val upload = repository.uploadPhoto(familyId, photo.jpeg)) {
-                    is ApiResult.Failure -> return@launch fail(upload.error)
+                    is ApiResult.Failure -> return@launch if (upload.error == ApiError.Network) queue(familyId) else fail(upload.error)
                     is ApiResult.Success -> _state.update { current ->
                         current.copy(photos = current.photos.map { if (it.key == photo.key) DraftPhoto(it.key, it.jpeg, upload.value) else it })
                     }
                 }
             }
-            val draft = _state.value
-            val request = CreateMomentRequest(
-                requestId = requestId(),
-                mediaIds = draft.photos.mapNotNull { it.mediaId },
-                caption = draft.caption.trim().ifEmpty { null },
-                place = draft.placeLabel.trim().ifEmpty { null }?.let { MomentPlaceDto(it, null, null) },
-            )
-            when (val created = repository.create(familyId, request)) {
-                is ApiResult.Failure -> fail(created.error)
-                is ApiResult.Success -> {
-                    _state.update { it.copy(status = PostStatus.Posted, caption = "") }
-                    drafts.save(Drafts.MOMENT, "")
-                }
+            when (val created = repository.create(familyId, request())) {
+                is ApiResult.Failure -> if (created.error == ApiError.Network) queue(familyId) else fail(created.error)
+                is ApiResult.Success -> done(PostStatus.Posted)
             }
         }
+    }
+
+    private fun request(): CreateMomentRequest {
+        val draft = _state.value
+        return CreateMomentRequest(
+            requestId = requestId(),
+            mediaIds = draft.photos.mapNotNull { it.mediaId },
+            caption = draft.caption.trim().ifEmpty { null },
+            place = draft.placeLabel.trim().ifEmpty { null }?.let { MomentPlaceDto(it, null, null) },
+        )
+    }
+
+    /** Offline: the outbox keeps the photos not uploaded yet and posts with the same requestId later. */
+    private suspend fun queue(familyId: String) {
+        outbox.post(familyId, request(), _state.value.photos.map { QueuedPhoto(it.mediaId, it.jpeg) })
+        done(PostStatus.Queued)
+    }
+
+    private suspend fun done(status: PostStatus) {
+        _state.update { it.copy(status = status, caption = "") }
+        drafts.save(Drafts.MOMENT, "")
     }
 
     private fun fail(error: ApiError?, message: String = error.postMessage()) =

@@ -126,4 +126,10 @@ object SyncStreams {
     fun messages(conversationId: String) = "messages:$conversationId"
     fun members(familyId: String) = "members:$familyId"
     fun conversations(familyId: String) = "conversations:$familyId"
+
+    /** The cached feed pages of a family; the cursor is the next (older) page's. */
+    fun moments(familyId: String) = "moments:$familyId"
+
+    /** The cached comment pages of a moment; the cursor is the next (newer) page's. */
+    fun comments(momentId: String) = "comments:$momentId"
 }

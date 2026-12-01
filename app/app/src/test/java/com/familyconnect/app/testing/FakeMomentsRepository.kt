@@ -11,6 +11,8 @@ import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.repository.FamilyContext
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
+import com.familyconnect.app.repository.momentsrepository.SavedFeed
+import com.familyconnect.app.repository.momentsrepository.SavedMoment
 
 internal const val FAMILY = "family-1"
 internal val NOT_FOUND = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
@@ -49,7 +51,13 @@ internal class FakeMomentsRepository : MomentsRepository {
     var photoResult: ApiResult<ByteArray> = ApiResult.Success(byteArrayOf(1))
     val photoRequests = mutableListOf<String>()
 
+    /** The offline cache: null until a test fills it. A comment the server adds is cached here, as the real repository does. */
+    var savedFeed: SavedFeed? = null
+    var savedMoment: SavedMoment? = null
+
     override suspend fun context(familyId: String?) = context
+    override suspend fun cachedFeed(familyId: String) = savedFeed
+    override suspend fun cachedMoment(momentId: String) = savedMoment
     override suspend fun feed(familyId: String, cursor: String?) = feedPages.getValue(cursor).also { feedCursors += cursor }
     override suspend fun uploadPhoto(familyId: String, jpeg: ByteArray): ApiResult<String> {
         uploads += jpeg
@@ -60,7 +68,13 @@ internal class FakeMomentsRepository : MomentsRepository {
     override suspend fun deleteMoment(momentId: String) = deleteMomentResult
     override suspend fun comments(momentId: String, cursor: String?) = commentPages.getValue(cursor)
     override suspend fun addComment(momentId: String, requestId: String, body: String) =
-        addCommentResult(requestId, body).also { addedRequestIds += requestId }
+        addCommentResult(requestId, body).also { result ->
+            addedRequestIds += requestId
+            if (result is ApiResult.Success) {
+                val saved = savedMoment ?: SavedMoment(com.familyconnect.app.testing.moment(momentId), CommentPage(emptyList(), null), null)
+                savedMoment = saved.copy(comments = saved.comments.copy(items = saved.comments.items + result.value))
+            }
+        }
     override suspend fun editComment(momentId: String, commentId: String, body: String) = editCommentResult(commentId, body)
     override suspend fun deleteComment(momentId: String, commentId: String) = deleteCommentResult.also { deletedComments += commentId }
     override suspend fun setReaction(momentId: String, type: ReactionType) =

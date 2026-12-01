@@ -51,7 +51,7 @@ class MigrationTest {
         try {
             assertEquals("cursor-1", room.cacheDao().sync(SyncStreams.messages("c1"))?.cursor)
             assertEquals(emptyList<Any>(), room.outboxDao().due())
-            assertEquals(3, room.openHelper.readableDatabase.version)
+            assertEquals(CURRENT, room.openHelper.readableDatabase.version)
         } finally {
             room.close()
         }
@@ -66,7 +66,22 @@ class MigrationTest {
         try {
             assertEquals("cursor-2", room.cacheDao().sync(SyncStreams.messages("c1"))?.cursor)
             assertEquals(null, room.draftDao().text("message:c1"))
-            assertEquals(3, room.openHelper.readableDatabase.version)
+            assertEquals(CURRENT, room.openHelper.readableDatabase.version)
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test fun version3OpensAsTheCurrentVersionWithItsDraftsAndNoCachedMoments() = runBlocking {
+        createFromSchema(DB, 3).use { db ->
+            db.execSQL("INSERT INTO drafts (`key`, text, updatedAtMillis) VALUES ('moment', 'Picnic', 1)")
+        }
+
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, DB).build()
+        try {
+            assertEquals("Picnic", room.draftDao().text("moment"))
+            assertEquals(emptyList<Any>(), room.cacheDao().feed("f1"))
+            assertEquals(CURRENT, room.openHelper.readableDatabase.version)
         } finally {
             room.close()
         }
@@ -74,5 +89,6 @@ class MigrationTest {
 
     private companion object {
         const val DB = "migration-test.db"
+        const val CURRENT = 4
     }
 }

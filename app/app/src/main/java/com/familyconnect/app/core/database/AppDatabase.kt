@@ -14,10 +14,10 @@ import com.familyconnect.app.core.outbox.OutboxEntity
  * shipped one. Tables hold family data only for the signed-in user and are purged on sign-out.
  */
 @Database(
-    version = 3,
+    version = 4,
     exportSchema = true,
-    // 2: sync_outbox (W3-H1). 3: drafts (W3-H2).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // 2: sync_outbox (W3-H1). 3: drafts (W3-H2). 4: cached_moments, cached_moment_comments.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
     entities = [
         CachedProfileEntity::class,
         CachedFamilyEntity::class,
@@ -28,6 +28,8 @@ import com.familyconnect.app.core.outbox.OutboxEntity
         SyncMetadataEntity::class,
         OutboxEntity::class,
         DraftEntity::class,
+        CachedMomentEntity::class,
+        CachedCommentEntity::class,
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

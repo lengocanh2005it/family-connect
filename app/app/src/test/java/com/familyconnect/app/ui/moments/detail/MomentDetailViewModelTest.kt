@@ -8,7 +8,12 @@ import com.familyconnect.app.dto.ReactionCounts
 import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
 import kotlinx.coroutines.CompletableDeferred
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.repository.momentsrepository.SavedMoment
 import com.familyconnect.app.testing.FakeMomentsRepository
+import com.familyconnect.app.testing.TestMomentsOutbox
+import java.io.File
+import java.time.Instant
 import com.familyconnect.app.testing.ME
 import com.familyconnect.app.testing.NOT_FOUND
 import com.familyconnect.app.testing.OFFLINE
@@ -37,7 +42,8 @@ class MomentDetailViewModelTest {
         override fun finished(description: Description) { Dispatchers.resetMain() }
     }
     private val repository = FakeMomentsRepository()
-    private fun vm() = MomentDetailViewModel(SavedStateHandle(mapOf(MomentDetailViewModel.MOMENT_ID to "m1")), repository)
+    private val outbox = TestMomentsOutbox(repository, File("unused"), dispatcher)
+    private fun vm() = MomentDetailViewModel(SavedStateHandle(mapOf(MomentDetailViewModel.MOMENT_ID to "m1")), repository, outbox.moments)
     private fun ready(vm: MomentDetailViewModel) = vm.state.value as MomentDetailUiState.Ready
     private fun bodies(vm: MomentDetailViewModel) = ready(vm).comments.map { it.comment.body }
 
@@ -72,24 +78,33 @@ class MomentDetailViewModelTest {
         assertEquals(null, ready(vm).nextCursor)
     }
 
-    @Test fun addShowsPendingCommentThenTheServerOne() = runTest(dispatcher) {
+    @Test fun aCommentWrittenOfflineWaitsInTheOutboxThenIsSentOnce() = runTest(dispatcher) {
         val vm = vm()
         advanceUntilIdle()
+        outbox.online = false
         vm.updateDraft("  Lovely!  ")
         vm.send()
-        assertEquals(CommentStatus.Pending, ready(vm).comments.single().status)
-        assertEquals("", vm.draft.value)
         advanceUntilIdle()
+        assertEquals("", vm.draft.value)
+        val waiting = ready(vm).comments.single()
+        assertEquals(CommentStatus.Pending, waiting.status)
+        assertEquals("Lovely!", waiting.comment.body)
+        assertTrue(repository.addedRequestIds.isEmpty())
+
+        outbox.reconnect()
+        advanceUntilIdle()
+
         val row = ready(vm).comments.single()
         assertEquals(CommentStatus.Sent, row.status)
         assertEquals("Lovely!", row.comment.body)
         assertEquals(ME, row.comment.authorId)
+        assertEquals(listOf(waiting.requestId), repository.addedRequestIds)
     }
 
-    @Test fun aFailedCommentRetriesWithTheSameRequestId() = runTest(dispatcher) {
+    @Test fun aRefusedCommentRetriesWithTheSameRequestId() = runTest(dispatcher) {
         val vm = vm()
         advanceUntilIdle()
-        repository.addCommentResult = { _, _ -> OFFLINE }
+        repository.addCommentResult = { _, _ -> ApiResult.Failure(ApiError.Unexpected(400, "VALIDATION_FAILED")) }
         vm.updateDraft("Hi")
         vm.send()
         advanceUntilIdle()
@@ -101,6 +116,56 @@ class MomentDetailViewModelTest {
         assertEquals(CommentStatus.Sent, ready(vm).comments.single().status)
         assertEquals(1, repository.addedRequestIds.distinct().size)
         assertEquals(2, repository.addedRequestIds.size)
+    }
+
+    @Test fun discardingAFailedCommentRemovesIt() = runTest(dispatcher) {
+        repository.addCommentResult = { _, _ -> ApiResult.Failure(ApiError.Unexpected(400, "VALIDATION_FAILED")) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.updateDraft("Hi")
+        vm.send()
+        advanceUntilIdle()
+        vm.discard(ready(vm).comments.single().requestId!!)
+        advanceUntilIdle()
+        assertTrue(ready(vm).comments.isEmpty())
+    }
+
+    // Offline cache (#38)
+
+    private val savedAt = Instant.parse("2020-01-01T08:00:00Z")
+    private fun cache(vararg comments: String) {
+        repository.savedMoment = SavedMoment(moment("m1"), CommentPage(comments.map { comment(it) }, "k-cached"), savedAt)
+    }
+
+    @Test fun offlineShowsTheCachedMomentAndCommentsWithTheirAge() = runTest(dispatcher) {
+        cache("c1")
+        repository.momentResult = OFFLINE
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals(listOf("comment c1"), bodies(vm))
+        assertEquals("k-cached", ready(vm).nextCursor)
+        assertEquals(savedAt, ready(vm).savedAt)
+    }
+
+    @Test fun theCachedCopyIsShownFirstThenTheServers() = runTest(dispatcher) {
+        cache("c1")
+        repository.commentPages[null] = ApiResult.Success(CommentPage(listOf(comment("c1"), comment("c2")), null))
+        val vm = vm()
+        vm.state.test {
+            assertEquals(MomentDetailUiState.Loading, awaitItem())
+            assertEquals(listOf("comment c1"), (awaitItem() as MomentDetailUiState.Ready).comments.map { it.comment.body })
+            val fresh = awaitItem() as MomentDetailUiState.Ready
+            assertEquals(listOf("comment c1", "comment c2"), fresh.comments.map { it.comment.body })
+            assertTrue(fresh.savedAt!! > savedAt)
+        }
+    }
+
+    @Test fun aMomentTheCallerLostIsGoneEvenWhenCached() = runTest(dispatcher) {
+        cache("c1")
+        repository.momentResult = NOT_FOUND
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals(MomentDetailUiState.Gone, vm.state.value)
     }
 
     @Test fun editIsOptimisticAndRolledBackOnFailure() = runTest(dispatcher) {

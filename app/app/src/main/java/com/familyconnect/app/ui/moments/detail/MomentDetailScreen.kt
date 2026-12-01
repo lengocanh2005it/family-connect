@@ -18,6 +18,7 @@ import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.offline.OfflineBanner
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.MomentPhoto
 import com.familyconnect.app.ui.moments.ReactionBar
@@ -39,6 +40,7 @@ internal fun MomentDetailScreen(vm: MomentDetailViewModel, onBack: () -> Unit) {
         AppHeader("Moment", onBack, actions = {
             if (ready?.isMine == true) AppIconButton(onClick = { confirmDelete = true }) { Icon(Lucide.Trash2, "Delete moment") }
         })
+        OfflineBanner(ready?.savedAt)
         when (val current = state) {
             MomentDetailUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             MomentDetailUiState.Gone -> Message("This moment was deleted or is not available.") { AppButton("Back", onBack) }
