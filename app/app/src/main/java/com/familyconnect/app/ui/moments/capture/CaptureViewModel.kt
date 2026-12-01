@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.drafts.Drafts
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import com.familyconnect.app.model.Conversation
@@ -13,6 +17,7 @@ import com.familyconnect.app.model.Conversation
 @HiltViewModel
 internal class CaptureViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
+    private val drafts: Drafts,
 ) : ViewModel() {
     val caption = savedState.getStateFlow("caption", "")
     val attachPlace = savedState.getStateFlow("attachPlace", false)
@@ -29,6 +34,26 @@ internal class CaptureViewModel @Inject constructor(
         }
     var capturedPhoto by mutableStateOf<Bitmap?>(null)
         private set
+
+    init { keepCaptionDraft() }
+
+    /**
+     * F21 (W3-H2): the caption is saved to Room as it is typed and restored after the app is killed.
+     * Only the text is kept: the photo, the audience and "attach place" are not, so a restored draft
+     * never shares a place until the user turns it on again.
+     */
+    private fun keepCaptionDraft() {
+        viewModelScope.launch {
+            if (caption.value.isEmpty()) {
+                val saved = drafts.load(Drafts.MOMENT)
+                if (saved.isNotEmpty() && caption.value.isEmpty()) updateCaption(saved)
+            }
+            caption.collectLatest { drafts.save(Drafts.MOMENT, it) }
+        }
+    }
+
+    /** Drops the caption draft once the moment is posted. TODO(W2-H4): call it when posting succeeds. */
+    fun clearDraft() { savedState["caption"] = "" }
 
     fun updateCaption(value: String) { savedState["caption"] = value.take(1000) }
     fun setAttachPlace(value: Boolean) { savedState["attachPlace"] = value }

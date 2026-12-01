@@ -6,6 +6,7 @@ import androidx.work.WorkManager
 import com.familyconnect.app.core.database.AppDatabase
 import com.familyconnect.app.core.database.CacheDao
 import com.familyconnect.app.core.database.CachePurge
+import com.familyconnect.app.core.drafts.DraftDao
 import com.familyconnect.app.core.outbox.OutboxDao
 import com.familyconnect.app.core.outbox.OutboxFiles
 import com.familyconnect.app.core.outbox.OutboxScheduler
@@ -37,6 +38,9 @@ object DatabaseModule {
 
     @Provides
     fun outboxDao(database: AppDatabase): OutboxDao = database.outboxDao()
+
+    @Provides
+    fun draftDao(database: AppDatabase): DraftDao = database.draftDao()
 
     @Provides
     @Singleton

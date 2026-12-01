@@ -51,7 +51,22 @@ class MigrationTest {
         try {
             assertEquals("cursor-1", room.cacheDao().sync(SyncStreams.messages("c1"))?.cursor)
             assertEquals(emptyList<Any>(), room.outboxDao().due())
-            assertEquals(2, room.openHelper.readableDatabase.version)
+            assertEquals(3, room.openHelper.readableDatabase.version)
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test fun version2OpensAsTheCurrentVersionWithItsOutboxAndNoDrafts() = runBlocking {
+        createFromSchema(DB, 2).use { db ->
+            db.execSQL("INSERT INTO sync_metadata (stream, cursor, fetchedAtMillis) VALUES ('messages:c1', 'cursor-2', 1)")
+        }
+
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, DB).build()
+        try {
+            assertEquals("cursor-2", room.cacheDao().sync(SyncStreams.messages("c1"))?.cursor)
+            assertEquals(null, room.draftDao().text("message:c1"))
+            assertEquals(3, room.openHelper.readableDatabase.version)
         } finally {
             room.close()
         }

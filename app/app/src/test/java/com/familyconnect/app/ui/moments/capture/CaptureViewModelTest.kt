@@ -3,14 +3,36 @@ package com.familyconnect.app.ui.moments.capture
 import android.graphics.Bitmap
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.testing.InMemoryDraftDao
 import com.familyconnect.app.testing.nextTestText
+import com.familyconnect.app.testing.testDrafts
 import io.mockk.mockk
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CaptureViewModelTest {
+    @get:Rule val mainDispatcherRule = object : TestWatcher() {
+        override fun starting(description: Description) { Dispatchers.setMain(UnconfinedTestDispatcher()) }
+        override fun finished(description: Description) { Dispatchers.resetMain() }
+    }
+
+    /** The drafts table; it outlives each ViewModel, as Room outlives the process. */
+    private val draftRows = InMemoryDraftDao()
+
+    @Suppress("TestFunctionName")
+    private fun CaptureViewModel(state: SavedStateHandle) = CaptureViewModel(state, testDrafts(draftRows))
+
     @Test
     fun cancellingWithoutPhotoEmitsErrorAndCanClearItForRetry() = runTest {
         val vm = CaptureViewModel(SavedStateHandle())
@@ -120,5 +142,29 @@ class CaptureViewModelTest {
         assertEquals("Lorem ipsum", vm.caption.value)
         assertEquals("friends", vm.audienceId.value)
         assertTrue(vm.attachPlace.value)
+    }
+
+    // F21 drafts (W3-H2)
+
+    @Test
+    fun captionDraftIsRestoredAfterTheAppIsKilledButNotThePlace() {
+        val vm = CaptureViewModel(SavedStateHandle())
+        vm.updateCaption("Sunset at the beach")
+        vm.setAttachPlace(true)
+
+        // A killed process loses the SavedStateHandle; only the drafts table is left.
+        val restored = CaptureViewModel(SavedStateHandle())
+        assertEquals("Sunset at the beach", restored.caption.value)
+        assertFalse("a draft never shares a place without confirmation", restored.attachPlace.value)
+    }
+
+    @Test
+    fun clearingTheDraftForgetsTheCaption() {
+        val vm = CaptureViewModel(SavedStateHandle())
+        vm.updateCaption("Posted already")
+        vm.clearDraft()
+
+        assertEquals(emptyMap<String, String>(), draftRows.rows)
+        assertEquals("", CaptureViewModel(SavedStateHandle()).caption.value)
     }
 }
