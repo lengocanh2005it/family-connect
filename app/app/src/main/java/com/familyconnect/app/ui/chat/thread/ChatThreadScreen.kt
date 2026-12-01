@@ -1,5 +1,8 @@
 package com.familyconnect.app.ui.chat.thread
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.composables.icons.lucide.Image
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,6 +34,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Send
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.friendlyMessage
+import com.familyconnect.app.model.ChatContent
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
 import com.familyconnect.app.ui.common.components.AppButton
@@ -40,6 +50,16 @@ import com.familyconnect.app.ui.common.theme.AppSpacing
 internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpenLocation: (lat: Double, lon: Double) -> Unit = { _, _ -> }) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
+    val photos by vm.photos.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Android Photo Picker: no broad photo permission needed (06-technical-architecture.md).
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val jpeg = withContext(Dispatchers.IO) { runCatching { ChatPhotoEncoder.encode(context.contentResolver, uri) }.getOrNull() }
+            if (jpeg != null) vm.sendPhoto(jpeg)
+        }
+    }
     FollowRealtimeEffect(vm) { vm.followRealtime() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         AppHeader(vm.title, onBack)
@@ -54,9 +74,12 @@ internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpe
                 AppButton("Try again", vm::load)
             }
             is ChatThreadUiState.Ready -> {
-                Messages(current, vm, onOpenLocation, Modifier.weight(1f))
+                Messages(current, photos, vm, onOpenLocation, Modifier.weight(1f))
                 val sendable = draft.isNotBlank() && draft.trim().length <= ChatThreadViewModel.MAX_BODY
                 Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
+                    AppIconButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                        Icon(Lucide.Image, "Send a photo")
+                    }
                     AppTextField(draft, vm::updateDraft, "Write a message", Modifier.weight(1f), singleLine = false, maxLines = 4)
                     AppIconButton(onClick = vm::send, enabled = sendable) { Icon(Lucide.Send, "Send message") }
                 }
@@ -66,7 +89,7 @@ internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpe
 }
 
 @Composable
-private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, onOpenLocation: (Double, Double) -> Unit, modifier: Modifier) {
+private fun Messages(state: ChatThreadUiState.Ready, photos: Map<String, PhotoLoad>, vm: ChatThreadViewModel, onOpenLocation: (Double, Double) -> Unit, modifier: Modifier) {
     // reverseLayout keeps the newest message at the bottom and in view.
     LazyColumn(
         modifier.fillMaxWidth(),
@@ -88,7 +111,8 @@ private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, on
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                ChatMessageBubble(ChatMessage(state.conversationId, item.content, mine), onOpenLocation)
+                val photo = (item.content as? ChatContent.Photo)?.mediaId?.let(photos::get)
+                ChatMessageBubble(ChatMessage(state.conversationId, item.content, mine), onOpenLocation, photo, vm::loadPhoto)
                 when (item.status) {
                     DeliveryStatus.Sent -> Unit
                     DeliveryStatus.Pending -> Text("Sending…", style = MaterialTheme.typography.labelSmall)

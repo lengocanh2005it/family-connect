@@ -22,11 +22,18 @@ internal fun message(
     body: String? = "body $id",
     type: String = "TEXT",
     location: LocationSnapshotDto? = null,
-) = MessageResponse(id, CONVERSATION, senderId, clientMessageId, type, body, createdAt, location)
+    mediaId: String? = null,
+) = MessageResponse(id, CONVERSATION, senderId, clientMessageId, type, body, createdAt, location, mediaId)
 
 internal class FakeChatRepository : ChatRepository {
-    /** One send call: [body] for text, [location] for a location message. */
-    data class Sent(val conversationId: String, val clientMessageId: String, val body: String?, val location: ChatLocation? = null)
+    /** One send call: [body] for text, [location] for a location message, [mediaId] for a photo. */
+    data class Sent(
+        val conversationId: String,
+        val clientMessageId: String,
+        val body: String?,
+        val location: ChatLocation? = null,
+        val mediaId: String? = null,
+    )
 
     val sent = mutableListOf<Sent>()
     val cursors = mutableListOf<String?>()
@@ -38,7 +45,12 @@ internal class FakeChatRepository : ChatRepository {
         ApiResult.Success(
             message(
                 "server-${request.clientMessageId}", "2026-12-01T10:00:00Z", ME, request.clientMessageId, request.body,
-                type = if (location != null) "LOCATION" else "TEXT", location = location,
+                type = when {
+                    location != null -> "LOCATION"
+                    request.mediaId != null -> "PHOTO"
+                    else -> "TEXT"
+                },
+                location = location, mediaId = request.mediaId,
             ),
         )
     }
@@ -85,6 +97,30 @@ internal class FakeChatRepository : ChatRepository {
         val request = Sent(conversationId, clientMessageId, null, location)
         sent += request
         return sendResult(request)
+    }
+
+    /** The JPEG of every upload call, in order. */
+    val uploads = mutableListOf<ByteArray>()
+    var uploadResult: suspend (Int) -> ApiResult<String> = { n -> ApiResult.Success("media-$n") }
+
+    override suspend fun uploadPhoto(conversationId: String, jpeg: ByteArray): ApiResult<String> {
+        uploads += jpeg
+        return uploadResult(uploads.size)
+    }
+
+    override suspend fun sendPhoto(conversationId: String, clientMessageId: String, mediaId: String): ApiResult<MessageResponse> {
+        val request = Sent(conversationId, clientMessageId, null, mediaId = mediaId)
+        sent += request
+        return sendResult(request)
+    }
+
+    /** The media id of every photo fetch, in order. */
+    val photoFetches = mutableListOf<String>()
+    var photoResult: suspend (String) -> ApiResult<ByteArray> = { ApiResult.Success(byteArrayOf(1, 2, 3)) }
+
+    override suspend fun photo(mediaId: String): ApiResult<ByteArray> {
+        photoFetches += mediaId
+        return photoResult(mediaId)
     }
 
     override suspend fun messages(conversationId: String, cursor: String?): ApiResult<MessagePageResponse> {

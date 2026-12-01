@@ -44,6 +44,13 @@ internal sealed interface ChatThreadUiState {
     }
 }
 
+/** A chat photo being fetched through the authenticated client (there is no public URL). */
+internal sealed interface PhotoLoad {
+    data object Loading : PhotoLoad
+    class Loaded(val bytes: ByteArray) : PhotoLoad
+    data object Failed : PhotoLoad
+}
+
 /** One conversation thread, group or DM: the same send, pagination and pending logic for both. */
 @HiltViewModel
 internal class ChatThreadViewModel @Inject constructor(
@@ -57,6 +64,13 @@ internal class ChatThreadViewModel @Inject constructor(
     val draft = savedState.getStateFlow(DRAFT, "")
     val title: String = savedState.get<String>(TITLE)?.takeIf { it.isNotBlank() } ?: "Chat"
     private val catchUpLock = Mutex()
+
+    /** Photos shown in the thread, by media id. */
+    private val _photos = MutableStateFlow<Map<String, PhotoLoad>>(emptyMap())
+    val photos = _photos.asStateFlow()
+
+    /** The JPEG of each photo not uploaded yet, by clientMessageId. Dropped once the server has it. */
+    private val photoUploads = mutableMapOf<String, ByteArray>()
 
     /**
      * Sync cursor of this conversation (docs/contracts/sync.md); null until the first catch-up, which
@@ -125,6 +139,34 @@ internal class ChatThreadViewModel @Inject constructor(
         val location = ChatLocation(lat, lon, accuracy, capturedAt)
         if (!location.isValid) return
         sendPending(ready, ChatContent.Location(location))
+    }
+
+    /**
+     * Sends a photo (F18, W3-B4) through the pending and retry path: upload it first, then send a
+     * PHOTO message with the media id. A retry after a failed send reuses the uploaded media id, so
+     * the photo is uploaded once. [jpeg] is already downscaled by the screen.
+     */
+    fun sendPhoto(jpeg: ByteArray) {
+        val ready = _state.value as? ChatThreadUiState.Ready ?: return
+        if (jpeg.isEmpty() || jpeg.size > MAX_PHOTO_BYTES) return
+        val pending = ChatItem(UUID.randomUUID().toString(), ChatContent.Photo(null), ready.myUserId, DeliveryStatus.Pending)
+        photoUploads[pending.clientMessageId] = jpeg
+        updateReady { it.copy(messages = it.messages + pending) }
+        deliver(ready.conversationId, pending)
+    }
+
+    /** Fetches a photo once; a failed fetch is tried again on the next call. */
+    fun loadPhoto(mediaId: String) {
+        val current = _photos.value[mediaId]
+        if (current != null && current != PhotoLoad.Failed) return
+        _photos.update { it + (mediaId to PhotoLoad.Loading) }
+        viewModelScope.launch {
+            val loaded = when (val result = repository.photo(mediaId)) {
+                is ApiResult.Success -> PhotoLoad.Loaded(result.value)
+                is ApiResult.Failure -> PhotoLoad.Failed
+            }
+            _photos.update { it + (mediaId to loaded) }
+        }
     }
 
     private fun sendPending(ready: ChatThreadUiState.Ready, content: ChatContent) {
@@ -269,14 +311,36 @@ internal class ChatThreadViewModel @Inject constructor(
             val result = when (val content = item.content) {
                 is ChatContent.Text -> repository.send(conversationId, item.clientMessageId, content.body)
                 is ChatContent.Location -> repository.sendLocation(conversationId, item.clientMessageId, content.location)
-                // Only text and location are ever sent from this app, so nothing else is pending.
-                ChatContent.Photo, ChatContent.Unsupported -> return@launch
+                is ChatContent.Photo -> deliverPhoto(conversationId, item.clientMessageId, content)
+                // Never written by this app, so never pending.
+                ChatContent.Unsupported -> return@launch
             }
             when (result) {
                 is ApiResult.Success -> updateReady { it.copy(messages = ChatTimeline.merge(it.messages, listOf(result.value))) }
                 is ApiResult.Failure -> setStatus(item.clientMessageId, DeliveryStatus.Failed)
             }
         }
+    }
+
+    private suspend fun deliverPhoto(conversationId: String, clientMessageId: String, content: ChatContent.Photo): ApiResult<MessageResponse> {
+        val mediaId = content.mediaId ?: run {
+            val jpeg = photoUploads[clientMessageId] ?: return ApiResult.Failure(ApiError.Storage)
+            when (val uploaded = repository.uploadPhoto(conversationId, jpeg)) {
+                is ApiResult.Failure -> return uploaded
+                is ApiResult.Success -> uploaded.value
+            }
+        }
+        if (content.mediaId == null) {
+            photoUploads.remove(clientMessageId)
+            updateReady { ready ->
+                ready.copy(
+                    messages = ready.messages.map {
+                        if (it.serverId == null && it.clientMessageId == clientMessageId) it.copy(content = ChatContent.Photo(mediaId)) else it
+                    },
+                )
+            }
+        }
+        return repository.sendPhoto(conversationId, clientMessageId, mediaId)
     }
 
     private fun setStatus(clientMessageId: String, status: DeliveryStatus) = updateReady { ready ->
@@ -294,6 +358,8 @@ internal class ChatThreadViewModel @Inject constructor(
     companion object {
         /** Server limit from SendMessageDto (MaxLength counts UTF-16 units, like String.length). */
         const val MAX_BODY = 4000
+        /** Server cap on an upload (W2-T2). */
+        const val MAX_PHOTO_BYTES = 10 * 1024 * 1024
         /** Nav argument shared by the group chat and DM threads. */
         const val CONVERSATION_ID = "conversationId"
         const val TITLE = "title"

@@ -33,6 +33,10 @@ class ChatRepositoryImplTest {
         override suspend fun sendMessage(conversationId: String, request: com.familyconnect.app.dto.SendMessageRequest) = error("unused")
         override suspend fun listMessages(conversationId: String, cursor: String?, limit: Int?) = error("unused")
         override suspend fun messageChanges(conversationId: String, since: String?, limit: Int?) = error("unused")
+        override suspend fun uploadMedia(familyId: String, bytes: ByteArray, mimeType: String) =
+            ApiResult.Success(com.familyconnect.app.dto.MediaResponse("media-1", familyId, "me", mimeType, bytes.size.toLong(), 1, 1, "2026-12-01T10:00:00Z"))
+                .also { calls += "upload:$familyId" }
+        override suspend fun media(mediaId: String) = ApiResult.Success(byteArrayOf(9)).also { calls += "media:$mediaId" }
     }
 
     @Test fun groupNamesComeFromTheMembersTheMessagesTabCached() = runTest {
@@ -66,6 +70,27 @@ class ChatRepositoryImplTest {
         val names = repository.groupMemberNames("group-home", refresh = true)
 
         assertEquals(ApiResult.Success(mapOf("anh" to "Anh", "chi" to "Chi")), names)
+    }
+
+    @Test fun aPhotoIsUploadedToTheFamilyOfTheGroupChat() = runTest {
+        val api = FakeApi()
+        val repository = ChatRepositoryImpl(api)
+
+        val uploaded = repository.uploadPhoto("group-work", byteArrayOf(1))
+
+        assertEquals(ApiResult.Success("media-1"), uploaded)
+        assertEquals("upload:work", api.calls.last())
+    }
+
+    @Test fun aFetchedPhotoIsServedFromMemoryNextTime() = runTest {
+        val api = FakeApi()
+        val repository = ChatRepositoryImpl(api)
+
+        repository.photo("media-1")
+        val again = repository.photo("media-1") as ApiResult.Success
+
+        assertEquals(listOf<Byte>(9), again.value.toList())
+        assertEquals(listOf("media:media-1"), api.calls.filter { it.startsWith("media:") })
     }
 
     @Test fun aDirectConversationHasNoGroupNames() = runTest {
