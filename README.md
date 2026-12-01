@@ -60,8 +60,10 @@ The API is native ESM (`"type": "module"`), so relative imports in `api/src` and
 With Docker (API + PostgreSQL):
 
 ```bash
-docker compose up --build
+JWT_SECRET=$(openssl rand -base64 48) docker compose up --build
 ```
+
+`JWT_SECRET` has no default: Compose refuses to start without it, and the API refuses a secret shorter than 32 bytes.
 
 Health check: `GET http://localhost:3000/health` returns `{"status":"ok"}`.
 
