@@ -178,4 +178,50 @@ describe("PostgreSQL transaction runner", () => {
       await prisma.profile.count({ where: { email: `${email}-rollback` } })
     ).toBe(0);
   });
+
+  describe("afterCommit", () => {
+    const committedEmail = `${email}-after-commit`;
+    afterAll(() =>
+      prisma.profile.deleteMany({
+        where: { email: { startsWith: committedEmail } },
+      })
+    );
+
+    it("runs a callback only after the work has finished and committed", async () => {
+      const events: string[] = [];
+      await runner.run(async (tx) => {
+        runner.afterCommit(tx, () => events.push("callback"));
+        // More work after registering: the callback must still wait for it.
+        await (tx as typeof prisma).profile.create({
+          data: {
+            email: committedEmail,
+            password_hash: "hash",
+            display_name: "test",
+          },
+        });
+        events.push("work done");
+      });
+      expect(events).toEqual(["work done", "callback"]);
+      expect(
+        await prisma.profile.count({ where: { email: committedEmail } })
+      ).toBe(1);
+    });
+
+    it("never runs the callback of a rolled back transaction", async () => {
+      let calls = 0;
+      await expect(
+        runner.run(async (tx) => {
+          runner.afterCommit(tx, () => calls++);
+          throw new Error("rollback");
+        })
+      ).rejects.toThrow("rollback");
+      expect(calls).toBe(0);
+    });
+
+    it("runs at once without a transaction", () => {
+      let calls = 0;
+      runner.afterCommit(undefined, () => calls++);
+      expect(calls).toBe(1);
+    });
+  });
 });
