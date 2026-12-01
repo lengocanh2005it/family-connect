@@ -3,6 +3,7 @@ package com.familyconnect.app.repository.chatrepository
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.DirectConversationResponse
 import com.familyconnect.app.dto.FamilyMemberResponse
+import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.dto.MyFamilyResponse
@@ -22,4 +23,10 @@ interface ChatRepository {
 
     /** One page, newest first. Pass the previous page's `nextCursor` for older messages. */
     suspend fun messages(conversationId: String, cursor: String?): ApiResult<MessagePageResponse>
+
+    /**
+     * Messages sent or deleted since [since] (docs/contracts/sync.md), oldest change first.
+     * Pass null for a snapshot of the whole conversation.
+     */
+    suspend fun messageChanges(conversationId: String, since: String?): ApiResult<MessageChangesResponse>
 }

@@ -21,6 +21,10 @@ sealed interface ApiError {
     data class Unexpected(val status: Int?, val code: String?) : ApiError
 }
 
+/** 400 `SYNC_CURSOR_INVALID` from a `.../changes` route: drop the cursor and sync from scratch. */
+val ApiError.isSyncCursorInvalid: Boolean
+    get() = this is ApiError.Unexpected && status == 400 && code == "SYNC_CURSOR_INVALID"
+
 @Serializable
 internal data class ErrorBody(val code: String? = null, val message: String? = null)
 

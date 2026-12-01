@@ -25,6 +25,10 @@ class ChatRepositoryImpl @Inject constructor(private val api: ChatApi) : ChatRep
     override suspend fun messages(conversationId: String, cursor: String?) =
         api.listMessages(conversationId, cursor, PAGE_SIZE)
 
+    // No limit: the server default (100) per page.
+    override suspend fun messageChanges(conversationId: String, since: String?) =
+        api.messageChanges(conversationId, since, null)
+
     private fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> = when (this) {
         is ApiResult.Success -> ApiResult.Success(transform(value))
         is ApiResult.Failure -> this

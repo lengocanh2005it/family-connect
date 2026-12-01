@@ -5,6 +5,7 @@ import com.familyconnect.app.di.AuthenticatedApi
 import com.familyconnect.app.dto.ConversationResponse
 import com.familyconnect.app.dto.DirectConversationResponse
 import com.familyconnect.app.dto.FamilyMemberResponse
+import com.familyconnect.app.dto.MessageChangesResponse
 import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.dto.MyFamilyResponse
@@ -52,6 +53,13 @@ internal interface ChatService {
         @Query("cursor") cursor: String?,
         @Query("limit") limit: Int?,
     ): Response<MessagePageResponse>
+
+    @GET("v1/conversations/{id}/messages/changes")
+    suspend fun messageChanges(
+        @Path("id") conversationId: String,
+        @Query("since") since: String?,
+        @Query("limit") limit: Int?,
+    ): Response<MessageChangesResponse>
 }
 
 class ChatApiImpl @Inject constructor(
@@ -78,4 +86,7 @@ class ChatApiImpl @Inject constructor(
 
     override suspend fun listMessages(conversationId: String, cursor: String?, limit: Int?) =
         json.apiCall { service.listMessages(conversationId, cursor, limit) }
+
+    override suspend fun messageChanges(conversationId: String, since: String?, limit: Int?) =
+        json.apiCall { service.messageChanges(conversationId, since, limit) }
 }
