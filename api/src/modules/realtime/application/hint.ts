@@ -42,13 +42,22 @@ const ID_FIELDS: {
   "notification.created": ["notificationId"],
 };
 
-export type WireHint = { type: Hint["type"]; occurredAt: string } & Record<
-  string,
-  string
->;
+/** Version of the hint payload, sent as `data.v`. Bump only for a breaking change. */
+export const HINT_VERSION = 1;
+
+type WireOf<H extends Hint> = {
+  readonly v: typeof HINT_VERSION;
+  readonly type: H["type"];
+  readonly occurredAt: string;
+} & Pick<H, IdFields<H>>;
+
+/** The `data` of a hint frame: exactly the version, type, ids and time of one hint type. */
+export type WireHint = {
+  [T in Hint["type"]]: WireOf<Extract<Hint, { type: T }>>;
+}[Hint["type"]];
 
 export function toWireHint(hint: Hint): WireHint {
-  const wire: Record<string, string> = { type: hint.type };
+  const wire: Record<string, unknown> = { v: HINT_VERSION, type: hint.type };
   for (const field of ID_FIELDS[hint.type] as string[]) {
     const id = (hint as unknown as Record<string, unknown>)[field];
     if (typeof id !== "string" || !isUUID(id)) {

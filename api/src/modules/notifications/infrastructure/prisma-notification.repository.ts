@@ -29,10 +29,15 @@ export class PrismaNotificationRepository extends NotificationRepository {
       : Prisma.empty;
     // One statement for all recipients: the unique (recipient_id, dedup_key) index
     // decides between insert, no-op (dedup) and in-place update (collapse).
+    // On collapse, an older event arriving late must not take over the actor.
     const onConflict = write.collapse
       ? Prisma.sql`DO UPDATE SET
           count = notifications.count + 1,
-          actor_id = EXCLUDED.actor_id,
+          actor_id = CASE
+            WHEN EXCLUDED.latest_at >= notifications.latest_at
+            THEN EXCLUDED.actor_id
+            ELSE notifications.actor_id
+          END,
           latest_at = GREATEST(notifications.latest_at, EXCLUDED.latest_at)`
       : Prisma.sql`DO NOTHING`;
     const rows = await this.client(transaction).$queryRaw<
