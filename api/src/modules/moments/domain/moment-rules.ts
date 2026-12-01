@@ -45,3 +45,16 @@ export function toCaption(input: string | null | undefined): string | null {
   const caption = input?.trim() ?? "";
   return caption === "" ? null : caption;
 }
+
+export const MAX_COMMENT_LENGTH = 1000;
+
+/** A comment body is trimmed and must not be blank (F14). */
+export function toCommentBody(input: string): string {
+  const body = input.trim();
+  if (body === "" || body.length > MAX_COMMENT_LENGTH) {
+    throw new ValidationError(
+      `Comment must be 1–${MAX_COMMENT_LENGTH} characters`
+    );
+  }
+  return body;
+}

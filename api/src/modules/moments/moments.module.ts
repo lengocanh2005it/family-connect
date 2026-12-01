@@ -4,6 +4,13 @@ import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
 import { AttachmentAccessRegistry } from "../media/application/attachment-access.js";
 import { MediaModule } from "../media/media.module.js";
+import { CommentRepository } from "./application/comment.repository.js";
+import {
+  AddCommentUseCase,
+  DeleteCommentUseCase,
+  EditCommentUseCase,
+  ListCommentsUseCase,
+} from "./application/comment.use-cases.js";
 import { CreateMomentUseCase } from "./application/create-moment.use-case.js";
 import {
   DeleteMomentUseCase,
@@ -17,7 +24,9 @@ import { MomentAttachmentAccess } from "./application/moment-attachment-access.j
 import { MomentRepository } from "./application/moment.repository.js";
 import { PhotoOwnership } from "./application/photo-ownership.port.js";
 import { MediaModulePhotos } from "./infrastructure/media-module-photos.js";
+import { PrismaCommentRepository } from "./infrastructure/prisma-comment.repository.js";
 import { PrismaMomentRepository } from "./infrastructure/prisma-moment.repository.js";
+import { CommentsController } from "./presentation/comments.controller.js";
 import { MomentsController } from "./presentation/moments.controller.js";
 
 /**
@@ -26,15 +35,20 @@ import { MomentsController } from "./presentation/moments.controller.js";
  */
 @Module({
   imports: [AuthModule, FamilyModule, MediaModule, PrismaModule],
-  controllers: [MomentsController],
+  controllers: [MomentsController, CommentsController],
   providers: [
     CreateMomentUseCase,
     ListFeedUseCase,
     GetMomentUseCase,
     EditMomentUseCase,
     DeleteMomentUseCase,
+    AddCommentUseCase,
+    ListCommentsUseCase,
+    EditCommentUseCase,
+    DeleteCommentUseCase,
     MomentAttachmentAccess,
     { provide: MomentRepository, useClass: PrismaMomentRepository },
+    { provide: CommentRepository, useClass: PrismaCommentRepository },
     { provide: PhotoOwnership, useClass: MediaModulePhotos },
   ],
 })
