@@ -218,7 +218,7 @@ export class FamilyController {
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
     description:
-      "VALIDATION_FAILED, or SYNC_CURSOR_INVALID for a cursor this route did not issue: drop it and sync without `since`.",
+      "VALIDATION_FAILED, or SYNC_CURSOR_INVALID for a cursor this route did not issue or one issued more than 30 days ago: drop it and sync without `since`.",
   })
   @ApiNotFoundResponse({
     ...notFound,

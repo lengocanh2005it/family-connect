@@ -23,7 +23,7 @@ export class SyncNotificationsUseCase {
   ): Promise<SyncPage<NotificationChange>> {
     // The stream is bound to the caller, so another user's cursor fails here.
     const stream = `notifications:${recipientId}`;
-    const after = this.cursors.decode(stream, query.since);
+    const after = await this.cursors.decode(stream, query.since);
     const limit = query.limit ?? DEFAULT_SYNC_LIMIT;
     const rows = await this.notifications.listChanges(
       recipientId,

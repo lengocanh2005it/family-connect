@@ -29,7 +29,7 @@ export class SyncMessagesUseCase {
     // Access first: an outsider gets 404 whatever cursor it sends.
     await this.access.requireMember(callerId, conversationId);
     const stream = `messages:${conversationId}`;
-    const after = this.cursors.decode(stream, query.since);
+    const after = await this.cursors.decode(stream, query.since);
     const limit = query.limit ?? DEFAULT_SYNC_LIMIT;
     const rows = await this.messages.listMessageChanges(
       conversationId,

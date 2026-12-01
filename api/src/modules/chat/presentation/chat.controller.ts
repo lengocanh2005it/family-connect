@@ -262,7 +262,7 @@ export class ChatController {
   @ApiOkResponse({ type: MessageChangesResponseDto })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    400: "VALIDATION_FAILED, or SYNC_CURSOR_INVALID for a cursor this route did not issue: drop it and sync without `since`.",
+    400: "VALIDATION_FAILED, or SYNC_CURSOR_INVALID for a cursor this route did not issue or one issued more than 30 days ago: drop it and sync without `since`.",
     404: `${NOT_FOUND} Clear the conversation's cache.`,
   })
   async messageChanges(

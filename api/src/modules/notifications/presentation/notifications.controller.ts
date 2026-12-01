@@ -107,7 +107,7 @@ export class NotificationsController {
   @ApiOkResponse({ type: NotificationChangesResponseDto })
   @ApiBadRequestResponse({
     description:
-      "VALIDATION_FAILED: bad limit. SYNC_CURSOR_INVALID: a cursor this route did not issue to the caller (including another user's); drop it and sync without `since`.",
+      "VALIDATION_FAILED: bad limit. SYNC_CURSOR_INVALID: a cursor this route did not issue to the caller (including another user's) or one issued more than 30 days ago; drop it and sync without `since`.",
     type: ErrorResponseDto,
   })
   async changes(

@@ -58,9 +58,9 @@ do {
   conversation is gone, or the caller left the DM). Delete the cached data of
   that family or conversation and its cursor (Section 8, "member kicked while
   offline").
-- `400 SYNC_CURSOR_INVALID`: the cursor is corrupt, from another stream, or
-  from before a server key rotation. Drop it and sync again without `since`
-  (that is a full refetch).
+- `400 SYNC_CURSOR_INVALID`: the cursor is corrupt, from another stream,
+  from before a server key rotation, or older than 30 days (see "Cursor
+  age"). Drop it and sync again without `since` (that is a full refetch).
 - `401`: refresh the token and retry the same call.
 - If these routes are unavailable, fall back to the full refetch of the list
   route (`GET /families/{id}/members`, message history).
@@ -76,6 +76,20 @@ server secret, so an edited cursor or one used on another stream is rejected
 with `SYNC_CURSOR_INVALID`. The cursor never grants access: membership is
 checked on every call before the cursor is read, so an outsider gets `404`
 whatever cursor it sends.
+
+## Cursor age
+
+A cursor is valid for **30 days after the response that issued it**
+(`SYNC_CURSOR_MAX_AGE_MS`). After that the server answers `400
+SYNC_CURSOR_INVALID` and the client resyncs without `since`, as above. A
+device that syncs at least once a month never sees this; one that was off
+for longer gets a full refetch instead of a partial one.
+
+This is what lets the retention job purge old tombstones: a tombstone is only
+deleted once its last change is older than the max age plus one day, so every
+cursor the server still accepts was issued after the client had already
+received it. Each response issues a fresh cursor, even when nothing changed,
+so a quiet stream does not expire as long as the app keeps syncing.
 
 ## Guarantees
 

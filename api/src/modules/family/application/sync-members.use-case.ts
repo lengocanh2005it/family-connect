@@ -27,7 +27,7 @@ export class SyncFamilyMembersUseCase {
     // Access first: an outsider gets 404 whatever cursor it sends.
     await this.access.getFamilyForActiveMember(callerId, familyId);
     const stream = `members:${familyId}`;
-    const after = this.cursors.decode(stream, query.since);
+    const after = await this.cursors.decode(stream, query.since);
     const limit = query.limit ?? DEFAULT_SYNC_LIMIT;
     const rows = await this.members.listMemberChanges(
       familyId,
