@@ -153,3 +153,11 @@
 **Metrics:** on a 1-second grid from the trace start to its end (each tick weighs 1 s): fix requests, usable fixes, attempted, delivered and failed sends; seconds before the first delivery (unknown, reported separately and excluded from the statistics below); seconds where the held sample is older than 120 s (stale); nearest-rank median and P95 of the distance from the held sample to the truth; median, P95 and maximum of the held sample's capture age. The denominator for error and age is the number of ticks with a held sample.
 
 **Limits:** replaying a dense trace tests send decisions over a fixed observation stream. It is not evidence about battery, about real GPS behaviour, or that sparse acquisition detects motion as well as dense acquisition; those belong to the real-device measurement (#102).
+
+### F29 movement estimator (#99)
+
+**Method:** a constant-velocity Kalman filter per axis in a local east/north frame (`MovementEstimator`), fed with actual fixes and weighted by their OS accuracy (taken as 1.5 σ), followed by a STATIONARY / MOVING / UNKNOWN state machine with hysteresis. Kalman filtering is an established method; the team's contribution is the implementation, the parameters and their evaluation. The estimate is an internal decision input: published samples keep their own position, capture time and OS accuracy, and server freshness is unchanged.
+
+**Frozen initial parameters** (`MovementConfig`): process noise 0.05 m²/s³; MOVING at ≥ 1.0 m/s, STATIONARY at ≤ 0.8 m/s, in between the current evidence continues; evidence must hold for 3 fixes and 10 s (moving) or 30 s (stationary); fixes worse than 50 m are never evidence; an innovation above χ² 13.8 is an outlier and 3 in a row re-initialise the filter; no fix for 150 s, an invalid filter state or a re-initialisation returns UNKNOWN. Invalid, duplicate and out-of-order fixes are ignored with a reason.
+
+**Replay check** (synthetic fixtures, observing every 1, 15 or 30 s): stationary jitter with an 80 m outlier reaches STATIONARY once and never MOVING; stop-and-go gives STATIONARY → MOVING → STATIONARY → MOVING, starting within 15 s + 3 fixes and stopping within 35 s + 3 fixes of the true change. An abrupt stop from driving speed re-initialises the filter (UNKNOWN) before it re-learns. Context-screen integration waits for #186 (F28).
