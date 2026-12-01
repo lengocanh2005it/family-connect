@@ -84,16 +84,21 @@ export class SendMessageUseCase {
   ) {}
 
   async execute(command: SendMessageCommand): Promise<MessageRecord> {
-    await this.access.requireMember(command.callerId, command.conversationId);
+    // Use the stored id from here on: the path id may differ in case
+    // (ParseUUIDPipe accepts upper case), and PostgreSQL returns lower case.
+    const conversation = await this.access.requireMember(
+      command.callerId,
+      command.conversationId
+    );
     const stored = await this.chat.insertMessageOnce({
-      conversationId: command.conversationId,
+      conversationId: conversation.id,
       senderId: command.callerId,
       clientMessageId: command.clientMessageId,
       body: command.body,
     });
     // A retry matches the original; anything else is a client bug.
     if (
-      stored.conversationId !== command.conversationId ||
+      stored.conversationId !== conversation.id ||
       stored.body !== command.body
     ) {
       throw new ClientMessageIdReusedError();
@@ -116,7 +121,11 @@ export class ListMessagesUseCase {
     conversationId: string,
     query: { cursor?: string; limit?: number }
   ): Promise<MessagePage> {
-    await this.access.requireMember(callerId, conversationId);
+    // Scope the query to the stored id, not the path id (see SendMessage).
+    const conversation = await this.access.requireMember(
+      callerId,
+      conversationId
+    );
     const before =
       query.cursor === undefined ? null : decodeMessageCursor(query.cursor);
     if (query.cursor !== undefined && before === null) {
@@ -125,7 +134,7 @@ export class ListMessagesUseCase {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     // One extra row tells whether an older page exists.
     const rows = await this.chat.listMessages(
-      conversationId,
+      conversation.id,
       before,
       limit + 1
     );

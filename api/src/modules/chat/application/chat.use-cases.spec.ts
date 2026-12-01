@@ -59,7 +59,10 @@ class FakeChat extends ChatRepository {
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {
-    return Promise.resolve(this.conversations.find((c) => c.id === id) ?? null);
+    // Like PostgreSQL's uuid type: lookup ignores case, the row is canonical.
+    return Promise.resolve(
+      this.conversations.find((c) => c.id === id.toLowerCase()) ?? null
+    );
   }
 
   insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
@@ -176,6 +179,18 @@ describe("SendMessageUseCase", () => {
     expect(chat.messages).toHaveLength(1);
   });
 
+  it("accepts an upper-case conversation id and its retries (T13)", async () => {
+    const { getGroup, send: useCase, chat } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    const first = await send(useCase, group.id.toUpperCase());
+    const retry = await send(useCase, group.id);
+
+    expect(first.conversationId).toBe(group.id);
+    expect(retry).toEqual(first);
+    expect(chat.messages).toHaveLength(1);
+  });
+
   it("rejects a reused clientMessageId with a different body", async () => {
     const { getGroup, send: useCase } = setup();
     const group = await getGroup.execute(ALICE, FAMILY);
@@ -255,6 +270,14 @@ describe("ListMessagesUseCase", () => {
       [...first.items, ...second.items, ...last.items].map((m) => m.body)
     ).toEqual(["m5", "m4", "m3", "m2", "m1"]);
     expect(last.nextCursor).toBeNull();
+  });
+
+  it("lists the same history for an upper-case conversation id", async () => {
+    const { list, group } = await withMessages(2);
+
+    const page = await list.execute(ALICE, group.id.toUpperCase(), {});
+
+    expect(page.items.map((m) => m.body)).toEqual(["m2", "m1"]);
   });
 
   it("returns a null cursor when one page holds everything", async () => {
