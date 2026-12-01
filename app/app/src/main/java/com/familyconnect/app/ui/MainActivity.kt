@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +20,8 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.family.join.PendingInviteLink
 import com.familyconnect.app.ui.navigation.AppNavHost
+import com.familyconnect.app.ui.update.AppUpdateHost
+import com.familyconnect.app.ui.update.AppUpdateViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -26,6 +29,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
     @Inject internal lateinit var pendingInviteLink: PendingInviteLink
+    private val appUpdate: AppUpdateViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,12 +43,14 @@ class MainActivity : ComponentActivity() {
             val sessionState by authSession.state.collectAsStateWithLifecycle()
             val signOutResult by authSession.signOutResult.collectAsStateWithLifecycle()
             FamilyConnectTheme {
-                AppToastContainer {
-                    SignOutResultToast(signOutResult, onShown = authSession::signOutResultShown)
-                    AppNavHost(
-                        state = sessionState,
-                        onRetry = { authSession.retryRestore() },
-                    )
+                AppUpdateHost(appUpdate) {
+                    AppToastContainer {
+                        SignOutResultToast(signOutResult, onShown = authSession::signOutResultShown)
+                        AppNavHost(
+                            state = sessionState,
+                            onRetry = { authSession.retryRestore() },
+                        )
+                    }
                 }
             }
         }

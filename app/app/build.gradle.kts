@@ -30,6 +30,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Opened by the "Update required" screen (426 APP_UPDATE_REQUIRED). Override with APP_UPDATE_URL in .env.
+        val updateUrl = env["APP_UPDATE_URL"] ?: "https://play.google.com/store/apps/details?id=com.familyconnect.app"
+        buildConfigField("String", "APP_UPDATE_URL", "\"$updateUrl\"")
     }
 
     buildTypes {
