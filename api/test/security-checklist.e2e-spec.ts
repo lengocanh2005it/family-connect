@@ -129,33 +129,29 @@ describe("Security checklist (Section 12.2)", () => {
       expect(ownerView.status).toBe(200);
     });
 
-    // Known gap, pending the revocation flow (#30, W2-N5): the old share stays
-    // ACTIVE, so the ex-member's uploads are still shown to the family. This
-    // runs as `it.failing`; once it goes red, the gap is fixed: make it `it`.
-    it.failing(
-      "ends a revoked member's share so the family stops seeing it",
-      async () => {
-        const { familyId, member, ownerToken, memberToken } =
-          await arrangeFamily();
-        const ownShare = await startShare(memberToken, { familyId });
-        await api.prisma.familyMember.update({
-          where: {
-            family_id_user_id: { family_id: familyId, user_id: member.id },
-          },
-          data: { status: "INACTIVE" },
-        });
-        const path = `/v1/shares/${ownShare.id}/location`;
-        await send("PUT", path, memberToken, sample(0));
-        const view = await send(
-          "GET",
-          `/v1/families/${familyId}/locations`,
-          ownerToken
-        );
-        const { members } = (await view.json()) as {
-          members: { userId: string }[];
-        };
-        expect(members.map(({ userId }) => userId)).not.toContain(member.id);
-      }
-    );
+    // The old share stays ACTIVE until the revocation flow (#30, W2-N5) stops
+    // it, but the family read only shows owners who are still ACTIVE members.
+    it("hides a revoked member's share so the family stops seeing it", async () => {
+      const { familyId, member, ownerToken, memberToken } =
+        await arrangeFamily();
+      const ownShare = await startShare(memberToken, { familyId });
+      await api.prisma.familyMember.update({
+        where: {
+          family_id_user_id: { family_id: familyId, user_id: member.id },
+        },
+        data: { status: "INACTIVE" },
+      });
+      const path = `/v1/shares/${ownShare.id}/location`;
+      await send("PUT", path, memberToken, sample(0));
+      const view = await send(
+        "GET",
+        `/v1/families/${familyId}/locations`,
+        ownerToken
+      );
+      const { members } = (await view.json()) as {
+        members: { userId: string }[];
+      };
+      expect(members.map(({ userId }) => userId)).not.toContain(member.id);
+    });
   });
 });
