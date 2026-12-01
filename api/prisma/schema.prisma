@@ -37,6 +37,8 @@ model Profile {
   moments                   Moment[]
   moment_comments           MomentComment[]
   moment_reactions          MomentReaction[]
+  saved_places              SavedPlace[]
+  checkins                  Checkin[]
   @@map("profiles")
 }
 
@@ -75,6 +77,8 @@ model Family {
   notifications   Notification[]
   media           Media[]
   moments         Moment[]
+  saved_places    SavedPlace[]
+  checkins        Checkin[]
   @@map("families")
 }
 
@@ -424,4 +428,78 @@ model MomentReaction {
   user          Profile      @relation(fields: [user_id], references: [id], onDelete: Cascade)
   @@id([moment_id, user_id])
   @@map("moment_reactions")
+}
+
+// ---------------------------------------------------------------------------
+// Saved places (W3-T1, F08)
+// ---------------------------------------------------------------------------
+
+enum SavedPlaceVisibility {
+  PRIVATE
+  SHARED
+}
+
+/// A point picked on the map (no GPS needed). PRIVATE is visible to its creator only.
+model SavedPlace {
+  id         String               @id @default(uuid()) @db.Uuid
+  family_id  String               @db.Uuid
+  created_by String               @db.Uuid
+  /// Client-generated idempotency key: a retried create returns the stored place.
+  request_id String               @db.Uuid
+  name       String
+  /// Trimmed, lower-case name. One creator cannot have two places with the same name in a family.
+  name_key   String
+  lat        Float
+  lon        Float
+  visibility SavedPlaceVisibility
+  created_at DateTime             @default(now()) @db.Timestamptz(3)
+  updated_at DateTime             @default(now()) @updatedAt @db.Timestamptz(3)
+  family     Family               @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  creator    Profile              @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  checkins   Checkin[]
+  @@unique([created_by, request_id])
+  @@unique([family_id, created_by, name_key])
+  @@index([family_id])
+  @@map("saved_places")
+}
+
+// ---------------------------------------------------------------------------
+// Check-ins (W3-T2, F09)
+// ---------------------------------------------------------------------------
+
+enum CheckinType {
+  IN
+  OUT
+}
+
+/// MANUAL only for now. F23 (geofence PoC) would add GEOFENCE.
+enum CheckinSource {
+  MANUAL
+}
+
+/// Decided by the server from the submitted fix, never taken from the client.
+enum CheckinVerification {
+  VERIFIED
+  UNVERIFIED
+}
+
+model Checkin {
+  id           String              @id @default(uuid()) @db.Uuid
+  family_id    String              @db.Uuid
+  user_id      String              @db.Uuid
+  place_id     String              @db.Uuid
+  /// Client-generated idempotency key (outbox retries reuse it).
+  request_id   String              @db.Uuid
+  type         CheckinType
+  source       CheckinSource       @default(MANUAL)
+  verification CheckinVerification
+  /// Millisecond precision so a cursor built from a JS Date matches exactly.
+  created_at   DateTime            @default(now()) @db.Timestamptz(3)
+  family       Family              @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  user         Profile             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  place        SavedPlace          @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  @@unique([user_id, request_id])
+  @@index([family_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([place_id])
+  @@map("checkins")
 }

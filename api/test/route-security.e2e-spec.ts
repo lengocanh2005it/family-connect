@@ -44,6 +44,8 @@ interface Ids {
   notificationId: string;
   /** A photo Family A's Owner uploaded to Family A. */
   mediaId: string;
+  /** A SHARED saved place of Family A's Owner. */
+  placeId: string;
 }
 
 interface ClientRequest {
@@ -181,6 +183,41 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/media/:id": {
     request: ({ mediaId }) => ({ path: `/v1/media/${mediaId}` }),
   },
+  "POST /v1/families/:id/places": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/places`,
+      body: {
+        requestId: crypto.randomUUID(),
+        name: "Synthetic place",
+        lat: 10.5,
+        lon: 106.5,
+        visibility: "SHARED",
+      },
+    }),
+  },
+  "GET /v1/families/:id/places": {
+    request: ({ familyId }) => ({ path: `/v1/families/${familyId}/places` }),
+  },
+  "PATCH /v1/families/:id/places/:placeId": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+      body: { name: "Renamed place" },
+    }),
+  },
+  "DELETE /v1/families/:id/places/:placeId": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+    }),
+  },
+  "POST /v1/families/:id/checkins": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/checkins`,
+      body: { requestId: crypto.randomUUID(), placeId, type: "IN" },
+    }),
+  },
+  "GET /v1/families/:id/checkins": {
+    request: ({ familyId }) => ({ path: `/v1/families/${familyId}/checkins` }),
+  },
   "POST /v1/notifications/:id/read": {
     request: ({ notificationId }) => ({
       path: `/v1/notifications/${notificationId}/read`,
@@ -216,6 +253,7 @@ function guessedIds(): Ids {
     conversationId: crypto.randomUUID(),
     notificationId: crypto.randomUUID(),
     mediaId: crypto.randomUUID(),
+    placeId: crypto.randomUUID(),
   };
 }
 
@@ -251,8 +289,8 @@ describe("Route security table (T12)", () => {
   });
 
   /**
-   * Family A with an Owner holding an active share, a group chat and an inbox
-   * row, and a second Member; Family B outside it.
+   * Family A with an Owner holding an active share, a group chat, an inbox
+   * row and a shared place, and a second Member; Family B outside it.
    */
   async function arrangeFamilyA() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
@@ -280,6 +318,18 @@ describe("Route security table (T12)", () => {
         latest_at: new Date(),
       },
     });
+    const place = await api.prisma.savedPlace.create({
+      data: {
+        family_id: family.id,
+        created_by: owner.id,
+        request_id: crypto.randomUUID(),
+        name: "Home",
+        name_key: "home",
+        lat: 10.5,
+        lon: 106.5,
+        visibility: "SHARED",
+      },
+    });
     const outsider = await createUser(api.prisma, { displayName: "Owner B" });
     await createFamily(api.prisma, { owner: outsider });
     const memberToken = await loginAs(api.url, owner);
@@ -293,6 +343,7 @@ describe("Route security table (T12)", () => {
         conversationId: conversation.id,
         notificationId: notification.id,
         mediaId,
+        placeId: place.id,
       } satisfies Ids,
       memberToken,
       outsiderToken: await loginAs(api.url, outsider),
