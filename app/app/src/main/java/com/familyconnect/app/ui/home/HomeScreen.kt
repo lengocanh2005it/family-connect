@@ -61,6 +61,7 @@ internal fun HomeScreen(
     onInbox: () -> Unit = {},
     sharing: SharingStatusUiState = SharingStatusUiState.NotSharing,
     onStopSharing: () -> Unit = {},
+    onDismissSharingPause: () -> Unit = {},
 ) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
@@ -163,7 +164,7 @@ internal fun HomeScreen(
                     }
                 }
             }
-            (sharing as? SharingStatusUiState.Sharing)?.let { StopSharingBar(it, onStopSharing) }
+            (sharing as? SharingStatusUiState.Sharing)?.let { StopSharingBar(it, onStopSharing, onDismissSharingPause) }
             val accuracyMeters = location?.accuracy?.toInt()
             AnimatedVisibility(
                 visible = accuracyMeters != null,

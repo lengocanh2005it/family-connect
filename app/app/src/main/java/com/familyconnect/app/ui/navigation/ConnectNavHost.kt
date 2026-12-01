@@ -204,6 +204,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onInbox = { nav.navigate("inbox") { launchSingleTop = true } },
         sharing = sharing,
         onStopSharing = sharingVm::stopSharing,
+        onDismissSharingPause = sharingVm::dismissPauseNotice,
     )
 }
 
