@@ -1,5 +1,10 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsISO8601, IsNumber, Max, Min } from "class-validator";
+import { IsNumber, Max, Min } from "class-validator";
+import {
+  ISO_TIMESTAMP_WITH_ZONE,
+  ISO_TIMESTAMP_WITH_ZONE_RULE,
+  IsIsoTimestampWithZone,
+} from "../../../../shared/iso-timestamp.js";
 
 /**
  * A location taken once on the sender's device (F18). Used in requests and
@@ -38,11 +43,11 @@ export class LocationSnapshotDto {
   accuracy!: number;
 
   @ApiProperty({
-    description:
-      "When the device took the fix (ISO-8601). At most 5 minutes ahead of the server clock, otherwise 400. An old capture time is accepted: the app shows the age.",
+    description: `When the device took the fix. ${ISO_TIMESTAMP_WITH_ZONE_RULE} At most 5 minutes ahead of the server clock, otherwise 400. An old capture time is accepted: the app shows the age.`,
     format: "date-time",
+    pattern: ISO_TIMESTAMP_WITH_ZONE.source,
     example: "2026-12-01T08:59:00.000Z",
   })
-  @IsISO8601({ strict: true })
+  @IsIsoTimestampWithZone()
   capturedAt!: string;
 }

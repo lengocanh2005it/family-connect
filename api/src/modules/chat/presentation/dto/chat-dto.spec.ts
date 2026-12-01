@@ -106,6 +106,14 @@ describe("SendMessageDto with a type (F18)", () => {
       "a capture time that is not a date",
       { location: { ...location, capturedAt: "yesterday" } },
     ],
+    [
+      "a capture time without a zone",
+      { location: { ...location, capturedAt: "2026-12-01T08:59:00" } },
+    ],
+    [
+      "a capture date without a time",
+      { location: { ...location, capturedAt: "2026-12-01" } },
+    ],
     ["a location that is not an object", { location: "12.5,100.25" }],
   ])("rejects a LOCATION message with %s", async (_case, extra) => {
     await expect(
