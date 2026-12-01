@@ -74,7 +74,11 @@ describe("seed-demo on PostgreSQL", () => {
   });
 
   afterAll(async () => {
-    await prisma.family.deleteMany({ where: { id: mixedFamilyId } });
+    // Set only by one test. Prisma drops an undefined filter, so an
+    // unguarded deleteMany would delete every family.
+    if (mixedFamilyId) {
+      await prisma.family.deleteMany({ where: { id: mixedFamilyId } });
+    }
     await prisma.profile.deleteMany({ where: { email: realEmail } });
     await prisma.profile.deleteMany({ where: demoWhere });
     await prisma.$disconnect();
