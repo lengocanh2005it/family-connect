@@ -39,8 +39,8 @@ const ACCOUNTS = [
 
 type AccountKey = (typeof ACCOUNTS)[number]["key"];
 
-/** Models that are seeded only once they exist in schema.prisma on main. */
-const OPTIONAL_MODELS = ["Message", "ChatMessage", "Notification"] as const;
+/** Models seed-demo does not fill yet; the report lists them as skipped. */
+const OPTIONAL_MODELS = ["Message", "Notification"] as const;
 
 export class SeedRefusedError extends Error {}
 
@@ -234,8 +234,8 @@ export async function seedDemo(
 }
 
 /**
- * Chat and notification tables are not on main yet. When one lands, add its
- * seeding to seedDemo; until then the report says it was skipped.
+ * seedDemo does not fill the chat and notification tables yet. Until it does,
+ * the report says which of them it skipped.
  */
 export function skippedOptionalModels(
   present: readonly string[] = Object.values(Prisma.ModelName)

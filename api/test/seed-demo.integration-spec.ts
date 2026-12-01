@@ -49,11 +49,15 @@ describe("seed-demo guard", () => {
     expect(assertSeedAllowed({ SEED_DEMO: "1", DATABASE_URL: url })).toBe(url);
   });
 
-  it("reports chat and notification seeding as skipped until the models exist", () => {
-    expect(skippedOptionalModels(["Profile"])).toHaveLength(1);
-    expect(
-      skippedOptionalModels(["Message", "ChatMessage", "Notification"])
-    ).toHaveLength(3);
+  it("reports chat and notification seeding as skipped", () => {
+    expect(skippedOptionalModels(["Profile"])).toEqual([
+      "chat messages and notifications: no Message/Notification model",
+    ]);
+    // The real schema has both models now, so no "no ... model" line.
+    expect(skippedOptionalModels()).toEqual([
+      "Message: model exists but seed-demo does not fill it yet",
+      "Notification: model exists but seed-demo does not fill it yet",
+    ]);
   });
 });
 

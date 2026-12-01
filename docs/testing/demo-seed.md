@@ -12,7 +12,7 @@
 | 1 location share | Owner A, visible to the whole Family A, `ACTIVE`, expires 2 hours after the run. |
 | 4 location samples | A short walk around "Demo Park", a fictional park (centre `10.7743, 106.6922`), one minute apart, accuracy 25 m down to 9 m, battery 81 % to 79 %. The newest is `FRESH` for 2 minutes after the run, then `STALE`. |
 
-Chat messages and notifications are skipped until their tables are on `main`. The script prints `Skipped: ...` for them.
+The script does not fill the chat and notification tables yet; it prints `Skipped: ...` for each of them.
 
 ## Run it
 
