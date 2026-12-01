@@ -273,6 +273,25 @@ class InboxViewModelTest {
         assertFalse(realtime.hasSubscribers)
     }
 
+    @Test fun followingAgainCatchesUpOnNotificationsMissedWhileStopped() = runTest(dispatcher) {
+        repository.pages[null] = Page(listOf(group), null)
+        val vm = InboxViewModel(repository, realtime.dispatcher)
+        val first = backgroundScope.launch { vm.followRealtime() }
+        settle()
+        // The first follow only listens: the initial load already has the rows.
+        assertEquals(listOf<String?>(null), repository.requestedCursors)
+        // A chat opened from the Inbox is on top: the hint reaches no one.
+        first.cancel()
+        settle()
+        repository.pages[null] = Page(listOf(dm, group), null)
+        realtime.hint(notificationHint())
+        settle()
+
+        backgroundScope.launch { vm.followRealtime() }
+        settle()
+        assertEquals(listOf(dm, group), content(vm).items)
+    }
+
     /** Runs the followers too: advanceUntilIdle stops once only backgroundScope work is left. */
     private fun TestScope.settle() {
         advanceTimeBy(1_000)

@@ -442,6 +442,37 @@ class ChatThreadViewModelTest {
         assertEquals(emptyList<String?>(), repository.sinces)
     }
 
+    @Test fun followingAgainCatchesUpOnHintsMissedWhileStopped() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        repository.changes[null] = changes(message("a", "2026-12-01T10:00:01Z"), next = "s1")
+        val vm = viewModel(repository)
+        val first = backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+        realtime.hint(messageHint(CONVERSATION, "a"))
+        runCurrent()
+        // The screen goes to the back stack (or the app to the background before the socket closes).
+        first.cancel()
+        runCurrent()
+        repository.changes["s1"] = changes(message("b", "2026-12-01T10:00:02Z"), next = "s2")
+        realtime.hint(messageHint(CONVERSATION, "b")) // reaches no one: nothing is following
+        runCurrent()
+
+        backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+        assertEquals(listOf(null, "s1"), repository.sinces)
+        assertEquals(listOf("a", "b"), vm.ready.messages.map { it.serverId })
+    }
+
+    @Test fun theFirstFollowDoesNotRefetch() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { pages[null] = page(message("a", "2026-12-01T10:00:01Z")) }
+        val vm = viewModel(repository)
+        runCurrent()
+        backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+        assertEquals(emptyList<String?>(), repository.sinces)
+        assertEquals(listOf<String?>(null), repository.cursors)
+    }
+
     @Test fun groupChatLabelsTheFirstBubbleOfEachRunFromAnotherMember() = runTest(dispatcher) {
         val repository = FakeChatRepository().apply {
             groupNames = { ApiResult.Success(mapOf(ME to "Me", "anh" to "Anh", "bao" to "Bảo")) }

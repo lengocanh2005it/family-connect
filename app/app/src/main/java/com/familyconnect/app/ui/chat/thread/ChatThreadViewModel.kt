@@ -7,6 +7,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.isSyncCursorInvalid
 import com.familyconnect.app.core.realtime.RealtimeDispatcher
+import com.familyconnect.app.core.realtime.RealtimeFollowGap
 import com.familyconnect.app.core.realtime.Refetch
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.model.ChatContent
@@ -57,6 +58,7 @@ internal class ChatThreadViewModel @Inject constructor(
     val draft = savedState.getStateFlow(DRAFT, "")
     val title: String = savedState.get<String>(TITLE)?.takeIf { it.isNotBlank() } ?: "Chat"
     private val catchUpLock = Mutex()
+    private val followGap = RealtimeFollowGap()
 
     /**
      * Sync cursor of this conversation (docs/contracts/sync.md); null until the first catch-up, which
@@ -171,9 +173,10 @@ internal class ChatThreadViewModel @Inject constructor(
     /**
      * Refetches on realtime hints for this conversation and after a reconnect or resume.
      * The screen calls this only while it is visible; cancelling the caller stops listening.
+     * Following again (after the back stack or the background) catches up on what was missed.
      */
     suspend fun followRealtime() {
-        realtime.messages
+        followGap.catchUp(realtime.messages)
             .filter { it !is Refetch.Changed || it.hint.conversationId == conversationId }
             .conflate()
             .collect { refetch ->

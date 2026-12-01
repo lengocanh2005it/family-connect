@@ -6,6 +6,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.realtime.RealtimeDispatcher
+import com.familyconnect.app.core.realtime.RealtimeFollowGap
 import com.familyconnect.app.model.InboxItem
 import com.familyconnect.app.repository.notificationrepository.NotificationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +30,7 @@ internal class InboxViewModel @Inject constructor(
     private val _events = Channel<InboxEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
     private var pageJob: Job? = null
+    private val followGap = RealtimeFollowGap()
 
     init { load() }
 
@@ -67,9 +69,10 @@ internal class InboxViewModel @Inject constructor(
     /**
      * While the Inbox is open: on `notification.created`, and after a reconnect or resume, reload the
      * first page quietly (no spinner, no error toast) and put it on top of the rows already loaded.
+     * Following again (back from a chat opened here) catches up on what arrived meanwhile.
      */
     suspend fun followRealtime() {
-        realtime.notifications.conflate().collect {
+        followGap.catchUp(realtime.notifications).conflate().collect {
             when (val current = _state.value) {
                 InboxUiState.Loading -> Unit
                 is InboxUiState.Error -> load()
