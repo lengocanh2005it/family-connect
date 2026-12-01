@@ -28,6 +28,13 @@ sealed interface ApiError {
 val ApiError.isSyncCursorInvalid: Boolean
     get() = this is ApiError.Unexpected && status == 400 && code == "SYNC_CURSOR_INVALID"
 
+/**
+ * 404 `NOT_FOUND`: the caller is not (or no longer) a member, or the item is gone. The server answers
+ * the same for both, so an outsider learns nothing.
+ */
+val ApiError.isNotFound: Boolean
+    get() = this is ApiError.Unexpected && status == 404
+
 @Serializable
 internal data class ErrorBody(val code: String? = null, val message: String? = null)
 

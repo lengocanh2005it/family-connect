@@ -245,6 +245,51 @@ class ChatThreadViewModelTest {
         assertEquals("cursor-1", vm.ready.olderCursor)
     }
 
+    private val notFound = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
+
+    @Test fun notFoundOnCatchUpDropsTheThreadAndStopsSyncing() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val vm = syncedThread(repository, message("a", "2026-12-01T10:00:01Z"))
+        repository.changes["s1"] = { notFound }
+        realtime.hint(messageHint(CONVERSATION, "b"))
+        runCurrent()
+        assertEquals(ChatThreadUiState.NoAccess, vm.state.value)
+
+        // Nothing is fetched for a conversation the caller can no longer see.
+        realtime.ready()
+        runCurrent()
+        assertEquals(listOf(null, "s1"), repository.sinces)
+    }
+
+    @Test fun notFoundOnAnOlderPageDropsTheThread() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply {
+            pages[null] = page(message("b", "2026-12-01T10:00:02Z"), next = "cursor-1")
+            pages["cursor-1"] = { notFound }
+        }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.loadOlder()
+        runCurrent()
+        assertEquals(ChatThreadUiState.NoAccess, vm.state.value)
+    }
+
+    @Test fun notFoundOnTheFirstLoadIsNoAccessNotARetryableError() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { pages[null] = { notFound } }
+        val vm = viewModel(repository)
+        runCurrent()
+        assertEquals(ChatThreadUiState.NoAccess, vm.state.value)
+    }
+
+    @Test fun notFoundOnSendDropsTheThread() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { sendResult = { notFound } }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.updateDraft("hello")
+        vm.send()
+        runCurrent()
+        assertEquals(ChatThreadUiState.NoAccess, vm.state.value)
+    }
+
     private fun changes(
         vararg items: MessageResponse,
         gone: List<String> = emptyList(),

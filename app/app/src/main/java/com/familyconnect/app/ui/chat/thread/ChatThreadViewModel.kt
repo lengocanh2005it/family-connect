@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.network.isNotFound
 import com.familyconnect.app.core.network.isSyncCursorInvalid
 import com.familyconnect.app.core.realtime.RealtimeDispatcher
 import com.familyconnect.app.core.realtime.RealtimeFollowGap
@@ -29,6 +30,9 @@ import kotlinx.coroutines.sync.withLock
 internal sealed interface ChatThreadUiState {
     data object Loading : ChatThreadUiState
     data class Failed(val error: ApiError) : ChatThreadUiState
+
+    /** The server answered 404: the caller left the family or the DM, or the conversation is gone. */
+    data object NoAccess : ChatThreadUiState
     data class Ready(
         val conversationId: String,
         val myUserId: String,
@@ -74,12 +78,13 @@ internal class ChatThreadViewModel @Inject constructor(
     init { load() }
 
     fun load() {
-        if (_state.value is ChatThreadUiState.Ready) return
+        if (_state.value is ChatThreadUiState.Ready || _state.value == ChatThreadUiState.NoAccess) return
         _state.value = ChatThreadUiState.Loading
         viewModelScope.launch {
             _state.value = when (val result = loadNewest()) {
                 is ApiResult.Success -> result.value
-                is ApiResult.Failure -> ChatThreadUiState.Failed(result.error)
+                is ApiResult.Failure ->
+                    if (result.error.isNotFound) ChatThreadUiState.NoAccess else ChatThreadUiState.Failed(result.error)
             }
             loadSenderNames(refresh = false)
         }
@@ -159,7 +164,9 @@ internal class ChatThreadViewModel @Inject constructor(
                         loadingOlder = false,
                     )
                 }
-                is ApiResult.Failure -> updateReady { it.copy(loadingOlder = false, olderFailed = true) }
+                is ApiResult.Failure ->
+                    if (page.error.isNotFound) return@launch loseAccess()
+                    else updateReady { it.copy(loadingOlder = false, olderFailed = true) }
             }
             refreshNamesForUnknownSender()
         }
@@ -181,7 +188,7 @@ internal class ChatThreadViewModel @Inject constructor(
             .conflate()
             .collect { refetch ->
                 when (val current = _state.value) {
-                    ChatThreadUiState.Loading -> Unit
+                    ChatThreadUiState.Loading, ChatThreadUiState.NoAccess -> Unit
                     is ChatThreadUiState.Failed -> load()
                     is ChatThreadUiState.Ready -> {
                         val shown = refetch is Refetch.Changed && current.messages.any { it.serverId == refetch.hint.messageId }
@@ -216,10 +223,15 @@ internal class ChatThreadViewModel @Inject constructor(
             val page = when (val result = repository.messageChanges(conversationId, since)) {
                 is ApiResult.Success -> result.value
                 is ApiResult.Failure -> {
-                    if (result.error.isSyncCursorInvalid) reloadFirstPage()
+                    when {
+                        result.error.isNotFound -> loseAccessLocked()
+                        result.error.isSyncCursorInvalid -> reloadFirstPage()
+                    }
                     return@withLock
                 }
             }
+            // Access was lost while this page was in flight (a send or older page got 404).
+            if (_state.value !is ChatThreadUiState.Ready) return@withLock
             val gone = page.tombstones.mapTo(HashSet()) { it.id }
             if (snapshot != null) {
                 page.changes.forEach { snapshot[it.id] = it }
@@ -242,7 +254,10 @@ internal class ChatThreadViewModel @Inject constructor(
     /** After `SYNC_CURSOR_INVALID`: forget the cursor and start again from the newest history page. */
     private suspend fun reloadFirstPage() {
         syncCursor = null
-        val page = (repository.messages(conversationId, null) as? ApiResult.Success)?.value ?: return
+        val page = when (val result = repository.messages(conversationId, null)) {
+            is ApiResult.Success -> result.value
+            is ApiResult.Failure -> return if (result.error.isNotFound) loseAccessLocked() else Unit
+        }
         updateReady {
             val local = it.messages.filter { item -> item.serverId == null }
             it.copy(messages = ChatTimeline.merge(local, page.items), olderCursor = page.nextCursor, olderFailed = false)
@@ -277,9 +292,25 @@ internal class ChatThreadViewModel @Inject constructor(
             }
             when (result) {
                 is ApiResult.Success -> updateReady { it.copy(messages = ChatTimeline.merge(it.messages, listOf(result.value))) }
-                is ApiResult.Failure -> setStatus(item.clientMessageId, DeliveryStatus.Failed)
+                is ApiResult.Failure ->
+                    if (result.error.isNotFound) loseAccess() else setStatus(item.clientMessageId, DeliveryStatus.Failed)
             }
         }
+    }
+
+    /**
+     * 404 from this conversation (docs/contracts/sync.md, "member kicked"): drop its messages and its
+     * sync cursor and show [ChatThreadUiState.NoAccess]. Nothing is fetched for it afterwards.
+     */
+    private suspend fun loseAccess() {
+        _state.value = ChatThreadUiState.NoAccess
+        catchUpLock.withLock { syncCursor = null }
+    }
+
+    /** [loseAccess] from inside [catchUp], which already holds [catchUpLock]. */
+    private fun loseAccessLocked() {
+        _state.value = ChatThreadUiState.NoAccess
+        syncCursor = null
     }
 
     private fun setStatus(clientMessageId: String, status: DeliveryStatus) = updateReady { ready ->

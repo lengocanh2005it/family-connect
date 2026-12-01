@@ -45,6 +45,12 @@ internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpe
         AppHeader(vm.title, onBack)
         when (val current = state) {
             ChatThreadUiState.Loading -> AppLoadingOverlay(isLoading = true)
+            // No retry: access does not come back by asking again.
+            ChatThreadUiState.NoAccess -> Text(
+                "You no longer have access to this conversation.",
+                Modifier.fillMaxSize().padding(AppSpacing.screen),
+                style = MaterialTheme.typography.bodyLarge,
+            )
             is ChatThreadUiState.Failed -> Column(
                 Modifier.fillMaxSize().padding(AppSpacing.screen),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.medium, Alignment.CenterVertically),
