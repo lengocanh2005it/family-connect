@@ -1,7 +1,7 @@
 # Chat and Real-Time Updates
 
 > Draft for W5-B2 (issue #66). Author: Văn Bảo. Condensed from the module note `docs/modules/chat-realtime.md` (W4-B1, PR #138).
-> Status on 1 Dec 2026: the code is in open pull requests (#78–#150, merge order in #161) and runs together, green, on the integration branch #161. *(in review: #N)* is a status note, not a doubt. `<!-- PENDING: … -->` marks what waits for a feature that is not built.
+> Status on 1 Dec 2026: the code is in open pull requests (#78–#150, merge order in #161) and runs together, green, on the integration branch #161. *(in review: #N)* is a status note, not a doubt. *(draft: #N, owner X)* marks code in a draft pull request that its owner may still change or close. `<!-- PENDING: … -->` names what still waits and who it waits for.
 
 ## 1. Scope
 
@@ -14,7 +14,7 @@ The communication module gives a family a private place to talk and a way to lea
 - **Location snapshots (F18):** a one-off point with accuracy and capture time, sent as a chat message and never updated *(in review: #150; Android display #162)*.
 - **Cursor sync (F21):** `.../changes` routes that return what changed since a signed cursor, with tombstones *(in review: #144–#149)*.
 
-Photo messages wait for private media storage, and there is no push notification when the app is killed; see the limits chapter. <!-- PENDING: photo messages need media storage #32 -->
+Photo messages are drafted on top of private media storage *(draft: #165 media, owner Tuấn Anh; #166 API and #167 Android, owner Văn Bảo)*: a `PHOTO` may reference only a photo the sender uploaded to that family, and only someone who may read the conversation can download it. On `main` a photo send still returns `400`. There is no push notification when the app is killed; see the limits chapter.
 
 ## 2. Architecture
 
@@ -117,7 +117,7 @@ sequenceDiagram
   Note over A,H: close 4001 at token expiry or on logout of this session
 ```
 
-The token is checked before the upgrade, so no socket ever opens for a bad token, and it is never placed in the query string, where proxies would log it. The server alone decides the rooms at connect time. A socket is closed with code `4001` when its access token expires (at most 15 minutes) or when its Auth Session is logged out (ADR 0004). When a member is removed, `FamilyRoomEviction` takes all their sockets out of that family's rooms and remembers the eviction, so a socket still loading its rooms cannot rejoin. <!-- PENDING: the revocation flow #30 (W2-N5) must call evictFromFamily; the hub side is tested -->
+The token is checked before the upgrade, so no socket ever opens for a bad token, and it is never placed in the query string, where proxies would log it. The server alone decides the rooms at connect time. A socket is closed with code `4001` when its access token expires (at most 15 minutes) or when its Auth Session is logged out (ADR 0004). When a member is removed, `FamilyRoomEviction` takes all their sockets out of that family's rooms and remembers the eviction, so a socket still loading its rooms cannot rejoin. The revocation flow calls it after commit, once the same transaction has stopped the member's shares and set `left_at` on their conversations *(draft: #171, owner Ngọc Anh)*; its T10 e2e shows a family hint reaching the Owner's socket but not the removed member's.
 
 ### 4.4 Activity inbox
 

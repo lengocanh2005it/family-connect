@@ -1,7 +1,7 @@
 # Limits and Future Work
 
 > Draft for W5-B2 (issue #66). Author: Văn Bảo. Sources: SRS Sections 13 and 16, the module note `docs/modules/chat-realtime.md` (Section 8) and open issues.
-> Status as of 1 Dec 2026, checked against the open pull requests and the issue tracker. `<!-- PENDING: … -->` marks what waits for a feature or chapter that is not written yet.
+> Status as of 1 Dec 2026, checked against the open pull requests and the issue tracker. *(draft: #N, owner X)* marks code in a draft pull request that its owner may still change or close. `<!-- PENDING: … -->` names the chapter or screen still missing and who owns it.
 
 ## 1. Approach
 
@@ -16,19 +16,19 @@ The report states what the system does **not** do as clearly as what it does. Se
 | L3 | **No rate limiting yet** on login, register and invite claim (issue #124), nor on chat send. | Brute force and email enumeration are possible. | Argon2 password hashing; uniform error bodies. | Per-IP and per-email limits before a public deploy (#124, open on 1 Dec 2026). |
 | L4 | **No delivery guarantee for hints.** No FCM push. | A killed or offline app learns of changes only when it next opens. | Refetch on start, on resume and after every `ready`. | Optional FCM push (F19). |
 | L5 | **Family rooms fixed at connect.** | A family joined later is heard only after a reconnect. | A new conversation joins connected sockets at once (`ConversationRooms`, #142); the app closes the socket in the background and reconnects and refetches on every resume (`RealtimeLifecycle`, #137). | Join rooms on the membership event. |
-| L6 | **Background location is limited by the operating system.** | No promise of updates while the app is in the background or in Doze. | The MVP shares in the foreground only, with time-limited sessions that expire on the server. | See the OS-limits report and the pervasive computing chapter (Tuấn Anh, W5-T1, W5-T3). <!-- PENDING: chapter titles from W5-T1 and W5-T3, not written yet --> |
+| L6 | **Background location is limited by the operating system.** | No promise of updates while the app is in the background or in Doze. | The MVP shares in the foreground only, with time-limited sessions that expire on the server. | See the OS-limits report and the pervasive computing chapter (Tuấn Anh, W5-T1, W5-T3). <!-- PENDING: chapter titles from Tuấn Anh's W5-T1 and W5-T3, not written yet --> |
 | L7 | **Revocation while the receiver is offline.** | The receiving device keeps its old cache until it reconnects. | The API blocks access at once; the cache is purged on reconnect (SRS Section 13). | — |
-| L8 | **Approximate GPS.** | A wrong "arrived" signal is possible. | The server flags accuracy worse than 100 m (`accuracyLow`) without changing the freshness status; manual check-in with an `UNVERIFIED` state. <!-- PENDING: check-in #45 not built --> | — |
-| L9 | **Revoked member's location share.** | A member whose membership becomes inactive keeps an active share until it expires, so the family can still see their last position. | Reads are refused at once for the revoked member; shares always expire on the server. Pinned as a known-gap `it.failing` test (#157). | The revocation flow (#30) ends the member's shares in the same transaction. <!-- PENDING: revocation flow #30 not built --> |
+| L8 | **Approximate GPS.** | A wrong "arrived" signal is possible. | The server flags accuracy worse than 100 m (`accuracyLow`) without changing the freshness status. Check-in is manual (`MANUAL`) and `UNVERIFIED` unless the submitted fix is within 150 m of the place, accurate to 50 m and at most 2 minutes old; the client cannot set either field *(draft: #174, owner Tuấn Anh)*. <!-- PENDING: Check-in screen W3-T4 (Tuấn Anh), not drafted --> | Automatic geofencing (F23) can add a `GEOFENCE` source. |
+| L9 | **Revoked member's location share.** | A member whose membership becomes inactive keeps an active share until it expires, so the family can still see their last position. | Reads are refused at once for the revoked member; shares always expire on the server. Pinned as a known-gap `it.failing` test (#157). | Drafted *(draft: #171, owner Ngọc Anh)*: leave and remove member set the member's `ACTIVE` shares in that family to `STOPPED` and delete their recipient rows in the same transaction; an upload to the old share id then gets `410 SHARE_REVOKED`. The limit stays on `main` until #171 merges and #157's `it.failing` test becomes `it`. |
 
 ## 3. Features recorded as future work
 
-The Definition of Done (SRS Section 16) requires that any feature without a working, tested proof of concept is recorded as future work and never claimed as done. On the date of this draft the list is (work plan Section 8, row 2, and W5-N3): <!-- PENDING: W5-N3 updates the Definition of Done at the end of week 5; re-read this list against it -->
+The Definition of Done (SRS Section 16) requires that any feature without a working, tested proof of concept is recorded as future work and never claimed as done. On the date of this draft the list is (work plan Section 8, row 2, and W5-N3): <!-- PENDING: Ngọc Anh's W5-N3 updates the Definition of Done at the end of week 5; re-read this list against it -->
 
 | Feature | Status | Note |
 |---|---|---|
-| F18 photo messages in chat | Contract and port only (#150) | Waits for private media storage (#32); a photo send returns `400` until then. <!-- PENDING: media #32 not built --> |
-| F18 location messages in chat | Built *(in review: #150 API, #162 Android display)* | The send button and map preview from the chat (W3-T5) are not built. <!-- PENDING: W3-T5 not built --> |
+| F18 photo messages in chat | Drafted *(draft: #165 media, owner Tuấn Anh; #166 API and #167 Android, owner Văn Bảo)* | A photo send returns `400` on `main` until #165 and #166 merge. #167 needs a device check (pick, send, open on a second phone). |
+| F18 location messages in chat | Built *(in review: #150 API, #162 Android display)* | The send button and map preview from the chat are not built. <!-- PENDING: snapshot send button and map preview W3-T5 (Tuấn Anh), not drafted --> |
 | F15, F20, F23, F24 | Not scheduled (work plan Section 8, row 2) | F24 (background sharing) depends on L6. |
 | F25–F27 (stretch) | Not scheduled | Work plan, week 5 goal. |
 | `audit_events`, avatar upload, refresh-token reuse detection | Not scheduled (work plan Section 8, row 2) | Listed in W5-N3. |
@@ -42,6 +42,6 @@ In order of value for a real deployment:
 1. **Rate limiting and abuse protection** (L3), required before any public release.
 2. **Horizontal scaling of real-time hints** (L1) through a shared bus behind the existing port.
 3. **Push notifications** (L4) so that a family member learns of a message without opening the app.
-4. **Photo messages** (F18), reusing the private media storage built for Moments, and the map preview for location messages.
+4. **Merge the photo-message drafts** (F18, #165, #166, #167) and build the map preview for location messages (W3-T5).
 5. **Background sharing** (F24), after a study of foreground-service rules per Android version and Google Play policy.
 6. **Legal and consent review** before any use with children (SRS Section 13.1).
