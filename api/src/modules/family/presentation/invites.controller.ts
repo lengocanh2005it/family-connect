@@ -1,12 +1,4 @@
-import {
-  applyDecorators,
-  Body,
-  Controller,
-  Post,
-  Req,
-  Res,
-  UseGuards,
-} from "@nestjs/common";
+import { Body, Controller, Post, Req, Res, UseGuards } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -20,27 +12,10 @@ import {
   ApiUpgradeRequiredResponse,
 } from "../../auth/presentation/auth.openapi.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
-import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
 import { ClaimFamilyInviteUseCase } from "../application/claim-family-invite.use-case.js";
 import { ClaimFamilyInviteDto } from "./dto/family-invite.dto.js";
 import { MyFamilyDto } from "./dto/family-response.dto.js";
-
-const claimErrors = applyDecorators(
-  ...(
-    [
-      [400, "VALIDATION_FAILED"],
-      [401, "UNAUTHORIZED"],
-      [404, "NOT_FOUND"],
-      [
-        409,
-        "INVITE_ALREADY_USED, ALREADY_FAMILY_MEMBER, or FAMILY_MEMBERSHIP_INACTIVE. A membership conflict leaves an unused invite available.",
-      ],
-      [410, "INVITE_UNAVAILABLE"],
-    ] as const
-  ).map(([status, description]) =>
-    ApiResponse({ status, description, type: ErrorResponseDto })
-  )
-);
 
 @ApiTags("families")
 @ApiBearerAuth()
@@ -65,7 +40,13 @@ export class InvitesController {
       "The original claimant still has an active Family Membership. Returns the current Family and role, including after invite expiry or revocation.",
     type: MyFamilyDto,
   })
-  @claimErrors
+  @ApiErrorResponses({
+    400: "VALIDATION_FAILED",
+    401: "UNAUTHORIZED",
+    404: "NOT_FOUND",
+    409: "INVITE_ALREADY_USED, ALREADY_FAMILY_MEMBER, or FAMILY_MEMBERSHIP_INACTIVE. A membership conflict leaves an unused invite available.",
+    410: "INVITE_UNAVAILABLE",
+  })
   async claim(
     @Req() request: { userId: string },
     @Body() body: ClaimFamilyInviteDto,

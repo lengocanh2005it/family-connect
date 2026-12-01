@@ -74,14 +74,19 @@ export class ClaimFamilyInviteUseCase {
           throw new InviteUnavailableError("Family Invite is unavailable");
         }
 
-        if (
-          !(await this.invites.insertClaimMembership(tx, familyId, profileId))
-        ) {
-          const membership = await this.invites.readClaimMembership(
-            tx,
-            familyId,
-            profileId
-          );
+        const joined = await this.invites.insertClaimMembership(
+          tx,
+          familyId,
+          profileId
+        );
+        const membership = joined
+          ? null
+          : await this.invites.readClaimMembership(tx, familyId, profileId);
+        const checkedAt = this.clock.now();
+        if (invite.expiresAt <= checkedAt) {
+          throw new InviteUnavailableError("Family Invite is unavailable");
+        }
+        if (!joined) {
           throw new InviteClaimConflict(
             membership?.status === "INACTIVE"
               ? "FAMILY_MEMBERSHIP_INACTIVE"
@@ -89,11 +94,7 @@ export class ClaimFamilyInviteUseCase {
           );
         }
 
-        const usedAt = this.clock.now();
-        if (invite.expiresAt <= usedAt) {
-          throw new InviteUnavailableError("Family Invite is unavailable");
-        }
-        await this.invites.markInviteUsed(tx, invite.id, profileId, usedAt);
+        await this.invites.markInviteUsed(tx, invite.id, profileId, checkedAt);
         const family = await this.invites.readClaimFamily(tx, familyId);
         return { joined: true, family: { ...family, role: "MEMBER" } };
       },

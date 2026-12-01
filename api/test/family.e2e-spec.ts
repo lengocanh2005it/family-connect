@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { jest } from "@jest/globals";
 import { JwtService } from "@nestjs/jwt";
 import {
   FastifyAdapter,
@@ -7,11 +8,14 @@ import {
 } from "@nestjs/platform-fastify";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { Test } from "@nestjs/testing";
+import type { Prisma } from "@prisma/client";
 import { AppModule } from "../src/app.module.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { configureApp } from "../src/configure-app.js";
 import { createApiDocument } from "../src/configure-swagger.js";
+import { FamilyModule } from "../src/modules/family/family.module.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
+import { Clock } from "../src/shared/clock.js";
 
 const SECRET = "w1-n5-test-secret";
 const notFound = { code: "NOT_FOUND", message: "Not found" };
@@ -313,6 +317,28 @@ describe("Family API with PostgreSQL", () => {
     });
   }
 
+  async function waitForBlockedClaims(
+    tx: Prisma.TransactionClient,
+    count: number
+  ) {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const [waiters] = await tx.$queryRaw<{ count: number }[]>`
+        WITH RECURSIVE blocked(pid) AS (
+          SELECT pg_backend_pid()
+          UNION
+          SELECT waiting.pid
+          FROM blocked
+          JOIN (SELECT DISTINCT pid FROM pg_locks WHERE NOT granted) AS waiting
+            ON blocked.pid = ANY(pg_blocking_pids(waiting.pid))
+        )
+        SELECT (count(*) - 1)::int AS count FROM blocked
+      `;
+      if (waiters?.count === count) return;
+      await delay(10);
+    }
+    throw new Error("Claims did not all wait for the fixture transaction");
+  }
+
   async function withBlockedClaims(
     token: string,
     requests: (() => Promise<Response>)[],
@@ -323,21 +349,8 @@ describe("Family API with PostgreSQL", () => {
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM family_invites WHERE token_hash = ${hash} FOR UPDATE`;
       results = Promise.all(requests.map((request) => request()));
-      for (let attempt = 0; attempt < 100; attempt++) {
-        const [waiters] = await tx.$queryRaw<{ count: number }[]>`
-          SELECT count(DISTINCT waiting.pid)::int AS count
-          FROM pg_locks AS waiting
-          JOIN pg_locks AS invite ON invite.pid = waiting.pid
-          WHERE NOT waiting.granted AND invite.relation = 'family_invites'::regclass
-            AND invite.mode = 'RowShareLock'
-        `;
-        if (waiters?.count === requests.length) {
-          await onBlocked?.();
-          return;
-        }
-        await delay(10);
-      }
-      throw new Error("Claims did not all wait for the Family Invite lock");
+      await waitForBlockedClaims(tx, requests.length);
+      await onBlocked?.();
     });
     return results;
   }
@@ -408,6 +421,41 @@ describe("Family API with PostgreSQL", () => {
       owner
     );
     expect(await roster.json()).toHaveLength(2);
+  });
+
+  it("returns 410 when an unused Family Invite expires while a concurrent membership wins", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const guest = await signFor(fixture.outsiderId);
+    const { token, expiresAt } = await (
+      await createInvite(fixture.familyId, owner)
+    ).json();
+    const clock = app.select(FamilyModule).get(Clock, { strict: true });
+    const expiry = new Date(expiresAt);
+    const now = jest
+      .spyOn(clock, "now")
+      .mockReturnValue(new Date(expiry.getTime() - 1));
+    let claim!: Promise<Response>;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.familyMember.create({
+          data: {
+            family_id: fixture.familyId,
+            user_id: fixture.outsiderId,
+            role: "MEMBER",
+          },
+        });
+        claim = claimInvite(guest, token);
+        await waitForBlockedClaims(tx, 1);
+        now.mockReturnValue(expiry);
+      });
+      const response = await claim;
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({
+        code: "INVITE_UNAVAILABLE",
+      });
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("publishes the authenticated Family Invite claim contract in Swagger", () => {
