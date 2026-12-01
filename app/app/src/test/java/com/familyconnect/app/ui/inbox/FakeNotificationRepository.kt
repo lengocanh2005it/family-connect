@@ -27,7 +27,10 @@ internal class FakeNotificationRepository : NotificationRepository {
         return ApiResult.Success(pages[cursor] ?: NotificationRepository.Page(emptyList(), null))
     }
 
-    override suspend fun unreadCount() = unread
+    /** Answers [unreadCount]; replace it to hold a call. */
+    var unreadAnswer: suspend () -> ApiResult<Int> = { unread }
+
+    override suspend fun unreadCount() = unreadAnswer()
 
     override suspend fun markRead(id: String): ApiResult<Unit> {
         markedRead += id

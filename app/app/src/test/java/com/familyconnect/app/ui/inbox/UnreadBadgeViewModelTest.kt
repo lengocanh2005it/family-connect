@@ -70,6 +70,24 @@ class UnreadBadgeViewModelTest {
         assertFalse(realtime.hasSubscribers)
     }
 
+    @Test fun onlyTheNewestReloadSetsTheCount() = runTest(dispatcher) {
+        val vm = UnreadBadgeViewModel(repository, realtime.dispatcher)
+        backgroundScope.launch { vm.followRealtime() }
+        settle()
+        val slow = kotlinx.coroutines.CompletableDeferred<ApiResult<Int>>()
+        repository.unreadAnswer = { slow.await() }
+        vm.refresh() // the map resumes: this call hangs
+        settle()
+        repository.unreadAnswer = { ApiResult.Success(3) }
+        realtime.hint(notificationHint()) // a newer reload answers first
+        settle()
+        assertEquals(3, vm.count.value)
+
+        slow.complete(ApiResult.Success(5)) // the older answer arrives last
+        settle()
+        assertEquals(3, vm.count.value)
+    }
+
     /** Runs the followers too: advanceUntilIdle stops once only backgroundScope work is left. */
     private fun TestScope.settle() {
         advanceTimeBy(1_000)

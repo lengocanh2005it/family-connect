@@ -23,6 +23,9 @@ internal class UnreadBadgeViewModel @Inject constructor(
     val count = _count.asStateFlow()
     private var job: Job? = null
 
+    /** Bumped by every reload, so an older answer that arrives late never replaces a newer count. */
+    private var generation = 0
+
     fun refresh() {
         if (job?.isActive == true) return
         job = viewModelScope.launch { reload() }
@@ -33,8 +36,10 @@ internal class UnreadBadgeViewModel @Inject constructor(
         realtime.notifications.conflate().collect { reload() }
     }
 
+    /** Main thread only. */
     private suspend fun reload() {
+        val started = ++generation
         val result = repository.unreadCount()
-        if (result is ApiResult.Success) _count.value = result.value
+        if (result is ApiResult.Success && started == generation) _count.value = result.value
     }
 }
