@@ -79,4 +79,19 @@ describe("Security checklist map (docs/testing/security-checklist.md)", () => {
     expect(named.length).toBeGreaterThan(0);
     expect(named.filter((path) => !existsSync(`${repo}${path}`))).toEqual([]);
   });
+
+  it("has release:check run every e2e suite the table names", () => {
+    const script = read("api/scripts/release-check.sh");
+    const list = /^security_suites=\(([^)]*)\)/m.exec(script)?.[1] ?? "";
+    const run = new Set(list.split(/\s+/).filter(Boolean));
+    const named = new Set(
+      [...rows.values()].flatMap(({ tests }) =>
+        [...tests.matchAll(/`test\/([\w-]+)\.e2e-spec\.ts`/g)].map(
+          ([, name]) => name
+        )
+      )
+    );
+    expect(named.size).toBeGreaterThan(0);
+    expect([...named].filter((name) => !run.has(name))).toEqual([]);
+  });
 });

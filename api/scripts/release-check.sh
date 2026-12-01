@@ -24,9 +24,11 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Suites that prove Section 12.2 (see docs/testing/security-checklist.md).
+# security-checklist-doc fails when the table names a suite missing here.
 security_suites=(
-  route-security security-checklist security-checklist-doc auth app-version family
-  chat chat-direct chat-realtime realtime realtime-rooms notifications
+  route-security security-checklist security-checklist-doc auth auth-openapi
+  app-version family chat chat-direct chat-realtime realtime realtime-rooms
+  notifications
 )
 
 results=()
@@ -71,8 +73,19 @@ else
 fi
 
 echo "==> Security e2e suites"
-(cd "$api_dir" && bun run test:e2e -- "${security_suites[@]/%/.e2e-spec.ts}")
-record "security e2e suites (${#security_suites[@]})" $?
+# Jest silently skips a pattern that matches no file, so a renamed or deleted
+# suite would drop out of the check. Every listed suite must exist.
+missing=()
+for suite in "${security_suites[@]}"; do
+  [[ -f $api_dir/test/$suite.e2e-spec.ts ]] || missing+=("$suite")
+done
+if [[ ${#missing[@]} -gt 0 ]]; then
+  echo "missing suites: ${missing[*]}" >&2
+  record "security e2e suites: missing ${missing[*]}" 1
+else
+  (cd "$api_dir" && bun run test:e2e -- "${security_suites[@]/%/.e2e-spec.ts}")
+  record "security e2e suites (${#security_suites[@]})" $?
+fi
 
 echo
 echo "Release check summary"
