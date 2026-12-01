@@ -33,7 +33,10 @@ class FamilyMapRepositoryImplTest {
 
         assertEquals(listOf(ANNA, BINH, CHI), members.map { it.userId })
         assertEquals(
-            MemberPin(ANNA, "Anna", 10.78, 106.70, 12.5f, Instant.parse("2026-12-01T09:30:02Z"), Freshness.FRESH, 72, isSelf = true),
+            MemberPin(
+                ANNA, "Anna", 10.78, 106.70, 12.5f, Instant.parse("2026-12-01T09:30:02Z"), Freshness.FRESH, 72, isSelf = true,
+                capturedAt = Instant.parse("2026-12-01T09:30:02Z"),
+            ),
             members[0],
         )
         assertEquals(Freshness.STALE, members[1].freshness)
