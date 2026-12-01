@@ -1,20 +1,24 @@
 package com.familyconnect.app.ui.moments.capture
 
-import android.graphics.Bitmap
-import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import androidx.lifecycle.SavedStateHandle
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.dto.MomentPlaceDto
+import com.familyconnect.app.testing.FakeMomentsRepository
 import com.familyconnect.app.testing.InMemoryDraftDao
-import com.familyconnect.app.testing.nextTestText
+import com.familyconnect.app.testing.OFFLINE
 import com.familyconnect.app.testing.testDrafts
-import io.mockk.mockk
-import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -22,149 +26,145 @@ import org.junit.runner.Description
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CaptureViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
     @get:Rule val mainDispatcherRule = object : TestWatcher() {
-        override fun starting(description: Description) { Dispatchers.setMain(UnconfinedTestDispatcher()) }
+        override fun starting(description: Description) { Dispatchers.setMain(dispatcher) }
         override fun finished(description: Description) { Dispatchers.resetMain() }
     }
-
+    private val repository = FakeMomentsRepository()
+    private val savedState = SavedStateHandle(mapOf(CaptureViewModel.FAMILY_ID to "family-1"))
     /** The drafts table; it outlives each ViewModel, as Room outlives the process. */
     private val draftRows = InMemoryDraftDao()
+    private fun vm(state: SavedStateHandle = savedState) = CaptureViewModel(state, repository, testDrafts(draftRows))
+    private val photo = byteArrayOf(1, 2, 3)
 
-    @Suppress("TestFunctionName")
-    private fun CaptureViewModel(state: SavedStateHandle) = CaptureViewModel(state, testDrafts(draftRows))
-
-    @Test
-    fun cancellingWithoutPhotoEmitsErrorAndCanClearItForRetry() = runTest {
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.cameraError.test {
-            assertNull(awaitItem())
-            vm.capture(null)
-            assertTrue(requireNotNull(awaitItem()).isNotBlank())
-            assertNull(vm.capturedPhoto)
-            vm.setCameraError(null)
-            assertNull(awaitItem())
+    @Test fun postUploadsEachPhotoThenCreatesWithCaptionAndTypedPlace() = runTest(dispatcher) {
+        val vm = vm()
+        vm.addPhotos(listOf(photo, photo))
+        vm.updateCaption("  Breakfast  ")
+        vm.updatePlace("Da Lat")
+        vm.state.test {
+            awaitItem()
+            vm.post()
+            assertEquals(PostStatus.Posting, awaitItem().status)
+            advanceUntilIdle()
+            assertEquals(PostStatus.Posted, expectMostRecentItem().status)
         }
+        val request = repository.creates.single()
+        assertEquals(listOf("media-1", "media-2"), request.mediaIds)
+        assertEquals("Breakfast", request.caption)
+        // Only the typed label: no coordinates are attached (F13).
+        assertEquals(MomentPlaceDto("Da Lat", null, null), request.place)
     }
 
-    @Test
-    fun cancelledRetakeKeepsPhotoAndSuccessfulRetakeReplacesIt() {
-        val vm = CaptureViewModel(SavedStateHandle())
-        val original = mockk<Bitmap>(name = "originalPhoto")
-        val replacement = mockk<Bitmap>(name = "replacementPhoto")
-        vm.capture(original)
-        vm.capture(null)
-        assertSame(original, vm.capturedPhoto)
-        assertNull(vm.cameraError.value)
-        vm.capture(replacement)
-        assertSame(replacement, vm.capturedPhoto)
-        vm.discardPhoto()
-        assertNull(vm.capturedPhoto)
-        vm.discardPhoto()
-        assertNull(vm.capturedPhoto)
+    @Test fun noPlaceAndBlankCaptionAreSentAsNull() = runTest(dispatcher) {
+        val vm = vm()
+        vm.addPhotos(listOf(photo))
+        vm.post()
+        advanceUntilIdle()
+        assertNull(repository.creates.single().place)
+        assertNull(repository.creates.single().caption)
     }
 
-    @Test
-    fun captionHandlesEmptyUnicodeAndBoundaryLengthsWithoutChangingOtherInputs() {
-        val random = Random(1208)
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.selectAudience("friends")
-        vm.setAttachPlace(true)
-        val lengths = listOf(0, 1, 999, 1000, 1001, 2000) + List(50) { random.nextInt(2500) }
-        for (length in lengths) {
-            val text = random.nextTestText(length)
-            vm.updateCaption(text)
-            val actual = vm.caption.value
-            assertEquals("seed=1208 inputLength=$length", minOf(length, 1000), actual.length)
-            assertTrue(text.startsWith(actual))
-            if (length <= 1000) assertEquals(text, actual)
-            assertEquals("friends", vm.audienceId.value)
-            assertTrue(vm.attachPlace.value)
-        }
+    @Test fun cannotPostWithoutPhotosOrTwiceAtOnce() = runTest(dispatcher) {
+        val vm = vm()
+        vm.post()
+        vm.addPhotos(listOf(photo))
+        vm.post()
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(1, repository.creates.size)
     }
 
-    @Test
-    fun audienceAndLocationEmitChangesIndependently() = runTest {
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.audienceId.test {
-            assertEquals("", awaitItem())
-            for (recipient in vm.conversations.shuffled(Random(1209))) {
-                vm.selectAudience(recipient.id)
-                assertEquals(recipient.id, awaitItem())
-                assertFalse(vm.attachPlace.value)
-            }
-            vm.selectAudience(vm.audienceId.value)
-            expectNoEvents()
-        }
-        val selectedAudience = vm.audienceId.value
-        vm.attachPlace.test {
-            assertFalse(awaitItem())
-            vm.setAttachPlace(true)
-            assertTrue(awaitItem())
-            vm.setAttachPlace(true)
-            expectNoEvents()
-            vm.setAttachPlace(false)
-            assertFalse(awaitItem())
-        }
-        assertEquals(selectedAudience, vm.audienceId.value)
+    @Test fun retryAfterCreateFailsReusesRequestIdAndDoesNotUploadAgain() = runTest(dispatcher) {
+        val vm = vm()
+        vm.addPhotos(listOf(photo))
+        repository.createResult = { OFFLINE }
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Failed("Not posted: no connection. Tap Post to retry."), vm.state.value.status)
+        repository.createResult = { ApiResult.Success(com.familyconnect.app.testing.moment("new")) }
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Posted, vm.state.value.status)
+        assertEquals(1, repository.uploads.size)
+        assertEquals(1, repository.creates.map { it.requestId }.distinct().size)
+        assertEquals(2, repository.creates.size)
     }
 
-    @Test
-    fun recreationRetainsFormButDoesNotPersistBitmap() {
-        val state = SavedStateHandle()
-        val vm = CaptureViewModel(state)
-        val photo = mockk<Bitmap>()
-        val caption = Random(1210).nextTestText(80)
-        vm.updateCaption(caption)
-        vm.selectAudience("project")
-        vm.setAttachPlace(true)
-        vm.capture(photo)
-
-        val restored = CaptureViewModel(state)
-        assertEquals(caption, restored.caption.value)
-        assertEquals("project", restored.audienceId.value)
-        assertTrue(restored.attachPlace.value)
-        assertNull(restored.capturedPhoto)
-        assertSame(photo, vm.capturedPhoto)
-        assertFalse(state.contains("capturedPhoto"))
-        assertTrue(state.keys().none { state.get<Any?>(it) is Bitmap })
+    @Test fun retryAfterUploadFailsUploadsOnlyTheMissingPhoto() = runTest(dispatcher) {
+        val vm = vm()
+        vm.addPhotos(listOf(photo, photo))
+        repository.uploadResults += ApiResult.Success("media-a")
+        repository.uploadResults += ApiResult.Failure(ApiError.Unexpected(413, "PAYLOAD_TOO_LARGE"))
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Failed("A photo is too large."), vm.state.value.status)
+        assertEquals(0, repository.creates.size)
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(3, repository.uploads.size)
+        assertEquals(listOf("media-a", "media-3"), repository.creates.single().mediaIds)
     }
 
-    @Test
-    fun discardingPhotoDoesNotClearCaptionAudienceOrLocation() {
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.updateCaption("Lorem ipsum")
-        vm.selectAudience("friends")
-        vm.setAttachPlace(true)
-        vm.capture(mockk<Bitmap>())
-        vm.discardPhoto()
+    @Test fun changingPhotosAfterAFailureStartsANewRequest() = runTest(dispatcher) {
+        val vm = vm()
+        vm.addPhotos(listOf(photo))
+        repository.createResult = { OFFLINE }
+        vm.post()
+        advanceUntilIdle()
+        vm.addPhotos(listOf(photo))
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(2, repository.creates.map { it.requestId }.distinct().size)
+    }
 
-        assertNull(vm.capturedPhoto)
-        assertEquals("Lorem ipsum", vm.caption.value)
-        assertEquals("friends", vm.audienceId.value)
-        assertTrue(vm.attachPlace.value)
+    @Test fun atMostTenPhotosAndUnusablePhotosAreSkipped() = runTest(dispatcher) {
+        val vm = vm()
+        vm.addPhotos(List(9) { photo })
+        vm.addPhotos(listOf(ByteArray(0), photo, photo))
+        assertEquals(10, vm.state.value.photos.size)
+        assertEquals("Some photos could not be used.", vm.state.value.notice)
+        vm.removePhoto(vm.state.value.photos.first().key)
+        assertEquals(9, vm.state.value.photos.size)
+    }
+
+    @Test fun withoutAFamilyArgumentItUsesTheCallersFamily() = runTest(dispatcher) {
+        repository.context = ApiResult.Success(null)
+        val vm = vm(SavedStateHandle())
+        vm.addPhotos(listOf(photo))
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Failed("Join a family to post a moment."), vm.state.value.status)
+        assertFalse(repository.uploads.isNotEmpty())
     }
 
     // F21 drafts (W3-H2)
 
-    @Test
-    fun captionDraftIsRestoredAfterTheAppIsKilledButNotThePlace() {
-        val vm = CaptureViewModel(SavedStateHandle())
+    @Test fun captionDraftIsRestoredAfterTheAppIsKilledButNotThePlace() = runTest(dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
         vm.updateCaption("Sunset at the beach")
-        vm.setAttachPlace(true)
+        vm.updatePlace("Da Lat")
+        advanceUntilIdle()
 
-        // A killed process loses the SavedStateHandle; only the drafts table is left.
-        val restored = CaptureViewModel(SavedStateHandle())
-        assertEquals("Sunset at the beach", restored.caption.value)
-        assertFalse("a draft never shares a place without confirmation", restored.attachPlace.value)
+        // A killed process loses the SavedStateHandle and the ViewModel; only the drafts table is left.
+        val restored = vm(SavedStateHandle())
+        advanceUntilIdle()
+        assertEquals("Sunset at the beach", restored.state.value.caption)
+        assertEquals("a draft never shares a place by itself", "", restored.state.value.placeLabel)
     }
 
-    @Test
-    fun clearingTheDraftForgetsTheCaption() {
-        val vm = CaptureViewModel(SavedStateHandle())
+    @Test fun postingForgetsTheCaptionDraft() = runTest(dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
+        vm.addPhotos(listOf(photo))
         vm.updateCaption("Posted already")
-        vm.clearDraft()
+        advanceUntilIdle()
+        vm.post()
+        advanceUntilIdle()
 
+        assertEquals(PostStatus.Posted, vm.state.value.status)
         assertEquals(emptyMap<String, String>(), draftRows.rows)
-        assertEquals("", CaptureViewModel(SavedStateHandle()).caption.value)
     }
 }
