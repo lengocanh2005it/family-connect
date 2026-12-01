@@ -26,7 +26,8 @@ import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
 import com.familyconnect.app.ui.family.join.JoinFamilyScreen
 import com.familyconnect.app.ui.family.join.JoinFamilyViewModel
-import com.familyconnect.app.ui.family.qr.QRScreen
+import com.familyconnect.app.ui.family.invite.InviteScreen
+import com.familyconnect.app.ui.family.invite.InviteViewModel
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
@@ -87,7 +88,7 @@ internal fun ConnectNavHost() {
             val vm: ConnectionOptionsViewModel = hiltViewModel()
             ConnectionOptionsScreen(vm, onBack = ::back, onCreateGroup = {
                 nav.navigate("create-group")
-            }, onScanQR = { nav.navigate("scan-qr") }, onJoinWithCode = { nav.navigate("join-family") })
+            }, onInvite = { nav.navigate("invite") }, onJoin = { nav.navigate("join-family") })
         }
         composable("create-group") {
             val vm: CreateGroupViewModel = hiltViewModel()
@@ -117,8 +118,9 @@ internal fun ConnectNavHost() {
                 nav.popBackStack("map", inclusive = false)
             })
         }
-        composable("scan-qr") {
-            QRScreen(onBack = ::back)
+        composable("invite") {
+            val vm: InviteViewModel = hiltViewModel()
+            InviteScreen(vm, onBack = ::back)
         }
         // Group chat and DM threads. "chat/{id}" without a title (as the Inbox opens it) still matches.
         composable(
