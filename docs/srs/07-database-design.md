@@ -131,6 +131,7 @@ The W1-N6 routes use the standard error envelope and Android minimum-version che
 
 - Coordinates are sensitive data: **never create a public bucket, a public location feed or an open endpoint**.
 - `location_samples`: the suggestion for the MVP is to **keep only the most recent few samples / delete after 24 hours**; this must be done by a server job and tested, not merely written down as a policy.
+- The retention job (`W3-N3`, `src/modules/retention`) runs every hour inside the API and deletes, in batches: location samples received more than 24 hours ago; shares stopped or expired more than 24 hours ago; invites expired, used or revoked more than 7 days ago; Auth Sessions ended or expired more than 7 days ago (with their refresh tokens); soft-deleted notifications whose last change is older than the sync cursor max age (30 days) plus one day. Sync cursors expire after 30 days, so no client can miss a purged tombstone (`docs/contracts/sync.md`). `RETENTION_DRY_RUN=true` only logs the counts.
 - When OFF/revoked: block queries for the active location immediately on the backend; the policy for older data must be consistent with retention.
 - Location-tagged posts are **published on purpose by the user** and are separate from the GPS-sharing history.
 - Turning sharing off or leaving the group cannot withdraw screenshots or data already read earlier on other devices.
