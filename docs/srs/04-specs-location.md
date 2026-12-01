@@ -141,3 +141,15 @@
 **Exceptions:** speed unavailable (use the default); GPS jitter while stationary; poor accuracy (never speeds the interval up); the session ends or the user stops.
 
 **Done when:** the policy is a pure function with unit tests; it uses the speed of the fused location fix and `BatteryManager`, so it needs no extra permission (no `ActivityRecognition`); the server's expiry and freshness rules are unchanged; the report states the measured number of sends against the fixed baseline, with the test conditions.
+
+### F29 replay experiment (#98)
+
+**Purpose:** compare send policies on the same synthetic journey without a phone, a server or real data. It is evaluation tooling in the unit-test source set, not a production feature.
+
+**Input:** a trace in relative monotonic time. Each row holds the ground-truth position and, separately, what the phone observed: position, OS accuracy (68% radius), optional speed and provider, or nothing for a missing fix. Network events mark outage windows (the send fails at once) and delay windows (the send arrives later). Rows with a non-finite or out-of-range coordinate, a non-positive accuracy, partial observation columns or a time not after the previous row are rejected with the row number. Fixtures use synthetic coordinates only (around 0.5, 0.5 at sea) and are seeded, so the same fixture, configuration and seed give identical results.
+
+**Model:** the policy under test asks for a fix, sees it (or its absence) and decides whether to send it and when to ask again. Production policies are plugged in through thin adapters, never re-implemented. The receiver holds the delivered sample with the newest capture time; a delayed older sample never replaces a newer one.
+
+**Metrics:** on a 1-second grid from the trace start to its end (each tick weighs 1 s): fix requests, usable fixes, attempted, delivered and failed sends; seconds before the first delivery (unknown, reported separately and excluded from the statistics below); seconds where the held sample is older than 120 s (stale); nearest-rank median and P95 of the distance from the held sample to the truth; median, P95 and maximum of the held sample's capture age. The denominator for error and age is the number of ticks with a held sample.
+
+**Limits:** replaying a dense trace tests send decisions over a fixed observation stream. It is not evidence about battery, about real GPS behaviour, or that sparse acquisition detects motion as well as dense acquisition; those belong to the real-device measurement (#102).
