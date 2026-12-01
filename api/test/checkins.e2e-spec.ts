@@ -218,7 +218,10 @@ describe("Check-ins API (F09)", () => {
     );
     expect(deleted.status).toBe(204);
     expect(await api.prisma.checkin.count()).toBe(0);
-    expect(await api.prisma.notification.count()).toBe(0);
+    // entityDeleted soft-deletes (#149), so sync can send a tombstone.
+    expect(
+      await api.prisma.notification.count({ where: { deleted_at: null } })
+    ).toBe(0);
   });
 
   it("answers an outsider and a revoked member with the outsider 404", async () => {
