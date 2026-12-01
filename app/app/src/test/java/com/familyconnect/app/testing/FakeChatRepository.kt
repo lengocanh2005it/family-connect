@@ -152,4 +152,8 @@ internal class FakeChatRepository : ChatRepository {
     }
 
     override suspend fun dropSyncCursor(conversationId: String) { savedCursor = null }
+
+    var savedAt: java.time.Instant? = null
+
+    override suspend fun cacheSavedAt(conversationId: String) = savedAt
 }

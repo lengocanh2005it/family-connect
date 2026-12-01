@@ -16,6 +16,7 @@ import com.familyconnect.app.dto.MessageType
 import com.familyconnect.app.dto.SendMessageRequest
 import com.familyconnect.app.model.ChatLocation
 import java.time.Clock
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -192,7 +193,10 @@ class ChatRepositoryImpl @Inject constructor(
     override suspend fun messages(conversationId: String, cursor: String?) =
         api.listMessages(conversationId, cursor, PAGE_SIZE).also { result ->
             when {
-                result is ApiResult.Success -> cache.saveMessages(result.value.items.map(CachedMessageEntity::from))
+                result is ApiResult.Success -> {
+                    cache.saveMessages(result.value.items.map(CachedMessageEntity::from))
+                    if (cursor == null) cache.touchSync(SyncStreams.messages(conversationId), now())
+                }
                 result is ApiResult.Failure && result.isNotFound -> cache.forgetConversation(conversationId)
             }
         }
@@ -211,6 +215,9 @@ class ChatRepositoryImpl @Inject constructor(
         cache.applyMessageChanges(conversationId, changes.map(CachedMessageEntity::from), removed, cursor, now())
 
     override suspend fun dropSyncCursor(conversationId: String) = cache.deleteSync(SyncStreams.messages(conversationId))
+
+    override suspend fun cacheSavedAt(conversationId: String) =
+        cache.sync(SyncStreams.messages(conversationId))?.let { Instant.ofEpochMilli(it.fetchedAtMillis) }
 
     private suspend fun ApiResult<MessageResponse>.cached() = also {
         if (it is ApiResult.Success) cache.saveMessages(listOf(CachedMessageEntity.from(it.value)))

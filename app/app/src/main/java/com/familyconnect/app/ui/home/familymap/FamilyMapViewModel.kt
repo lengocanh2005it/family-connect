@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.repository.familymaprepository.FamilyMapRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -24,6 +25,7 @@ internal sealed interface FamilyMapUiState {
 internal class FamilyMapViewModel @Inject constructor(
     private val repository: FamilyMapRepository,
     private val savedState: SavedStateHandle,
+    private val clock: Clock = Clock.systemUTC(),
 ) : ViewModel() {
     private val _state = MutableStateFlow<FamilyMapUiState>(FamilyMapUiState.Loading)
     val state = _state.asStateFlow()
@@ -41,7 +43,7 @@ internal class FamilyMapViewModel @Inject constructor(
         _state.value = FamilyMapUiState.Loading
         loadJob = viewModelScope.launch {
             _state.value = try {
-                FamilyMapUiState.Content(repository.loadMembers())
+                FamilyMapUiState.Content(repository.loadMembers().map { it.freshAt(clock.instant()) })
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {

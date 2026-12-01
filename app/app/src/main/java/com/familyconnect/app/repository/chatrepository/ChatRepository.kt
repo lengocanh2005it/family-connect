@@ -8,6 +8,7 @@ import com.familyconnect.app.dto.MessagePageResponse
 import com.familyconnect.app.dto.MessageResponse
 import com.familyconnect.app.dto.MyFamilyResponse
 import com.familyconnect.app.model.ChatLocation
+import java.time.Instant
 
 interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
@@ -70,4 +71,7 @@ interface ChatRepository {
 
     /** Forgets the cursor after `SYNC_CURSOR_INVALID`, so the next catch-up takes a snapshot. */
     suspend fun dropSyncCursor(conversationId: String)
+
+    /** When the server last answered for [conversationId] (newest page or catch-up), or null if never. */
+    suspend fun cacheSavedAt(conversationId: String): Instant?
 }

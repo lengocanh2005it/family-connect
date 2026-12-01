@@ -40,6 +40,8 @@ internal sealed interface ChatThreadUiState {
         val olderFailed: Boolean = false,
         /** Sender names by user id in a group chat; null in a DM, or until (or if) they could not be loaded. */
         val senderNames: Map<String, String>? = null,
+        /** When the server last answered for this chat; the offline banner shows its age once stale. */
+        val savedAt: Instant? = null,
     ) : ChatThreadUiState {
         /** The sender label above each of [messages], from [ChatTimeline.senderLabels]. */
         val senderLabels: List<String?> by lazy { ChatTimeline.senderLabels(messages, myUserId, senderNames) }
@@ -101,8 +103,14 @@ internal class ChatThreadViewModel @Inject constructor(
                 is ApiResult.Failure -> _state.update { it as? ChatThreadUiState.Ready ?: ChatThreadUiState.Failed(page.error) }
             }
             followOutbox()
+            updateSavedAt()
             loadSenderNames(refresh = false)
         }
+    }
+
+    private suspend fun updateSavedAt() {
+        val savedAt = repository.cacheSavedAt(conversationId)
+        updateReady { it.copy(savedAt = savedAt) }
     }
 
     /** Cache first (F21): shows the messages saved on an earlier visit while the newest page loads. */
@@ -209,7 +217,8 @@ internal class ChatThreadViewModel @Inject constructor(
                 val stored = repository.cachedMessages(conversationId)
                 updateReady { ready ->
                     val local = rows.map {
-                        ChatItem(it.clientMessageId, it.content, ready.myUserId, if (it.failed) DeliveryStatus.Failed else DeliveryStatus.Pending)
+                        val status = if (it.failed) DeliveryStatus.Failed else DeliveryStatus.Pending
+                        ChatItem(it.clientMessageId, it.content, ready.myUserId, status, error = it.error)
                     }
                     ready.copy(messages = ChatTimeline.merge(ready.messages.filter { it.serverId != null } + local, stored))
                 }
@@ -264,6 +273,7 @@ internal class ChatThreadViewModel @Inject constructor(
 
     private suspend fun catchUpAndName() {
         catchUp()
+        updateSavedAt()
         refreshNamesForUnknownSender()
     }
 

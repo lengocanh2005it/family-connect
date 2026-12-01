@@ -218,6 +218,23 @@ class ChatRepositoryImplTest {
         assertEquals(listOf("bao"), (repository.members("work") as ApiResult.Success).value.map { it.userId })
     }
 
+    @Test fun theNewestPageAndCatchUpsStampWhenTheServerLastAnswered() = runTest {
+        val repository = repository(FakeApi())
+        assertNull(repository.cacheSavedAt(CONVERSATION_ID))
+
+        repository.messages(CONVERSATION_ID, null)
+        assertEquals(clock.now, repository.cacheSavedAt(CONVERSATION_ID))
+
+        clock.now = clock.now.plus(Duration.ofMinutes(5))
+        repository.saveSyncPage(CONVERSATION_ID, emptyList(), emptySet(), "c1")
+        assertEquals(clock.now, repository.cacheSavedAt(CONVERSATION_ID))
+        assertEquals("c1", repository.syncCursor(CONVERSATION_ID))
+
+        // Touching the time keeps the cursor.
+        repository.messages(CONVERSATION_ID, null)
+        assertEquals("c1", repository.syncCursor(CONVERSATION_ID))
+    }
+
     private companion object {
         const val CONVERSATION_ID = "conversation-1"
     }

@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.chat.thread
 
+import com.familyconnect.app.ui.common.offline.OfflineBanner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +37,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.model.ChatContent
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
+import com.familyconnect.app.ui.chat.components.DeliveryChip
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -62,6 +64,7 @@ internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpe
     FollowRealtimeEffect(vm) { vm.followRealtime() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         AppHeader(vm.title, onBack)
+        OfflineBanner((state as? ChatThreadUiState.Ready)?.savedAt)
         when (val current = state) {
             ChatThreadUiState.Loading -> AppLoadingOverlay(isLoading = true)
             is ChatThreadUiState.Failed -> Column(
@@ -114,11 +117,7 @@ private fun Messages(state: ChatThreadUiState.Ready, photos: Map<String, PhotoLo
                 ChatMessageBubble(ChatMessage(state.conversationId, item.content, mine), onOpenLocation, photo, vm::loadPhoto)
                 when (item.status) {
                     DeliveryStatus.Sent -> Unit
-                    DeliveryStatus.Pending -> Text("Sending…", style = MaterialTheme.typography.labelSmall)
-                    DeliveryStatus.Failed -> Row {
-                        AppButton("Not sent. Tap to retry", { vm.retry(item.clientMessageId) }, style = AppButtonStyle.Text)
-                        AppButton("Discard", { vm.discard(item.clientMessageId) }, style = AppButtonStyle.Text)
-                    }
+                    else -> DeliveryChip(item, onRetry = { vm.retry(item.clientMessageId) }, onDiscard = { vm.discard(item.clientMessageId) })
                 }
             }
         }
