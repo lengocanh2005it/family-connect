@@ -28,7 +28,7 @@ The module gives a family a private place to talk and a way to learn that someth
 - **Cursor sync (F21).** `.../changes` routes that return what changed after a signed cursor, with tombstones for deleted rows.
 - **Test harness.** The shared e2e tooling, the route security suite and the contract checks every module uses.
 
-Out of scope here: photo messages (the contract and port exist, storage waits for #32), push notifications when the app is killed (FCM is optional, F19), the Android Room cache and outbox (#38, #39, Huy), and the UI that sends a location snapshot from the map (W3-T5).
+Out of scope here: photo messages (the contract and port are in #150; the real adapter is *(draft: #166 API, #167 Android, owner Văn Bảo)* on top of private media storage *(draft: #165, owner Tuấn Anh)*, see Section 8), push notifications when the app is killed (FCM is optional, F19), the Android Room cache and outbox (#38, #39, Huy), and the UI that sends a location snapshot from the map (W3-T5).
 
 ## 2. Module boundaries and ports
 
@@ -40,7 +40,7 @@ flowchart LR
     CC[ChatController] --> CU["SendMessage / ListMessages /<br/>OpenDirectConversation / SyncMessages"]
     CU --> CAP[ConversationAccessPolicy]
     CU --> CR[["ChatRepository (port)"]]
-    CU --> MA[["MediaAccess (port, #32)"]]
+    CU --> MA[["MediaAccess (port; adapter draft #166)"]]
     PCR[PrismaChatRepository] -.implements.-> CR
     LMC[ListMemberConversationsUseCase]
   end
@@ -84,13 +84,15 @@ flowchart LR
 | `ListMessagesUseCase` (first page) | `NotificationPort.conversationOpened` | Reading the newest page releases the collapsed row | *(in review: #142)* |
 | group and DM get-or-create | `ConversationRooms.joinConversation` | Sockets already connected hear a new conversation | *(in review: #142)* |
 | `NotificationService` | `HintPublisher.publishToProfiles` | `notification.created` to each recipient, after commit | *(in review: #142)* |
-| `SendMessageUseCase` (PHOTO) | `MediaAccess.assertAttachable` | Media must belong to the sender's family | Port and stand-in adapter *(in review: #150)*; real adapter belongs to #32 |
+| `SendMessageUseCase` (PHOTO) | `MediaAccess.assertAttachable` | Media must be the sender's own upload to the conversation's family | Port and reject-all stand-in *(in review: #150)*; real adapter `MediaModuleAccess` over the media module's exported `MediaAttachments.isOwnedBy` *(draft: #166, owner Văn Bảo; media #165, owner Tuấn Anh)* |
+| `GET /v1/media/:id` (media) | `AttachmentAccess` registered by chat (`ChatAttachmentAccess`) | A chat photo is readable only by someone who may read a conversation it was sent in | *(draft: #166, owner Văn Bảo)*; media defines the port and registry, chat registers in `onModuleInit`, so media never imports chat |
 | `JwtWsAdapter` (realtime) | `AccessTokenVerifier` (auth) | Same token and session check as HTTP | *(in review: #128)* |
 | `FamilyModuleMemberships` (realtime) | `ListMyFamiliesUseCase` (family) | Rooms for active families only | *(in review: #127)* |
 | `ChatModuleConversationMemberships` (realtime) | `ListMemberConversationsUseCase` (chat) | Group chat of every active family plus DMs not left | *(in review: #142)* |
 | `LogoutUseCase` (auth) | `SessionDisconnector` (realtime) | Close sockets of an ended session | *(in review: #128)* |
-| family revocation (W2-N5) | `FamilyRoomEviction` (realtime) | Leave the family and its conversation rooms at once | Port ready *(in review: #126, #142)*. <!-- PENDING: call site belongs to the revocation flow #30 (W2-N5), not built --> |
-| moments, family, check-in | `HintPublisher`, `NotificationPort` | Hints and inbox rows for their own events | Ports ready. <!-- PENDING: callers belong to moments #34, invite claim #19 and check-in #45, not built --> |
+| family revocation (W2-N5) | `FamilyRoomEviction` (realtime) | Leave the family and its conversation rooms at once | Port *(in review: #126, #142)*. Called after commit through `TransactionRunner.afterCommit` by leave and remove member *(draft: #171, owner Ngọc Anh)* |
+| family revocation (W2-N5) | `MembershipRevocationStep` registry (location, chat) | In the same transaction: stop the member's shares, drop them as a recipient, set `left_at` on their conversations | *(draft: #171, owner Ngọc Anh)* |
+| moments, family, check-in | `HintPublisher`, `NotificationPort` | Hints and inbox rows for their own events | Ports ready. Check-in calls `NotificationPort.notify(CHECKIN_CREATED)` inside its transaction for `SHARED` places only, and has no hint because `realtime-hints.md` has no check-in type *(draft: #174, owner Tuấn Anh)*. Moments (`moment.created` hint, `TODO(#28)` in #176), comments (`COMMENT_ADDED`, `TODO(#43)` in #178) and invite claim (`MEMBER_JOINED`, `TODO(#43)` in #168) leave the call as a TODO because their base has no `NotificationPort`. <!-- PENDING: Tuấn Anh rebases #176/#178 and Ngọc Anh rebases #168 on #142, then wires these three calls --> |
 
 `RealtimeHubModule` is `@Global()` (`src/modules/realtime/realtime-hub.module.ts`), so `auth`, `family` and `chat` can inject its ports without importing `RealtimeModule`, which itself imports `FamilyModule` and `ChatModule`. This avoids a module cycle.
 
@@ -109,7 +111,7 @@ Key files:
 | `GET /v1/families/:id/conversations/group` | Get or create the family group |
 | `POST /v1/families/:id/conversations/direct` `{ userId }` | Get or create the DM with another member |
 | `GET /v1/families/:id/conversations/direct` | The caller's DMs in that family |
-| `POST /v1/conversations/:id/messages` `{ clientMessageId, type?, body?, location?, mediaId? }` | Send `TEXT` (1–4000 chars, the default), `LOCATION` (snapshot) or `PHOTO` (`400` until #32); idempotent |
+| `POST /v1/conversations/:id/messages` `{ clientMessageId, type?, body?, location?, mediaId? }` | Send `TEXT` (1–4000 chars, the default), `LOCATION` (snapshot) or `PHOTO` (`mediaId` must be the sender's own upload to that family, else `404`; `400` on `main` until media lands, *draft: #165, #166*); idempotent |
 | `GET /v1/conversations/:id/messages?cursor&limit` | History, newest first, `limit` 1–100, opaque cursor |
 | `GET /v1/conversations/:id/messages/changes?since&limit` | Sync: changes and tombstones after a signed cursor, `limit` 1–500 |
 | `GET /v1/families/:id/members/changes?since&limit` | Sync: member changes (role, rename) and tombstones (left, removed) |
@@ -149,7 +151,7 @@ erDiagram
     enum type "TEXT | PHOTO | LOCATION"
     text body
     jsonb location_snapshot "LOCATION only, immutable"
-    text attachment_path "PHOTO, unused until #32"
+    text attachment_path "PHOTO media id (draft #166), returned as mediaId"
     timestamptz created_at "precision 3, database clock"
     timestamptz updated_at "precision 3, database clock"
     timestamptz deleted_at
@@ -312,7 +314,7 @@ sequenceDiagram
   H-->>B: close 4001 "Session ended" (other sessions of B stay open)
 ```
 
-The `evicted` set covers a race: if the eviction lands while a socket is still loading its rooms, `join` skips that family, so the socket cannot re-enter it (unit test in `realtime-hub.spec.ts`, *in review: #126*). <!-- PENDING: steps 1–3 need the revocation flow #30 (W2-N5) to call evictFromFamily; the hub side is tested -->
+The `evicted` set covers a race: if the eviction lands while a socket is still loading its rooms, `join` skips that family, so the socket cannot re-enter it (unit test in `realtime-hub.spec.ts`, *in review: #126*). Steps 1–3 are drafted *(draft: #171, owner Ngọc Anh)*: leave and remove member set the membership `INACTIVE`, run the location and chat `MembershipRevocationStep`s in the same transaction, and call `evictFromFamily` through `TransactionRunner.afterCommit`, so a rollback evicts nobody. Its T10 e2e checks that a family hint reaches the Owner's socket but not the removed member's, and removing the eviction turns that test red.
 
 ### 4.5 Notification write and group collapse (F19)
 
@@ -442,7 +444,7 @@ A reviewer still has to repeat this once per PR (`AGENTS.md`, Security).
 | Idempotency by natural key + unique index + `ON CONFLICT DO NOTHING` | Generic `Idempotency-Key` table; catch the unique error | No extra state; correct under races; independent of Prisma's error shape | #122, #117 |
 | `409` when a `clientMessageId` is reused with another body, type, snapshot or conversation | Silently return the old message | A reused key with different content is a client bug and must be visible | #78, #122, #150 |
 | DM pair unique **per family** | Globally unique pair | Access always checks the conversation's own family; two people in two families get one DM in each | #112 (decision to confirm) |
-| Reopening a DM clears `left_at` for both | Keep a left user out forever | A re-invited member gets the old thread back; revisit if W2-N5 wants removal to hide old DMs | #134 (decision to confirm) |
+| Reopening a DM clears `left_at` for both | Keep a left user out forever | A re-invited member gets the old thread back; the revocation draft keeps this (decision 4 in #171, for Ngọc Anh to confirm) | #134 (decision to confirm) |
 | Group access follows family membership (no `conversation_members` rows) | Copy every member into the group | Revocation needs one write, not two that can drift | #112, #122 |
 | Opaque keyset cursor `(created_at, id)` for history | Offset pagination | Stable while new messages arrive; `timestamptz(3)` makes it exact | #123 |
 | Dedicated `.../changes` routes with a signed `(updated_at, id)` cursor | `?since=` on the list routes | Different response shape (`changes` + `tombstones`); a Kotlin DTO must not change with a query parameter | #144 |
@@ -455,12 +457,12 @@ A reviewer still has to repeat this once per PR (`AGENTS.md`, Security).
 ## 8. Known limits and future work
 
 1. **Mid-handshake logout gap.** A logout that lands between the session check in `verifyClient` and `hub.register` leaves that socket open until its token expires. It is bounded by the access-token lifetime (at most 15 minutes) through the expiry timer (#128). A fix would re-check the session after `register`.
-2. **Revocation call sites.** `FamilyRoomEviction` exists and now also clears the family's conversation rooms, but the family revocation use case (W2-N5, #30) must call it after commit, and must set `left_at` on DMs. #157 also pins a known gap with an `it.failing` test: a member whose membership becomes `INACTIVE` keeps an active location share until the revocation flow ends it. <!-- PENDING: revocation flow #30 not built -->
+2. **Revocation call sites.** Drafted in #171 (owner Ngọc Anh, security-critical, needs her line-by-line review): `POST /v1/families/:id/leave`, `POST /v1/families/:id/transfer-ownership` and `DELETE /v1/families/:id/members/:userId`. In one transaction the member's `ACTIVE` shares in that family become `STOPPED`, their recipient rows go, and `left_at` is set on their conversations; `evictFromFamily` runs after commit. Each change first locks the family row (`SELECT … FOR UPDATE`), so membership changes in one family run one at a time and exactly one active Owner remains. Until #171 merges, the gap pinned by #157's `it.failing` test stays on `main`: a member whose membership becomes `INACTIVE` keeps an active location share until it expires. When #157 and #171 meet, that test becomes `it`.
 3. **Rooms are fixed at connect for families.** A new conversation reaches connected sockets (`ConversationRooms`), but a family joined later is heard only after a reconnect; the app reconnects on every resume.
 4. **Rate limiting.** No limit on login, register or invite claim yet (#124); chat send has none either. Needed before a public deploy.
 5. **Single-instance WebSocket.** Rooms live in one process. Scaling out needs sticky sessions plus a shared bus (for example Redis pub/sub or Postgres `LISTEN/NOTIFY`) behind the same `HintPublisher` port; eviction and session disconnect must then broadcast to every instance.
 6. **No delivery guarantee.** Hints are lost while the app is offline or killed; there is no FCM push. The client refetches on start, on resume and after every `ready`. If WebSocket is blocked on a network, the planned polling fallback (work plan Section 8, step 9) is the same refetch on a timer; it is not built, and no extra server code is needed because REST is the source of truth.
-7. **Photo messages.** The contract and the `MediaAccess` port exist; a `PHOTO` send returns `400` until private media storage (#32) binds a real adapter and stores the reference. <!-- PENDING: media #32 not built -->
+7. **Photo messages.** Drafted: private media storage *(draft: #165, owner Tuấn Anh)*, the chat adapter *(draft: #166, owner Văn Bảo)* and the Android picker, upload and bubble *(draft: #167, owner Văn Bảo)*. A `PHOTO` may reference only a photo the sender uploaded to the conversation's family (else `404`, nothing stored); the id is stored in `attachment_path` and returned as `mediaId`; a retry with the same `clientMessageId` and `mediaId` returns the stored message, another `mediaId` gets `409`. `GET /v1/media/{id}` serves a chat photo only to someone who may read a conversation it was sent in (a DM: the two participants who have not left). On `main` a `PHOTO` send still returns `400` until #165 and #166 merge.
 8. **Android sync cursor in memory.** The chat catch-up keeps its cursor for the life of the screen; the Room cache (#38, Huy) will persist it in `sync_metadata`.
 9. **Notification purge.** Soft-deleted notifications stay in the table; a purge job can come later. A hard family delete (no endpoint yet) would cascade without tombstones; the client clears that family's cache on the members sync `404`.
 10. **Size of PRs.** #122, #134, #121, #142, #144, #145 and #149 exceed the 400-line guideline because of tests and migrations; the reason is stated in each PR.
@@ -509,7 +511,7 @@ The client reuses one `clientMessageId` per message. `messages` has `UNIQUE(send
 So there is a single read path with a single authorization check. Every read goes through REST, where the use case checks active membership on every request. If the socket carried content, a revoked member or a socket in the wrong room could leak data, and a lost frame would lose a message. With hints, a lost, duplicate or late hint is harmless because the client refetches. `toWireHint` enforces the rule in code: only listed fields, each a UUID.
 
 **Q3. A member is removed from the family while their socket is open. What can they still see?**
-Nothing new. REST checks membership in the use case on every call, so their next request returns `404`. The revocation use case (W2-N5, still to wire) calls `FamilyRoomEviction.evictFromFamily` after commit. That port removes all their sockets from that family's room and its conversation rooms and remembers the eviction, so a socket that is still loading its rooms cannot rejoin. Logout closes the session's sockets with `4001`; any other ending of the session is caught when the access token expires (at most 15 minutes).
+Nothing new. REST checks membership in the use case on every call, so their next request returns `404`. The revocation use case (W2-N5, *draft: #171, owner Ngọc Anh*) stops their shares and sets `left_at` on their conversations in the same transaction, then calls `FamilyRoomEviction.evictFromFamily` after commit. That port removes all their sockets from that family's room and its conversation rooms and remembers the eviction, so a socket that is still loading its rooms cannot rejoin. Logout closes the session's sockets with `4001`; any other ending of the session is caught when the access token expires (at most 15 minutes).
 
 **Q4. Why `404` and not `403` for an outsider?**
 `403` would confirm that the conversation or family exists, which lets an attacker probe ids. We return the same `404` body for "does not exist" and "not yours", and the tests compare the body, not only the status (`expectOutsider404`). The route-coverage suite makes sure no route is forgotten: a route that is mounted but not in the table fails CI.
