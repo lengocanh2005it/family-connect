@@ -136,4 +136,20 @@ internal class FakeChatRepository : ChatRepository {
         sinces += since
         return changes.getValue(since)()
     }
+
+    /** The offline cache: stored messages by server id, and the sync cursor (null before the first catch-up). */
+    val cachedById = LinkedHashMap<String, MessageResponse>()
+    var savedCursor: String? = null
+
+    override suspend fun cachedMessages(conversationId: String) = cachedById.values.sortedWith(compareBy({ it.createdAt }, { it.id }))
+
+    override suspend fun syncCursor(conversationId: String) = savedCursor
+
+    override suspend fun saveSyncPage(conversationId: String, changes: List<MessageResponse>, removed: Set<String>, cursor: String) {
+        changes.forEach { cachedById[it.id] = it }
+        cachedById.keys.removeAll(removed)
+        savedCursor = cursor
+    }
+
+    override suspend fun dropSyncCursor(conversationId: String) { savedCursor = null }
 }

@@ -72,14 +72,6 @@ internal class ChatThreadViewModel @Inject constructor(
     /** The JPEG of each photo not uploaded yet, by clientMessageId. Dropped once the server has it. */
     private val photoUploads = mutableMapOf<String, ByteArray>()
 
-    /**
-     * Sync cursor of this conversation (docs/contracts/sync.md); null until the first catch-up, which
-     * then takes a snapshot. In memory for v1, so it lives as long as the screen. The Room offline
-     * cache will keep it in `sync_metadata` under `messages:<conversationId>`, saved in the same
-     * transaction as the rows of each page. Read and written only under [catchUpLock].
-     */
-    private var syncCursor: String? = null
-
     /** Whether the member list was refetched for a sender it did not know yet (at most once per screen). */
     private var namesRefreshed = false
 
@@ -89,12 +81,31 @@ internal class ChatThreadViewModel @Inject constructor(
         if (_state.value is ChatThreadUiState.Ready) return
         _state.value = ChatThreadUiState.Loading
         viewModelScope.launch {
-            _state.value = when (val result = loadNewest()) {
+            val me = when (val result = repository.myUserId()) {
+                is ApiResult.Failure -> {
+                    _state.value = ChatThreadUiState.Failed(result.error)
+                    return@launch
+                }
                 is ApiResult.Success -> result.value
-                is ApiResult.Failure -> ChatThreadUiState.Failed(result.error)
+            }
+            showCached(me)
+            when (val page = repository.messages(conversationId, null)) {
+                is ApiResult.Success -> _state.update { current ->
+                    val shown = (current as? ChatThreadUiState.Ready)?.messages.orEmpty()
+                    ChatThreadUiState.Ready(conversationId, me, ChatTimeline.merge(shown, page.value.items), page.value.nextCursor)
+                }
+                // Offline with a cached copy: keep showing it; the next hint or resume catches up.
+                is ApiResult.Failure -> _state.update { it as? ChatThreadUiState.Ready ?: ChatThreadUiState.Failed(page.error) }
             }
             loadSenderNames(refresh = false)
         }
+    }
+
+    /** Cache first (F21): shows the messages saved on an earlier visit while the newest page loads. */
+    private suspend fun showCached(me: String) {
+        val cached = repository.cachedMessages(conversationId)
+        if (cached.isEmpty()) return
+        _state.value = ChatThreadUiState.Ready(conversationId, me, ChatTimeline.merge(emptyList(), cached), olderCursor = null)
     }
 
     /**
@@ -236,8 +247,9 @@ internal class ChatThreadViewModel @Inject constructor(
     }
 
     /**
-     * Reads `messages/changes` from [syncCursor] while `hasMore`. With a cursor, each page is applied
-     * as it arrives (upserts merged, tombstones removed) and the cursor moves with it. Without one,
+     * Reads `messages/changes` from the saved sync cursor while `hasMore`. With a cursor, each page is applied
+     * as it arrives (upserts merged, tombstones removed) and saved with its cursor in one transaction
+     * of the offline cache. Without one,
      * the pages form a snapshot of every live message, which replaces the rows stored before it
      * started once complete (so a message deleted before it is dropped too) and leaves nothing older
      * to load. Local pending/failed rows and rows confirmed while it was in flight are kept.
@@ -249,7 +261,7 @@ internal class ChatThreadViewModel @Inject constructor(
         // Stored rows from before a snapshot that it does not list were deleted. Rows stored while
         // it was in flight (this device's own sends) are newer than it and must stay.
         val storedBefore = ready.messages.mapNotNullTo(HashSet()) { it.serverId }
-        var since = syncCursor
+        var since = repository.syncCursor(conversationId)
         val snapshot = if (since == null) LinkedHashMap<String, MessageResponse>() else null
         do {
             val page = when (val result = repository.messageChanges(conversationId, since)) {
@@ -264,45 +276,27 @@ internal class ChatThreadViewModel @Inject constructor(
                 page.changes.forEach { snapshot[it.id] = it }
                 snapshot.keys.removeAll(gone)
             } else {
+                repository.saveSyncPage(conversationId, page.changes, gone, page.nextCursor)
                 updateReady { it.copy(messages = ChatTimeline.merge(ChatTimeline.remove(it.messages, gone), page.changes)) }
-                syncCursor = page.nextCursor
             }
             since = page.nextCursor
         } while (page.hasMore)
         if (snapshot != null) {
+            repository.saveSyncPage(conversationId, snapshot.values.toList(), storedBefore - snapshot.keys, checkNotNull(since))
             updateReady {
                 val kept = it.messages.filter { item -> item.serverId == null || item.serverId !in storedBefore }
                 it.copy(messages = ChatTimeline.merge(kept, snapshot.values.toList()), olderCursor = null)
             }
-            syncCursor = since
         }
     }
 
     /** After `SYNC_CURSOR_INVALID`: forget the cursor and start again from the newest history page. */
     private suspend fun reloadFirstPage() {
-        syncCursor = null
+        repository.dropSyncCursor(conversationId)
         val page = (repository.messages(conversationId, null) as? ApiResult.Success)?.value ?: return
         updateReady {
             val local = it.messages.filter { item -> item.serverId == null }
             it.copy(messages = ChatTimeline.merge(local, page.items), olderCursor = page.nextCursor, olderFailed = false)
-        }
-    }
-
-    private suspend fun loadNewest(): ApiResult<ChatThreadUiState.Ready> {
-        val me = when (val result = repository.myUserId()) {
-            is ApiResult.Failure -> return result
-            is ApiResult.Success -> result.value
-        }
-        return when (val page = repository.messages(conversationId, null)) {
-            is ApiResult.Failure -> page
-            is ApiResult.Success -> ApiResult.Success(
-                ChatThreadUiState.Ready(
-                    conversationId = conversationId,
-                    myUserId = me,
-                    messages = ChatTimeline.merge(emptyList(), page.value.items),
-                    olderCursor = page.value.nextCursor,
-                ),
-            )
         }
     }
 

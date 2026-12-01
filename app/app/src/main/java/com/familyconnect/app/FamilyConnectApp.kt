@@ -1,6 +1,7 @@
 package com.familyconnect.app
 
 import android.app.Application
+import com.familyconnect.app.core.database.CachePurge
 import com.familyconnect.app.core.realtime.RealtimeLifecycle
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -8,10 +9,12 @@ import javax.inject.Inject
 @HiltAndroidApp
 class FamilyConnectApp : Application() {
     @Inject lateinit var realtime: RealtimeLifecycle
+    @Inject lateinit var cachePurge: CachePurge
 
     override fun onCreate() {
         super.onCreate()
         realtime.start()
+        cachePurge.start()
         org.maplibre.android.MapLibre.getInstance(this)
         org.maplibre.android.module.http.HttpRequestUtil.setOkHttpClient(
             okhttp3.OkHttpClient.Builder()
