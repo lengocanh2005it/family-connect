@@ -7,6 +7,7 @@ import { FamilyModule } from "./modules/family/family.module.js";
 import { LocationModule } from "./modules/location/location.module.js";
 import { NotificationsModule } from "./modules/notifications/notifications.module.js";
 import { MediaModule } from "./modules/media/media.module.js";
+import { MomentsModule } from "./modules/moments/moments.module.js";
 import { RealtimeModule } from "./modules/realtime/realtime.module.js";
 import { SharedModule } from "./shared/shared.module.js";
 
@@ -20,6 +21,7 @@ import { SharedModule } from "./shared/shared.module.js";
     ChatModule,
     NotificationsModule,
     MediaModule,
+    MomentsModule,
     RealtimeModule,
   ],
   controllers: [HealthController],
