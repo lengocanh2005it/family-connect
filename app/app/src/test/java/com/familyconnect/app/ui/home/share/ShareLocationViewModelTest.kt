@@ -384,7 +384,7 @@ class ShareLocationViewModelTest {
         loadedVm(savedState = savedState).apply { toggleMember("b"); start() }
         advanceUntilIdle()
 
-        sessions.startResult = { ApiResult.Success(ActiveShare("share-1", it.familyId, it.expiresAt, it.recipients)) }
+        sessions.startResult = { ApiResult.Success(ActiveShare("share-1", "u1", it.familyId, it.expiresAt, it.recipients)) }
         loadedVm(savedState = savedState).start()
         advanceUntilIdle()
         assertEquals(listOf("a", "c"), sessions.startCalls[0].recipients)
