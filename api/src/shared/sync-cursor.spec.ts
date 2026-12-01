@@ -56,6 +56,28 @@ describe("SyncCursors", () => {
     expect(position(page.nextCursor)).toEqual(at(60));
   });
 
+  it("holds a full page back by the settle window too", async () => {
+    // Rows stamped 1s ago fill the page, so hasMore is true. A row stamped
+    // 2s ago by a transaction that commits after this read would sit behind
+    // a cursor at the page's last row, and would never be sent.
+    const after = at(60);
+    const page = await cursors.page(STREAM, after, [at(1, A), at(1, B)], 1);
+
+    expect(position(page.nextCursor)).toEqual({
+      updatedAt: new Date(NOW.getTime() - SYNC_SETTLE_MS),
+      id: "00000000-0000-0000-0000-000000000000",
+    });
+    // Calling again at once would return the same page: wait for the window.
+    expect(page.hasMore).toBe(false);
+  });
+
+  it("keeps paging at the last row while it is older than the window", async () => {
+    const page = await cursors.page(STREAM, null, [at(60, A), at(1, B)], 1);
+
+    expect(page.hasMore).toBe(true);
+    expect(position(page.nextCursor)).toEqual(at(60, A));
+  });
+
   it("never moves the cursor backwards", async () => {
     const after = at(2, B);
     const page = await cursors.page(STREAM, after, [at(1)], 10);
