@@ -18,6 +18,9 @@ sealed interface ApiError {
     data object AppUpdateRequired : ApiError
     data object Network : ApiError
     data object Storage : ApiError
+
+    /** 429 from a rate limit; [retryAfterSeconds] is the `Retry-After` header when it is a positive number. */
+    data class RateLimited(val retryAfterSeconds: Long?) : ApiError
     data class Unexpected(val status: Int?, val code: String?) : ApiError
 }
 
@@ -34,7 +37,7 @@ suspend fun <T : Any> Json.apiCall(empty: T? = null, call: suspend () -> Respons
         val value = response.body() ?: empty
         if (value != null) ApiResult.Success(value) else ApiResult.Failure(ApiError.Unexpected(response.code(), null))
     } else {
-        ApiResult.Failure(apiError(response.code(), response.errorBody()?.string()))
+        ApiResult.Failure(apiError(response.code(), response.errorBody()?.string(), response.headers()["Retry-After"]))
     }
 } catch (_: IOException) {
     ApiResult.Failure(ApiError.Network)
@@ -42,13 +45,29 @@ suspend fun <T : Any> Json.apiCall(empty: T? = null, call: suspend () -> Respons
     ApiResult.Failure(ApiError.Unexpected(null, null))
 }
 
-fun Json.apiError(status: Int, rawBody: String?): ApiError {
+fun Json.apiError(status: Int, rawBody: String?, retryAfter: String? = null): ApiError {
     val body = rawBody?.let { runCatching { decodeFromString(ErrorBody.serializer(), it) }.getOrNull() }
     return when {
         status == 401 -> ApiError.Unauthorized
         status == 426 -> ApiError.AppUpdateRequired
+        status == 429 -> ApiError.RateLimited(retryAfter?.trim()?.toLongOrNull()?.takeIf { it > 0 })
         status == 400 && body?.code == "VALIDATION_FAILED" -> ApiError.Validation(body.message)
         status == 409 && body?.code == "EMAIL_ALREADY_EXISTS" -> ApiError.EmailAlreadyExists
         else -> ApiError.Unexpected(status, body?.code)
     }
+}
+
+/**
+ * Shared text for a 429: "Too many attempts. Try again in N minutes." Seconds under a
+ * minute, whole minutes (rounded up) from there on. Every screen's error mapping uses it.
+ */
+fun ApiError.RateLimited.friendlyMessage(): String {
+    val seconds = retryAfterSeconds?.takeIf { it > 0 } ?: return "Too many attempts. Wait a moment and try again."
+    val wait = if (seconds < 60) {
+        if (seconds == 1L) "1 second" else "$seconds seconds"
+    } else {
+        val minutes = (seconds + 59) / 60
+        if (minutes == 1L) "1 minute" else "$minutes minutes"
+    }
+    return "Too many attempts. Try again in $wait."
 }

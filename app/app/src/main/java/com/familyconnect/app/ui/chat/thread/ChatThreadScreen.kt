@@ -24,6 +24,7 @@ import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Send
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
 import com.familyconnect.app.ui.common.components.AppButton
@@ -108,6 +109,7 @@ private fun Messages(state: ChatThreadUiState.Ready, vm: ChatThreadViewModel, on
 }
 
 private fun ApiError.chatMessage(): String = when (this) {
+    is ApiError.RateLimited -> friendlyMessage()
     ApiError.Network -> "Cannot reach the server. Check your connection and try again."
     is ApiError.Unexpected -> if (status == 404) "This conversation is not available." else "Unable to open the chat."
     else -> "Unable to open the chat."

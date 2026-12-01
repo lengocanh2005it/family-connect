@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.inbox
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.realtime.RealtimeDispatcher
 import com.familyconnect.app.model.InboxItem
@@ -180,6 +181,7 @@ internal class InboxViewModel @Inject constructor(
 private fun ApiError.isNotFound() = this is ApiError.Unexpected && status == 404
 
 internal fun ApiError.message() = when (this) {
+    is ApiError.RateLimited -> friendlyMessage()
     ApiError.Network -> "You're offline. Check your connection and try again."
     else -> "Couldn't update your inbox. Please try again."
 }

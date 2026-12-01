@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.friendlyMessage
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.messages.components.MessageList
@@ -71,6 +72,7 @@ private fun Notice(text: String, action: String, onAction: () -> Unit) {
 }
 
 private fun ApiError.messagesText(): String = when (this) {
+    is ApiError.RateLimited -> friendlyMessage()
     ApiError.Network -> "Cannot reach the server. Check your connection and try again."
     else -> "Unable to load your conversations."
 }
