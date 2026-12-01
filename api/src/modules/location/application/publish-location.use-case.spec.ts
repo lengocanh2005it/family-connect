@@ -24,7 +24,9 @@ import {
 } from "../../../shared/domain-error.js";
 import { PublishLocationUseCase } from "./publish-location.use-case.js";
 import {
+  buildFakeAccessPolicy,
   FakeClock,
+  FakeFamilyRepository,
   FakeIdGenerator,
   FakeLocationShareRepository,
 } from "./fakes.js";
@@ -59,8 +61,16 @@ function buildActiveShare(overrides: Partial<ShareRecord> = {}): ShareRecord {
 function buildUseCase(
   shareRepo: FakeLocationShareRepository,
   clock: FakeClock
-): PublishLocationUseCase {
-  return new PublishLocationUseCase(clock, new FakeIdGenerator(), shareRepo);
+): { familyRepo: FakeFamilyRepository; useCase: PublishLocationUseCase } {
+  const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+  familyRepo.addMember(FAMILY_ID, CALLER_ID);
+  const useCase = new PublishLocationUseCase(
+    clock,
+    new FakeIdGenerator(),
+    familyAccess,
+    shareRepo
+  );
+  return { familyRepo, useCase };
 }
 
 function capturedAtIso(offsetMs: number = -5000): string {
@@ -73,11 +83,30 @@ describe("PublishLocationUseCase", () => {
   let clock: FakeClock;
   let shareRepo: FakeLocationShareRepository;
   let useCase: PublishLocationUseCase;
+  let familyRepo: FakeFamilyRepository;
 
   beforeEach(() => {
     clock = new FakeClock(NOW);
     shareRepo = new FakeLocationShareRepository();
-    useCase = buildUseCase(shareRepo, clock);
+    ({ familyRepo, useCase } = buildUseCase(shareRepo, clock));
+  });
+
+  it("returns 404 to an owner who is no longer an active family member", async () => {
+    shareRepo._seed(buildActiveShare());
+    familyRepo.removeMember(FAMILY_ID, CALLER_ID);
+
+    await expect(
+      useCase.execute({
+        callerId: CALLER_ID,
+        shareId: SHARE_ID,
+        clientSampleId: "sample-removed",
+        seq: 1,
+        lat: 10.77,
+        lon: 106.7,
+        accuracyM: 5,
+        capturedAt: capturedAtIso(),
+      })
+    ).rejects.toThrow(NotFoundError);
   });
 
   // ── Happy path ────────────────────────────────────────────────────────

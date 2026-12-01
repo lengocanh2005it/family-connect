@@ -8,6 +8,7 @@ import {
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/configure-app.js";
+import { createApiDocument } from "../src/configure-swagger.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 
@@ -100,12 +101,18 @@ describe("Idempotency of location share commands", () => {
     });
   }
 
-  function createShare(token: string, commandId: string, minutes = 30) {
-    return post("/shares", token, {
-      familyId,
-      commandId,
-      expiry: new Date(Date.now() + minutes * 60_000).toISOString(),
-    });
+  // One expiry per test, so concurrent retries send identical bodies.
+  let expiry: string;
+  beforeEach(() => {
+    expiry = new Date(Date.now() + 30 * 60_000).toISOString();
+  });
+
+  function createShare(
+    token: string,
+    commandId: string,
+    change: Record<string, unknown> = {}
+  ) {
+    return post("/shares", token, { familyId, commandId, expiry, ...change });
   }
 
   const countShares = () =>
@@ -117,12 +124,12 @@ describe("Idempotency of location share commands", () => {
 
     const first = await createShare(owner, commandId);
     expect(first.status).toBe(201);
-    const { id } = (await first.json()) as { id: string };
+    const original: unknown = await first.json();
 
-    // A later retry with a different expiry still replays the original share.
-    const retry = await createShare(owner, commandId, 60);
+    // A later retry with the same body replays the original share.
+    const retry = await createShare(owner, commandId);
     expect(retry.status).toBe(201);
-    expect(await retry.json()).toMatchObject({ id, state: "ACTIVE" });
+    expect(await retry.json()).toEqual(original);
     expect(await countShares()).toBe(1);
 
     const racingKey = crypto.randomUUID();
@@ -137,6 +144,63 @@ describe("Idempotency of location share commands", () => {
     );
     expect(new Set(ids).size).toBe(1);
     expect(await countShares()).toBe(2);
+  });
+
+  it.each([
+    ["familyId", () => ({ familyId: crypto.randomUUID() })],
+    [
+      "expiry",
+      () => ({ expiry: new Date(Date.now() + 60 * 60_000).toISOString() }),
+    ],
+    ["recipients", () => ({ recipients: [ownerId] })],
+  ])(
+    "answers 409 COMMAND_ID_CONFLICT when the same commandId comes with a changed %s",
+    async (_field, change) => {
+      const owner = await signFor(ownerId);
+      const commandId = crypto.randomUUID();
+      expect((await createShare(owner, commandId)).status).toBe(201);
+      const stored = await prisma.locationShare.findFirstOrThrow({
+        where: { command_id: commandId },
+      });
+
+      const conflict = await createShare(owner, commandId, change());
+      expect(conflict.status).toBe(409);
+      expect(await conflict.json()).toEqual({
+        code: "COMMAND_ID_CONFLICT",
+        message: "Command ID was used with a different request",
+      });
+      expect(
+        await prisma.locationShare.findFirstOrThrow({
+          where: { command_id: commandId },
+        })
+      ).toEqual(stored);
+      expect(await countShares()).toBe(1);
+    }
+  );
+
+  it("answers the outsider 404 to a replay after the caller lost membership", async () => {
+    const owner = await signFor(ownerId);
+    const commandId = crypto.randomUUID();
+    expect((await createShare(owner, commandId)).status).toBe(201);
+    await prisma.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: ownerId } },
+      data: { status: "INACTIVE" },
+    });
+
+    // Membership is checked before the body is compared.
+    for (const change of [{}, { familyId: crypto.randomUUID() }]) {
+      const replay = await createShare(owner, commandId, change);
+      expect(replay.status).toBe(404);
+      expect(await replay.json()).toEqual(notFound);
+    }
+  });
+
+  it("documents the replay conflict and the stop ID validation in Swagger", () => {
+    const { paths } = createApiDocument(app);
+    expect(paths["/v1/shares"]?.post?.responses).toHaveProperty("409");
+    expect(paths["/v1/shares/{id}/stop"]?.post?.responses).toHaveProperty(
+      "400"
+    );
   });
 
   it("refuses another user's commandId without revealing or copying the share", async () => {
@@ -154,12 +218,88 @@ describe("Idempotency of location share commands", () => {
     ).toBe(1);
   });
 
+  it("does not let another member block the caller's commandId", async () => {
+    await prisma.familyMember.create({
+      data: { family_id: familyId, user_id: outsiderId, role: "MEMBER" },
+    });
+    const [owner, other] = await Promise.all(
+      [ownerId, outsiderId].map(signFor)
+    );
+    const commandId = crypto.randomUUID();
+    // The other member takes the key first (guessed or leaked).
+    expect((await createShare(other, commandId)).status).toBe(201);
+
+    const mine = await createShare(owner, commandId);
+    expect(mine.status).toBe(201);
+    expect(await mine.json()).toMatchObject({ ownerUserId: ownerId });
+    expect(await countShares()).toBe(2);
+  });
+
+  it("answers 400 to an oversized commandId instead of 500", async () => {
+    const owner = await signFor(ownerId);
+
+    const res = await createShare(
+      owner,
+      Array.from({ length: 100 }, () => crypto.randomUUID()).join("")
+    );
+
+    expect(res.status).toBe(400);
+    expect(await countShares()).toBe(0);
+  });
+
+  it("refuses publish and stop from an owner who is no longer an active member", async () => {
+    const owner = await signFor(ownerId);
+    const created = await createShare(owner, crypto.randomUUID());
+    const { id } = (await created.json()) as { id: string };
+    await prisma.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: ownerId } },
+      data: { status: "INACTIVE" },
+    });
+
+    // Share ownership alone is not enough: a removed member is an outsider.
+    const published = await fetch(`${url}/v1/shares/${id}/location`, {
+      method: "PUT",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${owner}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sampleId: crypto.randomUUID(),
+        lat: 10.77,
+        lon: 106.7,
+        accuracy: 5,
+        capturedAt: new Date().toISOString(),
+        seq: 1,
+      }),
+    });
+    expect(published.status).toBe(404);
+    expect(await published.json()).toEqual(notFound);
+    expect(await prisma.locationSample.count({ where: { share_id: id } })).toBe(
+      0
+    );
+
+    const stopped = await post(`/shares/${id}/stop`, owner);
+    expect(stopped.status).toBe(404);
+    expect(await stopped.json()).toEqual(notFound);
+    expect(
+      await prisma.locationShare.findFirstOrThrow({ where: { id } })
+    ).toMatchObject({ state: "ACTIVE", revoked_at: null });
+  });
+
   it("stops a share once and answers 204 to every retry", async () => {
     const [owner, outsider] = await Promise.all(
       [ownerId, outsiderId].map(signFor)
     );
     const created = await createShare(owner, crypto.randomUUID());
     const { id } = (await created.json()) as { id: string };
+
+    const malformed = await post("/shares/not-a-uuid/stop", owner);
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Validation failed",
+    });
 
     const denied = await post(`/shares/${id}/stop`, outsider);
     expect(denied.status).toBe(404);
@@ -171,12 +311,12 @@ describe("Idempotency of location share commands", () => {
     ]);
     expect(stops.map(({ status }) => status)).toEqual([204, 204]);
     const { revoked_at: revokedAt } =
-      await prisma.locationShare.findUniqueOrThrow({ where: { id } });
+      await prisma.locationShare.findFirstOrThrow({ where: { id } });
     expect(revokedAt).not.toBeNull();
 
     expect((await post(`/shares/${id}/stop`, owner)).status).toBe(204);
     expect(
-      await prisma.locationShare.findUniqueOrThrow({ where: { id } })
+      await prisma.locationShare.findFirstOrThrow({ where: { id } })
     ).toMatchObject({ state: "STOPPED", revoked_at: revokedAt });
   });
 });

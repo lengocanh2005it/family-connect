@@ -6,7 +6,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
 } from "class-validator";
+
+export const COMMAND_ID_MAX_LENGTH = 128;
 
 /** POST /v1/shares – start sharing your location with a family. */
 export class CreateShareDto {
@@ -38,10 +41,13 @@ export class CreateShareDto {
   expiry!: string;
 
   @ApiProperty({
-    description: "Idempotency key (client-generated).",
+    description:
+      "Idempotency key (client-generated). Scoped to the caller: another user's key never matches.",
+    maxLength: COMMAND_ID_MAX_LENGTH,
     example: "cmd-00000000-0000-4000-a000-000000000099",
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(COMMAND_ID_MAX_LENGTH)
   commandId!: string;
 }
