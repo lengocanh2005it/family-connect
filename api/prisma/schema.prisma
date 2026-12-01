@@ -32,6 +32,7 @@ model Profile {
   uploaded_media            Media[]
   moments                   Moment[]
   moment_comments           MomentComment[]
+  moment_reactions          MomentReaction[]
   @@map("profiles")
 }
 
@@ -225,6 +226,7 @@ model Moment {
   author      Profile       @relation(fields: [author_id], references: [id], onDelete: Cascade)
   media       MomentMedia[]
   comments    MomentComment[]
+  reactions   MomentReaction[]
   @@unique([author_id, request_id])
   @@index([family_id, created_at(sort: Desc), id(sort: Desc)])
   @@map("moments")
@@ -257,4 +259,25 @@ model MomentComment {
   @@unique([author_id, request_id])
   @@index([moment_id, created_at, id])
   @@map("moment_comments")
+}
+
+enum ReactionType {
+  LIKE
+  LOVE
+  HAHA
+  WOW
+  SAD
+}
+
+/// A member's one reaction on a moment (F14). Changing it replaces the type.
+model MomentReaction {
+  moment_id     String       @db.Uuid
+  user_id       String       @db.Uuid
+  reaction_type ReactionType
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  moment        Moment       @relation(fields: [moment_id], references: [id], onDelete: Cascade)
+  user          Profile      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  @@id([moment_id, user_id])
+  @@map("moment_reactions")
 }

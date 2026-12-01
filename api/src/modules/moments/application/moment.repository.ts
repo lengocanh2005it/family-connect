@@ -1,6 +1,7 @@
 import { ConflictError } from "../../../shared/domain-error.js";
 import type { FeedPosition } from "../domain/feed-cursor.js";
 import type { MomentPlace } from "../domain/moment-rules.js";
+import type { MomentReaction } from "../domain/reaction.js";
 
 export type MomentRecord = {
   id: string;
@@ -15,13 +16,18 @@ export type MomentRecord = {
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+  /** Every member's reaction; a family is small, so all of them are loaded. */
+  reactions: MomentReaction[];
 };
 
 /**
  * createdAt comes from the app clock (millisecond precision), so a feed
  * cursor built from it matches the stored value exactly.
  */
-export type NewMoment = Omit<MomentRecord, "updatedAt" | "deletedAt">;
+export type NewMoment = Omit<
+  MomentRecord,
+  "updatedAt" | "deletedAt" | "reactions"
+>;
 
 /** Fields the author may edit; undefined keeps the current value. */
 export type MomentChanges = {

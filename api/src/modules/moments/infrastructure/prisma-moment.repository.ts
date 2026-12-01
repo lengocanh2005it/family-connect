@@ -24,6 +24,7 @@ export const MOMENT_SELECT = {
   updated_at: true,
   deleted_at: true,
   media: { select: { media_id: true }, orderBy: { sort_order: "asc" } },
+  reactions: { select: { user_id: true, reaction_type: true } },
 } as const satisfies Prisma.MomentSelect;
 
 type MomentRow = Prisma.MomentGetPayload<{ select: typeof MOMENT_SELECT }>;
@@ -44,6 +45,10 @@ export function toMomentRecord(row: MomentRow): MomentRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
+    reactions: row.reactions.map((r) => ({
+      userId: r.user_id,
+      type: r.reaction_type,
+    })),
   };
 }
 

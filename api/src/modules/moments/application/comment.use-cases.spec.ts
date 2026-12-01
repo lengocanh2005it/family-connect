@@ -45,6 +45,7 @@ function setup() {
     createdAt: T0,
     updatedAt: T0,
     deletedAt: null,
+    reactions: [],
   });
   const comments = new InMemoryComments(moments);
   const clock = new FakeClock(T0);

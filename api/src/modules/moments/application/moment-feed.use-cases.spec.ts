@@ -46,6 +46,7 @@ function setup(count = 0) {
       createdAt: new Date(T0 + Math.ceil(n / 2) * 1000),
       updatedAt: new Date(T0),
       deletedAt: null,
+      reactions: [],
     });
   }
   const clock = new FakeClock(new Date(T0 + 3_600_000));

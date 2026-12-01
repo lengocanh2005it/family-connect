@@ -23,11 +23,18 @@ import {
 import { MomentAttachmentAccess } from "./application/moment-attachment-access.js";
 import { MomentRepository } from "./application/moment.repository.js";
 import { PhotoOwnership } from "./application/photo-ownership.port.js";
+import { ReactionRepository } from "./application/reaction.repository.js";
+import {
+  RemoveReactionUseCase,
+  SetReactionUseCase,
+} from "./application/reaction.use-cases.js";
 import { MediaModulePhotos } from "./infrastructure/media-module-photos.js";
 import { PrismaCommentRepository } from "./infrastructure/prisma-comment.repository.js";
 import { PrismaMomentRepository } from "./infrastructure/prisma-moment.repository.js";
+import { PrismaReactionRepository } from "./infrastructure/prisma-reaction.repository.js";
 import { CommentsController } from "./presentation/comments.controller.js";
 import { MomentsController } from "./presentation/moments.controller.js";
+import { ReactionsController } from "./presentation/reactions.controller.js";
 
 /**
  * Moments composition root (F11–F14). Membership comes from FamilyModule's
@@ -35,7 +42,7 @@ import { MomentsController } from "./presentation/moments.controller.js";
  */
 @Module({
   imports: [AuthModule, FamilyModule, MediaModule, PrismaModule],
-  controllers: [MomentsController, CommentsController],
+  controllers: [MomentsController, CommentsController, ReactionsController],
   providers: [
     CreateMomentUseCase,
     ListFeedUseCase,
@@ -46,9 +53,12 @@ import { MomentsController } from "./presentation/moments.controller.js";
     ListCommentsUseCase,
     EditCommentUseCase,
     DeleteCommentUseCase,
+    SetReactionUseCase,
+    RemoveReactionUseCase,
     MomentAttachmentAccess,
     { provide: MomentRepository, useClass: PrismaMomentRepository },
     { provide: CommentRepository, useClass: PrismaCommentRepository },
+    { provide: ReactionRepository, useClass: PrismaReactionRepository },
     { provide: PhotoOwnership, useClass: MediaModulePhotos },
   ],
 })

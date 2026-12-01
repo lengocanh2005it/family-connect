@@ -1,5 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import type { MomentRecord } from "../../application/moment.repository.js";
+import { summarizeReactions } from "../../application/reaction.use-cases.js";
+import { ReactionSummaryDto, toReactionSummaryDto } from "./reaction.dto.js";
 
 export class MomentPlaceResponseDto {
   @ApiProperty({ example: "Da Lat" })
@@ -49,9 +51,19 @@ export class MomentResponseDto {
 
   @ApiProperty({ format: "date-time" })
   updatedAt!: string;
+
+  @ApiProperty({
+    type: ReactionSummaryDto,
+    description: "Reaction counts and the caller's own reaction.",
+  })
+  reactions!: ReactionSummaryDto;
 }
 
-export function toMomentDto(moment: MomentRecord): MomentResponseDto {
+/** `callerId` decides `reactions.myReaction`. */
+export function toMomentDto(
+  moment: MomentRecord,
+  callerId: string
+): MomentResponseDto {
   return {
     id: moment.id,
     familyId: moment.familyId,
@@ -62,5 +74,8 @@ export function toMomentDto(moment: MomentRecord): MomentResponseDto {
     momentAt: moment.momentAt.toISOString(),
     createdAt: moment.createdAt.toISOString(),
     updatedAt: moment.updatedAt.toISOString(),
+    reactions: toReactionSummaryDto(
+      summarizeReactions(moment.reactions, callerId)
+    ),
   };
 }

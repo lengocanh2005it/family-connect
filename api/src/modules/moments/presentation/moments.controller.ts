@@ -119,7 +119,7 @@ export class MomentsController {
         body.momentAt === undefined ? undefined : new Date(body.momentAt),
     });
     reply.status(created ? 201 : 200);
-    return toMomentDto(moment);
+    return toMomentDto(moment, request.userId);
   }
 
   @Get("families/:id/moments")
@@ -141,7 +141,10 @@ export class MomentsController {
     @Query() query: FeedQueryDto
   ): Promise<FeedPageDto> {
     const page = await this.listFeed.execute(request.userId, familyId, query);
-    return { items: page.items.map(toMomentDto), nextCursor: page.nextCursor };
+    return {
+      items: page.items.map((m) => toMomentDto(m, request.userId)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   @Get("moments/:id")
@@ -157,7 +160,10 @@ export class MomentsController {
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) momentId: string
   ): Promise<MomentResponseDto> {
-    return toMomentDto(await this.getMoment.execute(request.userId, momentId));
+    return toMomentDto(
+      await this.getMoment.execute(request.userId, momentId),
+      request.userId
+    );
   }
 
   @Patch("moments/:id")
@@ -187,7 +193,7 @@ export class MomentsController {
       momentAt:
         body.momentAt === undefined ? undefined : new Date(body.momentAt),
     });
-    return toMomentDto(moment);
+    return toMomentDto(moment, request.userId);
   }
 
   @Delete("moments/:id")

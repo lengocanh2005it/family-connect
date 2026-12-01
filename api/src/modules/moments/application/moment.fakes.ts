@@ -26,7 +26,12 @@ export class InMemoryMoments extends MomentRepository {
       m.mediaIds.some((id) => moment.mediaIds.includes(id))
     );
     if (taken) return Promise.reject(new MediaAlreadyAttachedError());
-    const row = { ...moment, updatedAt: moment.createdAt, deletedAt: null };
+    const row = {
+      ...moment,
+      updatedAt: moment.createdAt,
+      deletedAt: null,
+      reactions: [],
+    };
     this.rows.push(row);
     return Promise.resolve({ moment: row, created: true });
   }

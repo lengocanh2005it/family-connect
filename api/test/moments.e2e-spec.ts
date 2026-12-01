@@ -54,6 +54,10 @@ describe("Moments: post (W2-T4) with PostgreSQL", () => {
       momentAt: "2026-11-30T08:00:00.000Z",
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
+      reactions: {
+        counts: { LIKE: 0, LOVE: 0, HAHA: 0, WOW: 0, SAD: 0 },
+        myReaction: null,
+      },
     });
     const photo = await f.call("GET", `/media/${mediaId}`, bobId);
     expect(photo.status).toBe(200);
