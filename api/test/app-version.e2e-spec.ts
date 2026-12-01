@@ -4,6 +4,8 @@ import {
   NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
+import { AppModule } from "../src/app.module.js";
+import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 import { configureApp } from "../src/configure-app.js";
 
 @Controller()
@@ -77,5 +79,73 @@ describe("minimum app version", () => {
 
   it("keeps /health version-neutral", async () => {
     expect((await fetch(`${url}/health`)).status).toBe(200);
+  });
+});
+
+// Section 6.7.4: an old build must still be able to refresh and log out, so it
+// can reach the update screen with a valid session or leave cleanly.
+describe("minimum app version on the real Auth routes", () => {
+  let app: NestFastifyApplication;
+  let url: string;
+  const previous = {
+    secret: process.env.JWT_SECRET,
+    minimum: process.env.MIN_SUPPORTED_APP_VERSION,
+  };
+  const oldBuild = {
+    "Content-Type": "application/json",
+    "X-Client-Platform": "android",
+    "X-Client-Version": "1.0.0",
+  };
+
+  beforeAll(async () => {
+    process.env.JWT_SECRET = crypto.randomUUID();
+    process.env.MIN_SUPPORTED_APP_VERSION = "1.2.0";
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication<NestFastifyApplication>(
+      new FastifyAdapter()
+    );
+    configureApp(app);
+    useRealtimeAdapter(app);
+    await app.listen(0, "127.0.0.1");
+    url = await app.getUrl();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    for (const [key, value] of [
+      ["JWT_SECRET", previous.secret],
+      ["MIN_SUPPORTED_APP_VERSION", previous.minimum],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  function post(route: string, body: object) {
+    return fetch(`${url}/v1/auth/${route}`, {
+      method: "POST",
+      headers: oldBuild,
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("still refuses login from an old build", async () => {
+    const response = await post("login", {
+      email: "old-build@example.test",
+      password: "irrelevant-password",
+    });
+    expect(response.status).toBe(426);
+  });
+
+  it("lets an old build refresh and log out", async () => {
+    // Well-formed (32 random bytes, base64url) but matches no Auth Session.
+    const unknownToken = {
+      refreshToken: Buffer.alloc(32, 7).toString("base64url"),
+    };
+    // Past the version guard: the token is checked (401), not the build (426).
+    expect((await post("refresh", unknownToken)).status).toBe(401);
+    expect((await post("logout", unknownToken)).status).toBe(204);
   });
 });
