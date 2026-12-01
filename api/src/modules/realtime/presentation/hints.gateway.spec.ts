@@ -44,7 +44,7 @@ function setup() {
       }
     })(),
     new (class extends ConversationMemberships {
-      async listActiveConversationIds() {
+      async listActiveConversations() {
         return [];
       }
     })()
