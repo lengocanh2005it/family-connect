@@ -42,7 +42,7 @@ class SettingsViewModelTest {
     }
 
     @Test fun signOutStopsTheActiveShareBeforeEndingTheSession() = runTest(dispatcher) {
-        val shares = FakeShareSessionRepository(saved = ActiveShare("share-1", "family-1", Instant.parse("2030-01-01T00:00:00Z")))
+        val shares = FakeShareSessionRepository(saved = ActiveShare("share-1", "u1", "family-1", Instant.parse("2030-01-01T00:00:00Z")))
         shares.restore()
         var stoppedBeforeSignOut: Boolean? = null
         val auth = object : com.familyconnect.app.repository.authrepository.AuthRepository by FakeAuthRepository() {

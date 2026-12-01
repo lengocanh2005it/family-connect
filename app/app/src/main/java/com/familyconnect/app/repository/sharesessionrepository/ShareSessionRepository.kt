@@ -9,10 +9,12 @@ internal data class LocationFix(val lat: Double, val lon: Double, val accuracyMe
 
 /**
  * The share this device is publishing to. Persisted, so the user can always see and stop it.
+ * [ownerUserId] is the profile that started it: only that profile ever sees it again.
  * [recipients] is null when the whole family can see it.
  */
 internal data class ActiveShare(
     val id: String,
+    val ownerUserId: String,
     val familyId: String,
     val expiresAt: Instant,
     val recipients: List<String>? = null,
@@ -29,7 +31,11 @@ internal data class StartShareCommand(
 internal interface ShareSessionRepository {
     val activeShare: StateFlow<ActiveShare?>
 
-    /** Loads the saved share once per process; a share past its expiry is dropped. Safe to call repeatedly. */
+    /**
+     * Shows the saved share only if it belongs to the signed-in profile (`/v1/me`) and has not expired.
+     * Another profile's share is dropped locally without calling stop: its token is not ours, and the
+     * server ends it at expiry. Call again whenever a screen opens; it re-checks the profile each time.
+     */
     suspend fun restore()
 
     /** One fix with a timeout. Throws when permission is missing, the fix times out or GPS is off. */

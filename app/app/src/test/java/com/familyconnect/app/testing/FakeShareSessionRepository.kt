@@ -19,7 +19,7 @@ internal class FakeShareSessionRepository(var saved: ActiveShare? = null) : Shar
     var fixResult: suspend () -> LocationFix = { fix }
     val startCalls = mutableListOf<StartShareCommand>()
     var startResult: suspend (StartShareCommand) -> ApiResult<ActiveShare> =
-        { ApiResult.Success(ActiveShare("share-${it.commandId}", it.familyId, it.expiresAt, it.recipients)) }
+        { ApiResult.Success(ActiveShare("share-${it.commandId}", "u1", it.familyId, it.expiresAt, it.recipients)) }
     val published = mutableListOf<LocationFix>()
     var stopCalls = 0
     var stopResult: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
