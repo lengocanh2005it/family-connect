@@ -133,6 +133,22 @@ describe("Direct messages (F17)", () => {
     ]);
   });
 
+  it("answers an upper-case user id with the canonical peer id", async () => {
+    const { bob, home, open, aliceToken } = await family();
+
+    const response = await open(aliceToken, bob.id.toUpperCase());
+
+    expect(response.status).toBe(200);
+    const dm = (await response.json()) as { id: string; peerUserId: string };
+    // The same id the list returns, so the client cache has one key per peer.
+    expect(dm.peerUserId).toBe(bob.id);
+    expect(
+      await (
+        await call(aliceToken, `/families/${home.id}/conversations/direct`)
+      ).json()
+    ).toEqual([expect.objectContaining({ id: dm.id, peerUserId: bob.id })]);
+  });
+
   it("hides DMs from a user of another family", async () => {
     const { alice, bob, mallory, home, open, aliceToken, malloryToken } =
       await family();

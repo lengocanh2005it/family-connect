@@ -189,6 +189,19 @@ describe("OpenDirectConversationUseCase", () => {
     ]);
   });
 
+  it("uses the canonical id of the other member, whatever case the client sent", async () => {
+    const { open, ports } = setup();
+
+    // Postgres compares UUIDs case-insensitively, but profile ids, socket
+    // rooms and the client's cache all use the lowercase form.
+    const dm = await open.execute(ALICE, FAMILY, BOB.toUpperCase());
+
+    expect(dm.peerUserId).toBe(BOB);
+    expect(ports.joined).toEqual([
+      { conversationId: dm.id, familyId: FAMILY, profileIds: [ALICE, BOB] },
+    ]);
+  });
+
   it("rejects a conversation with yourself", async () => {
     const { open } = setup();
 

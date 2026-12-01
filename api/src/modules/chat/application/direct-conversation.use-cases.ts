@@ -17,9 +17,12 @@ export class OpenDirectConversationUseCase {
   async execute(
     callerId: string,
     familyId: string,
-    peerUserId: string
+    requestedPeerId: string
   ): Promise<DirectConversationRecord> {
-    if (peerUserId.toLowerCase() === callerId.toLowerCase()) {
+    // The DTO accepts any letter case, but profile ids, socket rooms and the
+    // client's cache use the lowercase form Postgres returns.
+    const peerUserId = requestedPeerId.toLowerCase();
+    if (peerUserId === callerId.toLowerCase()) {
       throw new ValidationError("Cannot open a conversation with yourself");
     }
     // Both checks throw the same NotFoundError, so the caller cannot tell an
