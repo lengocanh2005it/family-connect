@@ -12,6 +12,7 @@ import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.dto.SetReactionRequest
 import com.familyconnect.app.dto.UpdateCommentRequest
+import com.familyconnect.app.dto.UpdateMomentRequest
 import javax.inject.Inject
 import kotlinx.serialization.json.Json
 import retrofit2.Response
@@ -34,6 +35,9 @@ internal interface MomentsService {
 
     @GET("v1/moments/{id}")
     suspend fun moment(@Path("id") momentId: String): Response<MomentResponse>
+
+    @PATCH("v1/moments/{id}")
+    suspend fun editMoment(@Path("id") momentId: String, @Body body: UpdateMomentRequest): Response<MomentResponse>
 
     @DELETE("v1/moments/{id}")
     suspend fun deleteMoment(@Path("id") momentId: String): Response<Unit>
@@ -74,6 +78,9 @@ class MomentsApiImpl @Inject constructor(
         json.apiCall { service.feed(familyId, cursor, limit) }
 
     override suspend fun moment(momentId: String) = json.apiCall { service.moment(momentId) }
+
+    override suspend fun editMoment(momentId: String, request: UpdateMomentRequest) =
+        json.apiCall { service.editMoment(momentId, request) }
 
     // 204 has no body: `empty` turns it into Unit.
     override suspend fun deleteMoment(momentId: String) = json.apiCall(empty = Unit) { service.deleteMoment(momentId) }

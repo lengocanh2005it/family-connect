@@ -17,6 +17,7 @@ import com.familyconnect.app.dto.MomentResponse
 import com.familyconnect.app.dto.ReactionSummary
 import com.familyconnect.app.dto.ReactionType
 import com.familyconnect.app.dto.UpdateCommentRequest
+import com.familyconnect.app.dto.UpdateMomentRequest
 import com.familyconnect.app.repository.chatrepository.ChatRepository
 import com.familyconnect.app.repository.familyContext
 import java.time.Clock
@@ -68,6 +69,11 @@ class MomentsRepositoryImpl @Inject constructor(
     override suspend fun create(familyId: String, request: CreateMomentRequest) = api.createMoment(familyId, request)
 
     override suspend fun moment(momentId: String) = api.moment(momentId).also { result ->
+        if (result is ApiResult.Success) cache.saveMoment(momentId, result.value.familyId, encode(result.value))
+        if (result.isNotFound) cache.forgetMoment(momentId)
+    }
+
+    override suspend fun editMoment(momentId: String, request: UpdateMomentRequest) = api.editMoment(momentId, request).also { result ->
         if (result is ApiResult.Success) cache.saveMoment(momentId, result.value.familyId, encode(result.value))
         if (result.isNotFound) cache.forgetMoment(momentId)
     }

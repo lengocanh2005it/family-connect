@@ -136,21 +136,42 @@ internal fun ConnectNavHost() {
             }, onOpen = { nav.navigate("moment/${Uri.encode(it)}") })
         }
         composable(
-            "capture?${CaptureViewModel.FAMILY_ID}={${CaptureViewModel.FAMILY_ID}}",
-            arguments = listOf(navArgument(CaptureViewModel.FAMILY_ID) { type = NavType.StringType; nullable = true; defaultValue = null }),
-        ) {
+            "capture?${CaptureViewModel.FAMILY_ID}={${CaptureViewModel.FAMILY_ID}}&${CaptureViewModel.MOMENT_ID}={${CaptureViewModel.MOMENT_ID}}",
+            arguments = listOf(
+                navArgument(CaptureViewModel.FAMILY_ID) { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument(CaptureViewModel.MOMENT_ID) { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { entry ->
             val vm: CaptureViewModel = hiltViewModel()
+            val editing = entry.arguments?.getString(CaptureViewModel.MOMENT_ID) != null
             CaptureScreen(vm, onBack = ::back, onPosted = {
-                // From the map, show the feed with the new moment; from the feed, go back to it.
-                if (!nav.popBackStack("feed", inclusive = false)) nav.navigate("feed") { popUpTo("map") }
+                if (editing) {
+                    // Back to the moment, which reloads to show the change.
+                    nav.previousBackStackEntry?.savedStateHandle?.set(MOMENT_EDITED, true)
+                    back()
+                } else if (!nav.popBackStack("feed", inclusive = false)) {
+                    // From the map, show the feed with the new moment; from the feed, go back to it.
+                    nav.navigate("feed") { popUpTo("map") }
+                }
             })
         }
         composable(
             "moment/{${MomentDetailViewModel.MOMENT_ID}}",
             arguments = listOf(navArgument(MomentDetailViewModel.MOMENT_ID) { type = NavType.StringType }),
-        ) {
+        ) { entry ->
             val vm: MomentDetailViewModel = hiltViewModel()
-            MomentDetailScreen(vm, onBack = ::back)
+            val edited by entry.savedStateHandle.getStateFlow(MOMENT_EDITED, false).collectAsStateWithLifecycle()
+            LaunchedEffect(edited) {
+                if (edited) {
+                    entry.savedStateHandle[MOMENT_EDITED] = false
+                    vm.load()
+                }
+            }
+            MomentDetailScreen(vm, onBack = ::back, onEdit = { familyId, momentId ->
+                nav.navigate(
+                    "capture?${CaptureViewModel.FAMILY_ID}=${Uri.encode(familyId)}&${CaptureViewModel.MOMENT_ID}=${Uri.encode(momentId)}",
+                )
+            })
         }
         composable("places") {
             val vm: PlacesViewModel = hiltViewModel()
@@ -213,3 +234,6 @@ private fun openInboxTarget(nav: NavHostController, target: InboxTarget) {
         InboxTarget.None -> Unit
     }
 }
+
+/** Set on the moment screen's back stack entry after its moment was edited, so it reloads. */
+private const val MOMENT_EDITED = "moment_edited"

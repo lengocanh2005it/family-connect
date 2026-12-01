@@ -39,7 +39,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Create Moment (F12, F13): 1–10 photos from the Photo Picker, a caption and an optional typed place. */
+/**
+ * Create Moment (F12, F13): 1–10 photos from the Photo Picker, a caption and an optional typed place.
+ * The same screen edits the author's own moment (W3-N9): caption and place only, photos stay.
+ */
 @Composable
 internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -60,8 +63,25 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
         }
     }
     val posting = state.status == PostStatus.Posting
-    AppScreenLayout("Share a moment", onBack) {
-        item {
+    val editing = state.editing != null
+    AppScreenLayout(if (editing) "Edit moment" else "Share a moment", onBack) {
+        when (val status = state.status) {
+            PostStatus.Loading -> {
+                item { CircularProgressIndicator() }
+                return@AppScreenLayout
+            }
+            is PostStatus.Unavailable -> {
+                item {
+                    Text(status.message)
+                    if (status.canRetry) AppButton("Try again", vm::retryLoad, modifier = Modifier.padding(top = AppSpacing.small))
+                }
+                return@AppScreenLayout
+            }
+            else -> Unit
+        }
+        if (editing) {
+            item { Text("Photos can't be changed after posting.", style = MaterialTheme.typography.bodySmall) }
+        } else item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 items(state.photos, key = { it.key }) { photo -> DraftThumbnail(photo, enabled = !posting) { vm.removePhoto(photo.key) } }
             }
@@ -95,7 +115,11 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
         item {
             (state.status as? PostStatus.Failed)?.let { Text(it.message, color = MaterialTheme.colorScheme.error) }
             AppButton(
-                text = if (state.status is PostStatus.Failed) "Retry" else "Post",
+                text = when {
+                    state.status is PostStatus.Failed -> "Retry"
+                    editing -> "Save"
+                    else -> "Post"
+                },
                 onClick = vm::post,
                 enabled = state.canPost,
                 isLoading = posting,

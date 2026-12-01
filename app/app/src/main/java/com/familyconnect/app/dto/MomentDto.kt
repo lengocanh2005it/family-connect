@@ -13,6 +13,13 @@ import kotlinx.serialization.Serializable
 data class MomentPlaceDto(val label: String, val lat: Double?, val lon: Double?)
 
 /** `POST /v1/families/{id}/moments`. `momentAt` is left out: the server uses now. */
+/**
+ * `PATCH /v1/moments/{id}` (`UpdateMomentDto`). Both fields are always sent: null removes the caption or
+ * the place. `momentAt` is left out, so the time stays. Photos cannot change.
+ */
+@Serializable
+data class UpdateMomentRequest(val caption: String?, val place: MomentPlaceDto?)
+
 @Serializable
 data class CreateMomentRequest(
     /** One UUID per Post tap, reused on every retry. */

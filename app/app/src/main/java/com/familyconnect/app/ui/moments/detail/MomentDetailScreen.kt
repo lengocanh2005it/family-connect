@@ -28,7 +28,7 @@ import com.familyconnect.app.ui.moments.feed.MomentHeader
 import com.familyconnect.app.ui.moments.feed.feedMessage
 
 @Composable
-internal fun MomentDetailScreen(vm: MomentDetailViewModel, onBack: () -> Unit) {
+internal fun MomentDetailScreen(vm: MomentDetailViewModel, onBack: () -> Unit, onEdit: (familyId: String, momentId: String) -> Unit = { _, _ -> }) {
     val state by vm.state.collectAsStateWithLifecycle()
     val photos by vm.photos.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
@@ -38,7 +38,10 @@ internal fun MomentDetailScreen(vm: MomentDetailViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         val ready = state as? MomentDetailUiState.Ready
         AppHeader("Moment", onBack, actions = {
-            if (ready?.isMine == true) AppIconButton(onClick = { confirmDelete = true }) { Icon(Lucide.Trash2, "Delete moment") }
+            if (ready?.isMine == true) {
+                AppIconButton(onClick = { onEdit(ready.context.familyId, ready.moment.id) }) { Icon(Lucide.Pencil, "Edit moment") }
+                AppIconButton(onClick = { confirmDelete = true }) { Icon(Lucide.Trash2, "Delete moment") }
+            }
         })
         OfflineBanner(ready?.savedAt)
         when (val current = state) {

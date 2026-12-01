@@ -5,7 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.MomentPlaceDto
+import com.familyconnect.app.dto.UpdateMomentRequest
 import com.familyconnect.app.testing.FakeMomentsRepository
+import com.familyconnect.app.testing.ME
+import com.familyconnect.app.testing.moment
 import com.familyconnect.app.testing.InMemoryDraftDao
 import com.familyconnect.app.testing.TestMomentsOutbox
 import com.familyconnect.app.testing.OFFLINE
@@ -219,5 +222,80 @@ class CaptureViewModelTest {
         assertEquals(listOf(4.toByte(), 5.toByte()), repository.uploads.last().toList())
         assertEquals(listOf("media-a", "media-3"), repository.creates.single().mediaIds)
         assertTrue("the outbox files are deleted once sent", tmp.root.listFiles().orEmpty().isEmpty())
+    }
+
+    private val place = MomentPlaceDto("Da Lat", 11.94, 108.44)
+    private fun editState() = SavedStateHandle(mapOf(CaptureViewModel.FAMILY_ID to "family-1", CaptureViewModel.MOMENT_ID to "m1"))
+
+    @Test fun editFillsTheFormAndSavesCaptionAndPlaceWithoutPhotos() = runTest(dispatcher) {
+        repository.momentResult = ApiResult.Success(moment("m1", authorId = ME).copy(place = place))
+        val vm = vm(editState())
+        advanceUntilIdle()
+        assertEquals("caption m1", vm.state.value.caption)
+        assertEquals("Da Lat", vm.state.value.placeLabel)
+        assertTrue(vm.state.value.canPost)
+        vm.updateCaption("  Sunrise  ")
+        vm.updatePlace("Hoi An")
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Posted, vm.state.value.status)
+        assertEquals("m1" to UpdateMomentRequest("Sunrise", MomentPlaceDto("Hoi An", null, null)), repository.edits.single())
+        assertTrue("an edit never creates a moment", repository.creates.isEmpty())
+    }
+
+    @Test fun anUnchangedPlaceKeepsItsCoordinatesAndBlanksRemoveFields() = runTest(dispatcher) {
+        repository.momentResult = ApiResult.Success(moment("m1", authorId = ME).copy(place = place))
+        val vm = vm(editState())
+        advanceUntilIdle()
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(UpdateMomentRequest("caption m1", place), repository.edits.last().second)
+
+        val again = vm(editState())
+        advanceUntilIdle()
+        again.updateCaption("   ")
+        again.updatePlace("")
+        again.post()
+        advanceUntilIdle()
+        assertEquals(UpdateMomentRequest(null, null), repository.edits.last().second)
+    }
+
+    @Test fun anotherMembersMomentCannotBeEdited() = runTest(dispatcher) {
+        repository.momentResult = ApiResult.Success(moment("m1", authorId = "user-other"))
+        val vm = vm(editState())
+        advanceUntilIdle()
+        assertEquals(PostStatus.Unavailable("Only the author can edit this moment.", canRetry = false), vm.state.value.status)
+        assertFalse(vm.state.value.canPost)
+        vm.post()
+        advanceUntilIdle()
+        assertTrue(repository.edits.isEmpty())
+    }
+
+    @Test fun serverRefusalIsShownAndSaveCanBeRetried() = runTest(dispatcher) {
+        repository.momentResult = ApiResult.Success(moment("m1", authorId = ME))
+        repository.editMomentResult = ApiResult.Failure(ApiError.Unexpected(403, "FORBIDDEN"))
+        val vm = vm(editState())
+        advanceUntilIdle()
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Failed("Only the author can edit this moment."), vm.state.value.status)
+
+        repository.editMomentResult = null
+        vm.post()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Posted, vm.state.value.status)
+        assertEquals(2, repository.edits.size)
+    }
+
+    @Test fun aMomentThatCouldNotLoadOffersTryAgain() = runTest(dispatcher) {
+        repository.momentResult = ApiResult.Failure(ApiError.Network)
+        val vm = vm(editState())
+        advanceUntilIdle()
+        assertEquals(true, (vm.state.value.status as PostStatus.Unavailable).canRetry)
+        repository.momentResult = ApiResult.Success(moment("m1", authorId = ME))
+        vm.retryLoad()
+        advanceUntilIdle()
+        assertEquals(PostStatus.Editing, vm.state.value.status)
+        assertEquals("caption m1", vm.state.value.caption)
     }
 }
