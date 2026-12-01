@@ -228,6 +228,36 @@ describe("Family group chat (F16, T13)", () => {
     ).toEqual([{ body: "one" }]);
   });
 
+  it("answers 409 when a clientMessageId is reused in another conversation", async () => {
+    // The key is (caller, clientMessageId) across all conversations, so a
+    // second family's group must not get its own copy.
+    const { alice, group } = await chatRoom();
+    const otherFamilyId = await family(alice.id);
+    const other = (await (
+      await call(alice.token, `/families/${otherFamilyId}/conversations/group`)
+    ).json()) as { id: string };
+    const message = { clientMessageId: crypto.randomUUID(), body: "same" };
+    expect((await send(alice.token, group.id, message)).status).toBe(201);
+
+    const reused = await send(alice.token, other.id, message);
+
+    expect(reused.status).toBe(409);
+    expect(await reused.json()).toMatchObject({
+      code: "CLIENT_MESSAGE_ID_REUSED",
+    });
+    expect(
+      await prisma.message.count({
+        where: {
+          sender_id: alice.id,
+          client_message_id: message.clientMessageId,
+        },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.message.count({ where: { conversation_id: other.id } })
+    ).toBe(0);
+  });
+
   it("ignores a forged sender and uses the caller from the token", async () => {
     const { alice, bob, group } = await chatRoom();
 
