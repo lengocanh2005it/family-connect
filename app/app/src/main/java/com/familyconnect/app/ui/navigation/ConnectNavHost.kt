@@ -26,6 +26,7 @@ import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
 import com.familyconnect.app.ui.family.join.JoinFamilyScreen
 import com.familyconnect.app.ui.family.join.JoinFamilyViewModel
+import com.familyconnect.app.ui.family.join.InviteLinkViewModel
 import com.familyconnect.app.ui.family.invite.InviteScreen
 import com.familyconnect.app.ui.family.invite.InviteViewModel
 import com.familyconnect.app.ui.home.HomeScreen
@@ -54,6 +55,16 @@ import com.familyconnect.app.ui.settings.SettingsViewModel
 @Composable
 internal fun ConnectNavHost() {
     val nav = rememberNavController()
+    val inviteLink: InviteLinkViewModel = hiltViewModel()
+    val pendingCode by inviteLink.code.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingCode) {
+        val code = pendingCode ?: return@LaunchedEffect
+        nav.navigate("join-family?code=${Uri.encode(code)}") {
+            popUpTo("map")
+            launchSingleTop = true
+        }
+        inviteLink.opened(code)
+    }
     fun back() { nav.popBackStack() }
     fun openChat(chat: OpenChat) {
         nav.navigate("chat/${Uri.encode(chat.conversationId)}?${ChatThreadViewModel.TITLE}=${Uri.encode(chat.title)}") {
@@ -110,7 +121,11 @@ internal fun ConnectNavHost() {
             val vm: InboxViewModel = hiltViewModel()
             InboxScreen(vm, onBack = ::back, onOpen = { openInboxTarget(nav, it) })
         }
-        composable("join-family") {
+        composable(
+            "join-family?code={code}",
+            // The code from an invite link only prefills the field; joining still needs a tap.
+            arguments = listOf(navArgument("code") { type = NavType.StringType; defaultValue = "" }),
+        ) {
             val vm: JoinFamilyViewModel = hiltViewModel()
             val toast = LocalAppToastState.current
             JoinFamilyScreen(vm, onBack = ::back, onJoined = { family ->

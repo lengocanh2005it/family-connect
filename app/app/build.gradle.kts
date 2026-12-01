@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -34,10 +36,14 @@ android {
         debug {
             val debugUrl = env["API_BASE_URL"] ?: "http://10.0.2.2:3000/"
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
+            manifestPlaceholders["inviteHost"] = URI(debugUrl).host
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "API_BASE_URL", "\"https://api.example.com/\"")
+            val releaseUrl = "https://api.example.com/"
+            buildConfigField("String", "API_BASE_URL", "\"$releaseUrl\"")
+            // The verified invite link host is the API host, like the QR (InviteQrPayload).
+            manifestPlaceholders["inviteHost"] = URI(releaseUrl).host
         }
     }
 

@@ -201,4 +201,18 @@ class JoinFamilyViewModelTest {
         assertThrows(IllegalArgumentException::class.java) { payload.encode("0123-4567") }
         assertThrows(IllegalArgumentException::class.java) { InviteQrPayload("api.example.com:3000") }
     }
+
+    @Test
+    fun codeFromAnInviteLinkIsPrefilledButNotClaimedUntilTapped() = runTest(dispatcher) {
+        // The join route's "code" argument lands in the SavedStateHandle.
+        val repository = FakeInviteRepository().apply { result = { ApiResult.Success(family) } }
+        val vm = JoinFamilyViewModel(SavedStateHandle(mapOf("code" to "7K3M9QX2ABCDEFGH")), repository, payload)
+        advanceUntilIdle()
+        assertEquals("7K3M9QX2ABCDEFGH", vm.code.value)
+        assertEquals(emptyList<String>(), repository.claimed)
+
+        vm.join()
+        advanceUntilIdle()
+        assertEquals(listOf("7K3M9QX2ABCDEFGH"), repository.claimed)
+    }
 }

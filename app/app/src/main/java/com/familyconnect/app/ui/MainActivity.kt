@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,6 +17,7 @@ import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import com.familyconnect.app.ui.common.components.AppToastContainer
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.family.join.PendingInviteLink
 import com.familyconnect.app.ui.navigation.AppNavHost
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -23,9 +25,12 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
+    @Inject internal lateinit var pendingInviteLink: PendingInviteLink
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only a fresh launch: after a configuration change the same link must not reopen the join screen.
+        if (savedInstanceState == null) pendingInviteLink.offer(intent?.dataString)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
@@ -43,6 +48,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** An invite link opened while the app is already running (`singleTop`). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingInviteLink.offer(intent.dataString)
     }
 }
 
