@@ -84,16 +84,21 @@ export class SendMessageUseCase {
   ) {}
 
   async execute(command: SendMessageCommand): Promise<MessageRecord> {
-    await this.access.requireMember(command.callerId, command.conversationId);
+    // Use the stored id from here on: the path id may differ in case
+    // (ParseUUIDPipe accepts upper case), and PostgreSQL returns lower case.
+    const conversation = await this.access.requireMember(
+      command.callerId,
+      command.conversationId
+    );
     const stored = await this.chat.insertMessageOnce({
-      conversationId: command.conversationId,
+      conversationId: conversation.id,
       senderId: command.callerId,
       clientMessageId: command.clientMessageId,
       body: command.body,
     });
     // A retry matches the original; anything else is a client bug.
     if (
-      stored.conversationId !== command.conversationId ||
+      stored.conversationId !== conversation.id ||
       stored.body !== command.body
     ) {
       throw new ClientMessageIdReusedError();

@@ -172,6 +172,27 @@ describe("Family group chat (F16)", () => {
     });
   });
 
+  it("accepts an upper-case conversation id and treats retries as one message", async () => {
+    // ParseUUIDPipe accepts upper case; PostgreSQL returns lower case.
+    const { bob, group } = await chatRoom();
+    const message = { clientMessageId: crypto.randomUUID(), body: "Hi" };
+
+    const first = await send(bob.token, group.id.toUpperCase(), message);
+    const upperRetry = await send(bob.token, group.id.toUpperCase(), message);
+    const lowerRetry = await send(bob.token, group.id, message);
+
+    expect([first, upperRetry, lowerRetry].map((r) => r.status)).toEqual([
+      201, 201, 201,
+    ]);
+    const stored = (await first.json()) as { id: string };
+    expect(stored).toMatchObject({ conversationId: group.id });
+    expect(await upperRetry.json()).toEqual(stored);
+    expect(await lowerRetry.json()).toEqual(stored);
+    expect(
+      await prisma.message.count({ where: { conversation_id: group.id } })
+    ).toBe(1);
+  });
+
   it("hides every chat route from a user of another family", async () => {
     const { alice, mallory, familyId, group } = await chatRoom();
     await send(alice.token, group.id, {
