@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.repository.sharesessionrepository.ActiveShare
 import com.familyconnect.app.repository.sharesessionrepository.ShareSessionRepository
+import com.familyconnect.app.repository.sharesessionrepository.ShareSessionRepositoryImpl
 import com.familyconnect.app.repository.sharesessionrepository.StartShareCommand
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
@@ -35,9 +37,36 @@ internal class ShareLocationViewModel @Inject constructor(
     val state: StateFlow<ShareLocationUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
     private var familyId: String? = null
+    private var members: List<ShareMember>? = null
 
     init {
         load()
+        viewModelScope.launch {
+            sessions.restore()
+            // The share ended elsewhere (expiry, or Stop on the map): offer a new one.
+            sessions.activeShare.collect { share ->
+                val current = _state.value
+                if (share == null && current is ShareLocationUiState.Active && !current.stopping) showEditorOrLoad()
+            }
+        }
+    }
+
+    /** Stops the active share and closes the screen. */
+    fun stopSharing() = stopActive(startNew = false)
+
+    /** Stops the active share, then shows the editor for a new one. Never runs two shares at once. */
+    fun stopAndStartNew() = stopActive(startNew = true)
+
+    private fun stopActive(startNew: Boolean) {
+        val current = _state.value as? ShareLocationUiState.Active ?: return
+        if (current.stopping) return
+        _state.value = current.copy(stopping = true, stopError = null)
+        viewModelScope.launch {
+            when (sessions.stop()) {
+                is ApiResult.Success -> if (startNew) showEditorOrLoad() else _state.value = ShareLocationUiState.Stopped
+                is ApiResult.Failure -> _state.value = current.copy(stopping = false, stopError = "Couldn't stop sharing. Try again.")
+            }
+        }
     }
 
     fun retry() {
@@ -103,7 +132,15 @@ internal class ShareLocationViewModel @Inject constructor(
                     sessions.publish(fix)
                     _state.value = ShareLocationUiState.Started
                 }
-                is ApiResult.Failure -> failStart(startFailure(result.error))
+                is ApiResult.Failure -> {
+                    val active = sessions.activeShare.value
+                    if ((result.error as? ApiError.Unexpected)?.code == ShareSessionRepositoryImpl.SHARE_ALREADY_ACTIVE && active != null) {
+                        clearPending()
+                        showActive(active)
+                    } else {
+                        failStart(startFailure(result.error))
+                    }
+                }
             }
         }
     }
@@ -175,27 +212,50 @@ internal class ShareLocationViewModel @Inject constructor(
         loadJob?.cancel()
         _state.value = ShareLocationUiState.Loading
         loadJob = viewModelScope.launch {
-            try {
-                val family = repository.connectedFamily()
-                familyId = family.familyId
-                val members = family.members
-                val ids = members.map { it.id }.toSet()
-                val restored = savedState.get<ArrayList<String>>(KEY_SELECTED)
-                save(
-                    validated(
-                        ShareLocationUiState.Editing(
-                            members = members,
-                            selectedIds = restored?.filterTo(mutableSetOf()) { it in ids } ?: ids,
-                            expiry = restoredExpiry(),
-                        ),
-                    ),
-                )
+            sessions.restore()
+            val loaded = try {
+                repository.connectedFamily()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                _state.value = ShareLocationUiState.Error("Couldn't load your family. Check your connection and try again.")
+                null
+            }
+            if (loaded != null) {
+                familyId = loaded.familyId
+                members = loaded.members
+            }
+            val active = sessions.activeShare.value
+            when {
+                // Even without the member list, the user must see and be able to stop what is shared.
+                active != null -> showActive(active)
+                loaded == null -> _state.value = ShareLocationUiState.Error("Couldn't load your family. Check your connection and try again.")
+                else -> showEditor(loaded.members)
             }
         }
+    }
+
+    private fun showActive(share: ActiveShare) {
+        val names = members.orEmpty().associate { it.id to it.name }
+        _state.value = ShareLocationUiState.Active(share, share.recipients?.map { names[it] ?: "Family member" })
+    }
+
+    private fun showEditorOrLoad() {
+        val loaded = members
+        if (loaded == null) load() else showEditor(loaded)
+    }
+
+    private fun showEditor(members: List<ShareMember>) {
+        val ids = members.map { it.id }.toSet()
+        val restored = savedState.get<ArrayList<String>>(KEY_SELECTED)
+        save(
+            validated(
+                ShareLocationUiState.Editing(
+                    members = members,
+                    selectedIds = restored?.filterTo(mutableSetOf()) { it in ids } ?: ids,
+                    expiry = restoredExpiry(),
+                ),
+            ),
+        )
     }
 
     private fun restoredExpiry(): ShareExpiry {
