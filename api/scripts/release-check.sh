@@ -27,7 +27,7 @@ trap 'rm -rf "$work"' EXIT
 # security-checklist-doc fails when the table names a suite missing here.
 security_suites=(
   route-security security-checklist security-checklist-doc auth auth-openapi
-  app-version family chat chat-direct chat-realtime realtime realtime-rooms
+  app-version family family-locations-membership chat chat-direct chat-realtime realtime realtime-rooms
   notifications
 )
 
