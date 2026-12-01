@@ -34,6 +34,7 @@ model Profile {
   notifications_received    Notification[]           @relation("NotificationRecipient")
   notifications_caused      Notification[]           @relation("NotificationActor")
   saved_places              SavedPlace[]
+  checkins                  Checkin[]
   @@map("profiles")
 }
 
@@ -71,6 +72,7 @@ model Family {
   conversations   Conversation[]
   notifications   Notification[]
   saved_places    SavedPlace[]
+  checkins        Checkin[]
   @@map("families")
 }
 
@@ -329,8 +331,50 @@ model SavedPlace {
   updated_at DateTime             @default(now()) @updatedAt @db.Timestamptz(3)
   family     Family               @relation(fields: [family_id], references: [id], onDelete: Cascade)
   creator    Profile              @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  checkins   Checkin[]
   @@unique([created_by, request_id])
   @@unique([family_id, created_by, name_key])
   @@index([family_id])
   @@map("saved_places")
+}
+
+// ---------------------------------------------------------------------------
+// Check-ins (W3-T2, F09)
+// ---------------------------------------------------------------------------
+
+enum CheckinType {
+  IN
+  OUT
+}
+
+/// MANUAL only for now. F23 (geofence PoC) would add GEOFENCE.
+enum CheckinSource {
+  MANUAL
+}
+
+/// Decided by the server from the submitted fix, never taken from the client.
+enum CheckinVerification {
+  VERIFIED
+  UNVERIFIED
+}
+
+model Checkin {
+  id           String              @id @default(uuid()) @db.Uuid
+  family_id    String              @db.Uuid
+  user_id      String              @db.Uuid
+  place_id     String              @db.Uuid
+  /// Client-generated idempotency key (outbox retries reuse it).
+  request_id   String              @db.Uuid
+  type         CheckinType
+  source       CheckinSource       @default(MANUAL)
+  verification CheckinVerification
+  /// Millisecond precision so a cursor built from a JS Date matches exactly.
+  created_at   DateTime            @default(now()) @db.Timestamptz(3)
+  family       Family              @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  user         Profile             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  place        SavedPlace          @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  @@unique([user_id, request_id])
+  @@index([family_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([place_id])
+  @@map("checkins")
 }
