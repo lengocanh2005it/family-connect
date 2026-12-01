@@ -3,7 +3,12 @@ import {
   ForbiddenError,
   NotFoundError,
 } from "../../../shared/domain-error.js";
-import { fakeFamilyAccess, InMemorySavedPlaceRepository } from "./fakes.js";
+import {
+  fakeFamilyAccess,
+  fakeTransactionalNotifications,
+  InMemoryCheckinRepository,
+  InMemorySavedPlaceRepository,
+} from "./fakes.js";
 import { SavedPlacesUseCases } from "./saved-places.use-cases.js";
 
 // Synthetic coordinates only.
@@ -16,13 +21,20 @@ const HOME = {
 
 describe("SavedPlacesUseCases (F08)", () => {
   let places: InMemorySavedPlaceRepository;
+  let checkins: InMemoryCheckinRepository;
+  let ports: ReturnType<typeof fakeTransactionalNotifications>;
   let useCases: SavedPlacesUseCases;
 
   beforeEach(() => {
     places = new InMemorySavedPlaceRepository();
+    checkins = new InMemoryCheckinRepository(places);
+    ports = fakeTransactionalNotifications();
     useCases = new SavedPlacesUseCases(
       places,
-      fakeFamilyAccess({ fam: ["anh", "bao"], other: ["outsider"] })
+      fakeFamilyAccess({ fam: ["anh", "bao"], other: ["outsider"] }),
+      checkins,
+      ports.transactions,
+      ports.notifications
     );
   });
 
@@ -132,6 +144,21 @@ describe("SavedPlacesUseCases (F08)", () => {
         placeId: place.id,
       });
       expect(places.rows).toHaveLength(0);
+    });
+
+    it("removes the notifications of check-ins at a deleted place", async () => {
+      const { place } = await create("anh");
+      const checkin = await checkins.insert({
+        familyId: "fam",
+        userId: "bao",
+        placeId: place.id,
+        requestId: crypto.randomUUID(),
+        type: "IN",
+        verification: "UNVERIFIED",
+      });
+      const command = { callerId: "anh", familyId: "fam", placeId: place.id };
+      await useCases.delete(command);
+      expect(ports.deleted).toEqual([checkin.id]);
     });
   });
 });

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import {
   NewSavedPlace,
   SavedPlaceChanges,
@@ -110,7 +111,10 @@ export class PrismaSavedPlaceRepository extends SavedPlaceRepository {
     }
   }
 
-  async delete(placeId: string): Promise<void> {
-    await this.prisma.savedPlace.deleteMany({ where: { id: placeId } });
+  async delete(placeId: string, transaction?: TransactionContext) {
+    const client = transaction
+      ? (transaction as unknown as Prisma.TransactionClient)
+      : this.prisma;
+    await client.savedPlace.deleteMany({ where: { id: placeId } });
   }
 }

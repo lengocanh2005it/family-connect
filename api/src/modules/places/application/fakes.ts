@@ -1,5 +1,18 @@
+import type {
+  TransactionContext,
+  TransactionRunner,
+} from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import { FamilyRepository } from "../../family/application/family.repository.js";
+import type {
+  NotificationPort,
+  NotifyCommand,
+} from "../../notifications/application/notification.port.js";
+import {
+  CheckinRecord,
+  CheckinRepository,
+  NewCheckin,
+} from "./checkin.repository.js";
 import {
   NewSavedPlace,
   SavedPlaceChanges,
@@ -95,6 +108,80 @@ export class InMemorySavedPlaceRepository extends SavedPlaceRepository {
     return (
       row.familyId === familyId &&
       (row.visibility === "SHARED" || row.createdBy === viewerId)
+    );
+  }
+}
+
+/** Transactions and a NotificationPort that keep notifications only on commit. */
+export function fakeTransactionalNotifications() {
+  const notified: NotifyCommand[] = [];
+  const deleted: string[] = [];
+  let pending: NotifyCommand[] = [];
+  const transactions: TransactionRunner = {
+    async run(work) {
+      pending = [];
+      const result = await work({} as TransactionContext);
+      notified.push(...pending);
+      return result;
+    },
+    afterCommit: (_transaction, callback) => callback(),
+  };
+  const notifications: NotificationPort = {
+    notify(command) {
+      pending.push(command);
+      return Promise.resolve();
+    },
+    conversationOpened: () => Promise.resolve(),
+    entityDeleted(entityId) {
+      deleted.push(entityId);
+      return Promise.resolve();
+    },
+  };
+  return { transactions, notifications, notified, deleted };
+}
+
+// In-memory twin of PrismaCheckinRepository; visibility follows the place.
+export class InMemoryCheckinRepository extends CheckinRepository {
+  readonly rows: CheckinRecord[] = [];
+  private nextId = 1;
+
+  constructor(private readonly places: InMemorySavedPlaceRepository) {
+    super();
+  }
+
+  lockMember() {
+    return Promise.resolve();
+  }
+
+  findByRequest(userId: string, requestId: string) {
+    const row = this.rows.find(
+      (r) => r.userId === userId && r.requestId === requestId
+    );
+    return Promise.resolve(row ?? null);
+  }
+
+  findLatest(familyId: string, userId: string) {
+    const mine = this.rows.filter(
+      (r) => r.familyId === familyId && r.userId === userId
+    );
+    return Promise.resolve(mine.at(-1) ?? null);
+  }
+
+  insert(checkin: NewCheckin) {
+    const row: CheckinRecord = {
+      ...checkin,
+      id: crypto.randomUUID(), // UUIDs, like the database
+      source: "MANUAL",
+      // Strictly increasing, so newest-first order is deterministic.
+      createdAt: new Date(Date.UTC(2026, 11, 9) + this.nextId++),
+    };
+    this.rows.push(row);
+    return Promise.resolve(row);
+  }
+
+  idsAtPlace(placeId: string) {
+    return Promise.resolve(
+      this.rows.filter((r) => r.placeId === placeId).map(({ id }) => id)
     );
   }
 }

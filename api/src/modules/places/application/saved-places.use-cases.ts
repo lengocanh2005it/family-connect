@@ -4,8 +4,11 @@ import {
   ForbiddenError,
   NotFoundError,
 } from "../../../shared/domain-error.js";
+import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { NotificationPort } from "../../notifications/application/notification.port.js";
 import { placeNameKey } from "../domain/place-name.js";
+import { CheckinRepository } from "./checkin.repository.js";
 import {
   SavedPlaceChanges,
   SavedPlaceRecord,
@@ -26,7 +29,7 @@ export class RequestIdReusedError extends ConflictError {
   readonly code = "REQUEST_ID_REUSED";
 
   constructor() {
-    super("requestId was already used for another family");
+    super("requestId was already used for a different request");
   }
 }
 
@@ -59,7 +62,10 @@ type PlaceFields = Partial<
 export class SavedPlacesUseCases {
   constructor(
     private readonly places: SavedPlaceRepository,
-    private readonly families: FamilyAccessPolicy
+    private readonly families: FamilyAccessPolicy,
+    private readonly checkins: CheckinRepository,
+    private readonly transactions: TransactionRunner,
+    private readonly notifications: NotificationPort
   ) {}
 
   async create(command: CreateSavedPlaceCommand): Promise<StoredPlace> {
@@ -99,7 +105,15 @@ export class SavedPlacesUseCases {
 
   async delete(command: PlaceCommand): Promise<void> {
     const place = await this.requireOwnPlace(command);
-    await this.places.delete(place.id);
+    // Check-ins at the place go with it (FK cascade), so the inbox must not
+    // keep pointing at them.
+    await this.transactions.run(async (transaction) => {
+      const ids = await this.checkins.idsAtPlace(place.id, transaction);
+      for (const id of ids) {
+        await this.notifications.entityDeleted(id, transaction);
+      }
+      await this.places.delete(place.id, transaction);
+    });
   }
 
   private async requireOwnPlace({ callerId, familyId, placeId }: PlaceCommand) {

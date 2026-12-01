@@ -167,6 +167,12 @@ const ROUTES: Record<string, RouteEntry> = {
       path: `/v1/families/${familyId}/places/${placeId}`,
     }),
   },
+  "POST /v1/families/:id/checkins": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/checkins`,
+      body: { requestId: crypto.randomUUID(), placeId, type: "IN" },
+    }),
+  },
   "POST /v1/notifications/:id/read": {
     request: ({ notificationId }) => ({
       path: `/v1/notifications/${notificationId}/read`,

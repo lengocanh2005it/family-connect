@@ -1,3 +1,5 @@
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
+
 export const SAVED_PLACE_VISIBILITIES = ["PRIVATE", "SHARED"] as const;
 export type SavedPlaceVisibility = (typeof SAVED_PLACE_VISIBILITIES)[number];
 
@@ -52,5 +54,8 @@ export abstract class SavedPlaceRepository {
     changes: SavedPlaceChanges
   ): Promise<SavedPlaceRecord | null>;
 
-  abstract delete(placeId: string): Promise<void>;
+  abstract delete(
+    placeId: string,
+    transaction?: TransactionContext
+  ): Promise<void>;
 }
