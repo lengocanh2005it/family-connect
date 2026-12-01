@@ -21,7 +21,7 @@
 
 Each answer is short enough to say aloud (four sentences at most). **Answer** names who answers first: **Bảo** (Văn Bảo: chat, real-time, test harness), **Ngọc Anh** (auth, family, invites), **Tuấn Anh** (location, media, pervasive computing), **Huy** (Android, map, offline). **Source** points to the code or document behind the answer; code paths are under `api/`. In the rehearsal (W5-B6), each member also answers questions about a module they did not write.
 
-Status on 1 Dec 2026: *(in review: #N)* is a status note: the source is in an open pull request whose CI is green, and all of Văn Bảo's open PRs also pass together on the integration branch #161. It does not mean the answer is uncertain. `<!-- PENDING: … -->` marks an answer that depends on a feature that is not built or on a device run; say so honestly if asked before it lands. The rehearsal plan for W5-B6 is in [`docs/defense/rehearsal-plan.md`](../defense/rehearsal-plan.md).
+Status on 1 Dec 2026: *(in review: #N)* is a status note: the source is in an open pull request whose CI is green, and all of Văn Bảo's open PRs also pass together on the integration branch #161. It does not mean the answer is uncertain. *(draft: #N, owner X)* means the answer describes code in a draft pull request: it is written and tested, but its owner may still change it, and it is not on `main` until merged; say "drafted, in review" if asked before then. `<!-- PENDING: … -->` names the Android screen, device run or other member's review an answer still waits for, and who owns it; say so honestly if asked before it lands. The rehearsal plan for W5-B6 is in [`docs/defense/rehearsal-plan.md`](../defense/rehearsal-plan.md).
 
 Earlier numbering of this section (used in the slide notes of #148): Q1 → L1, Q2 → L2, Q3 → L6, Q4 → A2, Q5 → O1, Q6 → S1, Q7 → L4, Q8 → A3.
 
@@ -50,8 +50,8 @@ Swagger (OpenAPI) is the contract, and the Kotlin DTOs must match it. On every p
 ## 15.2. Security and authorization
 
 **S1. How do you keep people outside the family from seeing photos and locations?** — Answer: Ngọc Anh
-The server checks the JWT, the Auth Session and the membership inside the use case of every endpoint; `JwtAuthGuard` only authenticates. For locations, the repository returns only shares that are family-visible or name the caller as a recipient, so Android never receives everything to filter in the UI. Photos are stored privately and served through an endpoint that checks membership; there are no public URLs.
-*Source:* `docs/srs/06-technical-architecture.md` (6.2, 6.6); `docs/srs/04-specs-moments.md` (no public URL); `api/src/modules/location/application/get-family-locations.use-case.ts`; former Q6. <!-- PENDING: the photo part describes private media storage #32, not built on 1 Dec; until then answer for locations and messages only -->
+The server checks the JWT, the Auth Session and the membership inside the use case of every endpoint; `JwtAuthGuard` only authenticates. For locations, the repository returns only shares that are family-visible or name the caller as a recipient, so Android never receives everything to filter in the UI. Photos are re-encoded on upload so EXIF and GPS are dropped, stored under a random name on a private volume with no public URL, and `GET /v1/media/{id}` streams one only to an active member of its family who may also read what it is attached to (the moment, or the chat conversation), with the same `404` for everyone else *(draft: #165, #176, owner Tuấn Anh; #166, owner Văn Bảo)*.
+*Source:* `docs/srs/06-technical-architecture.md` (6.2, 6.6); `docs/srs/04-specs-moments.md` (no public URL); `api/src/modules/location/application/get-family-locations.use-case.ts`; `api/src/modules/media/` and `api/test/media.e2e-spec.ts` *(draft: #165)*; `api/test/chat-photo.e2e-spec.ts` *(draft: #166)*; former Q6.
 
 **S2. A user from another family guesses an id. What does the API return, and why not `403`?** — Answer: Ngọc Anh
 `404 NOT_FOUND`, with the same body as for an id that does not exist, so an attacker cannot probe which ids exist. `FamilyAccessPolicy` turns an empty membership-scoped query into `NotFoundError`, and the membership filter is inside the query itself, so there is no gap between loading and checking. Only an active member of that family can get `403` (for example a `MEMBER` creating an invite), because a member already knows the family exists.
@@ -88,8 +88,8 @@ The real user's next refresh fails with `401`, but the attacker's new token stay
 *Source:* `docs/adr/0004-end-auth-session-on-logout.md`; `docs/defense/auth-invite-revocation-questions.md` (finding F1) *(in review: #113)*.
 
 **U5. How is a Family Invite token generated, stored and limited?** — Answer: Ngọc Anh
-It is 80 random bits written as 16 Crockford Base32 characters, and only its SHA-256 hash is stored; the raw token appears only in the `201` response. It lives 900 seconds by default (60–3600 allowed), with the expiry taken from the server clock. Guessing a live token takes about 2^79 tries, and single use and expiry are enforced at claim. <!-- PENDING: invite claim #19 (W2-N1) not built on 1 Dec; the last sentence describes the spec until it lands -->
-*Source:* `api/src/modules/family/application/create-family-invite.use-case.ts`; `docs/defense/auth-invite-revocation-questions.md` (Q4) *(in review: #113)*.
+It is 80 random bits written as 16 Crockford Base32 characters, and only its SHA-256 hash is stored; the raw token appears only in the `201` response. It lives 900 seconds by default (60–3600 allowed), with the expiry taken from the server clock. Guessing a live token takes about 2^79 tries. `POST /v1/invites/claim` looks the hash up under a row lock (`FOR UPDATE`) in one transaction, so five users racing one code give one `201` and four `410`; an unknown, expired, used or revoked code gets the same `410 INVITE_UNAVAILABLE`, an existing member's replay gets `200` with no second membership, and the Owner can revoke an unused invite with `DELETE /v1/families/{id}/invites/{inviteId}` *(draft: #168, #169, #170, owner Ngọc Anh)*.
+*Source:* `api/src/modules/family/application/create-family-invite.use-case.ts`; `api/src/modules/family/application/claim-family-invite.use-case.ts` and `api/test/invite-claim.e2e-spec.ts` *(draft: #168, #169, #170)*; `docs/defense/auth-invite-revocation-questions.md` (Q4) *(in review: #113)*.
 
 ## 15.4. Chat and real-time
 
@@ -102,8 +102,8 @@ So there is one read path with one authorization check: every read goes through 
 *Source:* `docs/adr/0003-websocket-hints-on-fastify-esm.md`; `docs/modules/chat-realtime.md` (Q2) *(in review: #126, #138)*.
 
 **C3. A member is removed, or logs out, while their socket is open. What can they still see?** — Answer: Bảo
-Nothing new: their next REST call returns `404`, and the revocation use case evicts all their sockets from that family's room and its conversation rooms and remembers the eviction, so a socket still loading its rooms cannot rejoin. Logout closes that session's sockets with `4001`, and every socket closes when its access token expires (at most 15 minutes). The known gap is a logout during the handshake itself, also bounded by token expiry. <!-- PENDING: the eviction port and its tests exist (#126, #142); the revocation flow #30 (W2-N5) that calls it is not built -->
-*Source:* `docs/modules/chat-realtime.md` (4.4, 8, Q3) *(in review: #126, #128, #142, #138)*; `docs/defense/auth-invite-revocation-questions.md` (finding F4) *(in review: #113)*.
+Nothing new: their next REST call returns `404`. Removal stops their shares and sets `left_at` on their conversations in the same transaction, then, after commit, evicts all their sockets from that family's room and its conversation rooms and remembers the eviction, so a socket still loading its rooms cannot rejoin *(draft: #171, owner Ngọc Anh; eviction port in review: #126, #142)*. Logout closes that session's sockets with `4001`, and every socket closes when its access token expires (at most 15 minutes); the known gap is a logout during the handshake itself, also bounded by token expiry.
+*Source:* `docs/modules/chat-realtime.md` (4.4, 8, Q3) *(in review: #126, #128, #142, #138)*; `api/test/family-membership.e2e-spec.ts` T10 *(draft: #171)*; `docs/defense/auth-invite-revocation-questions.md` (finding F4) *(in review: #113)*.
 
 **C4. What does a phone miss when the app is offline or killed?** — Answer: Bảo
 Hints are not delivered, and there is no push when the app is killed (FCM is optional and not built). The app keeps the socket open only in the foreground, and each time it is signed in and comes back to the foreground it reconnects and refetches; the open chat then catches up through `messages/changes` from its sync cursor. If a network blocks WebSocket, the fallback is the same refetch on a timer, with no extra server code (not built).
@@ -136,8 +136,8 @@ The server decides from its own `received_at`, never from the phone's clock: `FR
 *Source:* `api/src/modules/location/domain/location-freshness.ts`; `docs/srs/06-technical-architecture.md` (6.4).
 
 **L4. What if GPS error makes an "arrived" notification wrong?** — Answer: Tuấn Anh
-The MVP uses manual check-in with source `MANUAL`, marked `UNVERIFIED` unless the server's distance check on the submitted fix passes with good enough accuracy; the client cannot set `VERIFIED`. Accuracy is shown clearly: the server flags accuracy worse than 100 m (`accuracyLow`) and never turns it into "arrived". Automatic geofencing is an advanced proof of concept and is never promised to be accurate. <!-- PENDING: check-in #45 (W3-T2) not built on 1 Dec; the `accuracyLow` flag is on main -->
-*Source:* `docs/srs/10-work-plan.md` (W3-T2, W3-T8); former Q7.
+The MVP uses manual check-in with source `MANUAL`, marked `VERIFIED` only when the submitted fix is within 150 m of the place, accurate to 50 m or better and at most 2 minutes old, otherwise `UNVERIFIED`; the request has no field for either, so the client cannot set them *(draft: #174, owner Tuấn Anh)*. Accuracy is shown clearly: the server flags accuracy worse than 100 m (`accuracyLow`) and never turns it into "arrived". Automatic geofencing is an advanced proof of concept and is never promised to be accurate. <!-- PENDING: Check-in screen W3-T4 (Tuấn Anh), not drafted; the API is in #173-#175 -->
+*Source:* `api/src/modules/places/domain/checkin-verification.ts`, `api/test/checkins.e2e-spec.ts` *(draft: #174, #175)*; `docs/srs/10-work-plan.md` (W3-T2, W3-T8); former Q7.
 
 **L5. Who can see my location, and for how long?** — Answer: Tuấn Anh
 A share names either the whole family or explicit recipients, and every recipient must be an active member of the family. It always has a server-side `expiresAt`; after expiry or a manual stop, viewers see `SHARING_OFF`, and new samples are refused with `410` (`SHARE_EXPIRED` or `SHARE_REVOKED`). Starting a share is safe to retry: the same `commandId` returns the existing share.
@@ -158,12 +158,12 @@ Every create carries a key chosen by the client, stored under a unique constrain
 *Source:* `docs/adr/0005-keep-family-creation-keys-after-dissolution.md`; `api/src/modules/family/application/family-management.use-cases.ts`; `docs/defense/auth-invite-revocation-questions.md` (Q7) *(in review: #113)*; `docs/contracts/idempotency.md` *(in review: #117, #156)*.
 
 **O3. What happens to a message written while offline?** — Answer: Huy
-Today it is shown at once as pending with a `clientMessageId` chosen on the phone; if the send fails it is marked failed and a retry reuses the same id, so the server stores it once (O2). The spec's Room outbox (`QUEUED`, `SENDING`, `SENT`, `FAILED`, retried by WorkManager after reconnecting, surviving an app restart) is not built yet; until it is, a message that failed and was never retried is lost if the app is killed. <!-- PENDING: Room outbox #39 and Room cache #38 not built on 1 Dec; replace the first two sentences when they land -->
+Today it is shown at once as pending with a `clientMessageId` chosen on the phone; if the send fails it is marked failed and a retry reuses the same id, so the server stores it once (O2). The spec's Room outbox (`QUEUED`, `SENDING`, `SENT`, `FAILED`, retried by WorkManager after reconnecting, surviving an app restart) is not built yet; until it is, a message that failed and was never retried is lost if the app is killed. <!-- PENDING: Room outbox #39 and Room cache #38 (Huy), not drafted; replace the first two sentences when they land -->
 *Source:* `docs/srs/04-specs-communication.md`; `docs/srs/05-e2e-flows.md`; `app/.../ui/chat/thread/ChatThreadViewModel.kt` (`sendPending`, `retry`) *(in review: #131, #139)*.
 
 **O4. A member is removed while their phone is offline. What can they still see?** — Answer: Huy
-The server rejects every API call from the moment of revocation, and the sync routes then answer `404`, which the sync contract tells the client to treat as "clear this family's cache". The phone keeps what it already has until it reconnects; a copy made earlier cannot be revoked instantly, and we say so openly. <!-- PENDING: the Android cache purge needs the Room cache #38 and the revocation flow #30; on 1 Dec the app keeps data in memory only -->
-*Source:* `docs/srs/08-edge-cases.md`; `docs/srs/13-risks-and-limits.md`; `docs/contracts/sync.md` (error handling) *(in review: #144)*.
+The server rejects every API call from the moment of revocation, and the sync routes then answer `404`, which the sync contract tells the client to treat as "clear this family's cache". The phone keeps what it already has until it reconnects; a copy made earlier cannot be revoked instantly, and we say so openly. The server side of revocation is drafted *(draft: #171, owner Ngọc Anh)*. <!-- PENDING: the Android cache purge needs the Room cache #38 (Huy), not drafted; on 1 Dec the app keeps data in memory only -->
+*Source:* `docs/srs/08-edge-cases.md`; `docs/srs/13-risks-and-limits.md`; `docs/contracts/sync.md` (error handling) *(in review: #144)*; `api/test/family-membership.e2e-spec.ts` T10 *(draft: #171)*.
 
 ## 15.7. Testing and quality
 
@@ -194,7 +194,7 @@ We cannot tell an uninstall or GPS switched off from a missing signal, and we ca
 *Source:* `docs/srs/13-risks-and-limits.md` (13.1).
 
 **X3. What would you fix first before a real deployment?** — Answer: Bảo
-Rate limiting first, because it protects accounts. Then real-time hints across several servers through a shared bus, push notifications when the app is closed, and photo messages on the private media storage. Background sharing comes last, after a study of Android foreground-service rules and Google Play policy. The weak `JWT_SECRET` finding is already fixed: the API refuses to start with a secret under 32 bytes.
+Rate limiting first, because it protects accounts. Then real-time hints across several servers through a shared bus, push notifications when the app is closed, and merging the drafted photo messages (#165, #166, #167). Background sharing comes last, after a study of Android foreground-service rules and Google Play policy. The weak `JWT_SECRET` finding is already fixed: the API refuses to start with a secret under 32 bytes.
 *Source:* `docs/report/limits-and-future-work.md` (4) *(in review: #147)*; `docs/defense/auth-invite-revocation-questions.md` (finding F5) *(in review: #113)*; `api/src/infrastructure/config/require-env.ts` *(in review: #129)*.
 
 ## 15.9. To add after the W4-H3 / W4-N3 / W4-T3 cross-reviews
@@ -204,7 +204,7 @@ Rate limiting first, because it protects accounts. Then real-time hints across s
 - [ ] **W4-H3** (Huy reads Văn Bảo's chat and WebSocket code): 5 questions → 15.4 Chat and real-time. Answer: Bảo.
 - [ ] **W4-N3** (Ngọc Anh reads Tuấn Anh's media storage and location code): 5 questions → 15.5 Location and privacy, and S1 (media access). Answer: Tuấn Anh.
 - [ ] **W4-T3** (Tuấn Anh reads Huy's outbox and offline code): 5 questions → 15.6 Offline and retries; resolve the `PENDING` in O3 and O4. Answer: Huy.
-- [ ] Repeat the auth review on the invite claim, leave and transfer ownership, and remove member PRs (W2-N1, W2-N4, W2-N5), then re-check U5, C3 and S2.
+- [ ] Repeat the auth review on the invite claim (#168, #169, #170), and the leave, transfer ownership and remove member PR (#171) (W2-N1, W2-N4, W2-N5), then re-check U5, C3, O4, LD4 and S2. These drafts are Ngọc Anh's to own and review line by line.
 - [ ] Once each *(in review: #N)* source is merged, remove the status note. Once a feature behind a `PENDING` marker lands, rewrite the answer from the code and remove the marker.
 
 ### 15.9.1. Draft questions to seed W4-T3: Android offline and sync — draft, owner to confirm
@@ -228,8 +228,8 @@ The upgrade gets `401` (or an open socket gets close `4001`); the client refresh
 *Source:* `core/realtime/RealtimeClient.kt` *(in review: #136)*; `core/session/AuthSession.kt`.
 
 **OD5. How does the map tell a live position from an old one?** — Answer: Huy (draft)
-It shows the server's freshness status, not a guess from the phone: `FRESH`, `STALE` ("Last seen", drawn at 70% opacity), `UNKNOWN` or `SHARING_OFF`. On 1 Dec the map still reads local sample data; it switches to `GET /v1/families/{id}/locations` with #22. <!-- PENDING: map wired to the API in #22 -->
-*Source:* `model/MemberPin.kt`, `ui/home/familymap/FreshnessBadge.kt`, `ui/home/OpenStreetMap.kt`, `repository/familymaprepository/FamilyMapRepositoryImpl.kt` (on `main`).
+It shows the server's freshness status, not a guess from the phone: `FRESH`, `STALE` ("Last seen", drawn at 70% opacity), `UNKNOWN` or `SHARING_OFF`. The map reads `GET /v1/families/{id}/locations` every 30 seconds while it is visible and when the Family sheet opens; if a refresh fails, `FRESH` pins drop to `STALE`, so nobody is called live when the server cannot confirm it *(draft: #164, owner Huy)*. Low accuracy comes from the server's `accuracyLow` flag, and `SHARING_OFF` never draws a marker.
+*Source:* `model/MemberPin.kt`, `ui/home/familymap/FreshnessBadge.kt`, `ui/home/OpenStreetMap.kt` (on `main`); `repository/familymaprepository/FamilyMapRepositoryImpl.kt`, `FamilyMapViewModel.kt` *(draft: #164)*.
 
 ### 15.9.2. Draft questions to seed W4-N3: location and Moments — draft, owner to confirm
 
@@ -248,13 +248,13 @@ A `capturedAt` more than 5 minutes in the future is refused on upload with `400`
 *Source:* `domain/location-freshness.ts`, `application/publish-location.use-case.ts`.
 
 **LD4. A member is removed while sharing. Does the family keep seeing them?** — Answer: Tuấn Anh (draft)
-Today, yes, until the share expires: the removed member can no longer read the family's locations (SEC-09), but their own share stays active and `PublishLocationUseCase` checks ownership, not membership. This known gap is pinned by an `it.failing` test, and the revocation flow (#30) must end the member's shares in the same transaction. <!-- PENDING: revocation flow #30 not built -->
-*Source:* `api/test/security-checklist.e2e-spec.ts` (`it.failing` "ends a revoked member's share so the family stops seeing it") *(in review: #157)*.
+Not once revocation lands: leave and remove member set the member's `ACTIVE` shares in that family to `STOPPED` and delete their recipient rows in the same transaction, so the Owner's map no longer shows them, and an upload to the old share id gets `410 SHARE_REVOKED` *(draft: #171, owner Ngọc Anh)*. On `main` today the gap is still there and pinned by an `it.failing` test, which becomes `it` when #157 and #171 meet.
+*Source:* `api/test/security-checklist.e2e-spec.ts` (`it.failing` "ends a revoked member's share so the family stops seeing it") *(in review: #157)*; `api/test/family-membership.e2e-spec.ts` "stops the shares of a member who leaves too (SEC-09)" *(draft: #171)*.
 
 **LD5. Starting a share from a flaky network: how many shares do you get?** — Answer: Tuấn Anh (draft)
 One. The `commandId` is unique per owner, so a retry returns the existing share; a retry with another family, expiry or recipient set gets `409 COMMAND_ID_CONFLICT`, and a retry after losing membership gets `404`. Concurrent retries used to return `500` because of the Prisma 7 error shape; the repository now recognises both shapes.
 *Source:* `application/start-share.use-case.ts`, `infrastructure/prisma-location-share.repository.ts`; `api/test/idempotency.e2e-spec.ts` *(in review: #117, #156)*.
 
 **LD6. How are Moments photos kept private?** — Answer: Tuấn Anh (draft)
-By design: uploaded through the API to private storage with EXIF stripped, never behind a public or guessable URL, and served only after a membership check, with outsider `404` tests like every other route. <!-- PENDING: media storage #32 and moments #33-#35 not built on 1 Dec; on Android the feed and capture screens use mock data. Rewrite from the code when they land -->
-*Source:* `docs/srs/04-specs-moments.md` ("Done when"); issue #32.
+Upload checks membership before reading the body, accepts JPEG, PNG or WebP by magic bytes up to 10 MB (`413`, `415`), and re-encodes with sharp so EXIF, GPS and other metadata are dropped; the file gets a random 128-bit name on a private volume and the storage key is never returned *(draft: #165, owner Tuấn Anh)*. `GET /v1/media/{id}` streams a moment's photo only to active members of its family while the moment exists, and to nobody once it is deleted, with `Cache-Control: private, no-store` and the same `404` for outsiders *(draft: #176, #177, owner Tuấn Anh)*. <!-- PENDING: Create Moment W2-H4 (Huy) and Feed W2-T7 (Tuấn Anh) screens, not drafted; the capture and feed screens use mock data -->
+*Source:* `docs/srs/04-specs-moments.md` ("Done when"); `api/src/modules/media/`, `api/test/media.e2e-spec.ts` *(draft: #165)*; `api/src/modules/moments/application/moment-attachment-access.ts`, `api/test/moments-feed.e2e-spec.ts` *(draft: #176, #177)*.

@@ -5,7 +5,7 @@
 - **Sources:** demo steps from [Section 14](../srs/14-demo-and-defense.md) and their timing from the video script [`docs/demo/video-script.md`](../demo/video-script.md) (#115); questions from [Section 15](../srs/14-demo-and-defense.md#15-defense-questions-and-answers) (#154); slide content for testing and limits from `docs/report/slides-testing-limits.md` (#148).
 - **Goal (acceptance criterion of #69):** every member answers questions about a module they did not write, out loud, on time, without overclaiming.
 
-`<!-- PENDING: … -->` marks a step that depends on a feature not built on 1 Dec 2026; the fallback in the video script applies until it lands.
+`<!-- PENDING: … -->` names the screen a step still waits for and who owns it; the fallback in the video script applies until it lands. *(draft: #N)* means the server side is in a draft PR: the step works only once that PR is merged and deployed.
 
 ## 1. Before the rehearsal (owner: Văn Bảo, the day before)
 
@@ -36,15 +36,15 @@ The target lengths are those of the video script (#115), which add up to 7:45. T
 | Step (Section 14) | Target | Ends at | Phones | Actual | Fallback if not in the build |
 |---|---|---|---|---|---|
 | Opening | 0:20 | 0:20 | A, B | | — |
-| 1. Onboarding (create family, QR, join) | 0:50 | 1:10 | A, B | | Show family creation and the QR only. <!-- PENDING: invite claim #19 --> |
-| 2. Location (share 30 min, marker with time and accuracy) | 0:45 | 1:55 | A, B | | <!-- PENDING: map and share screens wired to the API in #21, #22 --> |
-| 3. Context (moving marker, interval grows) | 0:50 | 2:45 | A, B | | Moving marker only; "updates every thirty seconds". <!-- PENDING: context screen W3-T7 --> |
-| 4. Control (stop sharing) | 0:30 | 3:15 | A, B | | <!-- PENDING: #21 --> |
-| 5. Check-in | 0:30 | 3:45 | A, B | | Drop the step; give its time to step 8. <!-- PENDING: check-in #45 --> |
-| 6. Moments (photo, place, reaction, comment) | 0:45 | 4:30 | A, B | | Drop the step and say it is future work. <!-- PENDING: media #32, moments #33-#36 --> |
-| 7. Chat (group message, location snapshot) | 0:40 | 5:10 | A, B | | Text only if the snapshot button is missing. <!-- PENDING: W3-T5 --> |
-| 8. Failure (offline, stale marker, no duplicate) | 1:00 | 6:10 | A, B | | Failed message retried with the same key; one copy on B. <!-- PENDING: outbox #39, offline UI #41 --> |
-| 9. Permission (revoke GPS, no crash) | 0:35 | 6:45 | A | | <!-- PENDING: permission recovery #50 --> |
+| 1. Onboarding (create family, QR, join) | 0:50 | 1:10 | A, B | | Claim API *(draft: #168–#170)* and join by typed code *(draft: #172)*: if merged, B types the code; otherwise show family creation and the QR only. <!-- PENDING: QR scan (W2-N3, Ngọc Anh), not drafted --> |
+| 2. Location (share 30 min, marker with time and accuracy) | 0:45 | 1:55 | A, B | | Map reads `/locations` every 30 s *(draft: #164)*. <!-- PENDING: share screen wired to the API (#21, W2-H2, Huy), not drafted --> |
+| 3. Context (moving marker, interval grows) | 0:50 | 2:45 | A, B | | Moving marker only; "updates every thirty seconds". <!-- PENDING: Context screen W3-T9 and UpdatePolicy W3-T7 (Tuấn Anh), W3-H7 (Huy), not drafted --> |
+| 4. Control (stop sharing) | 0:30 | 3:15 | A, B | | B opens the Family sheet to refresh (no pull-to-refresh in #164). <!-- PENDING: stop button wired to the API (#21, W2-H2, Huy), not drafted --> |
+| 5. Check-in | 0:30 | 3:45 | A, B | | API *(draft: #173–#175)*; drop the step and give its time to step 8 while the screens are missing. <!-- PENDING: Saved places W3-T3 and Check-in W3-T4 screens (Tuấn Anh), not drafted --> |
+| 6. Moments (photo, place, reaction, comment) | 0:45 | 4:30 | A, B | | API *(draft: #165, #176–#178)*; drop the step and say the screens are future work while they are missing. <!-- PENDING: Create Moment W2-H4 (Huy), Feed W2-T7 (Tuấn Anh), comments sheet W3-N8 (Ngọc Anh), reactions #36 (W3-H6, Huy), not drafted --> |
+| 7. Chat (group message, location snapshot) | 0:40 | 5:10 | A, B | | Text only if the snapshot button is missing. <!-- PENDING: snapshot send button W3-T5 (Tuấn Anh), not drafted --> |
+| 8. Failure (offline, stale marker, no duplicate) | 1:00 | 6:10 | A, B | | Failed message retried with the same key; one copy on B. <!-- PENDING: outbox #39 and offline UI #41 (Huy), not drafted --> |
+| 9. Permission (revoke GPS, no crash) | 0:35 | 6:45 | A | | <!-- PENDING: permission revoke recovery #50 (W3-H4, Huy), not drafted --> |
 | 10. Security (outsider gets `404`, member gets `200`) | 0:40 | 7:25 | laptop | | — (on `main`) |
 | Closing | 0:20 | 7:45 | A, B | | — |
 
@@ -122,7 +122,7 @@ One line each, to say first; the full answer is in Section 15.
 | S3 | How do you know the security tests test something? | A member control that must not get `404`, every rule broken once on purpose until red, and a route registry that fails CI on an unlisted route. |
 | C1 | Two identical sends at once: why one row? | `UNIQUE(sender_id, client_message_id)` + `INSERT … ON CONFLICT DO NOTHING` + read: the loser reads the winner's row; another body gives `409`. |
 | C2 | Why ids only on the WebSocket? | One read path, one authorization check: REST is the source of truth, so a lost or duplicate hint is harmless; `toWireHint` allows only UUIDs. |
-| C3 | Removed or logged out while connected? | Next REST call is `404`; eviction drops their sockets from the family and its conversation rooms; logout closes with `4001`; tokens expire in 15 min. Revocation flow #30 still has to call eviction. |
+| C3 | Removed or logged out while connected? | Next REST call is `404`; eviction drops their sockets from the family and its conversation rooms; logout closes with `4001`; tokens expire in 15 min. The revocation flow that stops shares, sets `left_at` and evicts after commit is drafted in #171. |
 | C4 | What does an offline or killed app miss? | Hints, never data: no push, but it reconnects and refetches on every resume and the chat catches up from its sync cursor. |
 | C5 | Can a client edit its sync cursor? | No: HMAC-signed and bound to one stream (`400 SYNC_CURSOR_INVALID`), and membership is checked before the cursor is read. |
 | C6 | How could sync miss a message? | Two clocks: rows stamped by the API clock, cursors by the database clock. Triggers now stamp with `clock_timestamp()`; an integration test proves it. |
@@ -132,6 +132,6 @@ One line each, to say first; the full answer is in Section 15.
 | T2 | Did tests find real bugs? | Four timing bugs: share race `500`, oversized upload reset, sync clock mismatch, Android `4001` race; each fixed in the code, not the test. |
 | T3 | How do you trust AI-written code? | CI is the judge, security code is read line by line by a second person, every security test is broken once, every author explains their PR. |
 | T4 | Can the app still read the API? | `oasdiff` per PR, golden responses recorded by the API and decoded by the production Kotlin DTOs, `release:check` on release day. |
-| X3 | What would you fix first? | Rate limiting (#124), then multi-server hints, push, photo messages, and background sharing last; the weak `JWT_SECRET` is already refused. |
+| X3 | What would you fix first? | Rate limiting (#124), then multi-server hints, push, merging the drafted photo messages (#165–#167), and background sharing last; the weak `JWT_SECRET` is already refused. |
 | — | Mid-handshake logout gap? | A logout between the session check and the socket registration leaves that socket open until its token expires, at most 15 minutes, with id-only hints. |
-| — | Revoked member's share? | Known gap pinned by an `it.failing` test: reads are refused at once, but the share stays active until the revocation flow (#30) ends it. |
+| — | Revoked member's share? | On `main`, a known gap pinned by an `it.failing` test. The revocation draft #171 stops the member's shares in the same transaction; an upload to the old share id then gets `410 SHARE_REVOKED`. |
