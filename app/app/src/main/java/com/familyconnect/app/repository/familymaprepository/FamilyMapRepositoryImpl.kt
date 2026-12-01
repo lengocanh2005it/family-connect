@@ -80,6 +80,7 @@ internal fun MemberLocationDto.toPin(displayName: String): MemberPin {
         longitude = lon.takeIf { visible },
         accuracyMeters = accuracy?.toFloat()?.takeIf { visible },
         receivedAt = receivedAt?.toInstantOrNull()?.takeIf { status != Freshness.SHARING_OFF },
+        capturedAt = capturedAt?.toInstantOrNull()?.takeIf { status != Freshness.SHARING_OFF },
         freshness = status,
         batteryPct = batteryPct?.takeIf { status != Freshness.SHARING_OFF },
         // The server's ACCURACY_LOW flag is the only rule; the app does not compare metres itself.

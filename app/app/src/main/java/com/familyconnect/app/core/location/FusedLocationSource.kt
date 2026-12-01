@@ -9,6 +9,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -18,6 +19,7 @@ import kotlin.coroutines.resumeWithException
 @Singleton
 internal class FusedLocationSource @Inject constructor(
     @ApplicationContext context: Context,
+    private val lastFix: LastFixStore,
 ) : CurrentLocationSource {
     private val client = LocationServices.getFusedLocationProviderClient(context)
 
@@ -34,8 +36,10 @@ internal class FusedLocationSource @Inject constructor(
         client.getCurrentLocation(request, cancellation.token)
             .addOnSuccessListener { location ->
                 if (continuation.isActive) {
-                    if (location != null) continuation.resume(location)
-                    else continuation.resumeWithException(IllegalStateException("No location fix was returned."))
+                    if (location != null) {
+                        lastFix.record(location.toLastFix(precise))
+                        continuation.resume(location)
+                    } else continuation.resumeWithException(IllegalStateException("No location fix was returned."))
                 }
             }
             .addOnFailureListener { error ->
@@ -43,3 +47,10 @@ internal class FusedLocationSource @Inject constructor(
             }
     }
 }
+
+private fun Location.toLastFix(precise: Boolean) = LastFix(
+    accuracyMeters = accuracy.takeIf { hasAccuracy() },
+    speedMps = speed.takeIf { hasSpeed() },
+    capturedAt = Instant.ofEpochMilli(time),
+    precise = precise,
+)
