@@ -3,6 +3,7 @@ import { Clock } from "../../../shared/clock.js";
 import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import {
   toCaption,
   toMomentAt,
@@ -42,7 +43,8 @@ export class CreateMomentUseCase {
     private readonly moments: MomentRepository,
     private readonly photos: PhotoOwnership,
     private readonly ids: IdGenerator,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly hints: HintPublisher
   ) {}
 
   async execute(
@@ -82,9 +84,15 @@ export class CreateMomentUseCase {
       }
       if (moment.deletedAt) throw new NotFoundError("Not found");
     }
-    // TODO(#28): once HintPublisher (#126) is on this base, after a real insert:
-    // if (created) this.hints.publishToFamily(familyId, { type: "moment.created",
-    //   familyId, momentId: moment.id, occurredAt: moment.createdAt });
+    // insertOnce has committed, so a refetch sees the moment. Ids only (#28).
+    if (created) {
+      this.hints.publishToFamily(familyId, {
+        type: "moment.created",
+        familyId,
+        momentId: moment.id,
+        occurredAt: moment.createdAt,
+      });
+    }
     return { moment, created };
   }
 }

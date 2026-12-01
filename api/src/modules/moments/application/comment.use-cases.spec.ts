@@ -16,6 +16,11 @@ import {
   EditCommentUseCase,
   ListCommentsUseCase,
 } from "./comment.use-cases.js";
+import {
+  inlineTransactions,
+  RecordingNotifications,
+  TX,
+} from "./events.fakes.js";
 import { InMemoryMoments } from "./moment.fakes.js";
 
 const FAMILY = "family-1";
@@ -51,14 +56,30 @@ function setup() {
   const clock = new FakeClock(T0);
   // Cursors carry a UUID, so ids must be real UUIDs.
   const ids = new UuidGenerator();
+  const notifications = new RecordingNotifications();
   return {
     moments,
     comments,
     clock,
-    add: new AddCommentUseCase(policy, moments, comments, ids, clock),
+    notifications,
+    add: new AddCommentUseCase(
+      policy,
+      moments,
+      comments,
+      ids,
+      clock,
+      inlineTransactions,
+      notifications
+    ),
     list: new ListCommentsUseCase(policy, moments, comments),
     edit: new EditCommentUseCase(policy, comments, clock),
-    remove: new DeleteCommentUseCase(policy, comments, clock),
+    remove: new DeleteCommentUseCase(
+      policy,
+      comments,
+      clock,
+      inlineTransactions,
+      notifications
+    ),
   };
 }
 
@@ -197,5 +218,40 @@ describe("EditCommentUseCase and DeleteCommentUseCase", () => {
       body: "Lovely!",
       deletedAt: null,
     });
+  });
+});
+
+describe("comment notifications (#43)", () => {
+  it("tells the moment author once, in the insert transaction", async () => {
+    const { add, notifications } = setup();
+    const { comment: added } = await add.execute(comment());
+    await add.execute(comment());
+    expect(notifications.notified).toEqual([
+      {
+        command: {
+          type: "COMMENT_ADDED",
+          familyId: FAMILY,
+          actorId: BOB,
+          entityId: added.id,
+          parentId: MOMENT,
+          recipientIds: [ALICE],
+          occurredAt: T0,
+        },
+        tx: TX,
+      },
+    ]);
+  });
+
+  it("does not notify the author about their own comment", async () => {
+    const { add, notifications } = setup();
+    await add.execute(comment({ callerId: ALICE }));
+    expect(notifications.notified).toEqual([]);
+  });
+
+  it("drops the inbox row with the comment, in the same transaction", async () => {
+    const { add, remove, notifications } = setup();
+    const { comment: added } = await add.execute(comment());
+    await remove.execute(BOB, MOMENT, added.id);
+    expect(notifications.deleted).toEqual([{ entityId: added.id, tx: TX }]);
   });
 });

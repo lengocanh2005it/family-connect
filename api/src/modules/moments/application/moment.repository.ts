@@ -1,3 +1,4 @@
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import { ConflictError } from "../../../shared/domain-error.js";
 import type { FeedPosition } from "../domain/feed-cursor.js";
 import type { MomentPlace } from "../domain/moment-rules.js";
@@ -86,5 +87,9 @@ export abstract class MomentRepository {
   ): Promise<MomentRecord | null>;
 
   /** Soft-deletes a live moment; false when it was already gone. */
-  abstract softDelete(momentId: string, at: Date): Promise<boolean>;
+  abstract softDelete(
+    momentId: string,
+    at: Date,
+    transaction?: TransactionContext
+  ): Promise<boolean>;
 }

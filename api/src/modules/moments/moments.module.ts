@@ -4,6 +4,7 @@ import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
 import { AttachmentAccessRegistry } from "../media/application/attachment-access.js";
 import { MediaModule } from "../media/media.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
 import { CommentRepository } from "./application/comment.repository.js";
 import {
   AddCommentUseCase,
@@ -41,7 +42,13 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
  * FamilyAccessPolicy; photos come from MediaModule through ports.
  */
 @Module({
-  imports: [AuthModule, FamilyModule, MediaModule, PrismaModule],
+  imports: [
+    AuthModule,
+    FamilyModule,
+    MediaModule,
+    NotificationsModule,
+    PrismaModule,
+  ],
   controllers: [MomentsController, CommentsController, ReactionsController],
   providers: [
     CreateMomentUseCase,

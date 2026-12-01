@@ -13,6 +13,11 @@ import {
   DeleteMomentUseCase,
   EditMomentUseCase,
 } from "./moment-author.use-cases.js";
+import {
+  inlineTransactions,
+  RecordingNotifications,
+  TX,
+} from "./events.fakes.js";
 import { InMemoryMoments } from "./moment.fakes.js";
 import { GetMomentUseCase, ListFeedUseCase } from "./moment-reads.use-cases.js";
 
@@ -50,13 +55,21 @@ function setup(count = 0) {
     });
   }
   const clock = new FakeClock(new Date(T0 + 3_600_000));
+  const notifications = new RecordingNotifications();
   return {
     moments,
     clock,
+    notifications,
     list: new ListFeedUseCase(policy, moments),
     get: new GetMomentUseCase(policy, moments),
     edit: new EditMomentUseCase(policy, moments, clock),
-    remove: new DeleteMomentUseCase(policy, moments, clock),
+    remove: new DeleteMomentUseCase(
+      policy,
+      moments,
+      clock,
+      inlineTransactions,
+      notifications
+    ),
     access: new MomentAttachmentAccess(moments, policy),
   };
 }
@@ -192,5 +205,21 @@ describe("DeleteMomentUseCase", () => {
       NotFoundError
     );
     expect(moments.rows[0]!.deletedAt).toBeNull();
+  });
+});
+
+describe("DeleteMomentUseCase inbox cleanup (#43)", () => {
+  it("drops notifications about the moment in the same transaction", async () => {
+    const { remove, notifications } = setup(1);
+    await remove.execute(ALICE, uuid(1));
+    expect(notifications.deleted).toEqual([{ entityId: uuid(1), tx: TX }]);
+  });
+
+  it("drops nothing when the delete is refused", async () => {
+    const { remove, notifications } = setup(1);
+    await expect(remove.execute(BOB, uuid(1))).rejects.toBeInstanceOf(
+      ForbiddenError
+    );
+    expect(notifications.deleted).toEqual([]);
   });
 });

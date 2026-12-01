@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import {
   CommentRecord,
   CommentRepository,
@@ -54,11 +55,18 @@ export class PrismaCommentRepository extends CommentRepository {
     super();
   }
 
-  async insertOnce(comment: NewComment) {
+  private client(transaction?: TransactionContext) {
+    return transaction
+      ? (transaction as unknown as Prisma.TransactionClient)
+      : this.prisma;
+  }
+
+  async insertOnce(comment: NewComment, transaction?: TransactionContext) {
+    const client = this.client(transaction);
     const key = { author_id: comment.authorId, request_id: comment.requestId };
     // ON CONFLICT DO NOTHING: a concurrent duplicate inserts nothing and then
     // reads the row the first request committed.
-    const { count } = await this.prisma.momentComment.createMany({
+    const { count } = await client.momentComment.createMany({
       data: [
         {
           id: comment.id,
@@ -71,7 +79,7 @@ export class PrismaCommentRepository extends CommentRepository {
       ],
       skipDuplicates: true,
     });
-    const row = await this.prisma.momentComment.findUniqueOrThrow({
+    const row = await client.momentComment.findUniqueOrThrow({
       where: { author_id_request_id: key },
       select: COMMENT_SELECT,
     });
@@ -127,8 +135,12 @@ export class PrismaCommentRepository extends CommentRepository {
     return toRecord(row);
   }
 
-  async softDelete(commentId: string, at: Date) {
-    const { count } = await this.prisma.momentComment.updateMany({
+  async softDelete(
+    commentId: string,
+    at: Date,
+    transaction?: TransactionContext
+  ) {
+    const { count } = await this.client(transaction).momentComment.updateMany({
       where: { id: commentId, deleted_at: null },
       data: { deleted_at: at },
     });

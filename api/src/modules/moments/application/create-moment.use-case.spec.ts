@@ -10,6 +10,7 @@ import {
   FakeIdGenerator,
 } from "../../location/application/fakes.js";
 import { CreateMomentUseCase } from "./create-moment.use-case.js";
+import { RecordingHints } from "./events.fakes.js";
 import { MomentAttachmentAccess } from "./moment-attachment-access.js";
 import { FakePhotos, InMemoryMoments } from "./moment.fakes.js";
 
@@ -29,6 +30,7 @@ function setup() {
   const policy = new FamilyAccessPolicy(families);
   const moments = new InMemoryMoments(families);
   const photos = new FakePhotos();
+  const hints = new RecordingHints();
   photos.add("photo-a", ALICE, FAMILY);
   photos.add("photo-b", ALICE, FAMILY);
   photos.add("photo-bob", BOB, FAMILY);
@@ -38,10 +40,11 @@ function setup() {
     moments,
     photos,
     new FakeIdGenerator(),
-    new FakeClock(NOW)
+    new FakeClock(NOW),
+    hints
   );
   const access = new MomentAttachmentAccess(moments, policy);
-  return { moments, create, access };
+  return { moments, create, access, hints };
 }
 
 const post = (overrides: Record<string, unknown> = {}) => ({
@@ -185,5 +188,32 @@ describe("MomentAttachmentAccess", () => {
     moments.rows[0]!.deletedAt = NOW;
 
     await expect(access.canRead("photo-a", ALICE)).resolves.toBe("DENIED");
+  });
+});
+
+describe("moment.created hint (#28)", () => {
+  it("goes to the family room once, on the real insert only", async () => {
+    const { create, hints } = setup();
+    const first = await create.execute(post());
+    await create.execute(post());
+    expect(hints.toFamily).toEqual([
+      {
+        familyId: FAMILY,
+        hint: {
+          type: "moment.created",
+          familyId: FAMILY,
+          momentId: first.moment.id,
+          occurredAt: NOW,
+        },
+      },
+    ]);
+  });
+
+  it("is not sent when the post is refused", async () => {
+    const { create, hints } = setup();
+    await expect(
+      create.execute(post({ callerId: OUTSIDER }))
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(hints.toFamily).toEqual([]);
   });
 });

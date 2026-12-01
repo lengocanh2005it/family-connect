@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type { FeedPosition } from "../domain/feed-cursor.js";
 import {
   MediaAlreadyAttachedError,
@@ -186,8 +187,15 @@ export class PrismaMomentRepository extends MomentRepository {
     return toMomentRecord(row);
   }
 
-  async softDelete(momentId: string, at: Date) {
-    const { count } = await this.prisma.moment.updateMany({
+  async softDelete(
+    momentId: string,
+    at: Date,
+    transaction?: TransactionContext
+  ) {
+    const client = transaction
+      ? (transaction as unknown as Prisma.TransactionClient)
+      : this.prisma;
+    const { count } = await client.moment.updateMany({
       where: { id: momentId, deleted_at: null },
       data: { deleted_at: at },
     });

@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
+import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { NotificationPort } from "../../notifications/application/notification.port.js";
 import {
   toCaption,
   toMomentAt,
@@ -81,13 +83,19 @@ export class DeleteMomentUseCase {
   constructor(
     private readonly familyAccess: FamilyAccessPolicy,
     private readonly moments: MomentRepository,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly transactions: TransactionRunner,
+    private readonly notifications: NotificationPort
   ) {}
 
   async execute(callerId: string, momentId: string): Promise<void> {
     await requireOwnMoment(this.familyAccess, this.moments, callerId, momentId);
-    if (!(await this.moments.softDelete(momentId, this.clock.now()))) {
-      throw new NotFoundError("Not found");
-    }
+    await this.transactions.run(async (tx) => {
+      if (!(await this.moments.softDelete(momentId, this.clock.now(), tx))) {
+        throw new NotFoundError("Not found");
+      }
+      // Comment rows point here through parent_id, so they go too (#43).
+      await this.notifications.entityDeleted(momentId, tx);
+    });
   }
 }

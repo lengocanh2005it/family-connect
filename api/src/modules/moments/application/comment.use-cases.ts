@@ -7,7 +7,9 @@ import {
   ValidationError,
 } from "../../../shared/domain-error.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
+import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { NotificationPort } from "../../notifications/application/notification.port.js";
 import { decodeFeedCursor, encodeFeedCursor } from "../domain/feed-cursor.js";
 import { toCommentBody } from "../domain/moment-rules.js";
 import { CommentRecord, CommentRepository } from "./comment.repository.js";
@@ -40,7 +42,9 @@ export class AddCommentUseCase {
     private readonly moments: MomentRepository,
     private readonly comments: CommentRepository,
     private readonly ids: IdGenerator,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly transactions: TransactionRunner,
+    private readonly notifications: NotificationPort
   ) {}
 
   async execute(
@@ -48,17 +52,39 @@ export class AddCommentUseCase {
   ): Promise<{ comment: CommentRecord; created: boolean }> {
     const { callerId, momentId } = command;
     // 404 for an outsider, an unknown or a deleted moment alike.
-    await this.familyAccess.requireAccessible(
+    const moment = await this.familyAccess.requireAccessible(
       this.moments.findForActiveMember(momentId, callerId)
     );
     const body = toCommentBody(command.body);
-    const { comment, created } = await this.comments.insertOnce({
-      id: this.ids.next(),
-      momentId,
-      authorId: callerId,
-      requestId: command.requestId,
-      body,
-      createdAt: this.clock.now(),
+    // Insert and notify commit together, and only a real insert notifies,
+    // so a retry neither loses nor repeats the inbox row (#43).
+    const { comment, created } = await this.transactions.run(async (tx) => {
+      const result = await this.comments.insertOnce(
+        {
+          id: this.ids.next(),
+          momentId,
+          authorId: callerId,
+          requestId: command.requestId,
+          body,
+          createdAt: this.clock.now(),
+        },
+        tx
+      );
+      if (result.created && moment.authorId !== callerId) {
+        await this.notifications.notify(
+          {
+            type: "COMMENT_ADDED",
+            familyId: moment.familyId,
+            actorId: callerId,
+            entityId: result.comment.id,
+            parentId: momentId,
+            recipientIds: [moment.authorId],
+            occurredAt: result.comment.createdAt,
+          },
+          tx
+        );
+      }
+      return result;
     });
     if (!created) {
       if (comment.momentId !== momentId || comment.body !== body) {
@@ -68,13 +94,6 @@ export class AddCommentUseCase {
       }
       if (comment.deletedAt) throw new NotFoundError("Not found");
     }
-    // TODO(#43): once NotificationPort (#116, #121) is on this base, insert and
-    // notify in one transaction, and only when created, as chat does
-    // (`moment` is the record requireAccessible returns above):
-    // await this.notifications.notify({ type: "COMMENT_ADDED",
-    //   familyId: moment.familyId, actorId: callerId, entityId: comment.id,
-    //   parentId: momentId, recipientIds: [moment.authorId],
-    //   occurredAt: comment.createdAt }, transaction);
     return { comment, created };
   }
 }
@@ -175,7 +194,9 @@ export class DeleteCommentUseCase {
   constructor(
     private readonly familyAccess: FamilyAccessPolicy,
     private readonly comments: CommentRepository,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly transactions: TransactionRunner,
+    private readonly notifications: NotificationPort
   ) {}
 
   async execute(
@@ -190,10 +211,12 @@ export class DeleteCommentUseCase {
       momentId,
       commentId
     );
-    if (!(await this.comments.softDelete(commentId, this.clock.now()))) {
-      throw new NotFoundError("Not found");
-    }
-    // TODO(#43): with NotificationPort, drop the inbox row that points here:
-    // await this.notifications.entityDeleted(commentId);
+    await this.transactions.run(async (tx) => {
+      if (!(await this.comments.softDelete(commentId, this.clock.now(), tx))) {
+        throw new NotFoundError("Not found");
+      }
+      // The inbox never points at a deleted comment (#43).
+      await this.notifications.entityDeleted(commentId, tx);
+    });
   }
 }

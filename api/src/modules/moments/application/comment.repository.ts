@@ -1,3 +1,4 @@
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type { FeedPosition } from "../domain/feed-cursor.js";
 
 export type CommentRecord = {
@@ -21,7 +22,8 @@ export abstract class CommentRepository {
    * created = false. Concurrent duplicates are safe.
    */
   abstract insertOnce(
-    comment: NewComment
+    comment: NewComment,
+    transaction?: TransactionContext
   ): Promise<{ comment: CommentRecord; created: boolean }>;
 
   /**
@@ -50,5 +52,9 @@ export abstract class CommentRepository {
   ): Promise<CommentRecord | null>;
 
   /** Soft-deletes a live comment; false when it was already gone. */
-  abstract softDelete(commentId: string, at: Date): Promise<boolean>;
+  abstract softDelete(
+    commentId: string,
+    at: Date,
+    transaction?: TransactionContext
+  ): Promise<boolean>;
 }
