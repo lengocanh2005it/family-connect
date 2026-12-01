@@ -21,6 +21,9 @@ export type NewCheckin = Omit<CheckinRecord, "id" | "source" | "createdAt">;
 
 export type CheckinWithPlace = CheckinRecord & { placeName: string };
 
+/** A point in the timeline ordered by (createdAt, id), both descending. */
+export type TimelinePosition = { createdAt: Date; id: string };
+
 export abstract class CheckinRepository {
   /** Serializes check-ins of one member in one family until the transaction ends. */
   abstract lockMember(
@@ -46,6 +49,17 @@ export abstract class CheckinRepository {
     checkin: NewCheckin,
     transaction: TransactionContext
   ): Promise<CheckinRecord>;
+
+  /**
+   * Check-ins strictly older than `before`, newest first, at places the viewer
+   * may see: SHARED places, and the viewer's own PRIVATE ones.
+   */
+  abstract listVisible(
+    familyId: string,
+    viewerId: string,
+    before: TimelinePosition | null,
+    limit: number
+  ): Promise<CheckinWithPlace[]>;
 
   /** Ids of every check-in at the place, so their notifications can be removed. */
   abstract idsAtPlace(

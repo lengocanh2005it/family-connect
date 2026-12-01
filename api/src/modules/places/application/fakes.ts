@@ -12,6 +12,8 @@ import {
   CheckinRecord,
   CheckinRepository,
   NewCheckin,
+  CheckinWithPlace,
+  TimelinePosition,
 } from "./checkin.repository.js";
 import {
   NewSavedPlace,
@@ -170,13 +172,32 @@ export class InMemoryCheckinRepository extends CheckinRepository {
   insert(checkin: NewCheckin) {
     const row: CheckinRecord = {
       ...checkin,
-      id: crypto.randomUUID(), // UUIDs, like the database
+      id: crypto.randomUUID(), // the timeline cursor only accepts UUIDs
       source: "MANUAL",
       // Strictly increasing, so newest-first order is deterministic.
       createdAt: new Date(Date.UTC(2026, 11, 9) + this.nextId++),
     };
     this.rows.push(row);
     return Promise.resolve(row);
+  }
+
+  async listVisible(
+    familyId: string,
+    viewerId: string,
+    before: TimelinePosition | null,
+    limit: number
+  ): Promise<CheckinWithPlace[]> {
+    const entries: CheckinWithPlace[] = [];
+    for (const row of [...this.rows].reverse()) {
+      if (before && row.createdAt >= before.createdAt) continue;
+      const place = await this.places.findVisible(
+        familyId,
+        row.placeId,
+        viewerId
+      );
+      if (place) entries.push({ ...row, placeName: place.name });
+    }
+    return entries.slice(0, limit);
   }
 
   idsAtPlace(placeId: string) {

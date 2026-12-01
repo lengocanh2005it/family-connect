@@ -2,9 +2,11 @@ import {
   applyDecorators,
   Body,
   Controller,
+  Get,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -23,7 +25,12 @@ import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import type { CheckinWithPlace } from "../application/checkin.repository.js";
 import { CheckinsUseCases } from "../application/checkins.use-cases.js";
-import { CheckinResponseDto, CreateCheckinDto } from "./dto/checkin.dto.js";
+import {
+  CheckinPageResponseDto,
+  CheckinResponseDto,
+  CreateCheckinDto,
+  ListCheckinsQueryDto,
+} from "./dto/checkin.dto.js";
 
 type AuthenticatedRequest = { userId: string };
 
@@ -95,5 +102,26 @@ export class CheckinsController {
     });
     reply.status(created ? 201 : 200);
     return toDto(checkin);
+  }
+
+  @Get()
+  @ApiOperation({
+    summary: "The family check-in timeline, newest first",
+    description:
+      "Check-ins at SHARED places, plus the caller's own at their PRIVATE places.",
+  })
+  @ApiOkResponse({ type: CheckinPageResponseDto })
+  @Errors({
+    400: "VALIDATION_FAILED, also for a cursor the server did not issue.",
+    401: "Missing or invalid token.",
+    404: "NOT_FOUND: no such family, or the caller is not an active member.",
+  })
+  async timeline(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Query() query: ListCheckinsQueryDto
+  ): Promise<CheckinPageResponseDto> {
+    const page = await this.checkins.timeline(req.userId, familyId, query);
+    return { items: page.items.map(toDto), nextCursor: page.nextCursor };
   }
 }

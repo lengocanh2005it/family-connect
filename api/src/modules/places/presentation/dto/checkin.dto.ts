@@ -3,8 +3,10 @@ import { Type } from "class-transformer";
 import {
   IsDateString,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
+  IsString,
   IsUUID,
   Max,
   Min,
@@ -78,6 +80,25 @@ export class CreateCheckinDto {
   fix?: CheckinFixDto;
 }
 
+/** GET /v1/families/:id/checkins – one page of the timeline. */
+export class ListCheckinsQueryDto {
+  @ApiPropertyOptional({
+    description:
+      "Opaque cursor from `nextCursor` of the previous page. Omit for the newest page.",
+  })
+  @IsOptional()
+  @IsString()
+  cursor?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 30 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
 export class CheckinResponseDto {
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty({ format: "uuid" }) familyId!: string;
@@ -104,4 +125,15 @@ export class CheckinResponseDto {
 
   @ApiProperty({ format: "date-time", description: "Server time." })
   createdAt!: string;
+}
+
+export class CheckinPageResponseDto {
+  @ApiProperty({ type: [CheckinResponseDto] }) items!: CheckinResponseDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "Cursor for the next (older) page. Null on the last page.",
+  })
+  nextCursor!: string | null;
 }

@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
-import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import { NotificationPort } from "../../notifications/application/notification.port.js";
@@ -9,12 +13,18 @@ import {
   verifyCheckin,
 } from "../domain/checkin-verification.js";
 import {
+  decodeTimelineCursor,
+  encodeTimelineCursor,
+} from "../domain/timeline-cursor.js";
+import {
   CheckinRepository,
   CheckinType,
   CheckinWithPlace,
 } from "./checkin.repository.js";
 import { SavedPlaceRepository } from "./saved-place.repository.js";
 import { RequestIdReusedError } from "./saved-places.use-cases.js";
+
+export const DEFAULT_TIMELINE_PAGE_SIZE = 30;
 
 export class AlreadyCheckedInError extends ConflictError {
   readonly code = "ALREADY_CHECKED_IN";
@@ -43,6 +53,11 @@ export type CheckInCommand = {
 };
 
 export type StoredCheckin = { checkin: CheckinWithPlace; created: boolean };
+
+export type TimelinePage = {
+  items: CheckinWithPlace[];
+  nextCursor: string | null;
+};
 
 /**
  * Manual check-in and check-out (F09). Source is always MANUAL and the server
@@ -126,5 +141,32 @@ export class CheckinsUseCases {
       }
       return { checkin: { ...checkin, placeName: place.name }, created: true };
     });
+  }
+
+  async timeline(
+    callerId: string,
+    familyId: string,
+    page: { cursor?: string; limit?: number }
+  ): Promise<TimelinePage> {
+    await this.families.getFamilyForActiveMember(callerId, familyId);
+    const before =
+      page.cursor === undefined ? null : decodeTimelineCursor(page.cursor);
+    if (page.cursor !== undefined && before === null) {
+      throw new ValidationError("Invalid cursor");
+    }
+    const limit = page.limit ?? DEFAULT_TIMELINE_PAGE_SIZE;
+    const rows = await this.checkins.listVisible(
+      familyId,
+      callerId,
+      before,
+      limit + 1
+    );
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        rows.length > limit && last ? encodeTimelineCursor(last) : null,
+    };
   }
 }

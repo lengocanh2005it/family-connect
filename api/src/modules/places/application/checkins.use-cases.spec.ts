@@ -139,4 +139,37 @@ describe("CheckinsUseCases (F09)", () => {
     }
     expect(checkins.rows).toHaveLength(0);
   });
+
+  describe("timeline", () => {
+    it("pages newest first and hides other members' PRIVATE places", async () => {
+      await checkIn();
+      await checkIn({ placeId: secret });
+      await checkIn({ callerId: "bao" });
+
+      const page = await useCases.timeline("bao", "fam", { limit: 1 });
+      expect(page.items.map((c) => [c.userId, c.placeName])).toEqual([
+        ["bao", "Home"],
+      ]);
+      const next = await useCases.timeline("bao", "fam", {
+        limit: 5,
+        cursor: page.nextCursor!,
+      });
+      expect(next.items.map((c) => [c.userId, c.placeName])).toEqual([
+        ["anh", "Home"],
+      ]);
+      expect(next.nextCursor).toBeNull();
+
+      const own = await useCases.timeline("anh", "fam", {});
+      expect(own.items).toHaveLength(3);
+    });
+
+    it("rejects a forged cursor and hides the family from outsiders", async () => {
+      await expect(
+        useCases.timeline("anh", "fam", { cursor: "not-a-cursor" })
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+      await expect(
+        useCases.timeline("outsider", "fam", {})
+      ).rejects.toBeInstanceOf(NotFoundError);
+    });
+  });
 });

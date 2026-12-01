@@ -6,6 +6,8 @@ import {
   CheckinRecord,
   CheckinRepository,
   NewCheckin,
+  CheckinWithPlace,
+  TimelinePosition,
 } from "../application/checkin.repository.js";
 
 const checkinFields = {
@@ -93,6 +95,37 @@ export class PrismaCheckinRepository extends CheckinRepository {
       select: checkinFields,
     });
     return toCheckin(row);
+  }
+
+  async listVisible(
+    familyId: string,
+    viewerId: string,
+    before: TimelinePosition | null,
+    limit: number
+  ): Promise<CheckinWithPlace[]> {
+    const rows = await this.prisma.checkin.findMany({
+      where: {
+        family_id: familyId,
+        // Same rule as the places list: SHARED, or the viewer's own place.
+        place: {
+          family_id: familyId,
+          OR: [{ visibility: "SHARED" }, { created_by: viewerId }],
+        },
+        ...(before && {
+          OR: [
+            { created_at: { lt: before.createdAt } },
+            { created_at: before.createdAt, id: { lt: before.id } },
+          ],
+        }),
+      },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      take: limit,
+      select: { ...checkinFields, place: { select: { name: true } } },
+    });
+    return rows.map(({ place, ...row }) => ({
+      ...toCheckin(row),
+      placeName: place.name,
+    }));
   }
 
   async idsAtPlace(placeId: string, transaction: TransactionContext) {

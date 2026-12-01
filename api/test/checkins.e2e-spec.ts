@@ -177,6 +177,36 @@ describe("Check-ins API (F09)", () => {
     expect(await api.prisma.notification.count()).toBe(0);
   });
 
+  it("hides check-ins at another member's PRIVATE place from the timeline", async () => {
+    const { path, home, secret, anhToken, baoToken } = await arrange();
+    await call(anhToken, "POST", path, checkin(secret));
+    await call(baoToken, "POST", path, checkin(home));
+    const seenByBao = await (await call(baoToken, "GET", path)).json();
+    expect(
+      seenByBao.items.map((c: { placeName: string }) => c.placeName)
+    ).toEqual(["Home"]);
+    expect(seenByBao.nextCursor).toBeNull();
+    const seenByAnh = await (await call(anhToken, "GET", path)).json();
+    expect(seenByAnh.items).toHaveLength(2);
+    // Only bao's shared check-in notified anyone (anh).
+    expect(await api.prisma.notification.count()).toBe(1);
+  });
+
+  it("pages the timeline with an opaque cursor", async () => {
+    const { path, home, anhToken, baoToken } = await arrange();
+    await call(anhToken, "POST", path, checkin(home));
+    await call(baoToken, "POST", path, checkin(home));
+    const first = await (await call(anhToken, "GET", `${path}?limit=1`)).json();
+    expect(first.items).toHaveLength(1);
+    const cursor = encodeURIComponent(first.nextCursor);
+    const second = await (
+      await call(anhToken, "GET", `${path}?limit=1&cursor=${cursor}`)
+    ).json();
+    expect(second.items[0].id).not.toBe(first.items[0].id);
+    const forged = await call(anhToken, "GET", `${path}?cursor=forged`);
+    expect(forged.status).toBe(400);
+  });
+
   it("removes check-ins and their notifications with the place", async () => {
     const { familyId, path, home, anhToken, baoToken } = await arrange();
     await call(baoToken, "POST", path, checkin(home));
@@ -194,6 +224,7 @@ describe("Check-ins API (F09)", () => {
   it("answers an outsider and a revoked member with the outsider 404", async () => {
     const { familyId, path, home, anh, anhToken, outsiderToken } =
       await arrange();
+    await expectOutsider404(await call(outsiderToken, "GET", path));
     await expectOutsider404(
       await call(outsiderToken, "POST", path, checkin(home))
     );
@@ -202,6 +233,7 @@ describe("Check-ins API (F09)", () => {
       where: { family_id_user_id: { family_id: familyId, user_id: anh.id } },
       data: { status: "INACTIVE" },
     });
+    await expectOutsider404(await call(anhToken, "GET", path));
     await expectOutsider404(await call(anhToken, "POST", path, checkin(home)));
     expect(await api.prisma.checkin.count()).toBe(0);
   });
