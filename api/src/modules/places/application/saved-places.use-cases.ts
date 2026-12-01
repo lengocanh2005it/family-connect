@@ -98,9 +98,22 @@ export class SavedPlacesUseCases {
     );
     if (changes.name !== undefined)
       changes.nameKey = placeNameKey(changes.name);
-    const updated = await this.places.update(place.id, changes);
-    if (updated === null) throw new PlaceNameTakenError();
-    return updated;
+    const wasShared = place.visibility === "SHARED";
+    return this.transactions.run(async (transaction) => {
+      const updated = await this.places.update(place.id, changes, transaction);
+      if (updated === null) throw new PlaceNameTakenError();
+      if (wasShared && updated.visibility === "PRIVATE") {
+        // Other members can no longer see the place or its check-ins, so their
+        // inbox must not point at them. The creator still sees both.
+        const ids = await this.checkins.idsAtPlace(place.id, transaction);
+        for (const id of ids) {
+          await this.notifications.entityDeleted(id, transaction, {
+            exceptRecipientId: place.createdBy,
+          });
+        }
+      }
+      return updated;
+    });
   }
 
   async delete(command: PlaceCommand): Promise<void> {

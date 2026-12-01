@@ -160,5 +160,25 @@ describe("SavedPlacesUseCases (F08)", () => {
       await useCases.delete(command);
       expect(ports.deleted).toEqual([checkin.id]);
     });
+
+    it("removes other members' check-in notifications when a SHARED place turns PRIVATE", async () => {
+      const { place } = await create("anh");
+      const checkin = await checkins.insert({
+        familyId: "fam",
+        userId: "bao",
+        placeId: place.id,
+        requestId: crypto.randomUUID(),
+        type: "IN",
+        verification: "UNVERIFIED",
+      });
+      const command = { callerId: "anh", familyId: "fam", placeId: place.id };
+      await useCases.update({ ...command, changes: { name: "Renamed" } });
+      expect(ports.deleted).toEqual([]);
+      await useCases.update({ ...command, changes: { visibility: "PRIVATE" } });
+      // The creator still sees the place, so she keeps hers.
+      expect(ports.deleted).toEqual([`${checkin.id} except anh`]);
+      await useCases.update({ ...command, changes: { name: "Again" } });
+      expect(ports.deleted).toHaveLength(1);
+    });
   });
 });

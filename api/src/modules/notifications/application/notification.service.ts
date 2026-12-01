@@ -7,6 +7,7 @@ import {
 import { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import {
   ENTITY_TYPE_BY_EVENT,
+  EntityDeletedOptions,
   NotificationPort,
   NotifyCommand,
 } from "./notification.port.js";
@@ -84,8 +85,13 @@ export class NotificationService extends NotificationPort {
 
   entityDeleted(
     entityId: string,
-    transaction?: TransactionContext
+    transaction?: TransactionContext,
+    options: EntityDeletedOptions = {}
   ): Promise<void> {
-    return this.notifications.deleteForEntity(entityId, transaction);
+    return this.notifications.deleteForEntity(
+      entityId,
+      transaction,
+      options.exceptRecipientId
+    );
   }
 }

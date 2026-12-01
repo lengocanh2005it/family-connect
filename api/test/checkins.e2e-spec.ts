@@ -224,6 +224,30 @@ describe("Check-ins API (F09)", () => {
     ).toBe(0);
   });
 
+  it("removes other members' check-in notifications when the place turns PRIVATE", async () => {
+    const { anh, bao, familyId, path, home, anhToken, baoToken } =
+      await arrange();
+    // anh's check-in notifies bao; bao's check-in notifies anh, the creator.
+    await call(anhToken, "POST", path, checkin(home));
+    await call(baoToken, "POST", path, checkin(home));
+    const live = (recipientId: string) =>
+      api.prisma.notification.count({
+        where: { recipient_id: recipientId, deleted_at: null },
+      });
+    expect([await live(anh.id), await live(bao.id)]).toEqual([1, 1]);
+
+    const updated = await call(
+      anhToken,
+      "PATCH",
+      `/families/${familyId}/places/${home}`,
+      { visibility: "PRIVATE" }
+    );
+    expect(updated.status).toBe(200);
+    // bao can no longer see the place, so the inbox must not point at it.
+    // The creator still sees every check-in there and keeps hers.
+    expect([await live(anh.id), await live(bao.id)]).toEqual([1, 0]);
+  });
+
   it("answers an outsider and a revoked member with the outsider 404", async () => {
     const { familyId, path, home, anh, anhToken, outsiderToken } =
       await arrange();

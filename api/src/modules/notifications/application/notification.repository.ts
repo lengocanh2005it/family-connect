@@ -32,6 +32,7 @@ export abstract class NotificationRepository {
 
   abstract deleteForEntity(
     entityId: string,
-    transaction?: TransactionContext
+    transaction?: TransactionContext,
+    exceptRecipientId?: string
   ): Promise<void>;
 }

@@ -51,7 +51,8 @@ export abstract class SavedPlaceRepository {
   /** Returns null when the new name key is already taken by the creator. */
   abstract update(
     placeId: string,
-    changes: SavedPlaceChanges
+    changes: SavedPlaceChanges,
+    transaction?: TransactionContext
   ): Promise<SavedPlaceRecord | null>;
 
   abstract delete(

@@ -68,9 +68,14 @@ export class InMemoryNotificationRepository
     return recorded;
   }
 
-  async deleteForEntity(entityId: string): Promise<void> {
+  async deleteForEntity(
+    entityId: string,
+    _transaction?: unknown,
+    exceptRecipientId?: string
+  ): Promise<void> {
     for (let i = this.rows.length - 1; i >= 0; i--) {
       const row = this.rows[i];
+      if (row.recipientId === exceptRecipientId) continue;
       if (row.entityId === entityId || row.parentId === entityId)
         this.rows.splice(i, 1);
     }

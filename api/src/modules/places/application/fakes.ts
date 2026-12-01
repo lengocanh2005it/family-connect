@@ -134,8 +134,12 @@ export function fakeTransactionalNotifications() {
       return Promise.resolve();
     },
     conversationOpened: () => Promise.resolve(),
-    entityDeleted(entityId) {
-      deleted.push(entityId);
+    entityDeleted(entityId, _transaction, options) {
+      deleted.push(
+        options?.exceptRecipientId === undefined
+          ? entityId
+          : `${entityId} except ${options.exceptRecipientId}`
+      );
       return Promise.resolve();
     },
   };

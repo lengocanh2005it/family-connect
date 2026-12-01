@@ -92,9 +92,16 @@ export class PrismaSavedPlaceRepository extends SavedPlaceRepository {
     return row && toPlace(row);
   }
 
-  async update(placeId: string, { nameKey, ...changes }: SavedPlaceChanges) {
+  async update(
+    placeId: string,
+    { nameKey, ...changes }: SavedPlaceChanges,
+    transaction?: TransactionContext
+  ) {
+    const client = transaction
+      ? (transaction as unknown as Prisma.TransactionClient)
+      : this.prisma;
     try {
-      const row = await this.prisma.savedPlace.update({
+      const row = await client.savedPlace.update({
         where: { id: placeId },
         data: { ...changes, name_key: nameKey },
         select: placeFields,

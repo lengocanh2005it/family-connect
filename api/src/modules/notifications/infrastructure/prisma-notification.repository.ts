@@ -58,7 +58,8 @@ export class PrismaNotificationRepository extends NotificationRepository {
 
   async deleteForEntity(
     entityId: string,
-    transaction?: TransactionContext
+    transaction?: TransactionContext,
+    exceptRecipientId?: string
   ): Promise<void> {
     // Soft delete, so sync can send a tombstone. Releasing the dedup key
     // keeps a deleted row from absorbing or blocking a later event.
@@ -66,6 +67,9 @@ export class PrismaNotificationRepository extends NotificationRepository {
       where: {
         OR: [{ entity_id: entityId }, { parent_id: entityId }],
         deleted_at: null,
+        ...(exceptRecipientId === undefined
+          ? {}
+          : { recipient_id: { not: exceptRecipientId } }),
       },
       data: { deleted_at: new Date(), dedup_key: null },
     });

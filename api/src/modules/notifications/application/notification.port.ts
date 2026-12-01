@@ -45,6 +45,8 @@ export type NotifyCommand = {
  * Recipients who are not active members of the family are dropped.
  * See docs/contracts/notification-port.md.
  */
+export type EntityDeletedOptions = { exceptRecipientId?: string };
+
 export abstract class NotificationPort {
   /**
    * Records one notification per recipient. Replaying the same (type, entityId)
@@ -67,9 +69,15 @@ export abstract class NotificationPort {
     transaction?: TransactionContext
   ): Promise<void>;
 
-  /** Removes notifications whose entity or parent was deleted, so the inbox never points at it. */
+  /**
+   * Removes notifications whose entity or parent was deleted, so the inbox
+   * never points at it. With `exceptRecipientId`, that recipient keeps theirs:
+   * used when the entity is hidden from everyone but them (a place turned
+   * PRIVATE stays visible to its creator).
+   */
   abstract entityDeleted(
     entityId: string,
-    transaction?: TransactionContext
+    transaction?: TransactionContext,
+    options?: EntityDeletedOptions
   ): Promise<void>;
 }
