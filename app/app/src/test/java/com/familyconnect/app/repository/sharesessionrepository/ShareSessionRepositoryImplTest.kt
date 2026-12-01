@@ -84,6 +84,28 @@ class ShareSessionRepositoryImplTest {
         assertNull(store.share)
     }
 
+    @Test fun seqCarriesOnAfterTheProcessIsRecreated() = runTest {
+        val first = repository()
+        first.start(command)
+        first.publish(fix)
+        first.publish(fix)
+
+        val recreated = repository()
+        recreated.restore()
+        recreated.publish(fix)
+        assertEquals(listOf(0, 1, 2), api.published.map { it.seq })
+    }
+
+    @Test fun aNewShareStartsSeqAtZeroAgain() = runTest {
+        val repository = repository()
+        repository.start(command)
+        repository.publish(fix)
+        repository.stop()
+        repository.start(command.copy(commandId = "cmd-2"))
+        repository.publish(fix)
+        assertEquals(listOf(0, 0), api.published.map { it.seq })
+    }
+
     @Test fun stopEndsTheShareAndAFailedStopKeepsIt() = runTest {
         val repository = repository()
         repository.start(command)

@@ -49,9 +49,12 @@ internal class FakeShareApi(var owner: String = "u1") : ShareApi {
 
 internal class MemoryActiveShareStore : ActiveShareStore {
     var share: ActiveShare? = null
+    var nextSeq = 0
     override suspend fun read() = share
-    override suspend fun write(share: ActiveShare) { this.share = share }
-    override suspend fun clear() { share = null }
+    override suspend fun write(share: ActiveShare) { this.share = share; nextSeq = 0 }
+    override suspend fun clear() { share = null; nextSeq = 0 }
+    override suspend fun readNextSeq() = nextSeq
+    override suspend fun writeNextSeq(seq: Int) { nextSeq = seq }
 }
 
 internal class FixedFixSource(private val fix: LocationFix) : LocationFixSource {

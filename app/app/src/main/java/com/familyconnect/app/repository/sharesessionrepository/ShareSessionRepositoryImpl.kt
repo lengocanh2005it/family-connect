@@ -42,7 +42,8 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
             null
         }
         lock.withLock {
-            val saved = active.value ?: try {
+            val inMemory = active.value
+            val saved = inMemory ?: try {
                 store.read()
             } catch (_: IOException) {
                 null
@@ -54,8 +55,11 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
                 me == null -> active.value = null
                 // Another profile's share: drop it without stop, its token is not ours. Expiry ends it on the server.
                 saved.ownerUserId != me -> forget()
-                // seq restarts at 0 in a new process; the server ignores samples until seq passes the last one it stored.
-                else -> active.value = saved
+                else -> {
+                    // A new process carries on from the saved seq, so the server never drops its samples as old.
+                    if (inMemory == null) nextSeq = readNextSeq()
+                    active.value = saved
+                }
             }
         }
     }
@@ -100,6 +104,12 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
             capturedAt = fix.capturedAt.toString(),
             seq = nextSeq++,
         )
+        // Saved before sending: a seq the server may have seen is never reused, even after process death.
+        try {
+            store.writeNextSeq(nextSeq)
+        } catch (_: IOException) {
+            // Kept in memory; only a process death right now would make the next process reuse it.
+        }
         api.publish(share.id, request).also { if (it.endsShare()) forget() }
     }
 
@@ -131,6 +141,12 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
 
     override suspend fun expire(shareId: String) = lock.withLock {
         if (active.value?.id == shareId) forget()
+    }
+
+    private suspend fun readNextSeq(): Int = try {
+        store.readNextSeq()
+    } catch (_: IOException) {
+        0
     }
 
     /** Caller holds [lock] (or is the one-time restore). */

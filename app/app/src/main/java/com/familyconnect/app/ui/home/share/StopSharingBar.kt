@@ -29,6 +29,12 @@ internal fun StopSharingBar(state: SharingStatusUiState.Sharing, onStop: () -> U
         Row(Modifier.padding(start = AppSpacing.medium, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.padding(end = AppSpacing.medium)) {
                 Text("Sharing your location until $until", style = MaterialTheme.typography.labelMedium)
+                // F07: never promise background updates.
+                Text(
+                    "Updates only while FamilyConnect is open. They may stop when you leave the app.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 state.stopError?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
             }
             AppButton("Stop", onStop, size = AppButtonSize.Small, isLoading = state.stopping, enabled = !state.stopping)

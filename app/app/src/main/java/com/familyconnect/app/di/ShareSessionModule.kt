@@ -2,6 +2,8 @@ package com.familyconnect.app.di
 
 import com.familyconnect.app.api.share.ShareApi
 import com.familyconnect.app.api.share.ShareApiImpl
+import com.familyconnect.app.core.location.FixedUpdatePolicy
+import com.familyconnect.app.core.location.UpdatePolicy
 import com.familyconnect.app.repository.sharesessionrepository.ActiveShareStore
 import com.familyconnect.app.repository.sharesessionrepository.CurrentProfileSource
 import com.familyconnect.app.repository.sharesessionrepository.MeProfileSource
@@ -12,6 +14,7 @@ import com.familyconnect.app.repository.sharesessionrepository.ShareSessionRepos
 import com.familyconnect.app.repository.sharesessionrepository.ShareSessionRepositoryImpl
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
@@ -33,4 +36,10 @@ internal abstract class ShareSessionModule {
 
     @Binds
     abstract fun bindLocationFixSource(source: FusedLocationFixSource): LocationFixSource
+
+    companion object {
+        /** The F07 send interval. The adaptive policy (W3-T7) replaces the fixed 30 s baseline here. */
+        @Provides
+        fun updatePolicy(): UpdatePolicy = FixedUpdatePolicy
+    }
 }

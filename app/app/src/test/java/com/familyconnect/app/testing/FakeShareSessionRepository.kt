@@ -37,9 +37,15 @@ internal class FakeShareSessionRepository(var saved: ActiveShare? = null) : Shar
         return startResult(command).also { if (it is ApiResult.Success) activeShare.value = it.value }
     }
 
+    /** Like the real repository, a 404 or 410 ends the share locally. */
+    var publishResult: suspend (LocationFix) -> ApiResult<Unit> = { ApiResult.Success(Unit) }
+
     override suspend fun publish(fix: LocationFix): ApiResult<Unit> {
         published += fix
-        return ApiResult.Success(Unit)
+        return publishResult(fix).also {
+            val status = ((it as? ApiResult.Failure)?.error as? ApiError.Unexpected)?.status
+            if (status == 404 || status == 410) clear()
+        }
     }
 
     override suspend fun stop(): ApiResult<Unit> {
