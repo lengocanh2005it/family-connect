@@ -22,8 +22,7 @@ internal sealed interface InviteUiState {
     data object Loading : InviteUiState
     /** The caller owns no Family, so the server would refuse to create an invite. */
     data object NotOwner : InviteUiState
-    data class Ready(val familyName: String, val token: String, val secondsLeft: Long) : InviteUiState {
-        val qrPayload: String get() = InviteQrPayload.encode(token)
+    data class Ready(val familyName: String, val token: String, val qrPayload: String, val secondsLeft: Long) : InviteUiState {
         val displayCode: String get() = token.chunked(4).joinToString("-")
     }
     /** The last invite expired and automatic renewal stopped; the Owner taps to make a new one. */
@@ -37,6 +36,7 @@ internal sealed interface InviteUiState {
 internal class InviteViewModel @Inject constructor(
     private val repository: InviteRepository,
     private val clock: Clock,
+    private val payload: InviteQrPayload,
 ) : ViewModel() {
     private val _state = MutableStateFlow<InviteUiState>(InviteUiState.Loading)
     val state = _state.asStateFlow()
@@ -98,7 +98,7 @@ internal class InviteViewModel @Inject constructor(
             val millisLeft = expiresAt.toEpochMilli() - clock.millis()
             if (millisLeft <= 0) return ticked
             ticked = true
-            _state.value = InviteUiState.Ready(owned.name, token, (millisLeft + 999) / 1000)
+            _state.value = InviteUiState.Ready(owned.name, token, payload.encode(token), (millisLeft + 999) / 1000)
             // Wake on the next whole second so the shown number changes exactly once per second.
             delay((millisLeft - 1) % 1000 + 1)
         }

@@ -35,6 +35,7 @@ class JoinFamilyViewModelTest {
     }
 
     private val family = ClaimedFamily("family-id", "Test family", "MEMBER")
+    private val payload = InviteQrPayload("api.example.com")
 
     private class FakeInviteRepository : InviteRepository {
         val claimed = mutableListOf<String>()
@@ -50,7 +51,7 @@ class JoinFamilyViewModelTest {
     @Test
     fun typedCodeIsNormalizedAndJoinNavigatesWithServerFamily() = runTest(dispatcher) {
         val repository = FakeInviteRepository().apply { result = { ApiResult.Success(family) } }
-        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository, payload)
         vm.state.test {
             assertEquals(JoinFamilyUiState.Idle, awaitItem())
             vm.updateCode(" o123-4567 89ab-cdel ")
@@ -64,7 +65,7 @@ class JoinFamilyViewModelTest {
     @Test
     fun unavailableInviteBecomesFailureAndClearsAfterShown() = runTest(dispatcher) {
         val repository = FakeInviteRepository().apply { result = { ApiResult.Failure(ApiError.InviteUnavailable) } }
-        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository, payload)
         vm.updateCode("0123456789ABCDEF")
         vm.join()
         advanceUntilIdle()
@@ -76,7 +77,7 @@ class JoinFamilyViewModelTest {
     @Test
     fun malformedCodeFailsLocallyWithoutCallingTheServer() = runTest(dispatcher) {
         val repository = FakeInviteRepository()
-        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository, payload)
         for (typed in listOf("", "0123", "0123456789ABCDEU", "0123456789ABCDEF0")) {
             vm.updateCode(typed)
             vm.join()
@@ -91,7 +92,7 @@ class JoinFamilyViewModelTest {
     fun repeatedTapsWhileSubmittingSendOneClaim() = runTest(dispatcher) {
         val response = CompletableDeferred<ApiResult<ClaimedFamily>>()
         val repository = FakeInviteRepository().apply { result = { response.await() } }
-        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository, payload)
         vm.updateCode("0123456789ABCDEF")
         repeat(3) { vm.join() }
         advanceUntilIdle()
@@ -106,8 +107,8 @@ class JoinFamilyViewModelTest {
     @Test
     fun recreationKeepsTheTypedCode() {
         val saved = SavedStateHandle()
-        JoinFamilyViewModel(saved, FakeInviteRepository()).updateCode("0123-4567")
-        assertEquals("0123-4567", JoinFamilyViewModel(saved, FakeInviteRepository()).code.value)
+        JoinFamilyViewModel(saved, FakeInviteRepository(), payload).updateCode("0123-4567")
+        assertEquals("0123-4567", JoinFamilyViewModel(saved, FakeInviteRepository(), payload).code.value)
     }
 
     @Test
@@ -131,10 +132,10 @@ class JoinFamilyViewModelTest {
     @Test
     fun scannedInviteQrTakesTheSameClaimPath() = runTest(dispatcher) {
         val repository = FakeInviteRepository().apply { result = { ApiResult.Success(family) } }
-        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository, payload)
         vm.state.test {
             assertEquals(JoinFamilyUiState.Idle, awaitItem())
-            vm.onScanned("familyconnect://join?code=0123456789ABCDEF")
+            vm.onScanned("https://API.Example.com/join#0123456789ABCDEF")
             assertEquals(JoinFamilyUiState.Submitting, awaitItem())
             assertEquals(JoinFamilyUiState.Joined(family), awaitItem())
         }
@@ -144,16 +145,26 @@ class JoinFamilyViewModelTest {
     @Test
     fun foreignQrCodesAreRejectedWithoutCallingTheServer() = runTest(dispatcher) {
         val repository = FakeInviteRepository()
-        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository, payload)
         val foreign = listOf(
             null,
             "",
             "0123456789ABCDEF",
-            "https://example.com/join?code=0123456789ABCDEF",
-            "familyconnect://join?code=0123456789abcdef",
-            "familyconnect://join?code=0123456789ABCDEU",
-            "familyconnect://join?code=0123456789ABCDEF&next=x",
-            "familyconnect://leave?code=0123456789ABCDEF",
+            "familyconnect://join?code=0123456789ABCDEF",
+            "http://api.example.com/join#0123456789ABCDEF",
+            "https://evil.example.com/join#0123456789ABCDEF",
+            "https://api.example.com.evil.test/join#0123456789ABCDEF",
+            "https://api.example.com:8443/join#0123456789ABCDEF",
+            "https://user@api.example.com/join#0123456789ABCDEF",
+            "https://api.example.com/leave#0123456789ABCDEF",
+            "https://api.example.com/join/#0123456789ABCDEF",
+            "https://api.example.com/join?code=0123456789ABCDEF",
+            "https://api.example.com/join?x=1#0123456789ABCDEF",
+            "https://api.example.com/join#0123456789abcdef",
+            "https://api.example.com/join#0123456789ABCDEU",
+            "https://api.example.com/join#0123456789ABCDEF0",
+            "https://api.example.com/join#0123456789ABCDEF&next=x",
+            "https://api.example.com/join#0123456789ABCDEF junk",
         )
         for (raw in foreign) {
             vm.onScanned(raw)
@@ -169,9 +180,9 @@ class JoinFamilyViewModelTest {
     fun scanWhileSubmittingIsIgnored() = runTest(dispatcher) {
         val response = CompletableDeferred<ApiResult<ClaimedFamily>>()
         val repository = FakeInviteRepository().apply { result = { response.await() } }
-        val vm = JoinFamilyViewModel(SavedStateHandle(), repository)
-        vm.onScanned(InviteQrPayload.encode("0123456789ABCDEF"))
-        vm.onScanned(InviteQrPayload.encode("FEDCBA9876543210"))
+        val vm = JoinFamilyViewModel(SavedStateHandle(), repository, payload)
+        vm.onScanned(payload.encode("0123456789ABCDEF"))
+        vm.onScanned(payload.encode("FEDCBA9876543210"))
         vm.onScanned("not an invite")
         advanceUntilIdle()
         assertEquals(JoinFamilyUiState.Submitting, vm.state.value)
@@ -182,9 +193,12 @@ class JoinFamilyViewModelTest {
     }
 
     @Test
-    fun payloadRoundTripsAndRefusesNonCanonicalTokens() {
-        assertEquals("familyconnect://join?code=0123456789ABCDEF", InviteQrPayload.encode("0123456789ABCDEF"))
-        assertEquals("0123456789ABCDEF", InviteQrPayload.decode(" familyconnect://join?code=0123456789ABCDEF\n"))
-        assertThrows(IllegalArgumentException::class.java) { InviteQrPayload.encode("0123-4567") }
+    fun payloadIsTheSpecJoinLinkOnTheConfiguredHost() {
+        assertEquals("https://api.example.com/join#0123456789ABCDEF", payload.encode("0123456789ABCDEF"))
+        assertEquals("https://api.example.com/join#0123456789ABCDEF", InviteQrPayload("API.Example.COM").encode("0123456789ABCDEF"))
+        assertEquals("0123456789ABCDEF", payload.decode(" https://api.example.com/join#0123456789ABCDEF\n"))
+        assertEquals("0123456789ABCDEF", payload.decode("https://API.EXAMPLE.COM/join#0123456789ABCDEF"))
+        assertThrows(IllegalArgumentException::class.java) { payload.encode("0123-4567") }
+        assertThrows(IllegalArgumentException::class.java) { InviteQrPayload("api.example.com:3000") }
     }
 }

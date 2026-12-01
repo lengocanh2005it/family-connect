@@ -41,6 +41,10 @@ class InviteViewModelTest {
 
     private val start = Instant.parse("2026-12-01T00:00:00Z")
     private val owned = ClaimedFamily("family-id", "Test family", "OWNER")
+    private val payload = InviteQrPayload("api.example.com")
+
+    private fun ready(token: String, secondsLeft: Long) =
+        InviteUiState.Ready("Test family", token, "https://api.example.com/join#$token", secondsLeft)
 
     /** Wall clock that moves with the test scheduler's virtual time. */
     private fun TestScope.clock() = object : Clock() {
@@ -76,12 +80,12 @@ class InviteViewModelTest {
     @Test
     fun ownerSeesTheTokenAsQrAndCodeWithALiveCountdown() = runTest(dispatcher) {
         val repository = ownerRepository()
-        val vm = InviteViewModel(repository, clock())
+        val vm = InviteViewModel(repository, clock(), payload)
         vm.state.test {
             assertEquals(InviteUiState.Loading, awaitItem())
             val ready = awaitItem() as InviteUiState.Ready
-            assertEquals(InviteUiState.Ready("Test family", "0123456789ABCD01", 60), ready)
-            assertEquals("familyconnect://join?code=0123456789ABCD01", ready.qrPayload)
+            assertEquals(ready("0123456789ABCD01", 60), ready)
+            assertEquals("https://api.example.com/join#0123456789ABCD01", ready.qrPayload)
             assertEquals("0123-4567-89AB-CD01", ready.displayCode)
             assertEquals(59L, (awaitItem() as InviteUiState.Ready).secondsLeft)
             assertEquals(58L, (awaitItem() as InviteUiState.Ready).secondsLeft)
@@ -93,21 +97,21 @@ class InviteViewModelTest {
     @Test
     fun expiredInviteIsReplacedByANewOne() = runTest(dispatcher) {
         val repository = ownerRepository()
-        val vm = InviteViewModel(repository, clock())
+        val vm = InviteViewModel(repository, clock(), payload)
         runCurrent()
         advanceTimeBy(59_000)
         runCurrent()
-        assertEquals(InviteUiState.Ready("Test family", "0123456789ABCD01", 1), vm.state.value)
+        assertEquals(ready("0123456789ABCD01", 1), vm.state.value)
         advanceTimeBy(1_000)
         runCurrent()
-        assertEquals(InviteUiState.Ready("Test family", "0123456789ABCD02", 60), vm.state.value)
+        assertEquals(ready("0123456789ABCD02", 60), vm.state.value)
         assertEquals(1, repository.familyLoads)
     }
 
     @Test
     fun automaticRenewalStopsAfterAnHourAndTheOwnerCanStartAgain() = runTest(dispatcher) {
         val repository = ownerRepository().apply { lifetimeSeconds = 900 }
-        val vm = InviteViewModel(repository, clock())
+        val vm = InviteViewModel(repository, clock(), payload)
         advanceUntilIdle()
         assertEquals(InviteUiState.Expired, vm.state.value)
         assertEquals(4, repository.created.size)
@@ -119,15 +123,15 @@ class InviteViewModelTest {
     @Test
     fun newCodeReplacesTheCurrentInviteAndItsCountdown() = runTest(dispatcher) {
         val repository = ownerRepository()
-        val vm = InviteViewModel(repository, clock())
+        val vm = InviteViewModel(repository, clock(), payload)
         runCurrent()
         advanceTimeBy(30_000)
         vm.generate()
         runCurrent()
-        assertEquals(InviteUiState.Ready("Test family", "0123456789ABCD02", 60), vm.state.value)
+        assertEquals(ready("0123456789ABCD02", 60), vm.state.value)
         advanceTimeBy(31_000)
         runCurrent()
-        assertEquals(InviteUiState.Ready("Test family", "0123456789ABCD02", 29), vm.state.value)
+        assertEquals(ready("0123456789ABCD02", 29), vm.state.value)
     }
 
     @Test
@@ -135,7 +139,7 @@ class InviteViewModelTest {
         val repository = FakeInviteRepository(clock()).apply {
             families = ApiResult.Success(listOf(ClaimedFamily("other", "Joined family", "MEMBER")))
         }
-        val vm = InviteViewModel(repository, clock())
+        val vm = InviteViewModel(repository, clock(), payload)
         advanceUntilIdle()
         assertEquals(InviteUiState.NotOwner, vm.state.value)
         assertEquals(emptyList<String>(), repository.created)
@@ -144,7 +148,7 @@ class InviteViewModelTest {
     @Test
     fun serverRefusalShowsFailureAndRetryWorks() = runTest(dispatcher) {
         val repository = ownerRepository().apply { failure = ApiError.Unexpected(403, "FORBIDDEN") }
-        val vm = InviteViewModel(repository, clock())
+        val vm = InviteViewModel(repository, clock(), payload)
         advanceUntilIdle()
         assertEquals(InviteUiState.Failed(ApiError.Unexpected(403, "FORBIDDEN")), vm.state.value)
         repository.failure = null
@@ -156,7 +160,7 @@ class InviteViewModelTest {
     @Test
     fun inviteExpiredOnArrivalDoesNotLoopAndAsksToCheckTheClock() = runTest(dispatcher) {
         val repository = ownerRepository().apply { lifetimeSeconds = -5 }
-        val vm = InviteViewModel(repository, clock())
+        val vm = InviteViewModel(repository, clock(), payload)
         advanceUntilIdle()
         assertEquals(InviteUiState.ClockWrong, vm.state.value)
         assertEquals(1, repository.created.size)
@@ -164,8 +168,8 @@ class InviteViewModelTest {
 
     @Test
     fun renderedQrDecodesBackToThePayload() {
-        val payload = InviteQrPayload.encode("0123456789ABCDEF")
-        val matrix = qrMatrix(payload)
+        val link = payload.encode("0123456789ABCDEF")
+        val matrix = qrMatrix(link)
         val scale = 4
         val quiet = 4 * scale
         val size = matrix.width * scale + 2 * quiet
@@ -174,8 +178,8 @@ class InviteViewModelTest {
             if (matrix[x / scale, y / scale]) pixels[(y + quiet) * size + x + quiet] = 0xFF000000.toInt()
         }
         val bitmap = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(size, size, pixels)))
-        assertEquals(payload, QRCodeReader().decode(bitmap).text)
-        assertEquals("0123456789ABCDEF", InviteQrPayload.decode(QRCodeReader().decode(bitmap).text))
+        assertEquals(link, QRCodeReader().decode(bitmap).text)
+        assertEquals("0123456789ABCDEF", payload.decode(QRCodeReader().decode(bitmap).text))
     }
 
     @Test

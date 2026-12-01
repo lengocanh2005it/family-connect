@@ -37,6 +37,7 @@ internal fun canonicalInviteCode(typed: String): String? = typed.uppercase()
 internal class JoinFamilyViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: InviteRepository,
+    private val qrPayload: InviteQrPayload,
 ) : ViewModel() {
     val code = savedState.getStateFlow("code", "")
     private val _state = MutableStateFlow<JoinFamilyUiState>(JoinFamilyUiState.Idle)
@@ -57,7 +58,7 @@ internal class JoinFamilyViewModel @Inject constructor(
     /** A QR scan result takes the same claim path as a typed code, but only for FamilyConnect invites. */
     fun onScanned(rawValue: String?) {
         if (isBusy()) return
-        val token = InviteQrPayload.decode(rawValue)
+        val token = qrPayload.decode(rawValue)
         if (token == null) {
             _state.value = JoinFamilyUiState.NotAnInviteQr
             return
