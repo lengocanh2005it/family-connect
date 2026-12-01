@@ -48,6 +48,10 @@ import com.familyconnect.app.ui.moments.feed.FeedUiState
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
 import com.familyconnect.app.ui.moments.detail.MomentDetailScreen
 import com.familyconnect.app.ui.moments.detail.MomentDetailViewModel
+import com.familyconnect.app.ui.places.CheckinTimelineScreen
+import com.familyconnect.app.ui.places.CheckinTimelineViewModel
+import com.familyconnect.app.ui.places.PlacesScreen
+import com.familyconnect.app.ui.places.PlacesViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
 
@@ -148,6 +152,14 @@ internal fun ConnectNavHost() {
             val vm: MomentDetailViewModel = hiltViewModel()
             MomentDetailScreen(vm, onBack = ::back)
         }
+        composable("places") {
+            val vm: PlacesViewModel = hiltViewModel()
+            PlacesScreen(vm, onBack = ::back, onTimeline = { nav.navigate("checkins") })
+        }
+        composable("checkins") {
+            val vm: CheckinTimelineViewModel = hiltViewModel()
+            CheckinTimelineScreen(vm, onBack = ::back)
+        }
         if (BuildConfig.DEBUG) {
             composable("state-template") {
                 val vm: TemplateViewModel = hiltViewModel()
@@ -182,6 +194,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onSettings = { nav.navigate("settings") },
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
+        onPlaces = { nav.navigate("places") },
         onCamera = { nav.navigate("capture") },
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
         unreadCount = unreadCount,
@@ -194,8 +207,7 @@ private fun openInboxTarget(nav: NavHostController, target: InboxTarget) {
     when (target) {
         is InboxTarget.Conversation -> nav.navigate("chat/${Uri.encode(target.conversationId)}")
         is InboxTarget.Moment -> nav.navigate("moment/${Uri.encode(target.momentId)}")
-        // TODO(F19): open the check-in on the map once check-ins have a destination.
-        is InboxTarget.CheckIn -> nav.popBackStack("map", inclusive = false)
+        is InboxTarget.CheckIn -> nav.navigate("checkins")
         // TODO(F19): open the member's profile once a profile screen exists.
         is InboxTarget.Member -> nav.popBackStack("map", inclusive = false)
         InboxTarget.None -> Unit

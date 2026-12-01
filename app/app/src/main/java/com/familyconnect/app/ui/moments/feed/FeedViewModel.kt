@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.MomentResponse
-import com.familyconnect.app.repository.momentsrepository.MomentsContext
+import com.familyconnect.app.repository.FamilyContext
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.PhotoLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,7 +24,7 @@ internal sealed interface FeedUiState {
 
     /** An empty [moments] list is the empty state. */
     data class Ready(
-        val context: MomentsContext,
+        val context: FamilyContext,
         val moments: List<MomentResponse>,
         val nextCursor: String?,
         val refreshing: Boolean = false,

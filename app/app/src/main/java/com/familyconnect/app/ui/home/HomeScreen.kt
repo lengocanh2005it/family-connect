@@ -54,6 +54,7 @@ internal fun HomeScreen(
     onFeed: () -> Unit,
     onCamera: () -> Unit,
     onShareLocation: () -> Unit,
+    onPlaces: () -> Unit = {},
     unreadCount: Int = 0,
     onInbox: () -> Unit = {},
 ) {
@@ -222,6 +223,7 @@ internal fun HomeScreen(
                         liveCount = liveCount,
                         onFamily = { showFamily = true },
                         onFeed = onFeed,
+                        onPlaces = onPlaces,
                         onMessages = onMessages,
                         onCamera = onCamera,
                     )
@@ -268,6 +270,7 @@ private fun MapActions(
     onFeed: () -> Unit,
     onMessages: () -> Unit,
     onCamera: () -> Unit,
+    onPlaces: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Column(
@@ -282,6 +285,7 @@ private fun MapActions(
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
             FamilyButton(liveCount = liveCount, onClick = onFamily)
+            AppIconButton(onClick = onPlaces, style = AppButtonStyle.Elevated) { Icon(Lucide.MapPin, "Places and check-ins", Modifier.size(22.dp)) }
             AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
             AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
             AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }

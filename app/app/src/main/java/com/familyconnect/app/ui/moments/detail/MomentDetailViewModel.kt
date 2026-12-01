@@ -7,7 +7,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CommentResponse
 import com.familyconnect.app.dto.MomentResponse
-import com.familyconnect.app.repository.momentsrepository.MomentsContext
+import com.familyconnect.app.repository.FamilyContext
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.PhotoLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,7 +33,7 @@ internal sealed interface MomentDetailUiState {
     /** Deleted, never existed or not visible to the caller: the API answers 404 to all three. */
     data object Gone : MomentDetailUiState
     data class Ready(
-        val context: MomentsContext,
+        val context: FamilyContext,
         val moment: MomentResponse,
         /** Oldest first, as the API pages them. */
         val comments: List<CommentRow>,
