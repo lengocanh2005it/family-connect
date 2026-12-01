@@ -132,7 +132,7 @@ internal class ChatThreadViewModel @Inject constructor(
     /**
      * Sends a one-off location snapshot (F18) through the same pending and retry path as text.
      * Values outside the contract's ranges are dropped, since the server would reject them with 400.
-     * Not wired to the UI yet: the "send my location" flow (W3-T5) calls it.
+     * The composer's "Share my location" action ([LocationSnapshotViewModel], W3-T5) calls it.
      */
     fun sendLocation(lat: Double, lon: Double, accuracy: Double, capturedAt: Instant) {
         val ready = _state.value as? ChatThreadUiState.Ready ?: return

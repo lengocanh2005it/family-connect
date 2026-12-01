@@ -129,6 +129,7 @@ internal fun OpenStreetMap(
 ) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val recenterRequests by vm.recenterRequests.collectAsStateWithLifecycle()
+    val focus by vm.focus.collectAsStateWithLifecycle()
     val latestLocation = rememberUpdatedState(location)
     val latestOnMemberClick = rememberUpdatedState(onMemberClick)
     val latestOnMapErrorChange = rememberUpdatedState(onMapErrorChange)
@@ -268,6 +269,20 @@ internal fun OpenStreetMap(
                     .build(),
             ))
             vm.clearRecenterRequest()
+        }
+        LaunchedEffect(map, focus) {
+            val target = focus ?: return@LaunchedEffect
+            val currentMap = map ?: return@LaunchedEffect
+            // Stop a pending fix of my own from pulling the camera back to me.
+            vm.centeredLocationTime = latestLocation.value?.elapsedRealtimeNanos
+            currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder(currentMap.cameraPosition)
+                    .target(target)
+                    .zoom(max(currentMap.cameraPosition.zoom, MEMBER_ZOOM))
+                    .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0)
+                    .build(),
+            ))
+            vm.clearFocus()
         }
         LaunchedEffect(map, measurePath, measureDashed, routeColor) {
             val style = map?.style ?: return@LaunchedEffect

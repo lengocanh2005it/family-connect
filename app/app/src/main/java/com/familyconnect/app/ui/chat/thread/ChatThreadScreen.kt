@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.ui.common.realtime.FollowRealtimeEffect
 import com.composables.icons.lucide.Lucide
@@ -44,9 +45,14 @@ import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
-/** [onOpenLocation] opens a tapped location card. TODO(#42): the map (W3-T5) wires it; until then it does nothing. */
+/** [onOpenLocation] opens a tapped location card on the family map (W3-T5, T09). */
 @Composable
-internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpenLocation: (lat: Double, lon: Double) -> Unit = { _, _ -> }) {
+internal fun ChatThreadScreen(
+    vm: ChatThreadViewModel,
+    onBack: () -> Unit,
+    onOpenLocation: (lat: Double, lon: Double) -> Unit = { _, _ -> },
+    snapshotVm: LocationSnapshotViewModel = hiltViewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
     val photos by vm.photos.collectAsStateWithLifecycle()
@@ -79,6 +85,7 @@ internal fun ChatThreadScreen(vm: ChatThreadViewModel, onBack: () -> Unit, onOpe
                     AppIconButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                         Icon(Lucide.Image, "Send a photo")
                     }
+                    ShareLocationAction(snapshotVm) { vm.sendLocation(it.lat, it.lon, it.accuracyMeters, it.capturedAt) }
                     AppTextField(draft, vm::updateDraft, "Write a message", Modifier.weight(1f), singleLine = false, maxLines = 4)
                     AppIconButton(onClick = vm::send, enabled = sendable) { Icon(Lucide.Send, "Send message") }
                 }
