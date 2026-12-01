@@ -57,10 +57,13 @@ internal class MessagesViewModel @Inject constructor(
     private val openChannel = Channel<OpenChat>(Channel.BUFFERED)
     val openChat = openChannel.receiveAsFlow()
 
+    /** Bumped by [selectFamily], so a reload that started before a switch never shows the old family. */
+    private var selection = 0
+
     /** Called each time the tab opens, so a DM started last time shows up. Keeps the list while it reloads. */
     fun load() {
         if (_state.value !is MessagesUiState.Ready) _state.value = MessagesUiState.Loading
-        viewModelScope.launch { _state.value = fetch().orFailed() }
+        viewModelScope.launch { fetchSelected()?.let { _state.value = it.orFailed() } }
     }
 
     /**
@@ -73,7 +76,7 @@ internal class MessagesViewModel @Inject constructor(
             .conflate()
             .collect {
                 if (_state.value == MessagesUiState.Loading) return@collect
-                val result = fetch()
+                val result = fetchSelected() ?: return@collect
                 _state.update { current ->
                     val fresh = result.orFailed()
                     when {
@@ -89,8 +92,9 @@ internal class MessagesViewModel @Inject constructor(
     fun selectFamily(familyId: String) {
         if ((_state.value as? MessagesUiState.Ready)?.family?.id == familyId) return
         savedState[FAMILY_ID] = familyId
+        selection++
         _state.value = MessagesUiState.Loading
-        viewModelScope.launch { _state.value = fetch().orFailed() }
+        viewModelScope.launch { fetchSelected()?.let { _state.value = it.orFailed() } }
     }
 
     fun openGroup() {
@@ -116,6 +120,13 @@ internal class MessagesViewModel @Inject constructor(
                 is ApiResult.Failure -> update { it.copy(opening = false, openFailed = true) }
             }
         }
+    }
+
+    /** [fetch], or null when the user picked another family while it ran. Main thread only. */
+    private suspend fun fetchSelected(): ApiResult<MessagesUiState>? {
+        val started = selection
+        val result = fetch()
+        return result.takeIf { started == selection }
     }
 
     private suspend fun fetch(): ApiResult<MessagesUiState> = coroutineScope {

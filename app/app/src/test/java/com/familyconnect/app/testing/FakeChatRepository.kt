@@ -46,7 +46,7 @@ internal class FakeChatRepository : ChatRepository {
     override suspend fun myUserId() = me
 
     var familyList: ApiResult<List<MyFamilyResponse>> = ApiResult.Success(emptyList())
-    var memberList: (String) -> ApiResult<List<FamilyMemberResponse>> = { ApiResult.Success(emptyList()) }
+    var memberList: suspend (String) -> ApiResult<List<FamilyMemberResponse>> = { ApiResult.Success(emptyList()) }
     var directList: (String) -> ApiResult<List<DirectConversationResponse>> = { ApiResult.Success(emptyList()) }
     var openDirect: suspend (familyId: String, userId: String) -> ApiResult<String> = { _, userId -> ApiResult.Success("dm-$userId") }
     val opened = mutableListOf<Pair<String, String>>()

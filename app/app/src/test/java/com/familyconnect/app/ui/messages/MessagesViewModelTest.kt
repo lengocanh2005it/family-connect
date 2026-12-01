@@ -160,6 +160,44 @@ class MessagesViewModelTest {
         assertEquals(before, vm.state.value)
     }
 
+    @Test fun aReloadStillInFlightNeverUndoesAFamilySwitch() = runTest(dispatcher) {
+        val repository = repository()
+        val vm = MessagesViewModel(SavedStateHandle(), repository, realtime.dispatcher)
+        vm.loaded()
+        backgroundScope.launch { vm.followRealtime() }
+        runCurrent()
+        // A hint reloads the shown family (Home); its members call is slow.
+        val slowHome = CompletableDeferred<Unit>()
+        val members = repository.memberList
+        repository.memberList = { familyId -> if (familyId == home.id) slowHome.await(); members(familyId) }
+        realtime.hint(messageHint("group-family-1", "m1", familyId = home.id))
+        runCurrent()
+        // Meanwhile the user switches to Grandma's, which loads at once.
+        vm.selectFamily(grandma.id)
+        runCurrent()
+        assertEquals(grandma.id, (vm.state.value as MessagesUiState.Ready).family.id)
+
+        slowHome.complete(Unit)
+        runCurrent()
+        assertEquals(grandma.id, (vm.state.value as MessagesUiState.Ready).family.id)
+    }
+
+    @Test fun aTabReloadStillInFlightNeverUndoesAFamilySwitch() = runTest(dispatcher) {
+        val repository = repository()
+        val vm = MessagesViewModel(SavedStateHandle(), repository, realtime.dispatcher)
+        vm.loaded()
+        val slowHome = CompletableDeferred<Unit>()
+        val members = repository.memberList
+        repository.memberList = { familyId -> if (familyId == home.id) slowHome.await(); members(familyId) }
+        vm.load()
+        runCurrent()
+        vm.selectFamily(grandma.id)
+        runCurrent()
+        slowHome.complete(Unit)
+        runCurrent()
+        assertEquals(grandma.id, (vm.state.value as MessagesUiState.Ready).family.id)
+    }
+
     @Test fun refetchEverythingReloadsAndAFailedReloadKeepsTheList() = runTest(dispatcher) {
         val repository = repository()
         val vm = MessagesViewModel(SavedStateHandle(), repository, realtime.dispatcher)
