@@ -167,5 +167,6 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
         sharing = sharing,
         onStopSharing = sharingVm::stopSharing,
+        onDismissSharingPause = sharingVm::dismissPauseNotice,
     )
 }

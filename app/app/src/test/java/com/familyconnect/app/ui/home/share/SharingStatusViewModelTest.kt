@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.home.share
 
 import app.cash.turbine.test
+import com.familyconnect.app.core.lifecycle.AppForegroundTracker
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.repository.sharesessionrepository.ActiveShare
@@ -11,6 +12,8 @@ import com.familyconnect.app.testing.FakeShareSessionRepository
 import com.familyconnect.app.testing.FixedFixSource
 import com.familyconnect.app.testing.MemoryActiveShareStore
 import java.time.Clock
+import java.time.Duration
+import java.time.ZoneId
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
@@ -41,10 +44,11 @@ class SharingStatusViewModelTest {
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
     private val sessions = FakeShareSessionRepository()
     private val share = ActiveShare("share-1", "u1", "family-1", now.plusSeconds(600))
+    private val foreground = AppForegroundTracker(clock)
 
     @Test fun stopEndsTheShare() = runTest(dispatcher) {
         sessions.activeShare.value = share
-        val vm = SharingStatusViewModel(sessions, clock)
+        val vm = SharingStatusViewModel(sessions, clock, foreground)
         vm.state.test {
             assertEquals(SharingStatusUiState.NotSharing, awaitItem())
             assertEquals(SharingStatusUiState.Sharing(share), awaitItem())
@@ -58,7 +62,7 @@ class SharingStatusViewModelTest {
     @Test fun failedStopKeepsTheButtonAndCanBeRetried() = runTest(dispatcher) {
         sessions.activeShare.value = share
         sessions.stopResult = { ApiResult.Failure(ApiError.Network) }
-        val vm = SharingStatusViewModel(sessions, clock)
+        val vm = SharingStatusViewModel(sessions, clock, foreground)
         runCurrent()
         vm.stopSharing()
         vm.stopSharing()
@@ -74,7 +78,7 @@ class SharingStatusViewModelTest {
 
     @Test fun shareIsForgottenAtExpiry() = runTest(dispatcher) {
         sessions.activeShare.value = share
-        val vm = SharingStatusViewModel(sessions, clock)
+        val vm = SharingStatusViewModel(sessions, clock, foreground)
         advanceTimeBy(599_000)
         assertEquals(SharingStatusUiState.Sharing(share), vm.state.value)
         advanceUntilIdle()
@@ -84,7 +88,7 @@ class SharingStatusViewModelTest {
 
     @Test fun stopBarComesBackAfterTheProcessIsRecreated() = runTest(dispatcher) {
         val restored = FakeShareSessionRepository(saved = share)
-        val vm = SharingStatusViewModel(restored, clock)
+        val vm = SharingStatusViewModel(restored, clock, foreground)
         runCurrent()
         assertEquals(SharingStatusUiState.Sharing(share), vm.state.value)
     }
@@ -93,10 +97,76 @@ class SharingStatusViewModelTest {
         val store = MemoryActiveShareStore().apply { share = ActiveShare("share-a", "profile-a", "family-1", now.plusSeconds(600)) }
         val api = FakeShareApi()
         val repository = ShareSessionRepositoryImpl(api, FixedFixSource(sessions.fix), store, FakeProfileSource("profile-b"), clock)
-        val vm = SharingStatusViewModel(repository, clock)
+        val vm = SharingStatusViewModel(repository, clock, foreground)
         runCurrent()
         assertEquals(SharingStatusUiState.NotSharing, vm.state.value)
         assertNull(store.share)
         assertEquals(emptyList<String>(), api.stopped)
+    }
+
+    @Test fun comingBackAfterMissingAnUpdateShowsThePauseBanner() = runTest(dispatcher) {
+        val clock = SteppingClock(now)
+        val foreground = AppForegroundTracker(clock)
+        sessions.activeShare.value = share
+        val vm = SharingStatusViewModel(sessions, clock, foreground)
+        vm.state.test {
+            assertEquals(SharingStatusUiState.NotSharing, awaitItem())
+            assertEquals(SharingStatusUiState.Sharing(share), awaitItem())
+            foreground.onBackground()
+            clock.advance(Duration.ofMinutes(4))
+            foreground.onForeground()
+            assertEquals(SharingStatusUiState.Sharing(share, pausedFor = Duration.ofMinutes(4)), awaitItem())
+            vm.dismissPauseNotice()
+            assertEquals(SharingStatusUiState.Sharing(share), awaitItem())
+        }
+    }
+
+    @Test fun aQuickTripOutOfTheAppShowsNoBanner() = runTest(dispatcher) {
+        val clock = SteppingClock(now)
+        val foreground = AppForegroundTracker(clock)
+        sessions.activeShare.value = share
+        val vm = SharingStatusViewModel(sessions, clock, foreground)
+        runCurrent()
+        foreground.onBackground()
+        clock.advance(Duration.ofSeconds(29))
+        foreground.onForeground()
+        runCurrent()
+        assertEquals(SharingStatusUiState.Sharing(share), vm.state.value)
+    }
+
+    @Test fun aBackgroundGapFromBeforeTheShareStartedIsIgnored() = runTest(dispatcher) {
+        val clock = SteppingClock(now)
+        val foreground = AppForegroundTracker(clock)
+        val vm = SharingStatusViewModel(sessions, clock, foreground)
+        foreground.onBackground()
+        clock.advance(Duration.ofMinutes(5))
+        foreground.onForeground()
+        runCurrent()
+        clock.advance(Duration.ofSeconds(10))
+        val later = share.copy(expiresAt = clock.instant().plusSeconds(600))
+        sessions.activeShare.value = later
+        runCurrent()
+        assertEquals(SharingStatusUiState.Sharing(later), vm.state.value)
+    }
+
+    @Test fun comingBackAfterTheShareEndedShowsNoBanner() = runTest(dispatcher) {
+        val clock = SteppingClock(now)
+        val foreground = AppForegroundTracker(clock)
+        sessions.activeShare.value = share
+        val vm = SharingStatusViewModel(sessions, clock, foreground)
+        runCurrent()
+        foreground.onBackground()
+        clock.advance(Duration.ofMinutes(11))
+        foreground.onForeground()
+        runCurrent()
+        assertEquals(SharingStatusUiState.Sharing(share), vm.state.value)
+    }
+
+    /** A clock the test moves by hand; virtual coroutine time does not move [Clock]. */
+    private class SteppingClock(private var instant: Instant) : Clock() {
+        fun advance(by: Duration) { instant = instant.plus(by) }
+        override fun instant(): Instant = instant
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId?): Clock = this
     }
 }
