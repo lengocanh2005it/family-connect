@@ -1,0 +1,92 @@
+# Staging / production stack on the VPS (work plan Section 11.2):
+#   phone --HTTPS/WSS--> caddy --> api:3000 --> postgres
+# Lives on the server as /srv/familyconnect/docker-compose.yml next to Caddyfile and .env
+# (see deploy/README.md). Secrets come only from that .env file (mode 600, never in git).
+#
+#   docker compose run --rm migrate   # apply migrations (deploy workflow does this)
+#   docker compose up -d              # start or update caddy, api, postgres
+
+name: familyconnect
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql://familyconnect:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/familyconnect
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      DOCS_USER: ${DOCS_USER:?set DOCS_USER in .env}
+      DOCS_PASSWORD_HASH: ${DOCS_PASSWORD_HASH:?set DOCS_PASSWORD_HASH in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+  api:
+    image: ${API_IMAGE:?set API_IMAGE in .env}:${API_TAG:-main}
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PORT: "3000"
+      MEDIA_DIR: /app/media
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      MIN_SUPPORTED_APP_VERSION: ${MIN_SUPPORTED_APP_VERSION:-}
+    volumes:
+      - media:/app/media
+    # No published port: only caddy reaches the API, on the compose network.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  # One-off job, not started by `up`. The deploy runs it before replacing the API.
+  migrate:
+    image: ${API_IMAGE}-migrate:${API_TAG:-main}
+    profiles: ["migrate"]
+    restart: "no"
+    environment:
+      <<: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: familyconnect
+      POSTGRES_DB: familyconnect
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Never published outside the compose network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U familyconnect -d familyconnect"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

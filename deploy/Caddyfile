@@ -1,0 +1,23 @@
+# Automatic HTTPS (Let's Encrypt) for {$DOMAIN}. reverse_proxy passes WebSocket
+# upgrades (/v1/realtime) through without extra config.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Swagger stays on for the contracts but needs a password (work plan 11.2).
+	# /health, /join and /.well-known/assetlinks.json stay public.
+	@docs path /docs /docs/*
+	basic_auth @docs {
+		{$DOCS_USER} {$DOCS_PASSWORD_HASH}
+	}
+
+	reverse_proxy api:3000
+
+	log {
+		output stdout
+		format console
+	}
+}
