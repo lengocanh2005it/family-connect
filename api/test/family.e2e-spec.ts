@@ -301,6 +301,95 @@ describe("Family API with PostgreSQL", () => {
     });
   }
 
+  function claimInvite(auth: string, token: string) {
+    return fetch(`${url}/v1/invites/claim`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${auth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ token }),
+    });
+  }
+
+  it("joins with a Family Invite Token and returns the same Family on retry", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const guest = await signFor(fixture.outsiderId);
+    const { token } = await (
+      await createInvite(fixture.familyId, owner)
+    ).json();
+    const expected = {
+      id: fixture.familyId,
+      name: "Test family",
+      role: "MEMBER",
+    };
+
+    const first = await claimInvite(guest, token);
+    expect(first.status).toBe(201);
+    expect(await first.json()).toEqual(expected);
+
+    const typedToken = token.toLowerCase().replace(/.{4}(?=.)/g, "$&-");
+    const retry = await claimInvite(guest, ` ${typedToken} `);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(expected);
+
+    const otherMember = await signFor(fixture.memberId);
+    const used = await claimInvite(otherMember, token);
+    expect(used.status).toBe(409);
+    expect(await used.json()).toMatchObject({ code: "INVITE_ALREADY_USED" });
+  });
+
+  it("returns 404 to a Profile outside the Family with an unknown Family Invite Token", async () => {
+    const outsider = await signFor(fixture.outsiderId);
+    const response = await claimInvite(outsider, "0000000000000000");
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(notFound);
+    expect((await getFamily(fixture.familyId, outsider)).status).toBe(404);
+  });
+
+  it("lets only one Profile join when they claim the same Family Invite concurrently", async () => {
+    const owner = await signFor(fixture.outsiderId);
+    const { token } = await (
+      await createInvite(fixture.otherFamilyId, owner)
+    ).json();
+    const claimants = await Promise.all([
+      signFor(fixture.ownerId),
+      signFor(fixture.memberId),
+    ]);
+    const results = await Promise.all(
+      claimants.map((auth) => claimInvite(auth, token))
+    );
+    const statuses = results.map(({ status }) => status).sort();
+    expect(statuses).toEqual([201, 409]);
+    const roster = await getFamilies(
+      `/${fixture.otherFamilyId}/members`,
+      owner
+    );
+    expect(await roster.json()).toHaveLength(2);
+  });
+
+  it("publishes the authenticated Family Invite claim contract in Swagger", () => {
+    const route = createApiDocument(app).paths["/v1/invites/claim"]?.post;
+    expect(route?.security).toEqual([{ bearer: [] }]);
+    expect(Object.keys(route?.responses ?? {})).toEqual([
+      "200",
+      "201",
+      "400",
+      "401",
+      "404",
+      "409",
+      "410",
+      "426",
+    ]);
+    for (const status of ["200", "201"]) {
+      expect(route?.responses[status]).toHaveProperty(
+        "content.application/json.schema.$ref",
+        "#/components/schemas/MyFamilyDto"
+      );
+    }
+  });
+
   it("lets an active Owner create a short-lived Family Invite", async () => {
     const token = await signFor(fixture.ownerId);
     const startedAt = Date.now();

@@ -41,7 +41,7 @@ erDiagram
 | `families` | `id PK`, `name`, `created_at` | Owner is the family member with the `OWNER` role |
 | `family_create_requests` | Profile ID + request ID (composite key), original normalized name, nullable Family FK | Records one creation per Profile and request. The Family reference clears on deletion. The used key survives until its Profile is deleted. |
 | `family_members` | `family_id + user_id PK`, `role (OWNER / MEMBER)`, `joined_at`, `status (ACTIVE / INACTIVE)`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
-| `family_invites` | `id PK`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by`, `created_at` | The raw code is never stored; one-time use |
+| `family_invites` | `id PK`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by?`, `claimed_by?`, `created_at` | Single-use Family Invite. Stores the canonical token hash. Profile deletion clears the corresponding Profile reference. |
 | `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
 | `location_share_recipients` | `share_id + recipient_user_id PK` | Needed when sharing with a subset of the family |
 | `location_samples` | `id`, `share_id`, `client_sample_id`, `seq`, `lat`, `lon`, `accuracy_m`, `captured_at`, `received_at`, `battery_pct?` | Read through an active share + recipients; short retention. `battery_pct` is optional, 0–100 (F25) |
@@ -88,7 +88,7 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `GET /families/:id` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with `{ id, name }`. Missing or invalid credentials return `401`. A malformed UUID from an authenticated caller returns `400`. |
 | `GET /families/:id/members` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with an array of active members as `{ userId, displayName, role }`. Missing Family or absent/inactive membership returns `404 NOT_FOUND`. |
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
-| `POST /invites/claim` | Member | token | Atomic join (transaction), resistant to replay/race |
+| `POST /invites/claim` | Authenticated Profile | `{ token }` | Atomically creates a Family Membership and marks the Family Invite used. Returns `201` on join and `200` on a matching retry with an active membership, both as `{ id, name, role }`. |
 | `POST /invites/preview` | Auth user | token | Returns family name, inviter and expiry only for a valid invite; token in the body, never logged; rate limited |
 | `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own location. A new share requires a valid future expiry, and the server stores the requested time. |
 | `PUT /shares/:id/location` | Share owner | sampleId, lat/lon, accuracy, capturedAt, seq, `batteryPct?` | Reject revoked/expired, dedup + monotonic update; `batteryPct` outside 0–100 is rejected |

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { Allow } from "class-validator";
+import { Allow, IsString } from "class-validator";
 import { familyInviteTtl } from "../../application/create-family-invite.use-case.js";
 
 export class CreateFamilyInviteDto {
@@ -23,4 +23,13 @@ export class FamilyInviteDto {
 
   @ApiProperty({ type: String, format: "date-time" })
   expiresAt!: string;
+}
+
+export class ClaimFamilyInviteDto {
+  @ApiProperty({
+    description:
+      "Family Invite Token. Surrounding whitespace and hyphens are ignored. ASCII letter case is ignored, O is read as 0, and I and L are read as 1. The normalized token has 16 Crockford Base32 characters.",
+  })
+  @IsString()
+  token!: string;
 }
