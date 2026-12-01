@@ -29,6 +29,7 @@ model Profile {
   family_invites            FamilyInvite[]
   location_shares           LocationShare[]
   location_share_recipients LocationShareRecipient[]
+  data_deletion_requests    DataDeletionRequest[]
   @@map("profiles")
 }
 
@@ -173,4 +174,26 @@ model LocationSample {
   @@unique([share_id, client_sample_id])
   @@index([share_id, seq])
   @@map("location_samples")
+}
+
+// ---------------------------------------------------------------------------
+// Privacy module (W3-N1, F22)
+// ---------------------------------------------------------------------------
+
+enum DataDeletionRequestStatus {
+  PENDING
+  DONE
+}
+
+/// A request to delete the caller's data. Only stored; the team processes it by hand (W3-N1).
+/// At most one PENDING request per profile (partial unique index in the migration).
+model DataDeletionRequest {
+  id         String                    @id @default(uuid()) @db.Uuid
+  profile_id String                    @db.Uuid
+  reason     String?
+  status     DataDeletionRequestStatus @default(PENDING)
+  created_at DateTime                  @default(now()) @db.Timestamptz(6)
+  profile    Profile                   @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  @@index([profile_id])
+  @@map("data_deletion_requests")
 }
