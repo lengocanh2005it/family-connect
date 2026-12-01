@@ -52,6 +52,9 @@ class ProbeController {
   @Get("rate-limited") rateLimited() {
     throw new HttpException("too many requests", 429);
   }
+  @Get("teapot") teapot() {
+    throw new HttpException("teapot", 418);
+  }
   @Get("unexpected") unexpected() {
     throw new Error("private stack");
   }
@@ -106,8 +109,16 @@ describe("foundation HTTP contract", () => {
       message: "Not found",
     });
   });
-  it("maps an unlisted 4xx to 500 without an off-contract code", async () => {
+  it("maps 429 to the TOO_MANY_REQUESTS envelope", async () => {
     const response = await fetch(`${url}/v1/rate-limited`);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many requests",
+    });
+  });
+  it("maps an unlisted 4xx to 500 without an off-contract code", async () => {
+    const response = await fetch(`${url}/v1/teapot`);
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
       code: "INTERNAL_SERVER_ERROR",
