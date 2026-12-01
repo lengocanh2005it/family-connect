@@ -32,4 +32,15 @@ export abstract class MembershipRepository {
     familyId: string,
     revokedAt: Date
   ): Promise<void>;
+
+  /**
+   * Revokes the unused invites one member created. An invite carries its
+   * creator's Owner authority, so it ends when they stop being Owner or leave.
+   */
+  abstract revokeInvitesCreatedBy(
+    tx: TransactionContext,
+    familyId: string,
+    creatorId: string,
+    revokedAt: Date
+  ): Promise<void>;
 }

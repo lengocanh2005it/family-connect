@@ -95,6 +95,26 @@ describe("Family membership changes", () => {
     return next;
   }
 
+  /** An open invite row; seeded directly, so a non-Owner creator is possible. */
+  async function seedInvite(familyId: string, createdBy: string) {
+    const invite = await api.prisma.familyInvite.create({
+      data: {
+        family_id: familyId,
+        created_by: createdBy,
+        token_hash: crypto.randomUUID(),
+        expires_at: new Date(Date.now() + 60 * 60_000),
+      },
+    });
+    return invite.id;
+  }
+
+  const revokedAt = async (inviteId: string) =>
+    (
+      await api.prisma.familyInvite.findUniqueOrThrow({
+        where: { id: inviteId },
+      })
+    ).revoked_at;
+
   describe("POST /families/:id/leave", () => {
     it("lets a Member leave, after which the Family is hidden from them", async () => {
       const { owner, bao, familyId } = await arrange();
@@ -143,6 +163,19 @@ describe("Family membership changes", () => {
         where: { family_id: familyId, used_at: null, revoked_at: null },
       });
       expect(open).toBe(0);
+    });
+
+    it("revokes the invites created by the member who leaves, and only those", async () => {
+      // Security review: an invite carries its creator's authority, so it
+      // ends with their membership. Claim answers 410 INVITE_UNAVAILABLE.
+      const { owner, bao, familyId } = await arrange();
+      const baos = await seedInvite(familyId, bao.id);
+      const owners = await seedInvite(familyId, owner.id);
+      expect(
+        (await call(bao, "POST", `/families/${familyId}/leave`)).status
+      ).toBe(204);
+      expect(await revokedAt(baos)).not.toBeNull();
+      expect(await revokedAt(owners)).toBeNull();
     });
 
     it("hides the Family from an outsider (404)", async () => {
@@ -195,6 +228,32 @@ describe("Family membership changes", () => {
         [owner.id]: "OWNER",
         [bao.id]: "MEMBER",
       });
+    });
+
+    it("revokes the old Owner's open invites in the same transaction", async () => {
+      const { owner, bao, familyId } = await arrange();
+      const created = await call(
+        owner,
+        "POST",
+        `/families/${familyId}/invites`
+      );
+      expect(created.status).toBe(201);
+      expect(
+        (
+          await call(
+            owner,
+            "POST",
+            `/families/${familyId}/transfer-ownership`,
+            {
+              userId: bao.id,
+            }
+          )
+        ).status
+      ).toBe(204);
+      const open = await api.prisma.familyInvite.count({
+        where: { family_id: familyId, used_at: null, revoked_at: null },
+      });
+      expect(open).toBe(0);
     });
 
     it("lets only one of two concurrent transfers win", async () => {

@@ -31,6 +31,9 @@ function setup(roles: Record<string, FamilyRole>) {
       log.push(`deactivate ${profileId}`);
       members.delete(profileId);
     },
+    async revokeInvitesCreatedBy(_tx, _familyId, creatorId) {
+      log.push(`revoke own invites ${creatorId}`);
+    },
     async revokeOpenInvites(_tx, familyId, at) {
       log.push(`revoke invites ${familyId} ${at.toISOString()}`);
     },
@@ -83,6 +86,7 @@ describe("LeaveFamilyUseCase", () => {
     expect(log).toEqual([
       "lock",
       "deactivate bao",
+      "revoke own invites bao",
       "revoke bao",
       "commit",
       `evict bao ${FAMILY}`,
@@ -114,12 +118,13 @@ describe("LeaveFamilyUseCase", () => {
     ).toBeLessThan(log.indexOf("commit"));
   });
 
-  it("keeps the open invites when the Family still has members", async () => {
+  it("keeps the other members' invites when the Family still has members", async () => {
     const { leave, log } = setup({ owner: "OWNER", bao: "MEMBER" });
     await leave.execute("bao", FAMILY);
     expect(log.filter((entry) => entry.startsWith("revoke invites"))).toEqual(
       []
     );
+    expect(log).toContain("revoke own invites bao");
   });
 
   it("answers 404 for an outsider or a missing Family", async () => {
@@ -146,6 +151,12 @@ describe("TransferOwnershipUseCase", () => {
     });
     expect(revoked).toEqual([]);
     expect(log.filter((entry) => entry.startsWith("evict"))).toEqual([]);
+  });
+
+  it("revokes the old Owner's invites in the transfer transaction", async () => {
+    const { transfer, log } = setup({ owner: "OWNER", bao: "MEMBER" });
+    await transfer.execute("owner", FAMILY, "bao");
+    expect(log).toEqual(["lock", "revoke own invites owner", "commit"]);
   });
 
   it("lets only the Owner transfer (403), and a second transfer by the old Owner fails", async () => {
@@ -182,6 +193,7 @@ describe("RemoveMemberUseCase", () => {
     await remove.execute("owner", FAMILY, "bao");
     expect(members.has("bao")).toBe(false);
     expect(revoked.map(({ profileId }) => profileId)).toEqual(["bao"]);
+    expect(log).toContain("revoke own invites bao");
     expect(log.slice(-2)).toEqual(["commit", `evict bao ${FAMILY}`]);
   });
 

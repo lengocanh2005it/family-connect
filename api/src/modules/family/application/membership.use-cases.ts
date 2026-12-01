@@ -64,8 +64,9 @@ abstract class MembershipChange {
 
   /**
    * Makes the membership INACTIVE and, in the same transaction, lets every
-   * module cut the user off (shares, recipients, conversations). Sockets leave
-   * the family rooms only once that has committed.
+   * module cut the user off (shares, recipients, conversations), and revokes
+   * the invites the user created. Sockets leave the family rooms only once
+   * that has committed.
    */
   protected async deactivate(
     tx: TransactionContext,
@@ -73,6 +74,7 @@ abstract class MembershipChange {
     profileId: string
   ): Promise<void> {
     await this.members.deactivate(tx, familyId, profileId);
+    await this.revokeInvitesOf(tx, familyId, profileId);
     await this.revocation.revoke(tx, {
       familyId,
       profileId,
@@ -80,6 +82,23 @@ abstract class MembershipChange {
     });
     this.transactions.afterCommit(tx, () =>
       this.eviction.evictFromFamily(profileId, familyId)
+    );
+  }
+
+  /**
+   * An invite carries its creator's Owner authority (security review), so it
+   * ends in the same transaction as that authority: transfer, leave, removal.
+   */
+  protected revokeInvitesOf(
+    tx: TransactionContext,
+    familyId: string,
+    creatorId: string
+  ): Promise<void> {
+    return this.members.revokeInvitesCreatedBy(
+      tx,
+      familyId,
+      creatorId,
+      this.clock.now()
     );
   }
 }
@@ -118,6 +137,7 @@ export class TransferOwnershipUseCase extends MembershipChange {
       requireMember(members, newOwnerId);
       await this.members.setRole(tx, familyId, profileId, "MEMBER");
       await this.members.setRole(tx, familyId, newOwnerId, "OWNER");
+      await this.revokeInvitesOf(tx, familyId, profileId);
     });
   }
 }
