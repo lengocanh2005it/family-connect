@@ -37,7 +37,8 @@ Paths omit the `/v1` prefix. Test references are `api/test/<file>:<line>`.
 | `PATCH /shares/:id` | None needed: sets visibility/recipients | Share owner | Not implemented: the handler throws, so it returns `500` | — | None |
 
 Read-only routes (`GET /me`, `GET /families`, `GET /families/:id`, `GET /families/:id/members`,
-`GET /families/:id/locations`) and the WebSocket `echo` message create nothing.
+`GET /families/:id/locations`) create nothing. The WebSocket takes no client messages since W2-B2 replaced the
+spike's `echo` with server-to-client hints.
 
 ## Pending endpoints (being built in other PRs)
 
