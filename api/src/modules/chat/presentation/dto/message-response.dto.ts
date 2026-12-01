@@ -63,7 +63,7 @@ export class MessagePageResponseDto {
 
   @ApiProperty({
     description:
-      "Opaque cursor for the next (older) page. Null when there are no older messages.",
+      "Opaque position of the next (older) page. Null when there are no older messages.",
     type: String,
     nullable: true,
   })

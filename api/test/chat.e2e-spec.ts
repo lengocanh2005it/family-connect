@@ -124,6 +124,29 @@ describe("Family group chat (F16, T13)", () => {
     });
   });
 
+  it("answers 409 when a clientMessageId is reused in another conversation", async () => {
+    // The key is (caller, clientMessageId) across all conversations, so a
+    // second family's group must not get its own copy.
+    const { alice, group, aliceToken } = await chatRoom();
+    const otherFamily = await createFamily(api.prisma, { owner: alice });
+    const other = (await (
+      await call(aliceToken, `/families/${otherFamily.id}/conversations/group`)
+    ).json()) as { id: string };
+    const message = { clientMessageId: crypto.randomUUID(), body: "same" };
+    expect((await send(aliceToken, group.id, message)).status).toBe(201);
+
+    const reused = await send(aliceToken, other.id, message);
+
+    expect(reused.status).toBe(409);
+    expect(await reused.json()).toMatchObject({
+      code: "CLIENT_MESSAGE_ID_REUSED",
+    });
+    expect(await api.prisma.message.count()).toBe(1);
+    expect(
+      await api.prisma.message.count({ where: { conversation_id: other.id } })
+    ).toBe(0);
+  });
+
   it("ignores a forged sender and uses the caller from the token", async () => {
     const { group, alice, bobToken, bob } = await chatRoom();
 
@@ -173,7 +196,43 @@ describe("Family group chat (F16, T13)", () => {
     expect(pages).toBe(3);
   });
 
-  it("rejects a cursor the server did not issue", async () => {
+  it("treats a cursor from another conversation as a position only", async () => {
+    const mine = await chatRoom();
+    const theirs = await chatRoom();
+    const say = (token: string, conversationId: string, body: string) =>
+      send(token, conversationId, {
+        clientMessageId: crypto.randomUUID(),
+        body,
+      });
+    await say(mine.aliceToken, mine.group.id, "mine-old");
+    for (const body of ["theirs-1", "theirs-2"]) {
+      await say(theirs.aliceToken, theirs.group.id, body);
+    }
+    await say(mine.aliceToken, mine.group.id, "mine-new");
+    // A structurally valid cursor pointing at a message of another family's
+    // conversation (between mine-old and mine-new in time).
+    const foreign = await call(
+      theirs.aliceToken,
+      `/conversations/${theirs.group.id}/messages?limit=1`
+    );
+    const { nextCursor } = (await foreign.json()) as { nextCursor: string };
+
+    const response = await call(
+      mine.aliceToken,
+      `/conversations/${mine.group.id}/messages?cursor=${nextCursor}`
+    );
+
+    expect(response.status).toBe(200);
+    const page = (await response.json()) as {
+      items: { conversationId: string; body: string }[];
+    };
+    expect(page.items.map((m) => m.body)).toEqual(["mine-old"]);
+    expect(page.items.every((m) => m.conversationId === mine.group.id)).toBe(
+      true
+    );
+  });
+
+  it("rejects a malformed cursor with 400 VALIDATION_FAILED", async () => {
     const { group, aliceToken } = await chatRoom();
 
     const response = await call(
@@ -182,6 +241,10 @@ describe("Family group chat (F16, T13)", () => {
     );
 
     expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Invalid cursor",
+    });
   });
 
   it("hides every chat route from a user of another family", async () => {

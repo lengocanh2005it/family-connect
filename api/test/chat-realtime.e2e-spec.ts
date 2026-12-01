@@ -128,6 +128,7 @@ describe("Chat with realtime hints and notifications", () => {
     const message = await send(anhToken, group.id as string);
 
     expect(await baoSocket.nextHint("message.created")).toEqual({
+      v: 1,
       type: "message.created",
       familyId: family.id,
       conversationId: group.id,
@@ -136,6 +137,7 @@ describe("Chat with realtime hints and notifications", () => {
     });
     const [row] = await inbox(baoToken);
     expect(await baoSocket.nextHint("notification.created")).toEqual({
+      v: 1,
       type: "notification.created",
       notificationId: row.id,
       occurredAt: expect.any(String),

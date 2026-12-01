@@ -231,7 +231,7 @@ export class ChatController {
   @ApiOkResponse({ type: MessagePageResponseDto })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    400: "VALIDATION_FAILED, also for a cursor the server did not issue.",
+    400: "VALIDATION_FAILED, also for a malformed cursor.",
     404: NOT_FOUND,
   })
   async listMessages(
