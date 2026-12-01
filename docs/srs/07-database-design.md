@@ -21,7 +21,10 @@ erDiagram
     saved_places ||--o{ checkins : at
     families ||--o{ moments : contains
     profiles ||--o{ moments : authors
+    families ||--o{ media_objects : stores
+    profiles ||--o{ media_objects : uploads
     moments ||--o{ moment_media : has
+    media_objects ||--o{ moment_media : attached_in
     moments ||--o{ moment_comments : has
     moments ||--o{ moment_reactions : has
     families ||--o{ conversations : has
@@ -48,7 +51,8 @@ erDiagram
 | `saved_places` | `id`, `family_id`, `created_by`, `name`, `lat`, `lon`, `visibility`, `created_at` | Private/shared visibility |
 | `checkins` | `id`, `family_id`, `user_id`, `place_id`, `type`, `source`, `verification`, `created_at` | A manual check-in is never treated as GPS-verified |
 | `moments` | `id`, `family_id`, `author_id`, `caption`, `place_label?`, `lat?`, `lon?`, `moment_at`, `created_at`, `deleted_at` | Visible to the group only; geo is opt-in |
-| `moment_media` | `id`, `moment_id`, `storage_path`, `sort_order`, `mime_type` | Private storage; access follows the post |
+| `media_objects` | `id PK`, `family_id`, `uploader_id`, `storage_path`, `mime_type`, `size_bytes`, `created_at` | Private storage on a local volume (no static/public path). Reads require active membership (#32: family membership; #42/#51: conversation membership for chat attachments). Orphan cleanup must preserve media referenced only by chat; hard-delete cascades only remove DB rows, so delete flows must also remove files on the volume. |
+| `moment_media` | `id PK`, `moment_id`, `media_id`, `sort_order`, `UNIQUE(moment_id, media_id)` | Join table linking `moments` and `media_objects`. The two FKs verify existence independently; #33 must validate in the same transaction that every attached `media_object` belongs to the moment's `family_id` and cover cross-family attachment rejection in an E2E test. |
 | `moment_comments` | `id`, `moment_id`, `author_id`, `body`, `created_at`, `deleted_at` | Only the author edits/deletes their own comment |
 | `moment_reactions` | `moment_id + user_id PK`, `reaction_type`, `created_at` | One reaction per user per post, per the business rule |
 | `conversations` | `id`, `family_id`, `type (GROUP/DIRECT)`, `created_at`, `direct_pair_key?` | One group chat per family; a unique DIRECT pair where applicable |
