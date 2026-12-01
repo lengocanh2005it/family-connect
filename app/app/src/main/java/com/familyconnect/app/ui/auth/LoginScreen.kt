@@ -46,13 +46,12 @@ import com.familyconnect.app.ui.common.components.AppPasswordField
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.theme.AppSpacing
-import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastType
 
 @Composable
-internal fun LoginScreen(vm: LoginViewModel) {
+internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
     val email by vm.email.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val password = vm.password
@@ -143,19 +142,11 @@ internal fun LoginScreen(vm: LoginViewModel) {
                     Text("No account yet?", style = MaterialTheme.typography.bodyMedium)
                     AppButton(
                         text = "Sign up",
-                        onClick = { toast.show("Registration will be available soon.") },
+                        onClick = onSignUp,
                         style = AppButtonStyle.Text,
                     )
                 }
             }
         }
     }
-}
-
-private fun ApiError.loginMessage(): String = when (this) {
-    ApiError.Unauthorized -> "Email or password is incorrect."
-    ApiError.Network -> "Cannot reach the server. Check your connection and try again."
-    ApiError.AppUpdateRequired -> "Please update the app to continue."
-    is ApiError.Validation -> "Please check your email and password."
-    else -> "Unable to sign in. Please try again."
 }
