@@ -61,6 +61,10 @@ android {
             val golden = rootProject.file("../contracts/golden")
             test.systemProperty("contracts.golden.dir", golden.absolutePath)
             test.inputs.dir(golden).withPathSensitivity(PathSensitivity.RELATIVE)
+            // MigrationTest builds each old version from its exported Room schema.
+            val schemas = project.file("schemas")
+            test.systemProperty("room.schemas.dir", schemas.absolutePath)
+            test.inputs.dir(schemas).withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
 }
@@ -74,6 +78,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(libs.work.testing)
     testImplementation(libs.mockk)
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -114,4 +119,5 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+    implementation(libs.work.runtime)
 }

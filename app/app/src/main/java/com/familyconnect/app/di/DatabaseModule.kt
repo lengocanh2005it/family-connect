@@ -2,9 +2,14 @@ package com.familyconnect.app.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.work.WorkManager
 import com.familyconnect.app.core.database.AppDatabase
 import com.familyconnect.app.core.database.CacheDao
 import com.familyconnect.app.core.database.CachePurge
+import com.familyconnect.app.core.outbox.OutboxDao
+import com.familyconnect.app.core.outbox.OutboxFiles
+import com.familyconnect.app.core.outbox.OutboxScheduler
+import com.familyconnect.app.core.outbox.WorkManagerOutboxScheduler
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.SessionState
 import dagger.Module
@@ -12,6 +17,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,11 +36,35 @@ object DatabaseModule {
     fun cacheDao(database: AppDatabase): CacheDao = database.cacheDao()
 
     @Provides
+    fun outboxDao(database: AppDatabase): OutboxDao = database.outboxDao()
+
+    @Provides
     @Singleton
-    fun cachePurge(database: AppDatabase, session: AuthSession, @SessionScope scope: CoroutineScope): CachePurge =
-        CachePurge(
-            signedOut = session.state.map { it == SessionState.SignedOut },
-            purge = { withContext(Dispatchers.IO) { database.clearAllTables() } },
-            scope = scope,
-        )
+    fun outboxScheduler(@ApplicationContext context: Context): OutboxScheduler =
+        WorkManagerOutboxScheduler { WorkManager.getInstance(context) }
+
+    @Provides
+    @Singleton
+    fun outboxFiles(@ApplicationContext context: Context) = OutboxFiles(File(context.filesDir, "outbox"))
+
+    /** Sign-out stops the outbox first, so nothing queued by this user is sent after it (F21). */
+    @Provides
+    @Singleton
+    fun cachePurge(
+        database: AppDatabase,
+        scheduler: OutboxScheduler,
+        files: OutboxFiles,
+        session: AuthSession,
+        @SessionScope scope: CoroutineScope,
+    ): CachePurge = CachePurge(
+        signedOut = session.state.map { it == SessionState.SignedOut },
+        purge = {
+            scheduler.cancel()
+            withContext(Dispatchers.IO) {
+                database.clearAllTables()
+                files.clear()
+            }
+        },
+        scope = scope,
+    )
 }

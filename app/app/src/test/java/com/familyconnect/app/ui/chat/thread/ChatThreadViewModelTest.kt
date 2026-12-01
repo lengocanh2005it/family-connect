@@ -15,6 +15,7 @@ import com.familyconnect.app.testing.FakeChatRepository
 import com.familyconnect.app.testing.FakeRealtimeEvents
 import com.familyconnect.app.testing.messageHint
 import com.familyconnect.app.testing.ME
+import com.familyconnect.app.testing.TestChatOutbox
 import com.familyconnect.app.testing.message
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -33,6 +34,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 
@@ -49,8 +51,20 @@ class ChatThreadViewModelTest {
 
     private val realtime = FakeRealtimeEvents()
 
-    private fun viewModel(repository: FakeChatRepository) =
-        ChatThreadViewModel(SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to CONVERSATION)), repository, realtime.dispatcher)
+    @get:Rule val tmp = TemporaryFolder()
+
+    /** The real outbox over an in-memory table; set by [viewModel]. */
+    private lateinit var outbox: TestChatOutbox
+
+    private fun viewModel(repository: FakeChatRepository): ChatThreadViewModel {
+        outbox = TestChatOutbox(repository, tmp.root, dispatcher)
+        return ChatThreadViewModel(
+            SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to CONVERSATION)), repository, outbox.chat, realtime.dispatcher,
+        )
+    }
+
+    /** A refusal the outbox does not retry on its own (any 4xx but 408/429). */
+    private val refused = ApiResult.Failure(ApiError.Unexpected(403, "FORBIDDEN"))
 
     private val ChatThreadViewModel.ready get() = state.value as ChatThreadUiState.Ready
 
@@ -72,7 +86,7 @@ class ChatThreadViewModelTest {
     @Test fun titleComesFromTheNavArgumentOrDefaults() {
         val repository = FakeChatRepository()
         val titled = SavedStateHandle(mapOf(ChatThreadViewModel.CONVERSATION_ID to CONVERSATION, ChatThreadViewModel.TITLE to "Mom"))
-        assertEquals("Mom", ChatThreadViewModel(titled, repository, realtime.dispatcher).title)
+        assertEquals("Mom", ChatThreadViewModel(titled, repository, TestChatOutbox(repository, tmp.root, dispatcher).chat, realtime.dispatcher).title)
         assertEquals("Chat", viewModel(repository).title)
     }
 
@@ -123,10 +137,10 @@ class ChatThreadViewModelTest {
         assertEquals(emptyList<ChatItem>(), vm.ready.messages)
     }
 
-    @Test fun retryResendsTheSameClientMessageId() = runTest(dispatcher) {
+    @Test fun aRefusedMessageIsFailedAndRetriedWithTheSameClientMessageId() = runTest(dispatcher) {
         val repository = FakeChatRepository()
         val succeed = repository.sendResult
-        repository.sendResult = { ApiResult.Failure(ApiError.Network) }
+        repository.sendResult = { refused }
         val vm = viewModel(repository)
         runCurrent()
         vm.updateDraft("hello")
@@ -137,11 +151,45 @@ class ChatThreadViewModelTest {
 
         repository.sendResult = succeed
         vm.retry(failed.clientMessageId)
-        assertEquals(DeliveryStatus.Pending, vm.ready.messages.single().status)
         runCurrent()
 
         assertEquals(listOf(failed.clientMessageId, failed.clientMessageId), repository.sent.map { it.clientMessageId })
         assertEquals(DeliveryStatus.Sent, vm.ready.messages.single().status)
+    }
+
+    @Test fun anOfflineMessageStaysPendingAndGoesOutOnceWhenTheNetworkReturns() = runTest(dispatcher) {
+        val repository = FakeChatRepository()
+        val succeed = repository.sendResult
+        repository.sendResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.updateDraft("hello")
+        vm.send()
+        runCurrent()
+        assertEquals(DeliveryStatus.Pending, vm.ready.messages.single().status)
+        assertTrue(outbox.wantsRetry)
+
+        repository.sendResult = succeed
+        outbox.drainAgain()
+        runCurrent()
+
+        assertEquals(1, repository.sent.map { it.clientMessageId }.distinct().size)
+        assertEquals(listOf("server-${repository.sent.first().clientMessageId}"), vm.ready.messages.map { it.serverId })
+    }
+
+    @Test fun aFailedMessageCanBeDiscarded() = runTest(dispatcher) {
+        val repository = FakeChatRepository().apply { sendResult = { refused } }
+        val vm = viewModel(repository)
+        runCurrent()
+        vm.sendPhoto(byteArrayOf(7))
+        runCurrent()
+        val failed = vm.ready.messages.single()
+
+        vm.discard(failed.clientMessageId)
+        runCurrent()
+
+        assertTrue(vm.ready.messages.isEmpty())
+        assertTrue(tmp.root.listFiles().orEmpty().isEmpty())
     }
 
     @Test fun sendLocationShowsPendingThenTheStoredLocationMessage() = runTest(dispatcher) {
@@ -152,28 +200,26 @@ class ChatThreadViewModelTest {
         runCurrent()
         vm.updateDraft("draft stays")
 
-        vm.state.test {
-            skipItems(1)
-            vm.sendLocation(12.5, 100.25, 15.0, capturedAt)
-            val pending = (awaitItem() as ChatThreadUiState.Ready).messages.single()
-            assertEquals(DeliveryStatus.Pending, pending.status)
-            assertEquals(ChatContent.Location(snapshot), pending.content)
-            runCurrent()
-            assertEquals(listOf(FakeChatRepository.Sent(CONVERSATION, pending.clientMessageId, null, snapshot)), repository.sent)
+        vm.sendLocation(12.5, 100.25, 15.0, capturedAt)
+        runCurrent()
+        val pending = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Pending, pending.status)
+        assertEquals(ChatContent.Location(snapshot), pending.content)
+        assertEquals(listOf(FakeChatRepository.Sent(CONVERSATION, pending.clientMessageId, null, snapshot)), repository.sent)
 
-            response.complete(succeed(repository.sent.single()))
-            val stored = (awaitItem() as ChatThreadUiState.Ready).messages.single()
-            assertEquals(DeliveryStatus.Sent, stored.status)
-            assertEquals("server-${pending.clientMessageId}", stored.serverId)
-            assertEquals(ChatContent.Location(snapshot), stored.content)
-        }
+        response.complete(succeed(repository.sent.single()))
+        runCurrent()
+        val stored = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Sent, stored.status)
+        assertEquals("server-${pending.clientMessageId}", stored.serverId)
+        assertEquals(ChatContent.Location(snapshot), stored.content)
         assertEquals("draft stays", vm.draft.value)
     }
 
     @Test fun failedLocationIsRetriedWithTheSameClientMessageIdAndSnapshot() = runTest(dispatcher) {
         val repository = FakeChatRepository()
         val succeed = repository.sendResult
-        repository.sendResult = { ApiResult.Failure(ApiError.Network) }
+        repository.sendResult = { refused }
         val vm = viewModel(repository)
         runCurrent()
         vm.sendLocation(12.5, 100.25, 15.0, capturedAt)
@@ -192,21 +238,20 @@ class ChatThreadViewModelTest {
     }
 
     @Test fun sendPhotoUploadsThenSendsAPhotoMessageWithTheMediaId() = runTest(dispatcher) {
-        val repository = FakeChatRepository()
+        val upload = CompletableDeferred<ApiResult<String>>()
+        val repository = FakeChatRepository().apply { uploadResult = { upload.await() } }
         val vm = viewModel(repository)
         runCurrent()
         val jpeg = byteArrayOf(1, 2, 3)
 
-        vm.state.test {
-            skipItems(1)
-            vm.sendPhoto(jpeg)
-            val pending = (awaitItem() as ChatThreadUiState.Ready).messages.single()
-            assertEquals(DeliveryStatus.Pending, pending.status)
-            assertEquals(ChatContent.Photo(null), pending.content)
-            runCurrent()
-            cancelAndIgnoreRemainingEvents()
-        }
+        vm.sendPhoto(jpeg)
+        runCurrent()
+        val pending = vm.ready.messages.single()
+        assertEquals(DeliveryStatus.Pending, pending.status)
+        assertEquals(ChatContent.Photo(null), pending.content)
 
+        upload.complete(ApiResult.Success("media-1"))
+        runCurrent()
         assertEquals(listOf(jpeg.toList()), repository.uploads.map { it.toList() })
         val sent = repository.sent.single()
         assertEquals("media-1", sent.mediaId)
@@ -214,10 +259,12 @@ class ChatThreadViewModelTest {
         assertEquals(DeliveryStatus.Sent, stored.status)
         assertEquals(ChatContent.Photo("media-1"), stored.content)
         assertEquals(sent.clientMessageId, stored.clientMessageId)
+        // The queued JPEG is deleted once the message is stored.
+        assertTrue(tmp.root.listFiles().orEmpty().isEmpty())
     }
 
     @Test fun failedUploadIsRetriedWithTheSameClientMessageId() = runTest(dispatcher) {
-        val repository = FakeChatRepository().apply { uploadResult = { ApiResult.Failure(ApiError.Network) } }
+        val repository = FakeChatRepository().apply { uploadResult = { refused } }
         val vm = viewModel(repository)
         runCurrent()
         vm.sendPhoto(byteArrayOf(7))
@@ -238,7 +285,7 @@ class ChatThreadViewModelTest {
     @Test fun failedPhotoSendIsRetriedWithoutUploadingAgain() = runTest(dispatcher) {
         val repository = FakeChatRepository()
         val succeed = repository.sendResult
-        repository.sendResult = { ApiResult.Failure(ApiError.Network) }
+        repository.sendResult = { refused }
         val vm = viewModel(repository)
         runCurrent()
         vm.sendPhoto(byteArrayOf(7))
