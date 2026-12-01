@@ -11,7 +11,7 @@ The communication module gives a family a private place to talk and a way to lea
 - **Direct messages (F17, P1):** exactly one conversation per pair of members in a family.
 - **Real-time hints:** a WebSocket that tells a connected device "something changed, fetch it". It carries identifiers only.
 - **Activity inbox (F19, P1):** notification rows written by other modules, with group messages collapsed into one row per conversation.
-- **Location snapshots (F18):** a one-off point with accuracy and capture time, sent as a chat message and never updated *(in review: #150; Android display #162)*.
+- **Location snapshots (F18):** a one-off point with accuracy and capture time, sent as a chat message and never updated *(in review: #150; Android display #162)*. The composer button that takes one fix, shows a preview and sends only on Send is drafted *(draft: #192, owner Tuấn Anh)*.
 - **Cursor sync (F21):** `.../changes` routes that return what changed since a signed cursor, with tombstones *(in review: #144–#149)*.
 
 Photo messages are drafted on top of private media storage *(draft: #165 media, owner Tuấn Anh; #166 API and #167 Android, owner Văn Bảo)*: a `PHOTO` may reference only a photo the sender uploaded to that family, and only someone who may read the conversation can download it. On `main` a photo send still returns `400`. There is no push notification when the app is killed; see the limits chapter.
@@ -126,6 +126,8 @@ Other modules write inbox rows through `NotificationPort`. One SQL statement sel
 ### 4.5 Catching up after being offline
 
 Each client keeps one cursor per stream (a family's members, a conversation's messages, its own inbox) and asks for `.../changes?since=<cursor>` until `hasMore` is false. The cursor is signed with a key derived from the JWT secret and bound to its stream, so an edited cursor gets `400 SYNC_CURSOR_INVALID` and the client resyncs from a snapshot; membership is checked before the cursor is even read. Rows are ordered by `(updated_at, id)`, and the last cursor stays 5 seconds behind the database clock, so a row committed just after a read is sent next time. Both timestamps come from the database clock: when they came from the API server's clock, a server running behind the database could stamp a new message *before* a cursor already sent, and that phone never received it (testing chapter, Section 2.9).
+
+On Android the Room cache *(draft: #181, owner Huy)* saves each `messages/changes` page and its cursor in one transaction, so the catch-up survives a restart, and the outbox *(draft: #183, owner Huy)* resends an unsent message from WorkManager with the same `clientMessageId`, so the server's idempotency rule (Section 4.1) is what prevents a duplicate.
 
 ## 5. Security
 
