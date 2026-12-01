@@ -28,10 +28,15 @@ describe("Chat schema constraints", () => {
   });
 
   afterAll(async () => {
-    await prisma.family.deleteMany({ where: { id: familyId } });
-    await prisma.profile.deleteMany({
-      where: { id: { in: [aliceId, bobId] } },
-    });
+    // If beforeAll failed part-way, some ids are unset. Prisma drops an
+    // undefined filter, so an unguarded deleteMany would delete every row.
+    if (familyId) {
+      await prisma.family.deleteMany({ where: { id: familyId } });
+    }
+    const profileIds = [aliceId, bobId].filter(Boolean);
+    if (profileIds.length > 0) {
+      await prisma.profile.deleteMany({ where: { id: { in: profileIds } } });
+    }
     await prisma.$disconnect();
   });
 
