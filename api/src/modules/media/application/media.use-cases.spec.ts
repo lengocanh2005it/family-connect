@@ -81,6 +81,10 @@ class InMemoryStorage extends FileStorage {
     this.files.delete(key);
     return Promise.resolve();
   }
+
+  list() {
+    return Promise.resolve([]);
+  }
 }
 
 class RecordingSanitizer extends ImageSanitizer {
@@ -205,6 +209,10 @@ class FixedAccess extends AttachmentAccess {
     private readonly except?: { userId: string; verdict: AttachmentVerdict }
   ) {
     super();
+  }
+
+  attachedAmong() {
+    return Promise.resolve([]);
   }
 
   canRead(_mediaId: string, userId: string) {

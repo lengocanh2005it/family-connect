@@ -72,6 +72,9 @@ class FakeDirectChat extends ChatRepository {
     return Promise.resolve(found);
   }
 
+  listMediaInMessages(): Promise<string[]> {
+    return Promise.resolve([]);
+  }
   listConversationsWithMedia(): Promise<string[]> {
     throw new Error("unused");
   }

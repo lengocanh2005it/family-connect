@@ -16,6 +16,11 @@ export type AttachmentVerdict = "ALLOWED" | "DENIED" | "NOT_ATTACHED";
  */
 export abstract class AttachmentAccess {
   abstract canRead(mediaId: string, userId: string): Promise<AttachmentVerdict>;
+  /**
+   * The subset of `mediaIds` this module has attached anywhere, including to
+   * content that was later deleted. The orphan cleanup deletes the rest.
+   */
+  abstract attachedAmong(mediaIds: string[]): Promise<string[]>;
 }
 
 /** Collects every module's AttachmentAccess. Exported by MediaModule. */
@@ -25,6 +30,20 @@ export class AttachmentAccessRegistry {
 
   register(policy: AttachmentAccess): void {
     this.policies.push(policy);
+  }
+
+  /** False until an attaching module registers, so cleanup can refuse to run. */
+  hasPolicies(): boolean {
+    return this.policies.length > 0;
+  }
+
+  /** Media ids attached by any registered module. */
+  async attachedAmong(mediaIds: string[]): Promise<Set<string>> {
+    const attached = new Set<string>();
+    for (const policy of this.policies) {
+      for (const id of await policy.attachedAmong(mediaIds)) attached.add(id);
+    }
+    return attached;
   }
 
   /**

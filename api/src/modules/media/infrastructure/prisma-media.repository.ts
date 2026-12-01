@@ -6,6 +6,7 @@ import {
   MediaRecord,
   MediaRepository,
   NewMedia,
+  OrphanMediaStore,
 } from "../application/media.ports.js";
 
 function toRecord(row: Media): MediaRecord {
@@ -59,5 +60,41 @@ export class PrismaMediaRepository extends MediaRepository {
       },
     });
     return row ? toRecord(row) : null;
+  }
+}
+
+@Injectable()
+export class PrismaOrphanMediaStore extends OrphanMediaStore {
+  constructor(private readonly prisma: PrismaService) {
+    super();
+  }
+
+  async listCreatedBefore(
+    cutoff: Date,
+    afterId: string | undefined,
+    limit: number
+  ): Promise<Array<{ id: string; storageKey: string }>> {
+    const rows = await this.prisma.media.findMany({
+      where: {
+        created_at: { lt: cutoff },
+        ...(afterId && { id: { gt: afterId } }),
+      },
+      orderBy: { id: "asc" },
+      take: limit,
+      select: { id: true, storage_key: true },
+    });
+    return rows.map((row) => ({ id: row.id, storageKey: row.storage_key }));
+  }
+
+  async delete(mediaId: string): Promise<void> {
+    await this.prisma.media.deleteMany({ where: { id: mediaId } });
+  }
+
+  async existingStorageKeys(storageKeys: string[]): Promise<Set<string>> {
+    const rows = await this.prisma.media.findMany({
+      where: { storage_key: { in: storageKeys } },
+      select: { storage_key: true },
+    });
+    return new Set(rows.map((row) => row.storage_key));
   }
 }

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
+import { CleanOrphanMediaUseCase } from "../../media/application/clean-orphan-media.use-case.js";
 import { RunRetentionUseCase } from "../application/run-retention.use-case.js";
 
 /**
@@ -15,7 +16,10 @@ export class RetentionScheduler {
   private readonly logger = new Logger("Retention");
   private running = false;
 
-  constructor(private readonly retention: RunRetentionUseCase) {}
+  constructor(
+    private readonly retention: RunRetentionUseCase,
+    private readonly orphanMedia: CleanOrphanMediaUseCase
+  ) {}
 
   @Cron("0 17 * * * *", { name: "retention" })
   async run(): Promise<void> {
@@ -26,9 +30,9 @@ export class RetentionScheduler {
     if (enabled === "false" || this.running) return;
     this.running = true;
     try {
-      await this.retention.execute({
-        dryRun: process.env.RETENTION_DRY_RUN === "true",
-      });
+      const dryRun = process.env.RETENTION_DRY_RUN === "true";
+      await this.retention.execute({ dryRun });
+      await this.orphanMedia.execute({ dryRun });
     } catch (error) {
       this.logger.error(
         error instanceof Error ? (error.stack ?? error.message) : String(error)

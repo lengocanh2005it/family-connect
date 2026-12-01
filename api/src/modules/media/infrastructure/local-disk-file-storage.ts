@@ -1,10 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, rm, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import type { Readable } from "node:stream";
-import { FileStorage } from "../application/media.ports.js";
+import { FileStorage, StoredFile } from "../application/media.ports.js";
 
 // 128 random bits as hex: not guessable, and safe as a file name.
 const KEY_PATTERN = /^[0-9a-f]{32}$/;
@@ -42,6 +42,25 @@ export class LocalDiskFileStorage extends FileStorage {
 
   async remove(key: string): Promise<void> {
     await rm(this.path(key), { force: true });
+  }
+
+  // Only regular files named like a key, directly in the root: never a
+  // directory, a symlink or anything else someone put on the volume.
+  async list(): Promise<StoredFile[]> {
+    let entries;
+    try {
+      entries = await readdir(this.root, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+    const files: StoredFile[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !KEY_PATTERN.test(entry.name)) continue;
+      const info = await lstat(this.path(entry.name));
+      files.push({ key: entry.name, modifiedAt: info.mtime });
+    }
+    return files;
   }
 
   private path(key: string): string {

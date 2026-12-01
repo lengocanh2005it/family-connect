@@ -35,4 +35,10 @@ export class ChatAttachmentAccess extends AttachmentAccess {
     }
     return "DENIED";
   }
+
+  // A photo of a deleted message stays attached: deleting it is a separate
+  // product decision, not orphan cleanup.
+  attachedAmong(mediaIds: string[]): Promise<string[]> {
+    return this.chat.listMediaInMessages(mediaIds);
+  }
 }

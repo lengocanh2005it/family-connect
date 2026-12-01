@@ -68,6 +68,9 @@ export abstract class ChatRepository {
   /** Conversations with a live PHOTO message of this media id (#42). */
   abstract listConversationsWithMedia(mediaId: string): Promise<string[]>;
 
+  /** Media ids among these used by any PHOTO message, deleted ones included. */
+  abstract listMediaInMessages(mediaIds: string[]): Promise<string[]>;
+
   /** True when the user is a participant who has not left. */
   abstract isActiveParticipant(
     conversationId: string,

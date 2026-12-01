@@ -1,4 +1,12 @@
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -52,5 +60,29 @@ describe("LocalDiskFileStorage", () => {
       "Invalid storage key"
     );
     await expect(storage.remove("../x")).rejects.toThrow("Invalid storage key");
+  });
+
+  it("lists only regular files named like a key, so cleanup never leaves the directory", async () => {
+    const key = await storage.save(Uint8Array.from([1]));
+    const outside = await mkdtemp(join(tmpdir(), "fc-outside-"));
+    const target = join(outside, "keep.jpg");
+    await writeFile(target, "keep");
+    await symlink(target, join(dir, "0".repeat(32)));
+    await mkdir(join(dir, "f".repeat(32)));
+    await writeFile(join(dir, "notes.txt"), "not a key");
+
+    const files = await storage.list();
+
+    expect(files.map((file) => file.key)).toEqual([key]);
+    expect(files[0]!.modifiedAt.getTime()).toBeGreaterThan(0);
+    await storage.remove(key);
+    expect(await stat(target)).toBeDefined();
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it("lists nothing before the first upload created the directory", async () => {
+    await rm(dir, { recursive: true, force: true });
+
+    expect(await storage.list()).toEqual([]);
   });
 });
