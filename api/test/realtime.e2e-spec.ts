@@ -58,7 +58,7 @@ describe("WebSocket /v1/realtime", () => {
     else process.env.JWT_SECRET = previousSecret;
   });
 
-  it("accepts a valid JWT and answers echo with a hint", async () => {
+  it("accepts a valid JWT and sends ready", async () => {
     const token = await signer.signAsync(
       { sub: profileId, sid: sessionId },
       { expiresIn: 60 }
@@ -66,19 +66,13 @@ describe("WebSocket /v1/realtime", () => {
     const ws = new WebSocket(wsUrl, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    await new Promise((resolve, reject) =>
-      ws.once("open", resolve).once("error", reject)
+    const first = await new Promise<unknown>((resolve, reject) =>
+      ws
+        .once("message", (raw) => resolve(JSON.parse(raw.toString())))
+        .once("error", reject)
     );
 
-    const reply = new Promise<unknown>((resolve) =>
-      ws.once("message", (raw) => resolve(JSON.parse(raw.toString())))
-    );
-    ws.send(JSON.stringify({ event: "echo", data: { ping: 1 } }));
-
-    expect(await reply).toEqual({
-      event: "hint",
-      data: { type: "echo", userId: profileId, echo: { ping: 1 } },
-    });
+    expect(first).toEqual({ event: "ready" });
     ws.close();
   });
 
