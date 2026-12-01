@@ -4,8 +4,10 @@
  * Layer: application  (NestJS @Injectable only; NO Prisma/HTTP imports)
  *
  * Business rules enforced here:
- *   1. The share must exist AND belong to the caller (ownerId === callerId).
- *      Non-existent or foreign shares → NotFoundError (404).
+ *   1. The share must exist AND belong to the caller (ownerId === callerId),
+ *      AND the caller must still be an active member of the share's family
+ *      (FamilyAccessPolicy). Non-existent or foreign shares, or an owner who
+ *      left or was removed → NotFoundError (404).
  *   2. Session state via ShareSession.isActive(now):
  *      - Revoked  → GoneError (410, code SHARE_REVOKED)
  *      - Expired  → GoneError (410, code SHARE_EXPIRED)
@@ -28,6 +30,7 @@ import {
   GoneError,
   ValidationError,
 } from "../../../shared/domain-error.js";
+import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import { ShareSession } from "../domain/share-session.js";
 import {
   LocationShareRepository,
@@ -55,6 +58,7 @@ export class PublishLocationUseCase {
   constructor(
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
+    private readonly familyAccess: FamilyAccessPolicy,
     private readonly shares: LocationShareRepository
   ) {}
 
@@ -70,6 +74,10 @@ export class PublishLocationUseCase {
     if (!shareRecord || shareRecord.ownerUserId !== cmd.callerId) {
       throw new NotFoundError("Not found");
     }
+    await this.familyAccess.getFamilyForActiveMember(
+      cmd.callerId,
+      shareRecord.familyId
+    );
 
     // ── 2. Session state via domain object ───────────────────────────────────
     const session = new ShareSession({
