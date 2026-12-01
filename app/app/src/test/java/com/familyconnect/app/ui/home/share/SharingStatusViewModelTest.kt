@@ -34,7 +34,7 @@ class SharingStatusViewModelTest {
     private val now = Instant.parse("2026-11-28T10:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
     private val sessions = FakeShareSessionRepository()
-    private val share = ActiveShare("share-1", now.plusSeconds(600))
+    private val share = ActiveShare("share-1", "family-1", now.plusSeconds(600))
 
     @Test fun stopEndsTheShare() = runTest(dispatcher) {
         sessions.activeShare.value = share
@@ -74,5 +74,12 @@ class SharingStatusViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("share-1"), sessions.expired)
         assertEquals(SharingStatusUiState.NotSharing, vm.state.value)
+    }
+
+    @Test fun stopBarComesBackAfterTheProcessIsRecreated() = runTest(dispatcher) {
+        val restored = FakeShareSessionRepository(saved = share)
+        val vm = SharingStatusViewModel(restored, clock)
+        runCurrent()
+        assertEquals(SharingStatusUiState.Sharing(share), vm.state.value)
     }
 }

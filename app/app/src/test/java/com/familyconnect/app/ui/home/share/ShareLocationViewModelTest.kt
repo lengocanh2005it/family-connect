@@ -322,7 +322,7 @@ class ShareLocationViewModelTest {
         assertNotNull(vm.editing.startError)
         assertFalse(vm.editing.starting)
 
-        sessions.startResult = { ApiResult.Success(ActiveShare("share-1", it.expiresAt)) }
+        sessions.startResult = { ApiResult.Success(ActiveShare("share-1", it.familyId, it.expiresAt)) }
         vm.start()
         advanceUntilIdle()
         assertEquals(ShareLocationUiState.Started, vm.state.value)
@@ -374,6 +374,62 @@ class ShareLocationViewModelTest {
         advanceUntilIdle()
         assertNotNull(vm.editing.startError)
         assertTrue(sessions.startCalls.isEmpty())
+    }
+
+    @Test fun activeShareIsShownInsteadOfTheEditor() = runTest(dispatcher) {
+        sessions.saved = ActiveShare("share-1", FAMILY_ID, now.plusSeconds(600), listOf("c", "x"))
+        val vm = loadedVm()
+        assertEquals(
+            ShareLocationUiState.Active(sessions.saved!!, listOf("Emily Johnson", "Family member")),
+            vm.state.value,
+        )
+        vm.start()
+        advanceUntilIdle()
+        assertTrue(sessions.startCalls.isEmpty())
+    }
+
+    @Test fun activeShareIsShownEvenWhenTheFamilyFailsToLoad() = runTest(dispatcher) {
+        sessions.saved = ActiveShare("share-1", FAMILY_ID, now.plusSeconds(600))
+        val vm = loadedVm(FakeRepository { throw IOException("offline") })
+        assertEquals(ShareLocationUiState.Active(sessions.saved!!, null), vm.state.value)
+    }
+
+    @Test fun stopSharingClosesTheScreen() = runTest(dispatcher) {
+        sessions.saved = ActiveShare("share-1", FAMILY_ID, now.plusSeconds(600))
+        val vm = loadedVm()
+        vm.state.test {
+            assertTrue(awaitItem() is ShareLocationUiState.Active)
+            vm.stopSharing()
+            assertTrue((awaitItem() as ShareLocationUiState.Active).stopping)
+            assertEquals(ShareLocationUiState.Stopped, awaitItem())
+        }
+        assertEquals(1, sessions.stopCalls)
+    }
+
+    @Test fun stopAndStartNewNeverRunsTwoShares() = runTest(dispatcher) {
+        sessions.saved = ActiveShare("share-1", FAMILY_ID, now.plusSeconds(600))
+        sessions.stopResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.stopAndStartNew()
+        advanceUntilIdle()
+        assertNotNull((vm.state.value as ShareLocationUiState.Active).stopError)
+
+        sessions.stopResult = { ApiResult.Success(Unit) }
+        vm.stopAndStartNew()
+        advanceUntilIdle()
+        assertNull(sessions.activeShare.value)
+        vm.start()
+        advanceUntilIdle()
+        assertEquals(ShareLocationUiState.Started, vm.state.value)
+        assertEquals(1, sessions.startCalls.size)
+    }
+
+    @Test fun shareEndingElsewhereShowsTheEditor() = runTest(dispatcher) {
+        sessions.saved = ActiveShare("share-1", FAMILY_ID, now.plusSeconds(600))
+        val vm = loadedVm()
+        sessions.expire("share-1")
+        advanceUntilIdle()
+        assertTrue(vm.state.value is ShareLocationUiState.Editing)
     }
 
     private companion object {

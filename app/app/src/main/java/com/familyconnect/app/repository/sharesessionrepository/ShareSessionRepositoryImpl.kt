@@ -1,47 +1,58 @@
 package com.familyconnect.app.repository.sharesessionrepository
 
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import com.familyconnect.app.api.share.ShareApi
-import com.familyconnect.app.core.location.FusedLocationSource
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.CreateShareRequest
 import com.familyconnect.app.dto.PublishLocationRequest
-import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
+import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Singleton
 internal class ShareSessionRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val api: ShareApi,
-    private val locationSource: FusedLocationSource,
+    private val fixes: LocationFixSource,
+    private val store: ActiveShareStore,
+    private val clock: Clock,
 ) : ShareSessionRepository {
     private val active = MutableStateFlow<ActiveShare?>(null)
     override val activeShare: StateFlow<ActiveShare?> = active.asStateFlow()
-    private val publishLock = Mutex()
+    private val lock = Mutex()
+    private var restored = false
     private var nextSeq = 0
 
-    override suspend fun currentFix(): LocationFix {
-        val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (!precise && !granted(Manifest.permission.ACCESS_COARSE_LOCATION)) throw SecurityException("Location permission is off.")
-        val location = withTimeout(FIX_TIMEOUT_MS) { locationSource.currentLocation(precise) }
-        return LocationFix(location.latitude, location.longitude, location.accuracy.toDouble(), Instant.ofEpochMilli(location.time))
+    override suspend fun restore() = lock.withLock {
+        if (restored) return@withLock
+        restored = true
+        val saved = try {
+            store.read()
+        } catch (_: IOException) {
+            null
+        }
+        when {
+            saved == null -> Unit
+            !saved.expiresAt.isAfter(clock.instant()) -> forget()
+            // seq restarts at 0 in a new process; the server ignores it until it passes the last seq it stored.
+            else -> active.value = saved
+        }
     }
 
+    override suspend fun currentFix(): LocationFix = fixes.currentFix()
+
     override suspend fun start(command: StartShareCommand): ApiResult<ActiveShare> {
+        restore()
+        if (active.value != null) return ApiResult.Failure(ApiError.Unexpected(null, SHARE_ALREADY_ACTIVE))
         val request = CreateShareRequest(
             familyId = command.familyId,
             expiry = command.expiresAt.toString(),
@@ -50,10 +61,16 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
         )
         return when (val result = api.create(request)) {
             is ApiResult.Success -> {
-                val share = ActiveShare(result.value.id, Instant.parse(result.value.expiresAt))
-                publishLock.withLock {
-                    if (active.value?.id != share.id) nextSeq = 0
+                val dto = result.value
+                val share = ActiveShare(dto.id, dto.familyId, Instant.parse(dto.expiresAt), dto.recipients?.takeIf { it.isNotEmpty() })
+                lock.withLock {
+                    nextSeq = 0
                     active.value = share
+                    try {
+                        store.write(share)
+                    } catch (_: IOException) {
+                        // Still shown in memory; only a process death in this state would lose the Stop bar.
+                    }
                 }
                 ApiResult.Success(share)
             }
@@ -61,8 +78,8 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun publish(fix: LocationFix): ApiResult<Unit> = publishLock.withLock {
-        val share = active.value ?: return ApiResult.Failure(ApiError.Unexpected(410, "NO_ACTIVE_SHARE"))
+    override suspend fun publish(fix: LocationFix): ApiResult<Unit> = lock.withLock {
+        val share = active.value ?: return ApiResult.Failure(ApiError.Unexpected(null, NO_ACTIVE_SHARE))
         val request = PublishLocationRequest(
             sampleId = UUID.randomUUID().toString(),
             lat = fix.lat,
@@ -71,28 +88,53 @@ internal class ShareSessionRepositoryImpl @Inject constructor(
             capturedAt = fix.capturedAt.toString(),
             seq = nextSeq++,
         )
-        api.publish(share.id, request).also { if (it.endsShare()) clear(share.id) }
+        api.publish(share.id, request).also { if (it.endsShare()) forget() }
     }
 
     override suspend fun stop(): ApiResult<Unit> {
+        restore()
         val share = active.value ?: return ApiResult.Success(Unit)
         val result = api.stop(share.id)
         if (result is ApiResult.Success || result.endsShare()) {
-            clear(share.id)
+            lock.withLock { if (active.value?.id == share.id) forget() }
             return ApiResult.Success(Unit)
         }
         return result
     }
 
-    override fun expire(shareId: String) = clear(shareId)
+    override suspend fun stopForSignOut() {
+        restore()
+        val share = active.value
+        if (share != null) {
+            try {
+                withTimeoutOrNull(SIGN_OUT_STOP_TIMEOUT_MS) { api.stop(share.id) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Best effort: the share still ends at its expiry on the server.
+            }
+        }
+        lock.withLock { forget() }
+    }
 
-    private fun clear(shareId: String) = active.update { if (it?.id == shareId) null else it }
+    override suspend fun expire(shareId: String) = lock.withLock {
+        if (active.value?.id == shareId) forget()
+    }
 
-    private fun granted(permission: String) =
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    /** Caller holds [lock] (or is the one-time restore). */
+    private suspend fun forget() {
+        active.value = null
+        try {
+            store.clear()
+        } catch (_: IOException) {
+            // Dropped on the next restore: it is either expired or rejected by the server by then.
+        }
+    }
 
-    private companion object {
-        const val FIX_TIMEOUT_MS = 20_000L
+    companion object {
+        const val SHARE_ALREADY_ACTIVE = "SHARE_ALREADY_ACTIVE"
+        const val NO_ACTIVE_SHARE = "NO_ACTIVE_SHARE"
+        private const val SIGN_OUT_STOP_TIMEOUT_MS = 5_000L
     }
 }
 

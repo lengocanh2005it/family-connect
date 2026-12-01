@@ -40,6 +40,8 @@ internal class SharingStatusViewModel @Inject constructor(
     init {
         // The server ends the share at expiry; drop the local Stop button at the same moment.
         viewModelScope.launch {
+            // Brings the Stop bar back after process death (an expired share is dropped instead).
+            sessions.restore()
             sessions.activeShare.collectLatest { share ->
                 if (share != null) {
                     delay(Duration.between(clock.instant(), share.expiresAt).toMillis().coerceAtLeast(0))
