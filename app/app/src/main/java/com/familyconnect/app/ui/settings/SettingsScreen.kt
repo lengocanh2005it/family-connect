@@ -17,7 +17,12 @@ import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 
 @Composable
-internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onTemplate: (() -> Unit)? = null) {
+internal fun SettingsScreen(
+    vm: SettingsViewModel,
+    onBack: () -> Unit,
+    onContext: () -> Unit = {},
+    onTemplate: (() -> Unit)? = null,
+) {
     val signingOut by vm.signingOut.collectAsStateWithLifecycle()
     AppScreenLayout(vm.title, onBack) {
         if (BuildConfig.DEBUG && onTemplate != null) {
@@ -33,6 +38,7 @@ internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onTemplat
                 }
             }
         }
+        item { AppButton("Context", onClick = onContext, style = AppButtonStyle.Secondary) }
         item {
             AppButton("Sign out", onClick = vm::signOut, style = AppButtonStyle.Destructive, isLoading = signingOut)
         }

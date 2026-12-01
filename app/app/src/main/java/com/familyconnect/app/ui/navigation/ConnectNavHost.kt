@@ -44,6 +44,8 @@ import com.familyconnect.app.ui.moments.feed.FeedScreen
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
+import com.familyconnect.app.ui.settings.context.ContextScreen
+import com.familyconnect.app.ui.settings.context.ContextViewModel
 
 @Composable
 internal fun ConnectNavHost() {
@@ -142,7 +144,16 @@ internal fun ConnectNavHost() {
         }
         composable("settings") {
             val vm: SettingsViewModel = hiltViewModel()
-            SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") })
+            SettingsScreen(
+                vm,
+                onBack = ::back,
+                onContext = { nav.navigate("context") { launchSingleTop = true } },
+                onTemplate = { nav.navigate("state-template") },
+            )
+        }
+        composable("context") {
+            val vm: ContextViewModel = hiltViewModel()
+            ContextScreen(vm, onBack = ::back)
         }
     }
 }

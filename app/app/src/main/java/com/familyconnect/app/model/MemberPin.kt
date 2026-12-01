@@ -19,6 +19,8 @@ internal data class MemberPin(
     val batteryPct: Int? = null,
     val isLowAccuracy: Boolean = false,
     val isSelf: Boolean = false,
+    /** The sender's clock; used only for latency measurement (F28), never for freshness. */
+    val capturedAt: Instant? = null,
 ) {
     val hasPosition: Boolean get() = latitude != null && longitude != null
 
