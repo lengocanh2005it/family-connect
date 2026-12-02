@@ -30,10 +30,12 @@ internal fun FamilyDirectoryScreen(
     onBack: () -> Unit,
     onCreate: () -> Unit,
     onFamily: (String) -> Unit,
+    onJoin: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     DirectoryLayout("Families", vm, state, onBack, "Couldn’t load your Families.") {
         item { AppButton("Create Family", onCreate, Modifier.fillMaxWidth()) }
+        item { AppButton("Join family", onJoin, Modifier.fillMaxWidth()) }
         val families = (state.content as? FamilyDirectoryState.Families)?.families
         if (families != null) {
             if (families.isEmpty()) item { Text("You don’t belong to a Family yet.") }
@@ -50,7 +52,11 @@ internal fun FamilyDirectoryScreen(
 }
 
 @Composable
-internal fun FamilyMembersScreen(vm: FamilyDirectoryViewModel, onBack: () -> Unit) {
+internal fun FamilyMembersScreen(
+    vm: FamilyDirectoryViewModel,
+    onBack: () -> Unit,
+    onInvite: (String) -> Unit,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val current = state.content as? FamilyDirectoryState.Members
     DirectoryLayout(current?.family?.name ?: "Family members", vm, state, onBack, "Couldn’t load Family members.") {
@@ -60,6 +66,9 @@ internal fun FamilyMembersScreen(vm: FamilyDirectoryViewModel, onBack: () -> Uni
                 AppButton("Back to Families", onBack, Modifier.padding(top = 8.dp))
             }
         } else if (current != null) {
+            if (current.family.role == FamilyRole.OWNER) {
+                item { AppButton("Invite to Family", { onInvite(current.family.id) }) }
+            }
             item { AppButton("Refresh", vm::load) }
             if (current.members.isEmpty()) item { Text("No Family members to show.") }
             items(current.members, key = { it.userId }) { member ->
