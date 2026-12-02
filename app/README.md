@@ -79,8 +79,8 @@ keyboard, scrolling, large text and TalkBack. With an emulator or device connect
 
 Existing instrumented tests live in `app/src/androidTest/java/`:
 
-- `HomeTemplateTest`: message sheet dismissal/reopening, the disabled create-group
-  form and returning from the camera screen to the feed.
+- `HomeTemplateTest`: message sheet dismissal/reopening, opening the Family
+  directory, and returning from the camera screen to the feed.
 - `TemplateScreenTest`: the isolated state template, Retry and returning to Settings/map.
 - `FeatureViewModelTest`: form restoration and clearing the captured photo on Back.
 

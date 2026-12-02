@@ -141,6 +141,19 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     return raw ? mapRecord(raw) : null;
   }
 
+  async findByIdForUpdate(
+    id: string,
+    tx: TransactionContext
+  ): Promise<ShareRecord | null> {
+    const client = asTx(tx, this.prisma);
+    await client.$queryRaw`SELECT id FROM location_shares WHERE id = ${id}::uuid FOR UPDATE`;
+    const raw = await client.locationShare.findUnique({
+      where: { id },
+      select: SHARE_SELECT,
+    });
+    return raw ? mapRecord(raw) : null;
+  }
+
   async create(
     data: {
       id: string;
@@ -217,6 +230,48 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
 
     const updated = await (client as PrismaTx).locationShare.findUniqueOrThrow({
       where: { id: shareId },
+      select: SHARE_SELECT,
+    });
+    return mapRecord(updated);
+  }
+
+  async updateRecipients(
+    data: {
+      shareId: string;
+      visibilityMode: "FAMILY" | "RECIPIENTS";
+      recipients?: string[];
+    },
+    tx?: TransactionContext
+  ): Promise<ShareRecord> {
+    const client = asTx(tx, this.prisma);
+
+    await client.locationShare.update({
+      where: { id: data.shareId },
+      data: { visibility_mode: data.visibilityMode },
+    });
+
+    if (data.visibilityMode === "FAMILY") {
+      await client.locationShareRecipient.deleteMany({
+        where: { share_id: data.shareId },
+      });
+    } else if (data.recipients !== undefined) {
+      await client.locationShareRecipient.deleteMany({
+        where: {
+          share_id: data.shareId,
+          recipient_user_id: { notIn: data.recipients },
+        },
+      });
+      await client.locationShareRecipient.createMany({
+        data: data.recipients.map((userId) => ({
+          share_id: data.shareId,
+          recipient_user_id: userId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    const updated = await client.locationShare.findUniqueOrThrow({
+      where: { id: data.shareId },
       select: SHARE_SELECT,
     });
     return mapRecord(updated);
