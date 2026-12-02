@@ -46,7 +46,12 @@ import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
@@ -109,6 +114,9 @@ private const val MEASURE_SOURCE = "measure-line"
 private const val MEASURE_LAYER = "measure-line"
 private const val MEASURE_ROUTE_LAYER = "measure-route"
 private const val MEASURE_LINE_WIDTH = 3f
+private const val PHOTO_PLACE_SOURCE = "photo-place"
+private const val PHOTO_PLACE_LAYER = "photo-place"
+private const val PHOTO_PLACE_ZOOM = 8.0
 private val MEASURE_DASH = arrayOf(1.5f, 1.5f)
 private val MEASURE_SIDE_PADDING = 64.dp
 private val MEASURE_TOP_PADDING = 140.dp
@@ -126,10 +134,14 @@ internal fun OpenStreetMap(
     myName: String = "Me",
     measurePath: List<LatLng> = emptyList(),
     measureDashed: Boolean = true,
+    photoPlace: LatLng? = null,
+    shouldCenterPhotoPlace: Boolean = false,
+    onPhotoPlaceCentered: () -> Unit = {},
 ) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val recenterRequests by vm.recenterRequests.collectAsStateWithLifecycle()
     val latestLocation = rememberUpdatedState(location)
+    val latestOnPhotoPlaceCentered = rememberUpdatedState(onPhotoPlaceCentered)
     val latestOnMemberClick = rememberUpdatedState(onMemberClick)
     val latestOnMapErrorChange = rememberUpdatedState(onMapErrorChange)
     val accuracyColor = MaterialTheme.colorScheme.primary.toArgb()
@@ -192,6 +204,19 @@ internal fun OpenStreetMap(
             val camera = CameraPosition.Builder(currentMap.cameraPosition)
                 .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0).build()
             currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
+        }
+        LaunchedEffect(map, photoPlace, shouldCenterPhotoPlace) {
+            val currentMap = map ?: return@LaunchedEffect
+            val style = currentMap.style ?: return@LaunchedEffect
+            style.getSourceAs<GeoJsonSource>(PHOTO_PLACE_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(
+                listOfNotNull(photoPlace?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) }),
+            ))
+            if (photoPlace != null && shouldCenterPhotoPlace) {
+                currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.Builder(currentMap.cameraPosition).target(photoPlace).zoom(PHOTO_PLACE_ZOOM).build(),
+                ))
+                latestOnPhotoPlaceCentered.value()
+            }
         }
         LaunchedEffect(map, location, members, selectedKey, myName, accuracyColor) {
             val currentMap = map ?: return@LaunchedEffect
@@ -434,6 +459,15 @@ private fun addFamilyLayers(style: Style, context: Context) {
             textOffset(arrayOf(0f, -PIN_HOLE_TO_TIP / TEXT_SIZE)),
         )
         .withFilter(eq(get(PROP_SELECTED), literal(selected)))
+    style.addSource(GeoJsonSource(PHOTO_PLACE_SOURCE))
+    style.addLayer(
+        CircleLayer(PHOTO_PLACE_LAYER, PHOTO_PLACE_SOURCE).withProperties(
+            circleRadius(9f),
+            circleColor(android.graphics.Color.rgb(229, 57, 53)),
+            circleStrokeColor(android.graphics.Color.WHITE),
+            circleStrokeWidth(3f),
+        ),
+    )
     style.addLayer(pinLayer(PIN_LAYER, selected = false, size = 1f))
     style.addLayer(pinLayer(SELECTED_PIN_LAYER, selected = true, size = SELECTED_SCALE))
 }

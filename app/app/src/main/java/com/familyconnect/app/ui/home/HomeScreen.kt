@@ -42,13 +42,16 @@ import com.familyconnect.app.ui.home.familymap.MemberRouteUiState
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationButton
 import org.maplibre.android.geometry.LatLng
+import com.familyconnect.app.model.MomentPlace
 
 @Composable
 internal fun HomeScreen(
     vm: HomeViewModel,
     familyVm: FamilyMapViewModel,
     routeVm: MemberRouteViewModel,
-    place: String?,
+    place: MomentPlace?,
+    shouldCenterPlace: Boolean,
+    onPlaceCentered: () -> Unit,
     onSettings: () -> Unit,
     onManageFamilies: () -> Unit,
     onMessages: () -> Unit,
@@ -64,6 +67,9 @@ internal fun HomeScreen(
     val canShare = isLocationEnabled && location != null
     val familyState by familyVm.state.collectAsStateWithLifecycle()
     val selectedUserId by familyVm.selectedUserId.collectAsStateWithLifecycle()
+    LaunchedEffect(place, shouldCenterPlace) {
+        if (shouldCenterPlace && place?.hasCoordinates == true) familyVm.select(null)
+    }
     val routeState by routeVm.state.collectAsStateWithLifecycle()
     val members = (familyState as? FamilyMapUiState.Content)?.members.orEmpty()
     val selectedMember = members.firstOrNull { it.userId == selectedUserId }
@@ -104,20 +110,14 @@ internal fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             members = members,
             selectedUserId = selectedUserId,
-            // While measuring, a tap on empty map must not dismiss the card; only its close button does.
             onMemberClick = { if (it != null || !isMeasuring) familyVm.select(it) },
             measurePath = measurePath,
             measureDashed = routeState !is MemberRouteUiState.Ready,
             onMapErrorChange = { mapRetry = it },
+            photoPlace = place?.let { p -> p.lat?.let { lat -> p.lon?.let { lon -> LatLng(lat, lon) } } },
+            shouldCenterPhotoPlace = shouldCenterPlace && selectedUserId == null && measurePath.isEmpty(),
+            onPhotoPlaceCentered = onPlaceCentered,
         )
-        if (place != null) {
-            Surface(Modifier.align(Alignment.Center), shape = AppShapes.pill, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                Row(Modifier.padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-                    Icon(Lucide.MapPin, null)
-                    Text(place, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
         Column(
             Modifier
                 .fillMaxSize()
