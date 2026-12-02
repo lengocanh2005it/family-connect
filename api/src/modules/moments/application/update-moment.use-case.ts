@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
-import { ForbiddenError, NotFoundError } from "../../../shared/domain-error.js";
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import {
   MOMENT_CAPTION_MAX_LENGTH,
   MOMENT_PLACE_NAME_MAX_LENGTH,
@@ -49,6 +53,12 @@ export class UpdateMomentUseCase {
         MOMENT_CAPTION_MAX_LENGTH,
         "caption"
       );
+    }
+
+    const resultingCaption =
+      updateData.caption !== undefined ? updateData.caption : existing.caption;
+    if (resultingCaption === null && existing.media.length === 0) {
+      throw new ValidationError("Moment must include a caption or media");
     }
     if (command.placeName !== undefined) {
       updateData.placeName = normalizeOptionalText(

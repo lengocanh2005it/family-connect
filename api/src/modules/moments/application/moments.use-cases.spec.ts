@@ -245,6 +245,56 @@ describe("Moments use cases (W2-T4)", () => {
       ).rejects.toThrow(NotFoundError);
     });
 
+    it("rejects clearing caption on a text-only moment but allows it when media is attached", async () => {
+      const { createMoment, updateMoment } = setup();
+      const { moment: textOnly } = await createMoment.execute({
+        callerId: AUTHOR,
+        familyId: FAMILY_A,
+        requestId: REQ_1,
+        caption: "Text only",
+      });
+
+      await expect(
+        updateMoment.execute({
+          callerId: AUTHOR,
+          momentId: textOnly.id,
+          caption: null,
+        })
+      ).rejects.toThrow(ValidationError);
+
+      await expect(
+        updateMoment.execute({
+          callerId: AUTHOR,
+          momentId: textOnly.id,
+          caption: "   ",
+        })
+      ).rejects.toThrow(ValidationError);
+
+      const updatedPlace = await updateMoment.execute({
+        callerId: AUTHOR,
+        momentId: textOnly.id,
+        placeName: "Da Lat",
+      });
+      expect(updatedPlace.caption).toBe("Text only");
+      expect(updatedPlace.placeName).toBe("Da Lat");
+
+      const { moment: withMedia } = await createMoment.execute({
+        callerId: AUTHOR,
+        familyId: FAMILY_A,
+        requestId: REQ_2,
+        caption: "Photo caption",
+        mediaIds: [MEDIA_1],
+      });
+
+      const clearedCaption = await updateMoment.execute({
+        callerId: AUTHOR,
+        momentId: withMedia.id,
+        caption: "   ",
+      });
+      expect(clearedCaption.caption).toBeNull();
+      expect(clearedCaption.media).toHaveLength(1);
+    });
+
     it("returns 403 ForbiddenError when another family member tries to edit or delete", async () => {
       const { createMoment, updateMoment, deleteMoment } = setup();
       const { moment } = await createMoment.execute({
