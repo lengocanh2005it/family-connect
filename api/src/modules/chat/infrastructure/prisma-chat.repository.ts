@@ -3,6 +3,7 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import {
   ChatRepository,
   ConversationRecord,
+  MessagePosition,
   MessageRecord,
   NewTextMessage,
 } from "../application/chat.repository.js";
@@ -108,5 +109,28 @@ export class PrismaChatRepository extends ChatRepository {
         select: messageFields,
       })
     );
+  }
+
+  async listMessages(
+    conversationId: string,
+    before: MessagePosition | null,
+    limit: number
+  ): Promise<MessageRecord[]> {
+    const rows = await this.prisma.message.findMany({
+      where: {
+        conversation_id: conversationId,
+        deleted_at: null,
+        ...(before && {
+          OR: [
+            { created_at: { lt: before.createdAt } },
+            { created_at: before.createdAt, id: { lt: before.id } },
+          ],
+        }),
+      },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      take: limit,
+      select: messageFields,
+    });
+    return rows.map(toMessage);
   }
 }

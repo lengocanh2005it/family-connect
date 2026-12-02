@@ -209,6 +209,9 @@ describe("Family group chat (F16)", () => {
         body: "let me in",
       })
     );
+    await expectOutsider404(
+      await call(mallory.token, `/conversations/${group.id}/messages`)
+    );
     expect(
       await prisma.message.count({ where: { conversation_id: group.id } })
     ).toBe(1);
@@ -231,6 +234,92 @@ describe("Family group chat (F16)", () => {
         body: "still here?",
       })
     );
+    await expectOutsider404(
+      await call(bob.token, `/conversations/${group.id}/messages`)
+    );
+  });
+
+  it("pages history newest first and follows nextCursor to the end", async () => {
+    const { alice, bob, group } = await chatRoom();
+    for (let i = 1; i <= 5; i += 1) {
+      await send(i % 2 ? alice.token : bob.token, group.id, {
+        clientMessageId: crypto.randomUUID(),
+        body: `m${i}`,
+      });
+    }
+
+    const bodies: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const query: string = cursor ? `&cursor=${cursor}` : "";
+      const response = await call(
+        bob.token,
+        `/conversations/${group.id}/messages?limit=2${query}`
+      );
+      expect(response.status).toBe(200);
+      const page = (await response.json()) as {
+        items: { body: string }[];
+        nextCursor: string | null;
+      };
+      bodies.push(...page.items.map((m) => m.body));
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor);
+
+    expect(bodies).toEqual(["m5", "m4", "m3", "m2", "m1"]);
+    expect(pages).toBe(3);
+  });
+
+  it("treats a cursor from another conversation as a position only", async () => {
+    const mine = await chatRoom();
+    const theirs = await chatRoom();
+    const say = (token: string, conversationId: string, body: string) =>
+      send(token, conversationId, {
+        clientMessageId: crypto.randomUUID(),
+        body,
+      });
+    await say(mine.alice.token, mine.group.id, "mine-old");
+    for (const body of ["theirs-1", "theirs-2"]) {
+      await say(theirs.alice.token, theirs.group.id, body);
+    }
+    await say(mine.alice.token, mine.group.id, "mine-new");
+    // A structurally valid cursor pointing at a message of another family's
+    // conversation (between mine-old and mine-new in time).
+    const foreign = await call(
+      theirs.alice.token,
+      `/conversations/${theirs.group.id}/messages?limit=1`
+    );
+    const { nextCursor } = (await foreign.json()) as { nextCursor: string };
+
+    const response = await call(
+      mine.alice.token,
+      `/conversations/${mine.group.id}/messages?cursor=${nextCursor}`
+    );
+
+    expect(response.status).toBe(200);
+    const page = (await response.json()) as {
+      items: { conversationId: string; body: string }[];
+    };
+    expect(page.items.map((m) => m.body)).toEqual(["mine-old"]);
+    expect(page.items.every((m) => m.conversationId === mine.group.id)).toBe(
+      true
+    );
+  });
+
+  it("rejects a malformed cursor with 400 VALIDATION_FAILED", async () => {
+    const { alice, group } = await chatRoom();
+
+    const response = await call(
+      alice.token,
+      `/conversations/${group.id}/messages?cursor=not-a-cursor`
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "Invalid cursor",
+    });
   });
 
   it("answers an unknown conversation exactly like a hidden one", async () => {
@@ -242,22 +331,9 @@ describe("Family group chat (F16)", () => {
         body: "anyone?",
       })
     );
-  });
-
-  it("answers the placeholder history route with 501 NOT_IMPLEMENTED", async () => {
-    // Paged history lands in W1-B5 part 2; until then the route says so.
-    const { alice, group } = await chatRoom();
-
-    const response = await call(
-      alice.token,
-      `/conversations/${group.id}/messages`
+    await expectOutsider404(
+      await call(alice.token, `/conversations/${crypto.randomUUID()}/messages`)
     );
-
-    expect(response.status).toBe(501);
-    expect(await response.json()).toEqual({
-      code: "NOT_IMPLEMENTED",
-      message: "Not implemented",
-    });
   });
 
   it("requires a token on every chat route", async () => {

@@ -1,11 +1,21 @@
 import { Injectable } from "@nestjs/common";
-import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import {
+  decodeMessageCursor,
+  encodeMessageCursor,
+} from "../domain/message-cursor.js";
 import {
   ChatRepository,
   ConversationRecord,
   MessageRecord,
 } from "./chat.repository.js";
+
+export const DEFAULT_PAGE_SIZE = 30;
 
 export class ClientMessageIdReusedError extends ConflictError {
   readonly code = "CLIENT_MESSAGE_ID_REUSED";
@@ -94,5 +104,46 @@ export class SendMessageUseCase {
       throw new ClientMessageIdReusedError();
     }
     return stored;
+  }
+}
+
+export type MessagePage = { items: MessageRecord[]; nextCursor: string | null };
+
+@Injectable()
+export class ListMessagesUseCase {
+  constructor(
+    private readonly chat: ChatRepository,
+    private readonly access: ConversationAccessPolicy
+  ) {}
+
+  async execute(
+    callerId: string,
+    conversationId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<MessagePage> {
+    // Scope the query to the stored id, not the path id (see SendMessage).
+    const conversation = await this.access.requireMember(
+      callerId,
+      conversationId
+    );
+    const before =
+      query.cursor === undefined ? null : decodeMessageCursor(query.cursor);
+    if (query.cursor !== undefined && before === null) {
+      throw new ValidationError("Invalid cursor");
+    }
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    // One extra row tells whether an older page exists.
+    const rows = await this.chat.listMessages(
+      conversation.id,
+      before,
+      limit + 1
+    );
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        rows.length > limit && last ? encodeMessageCursor(last) : null,
+    };
   }
 }
