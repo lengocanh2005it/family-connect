@@ -37,7 +37,7 @@ import {
 } from "../application/direct-conversation.use-cases.js";
 import { SyncMessagesUseCase } from "../application/sync-messages.use-case.js";
 import { SyncQueryDto, toSyncPageDto } from "../../../shared/sync.dto.js";
-import { ApiErrorResponses } from "./api-error-responses.js";
+import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
 import {
   ConversationResponseDto,
   DirectConversationResponseDto,

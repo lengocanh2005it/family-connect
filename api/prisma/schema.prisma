@@ -26,13 +26,18 @@ model Profile {
   auth_sessions             AuthSession[]
   family_members            FamilyMember[]
   family_create_requests    FamilyCreateRequest[]
-  family_invites            FamilyInvite[]
+  family_invites            FamilyInvite[]           @relation("FamilyInvitesIssued")
+  claimed_family_invites    FamilyInvite[]           @relation("FamilyInvitesClaimed")
   location_shares           LocationShare[]
   location_share_recipients LocationShareRecipient[]
   conversation_members      ConversationMember[]
   messages                  Message[]
   notifications_received    Notification[]           @relation("NotificationRecipient")
   notifications_caused      Notification[]           @relation("NotificationActor")
+  media_objects             MediaObject[]
+  moments                   Moment[]
+  moment_comments           MomentComment[]
+
   @@map("profiles")
 }
 
@@ -44,31 +49,36 @@ model AuthSession {
   created_at     DateTime       @default(now()) @db.Timestamptz(6)
   profile        Profile        @relation(fields: [profile_id], references: [id], onDelete: Cascade)
   refresh_tokens RefreshToken[]
+
   @@index([profile_id])
   @@map("auth_sessions")
 }
 
 model RefreshToken {
-  id          String      @id @default(uuid()) @db.Uuid
-  session_id  String      @db.Uuid
-  token_hash  String      @unique
-  rotated_at  DateTime?   @db.Timestamptz(6)
-  created_at  DateTime    @default(now()) @db.Timestamptz(6)
-  session     AuthSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+  id         String      @id @default(uuid()) @db.Uuid
+  session_id String      @db.Uuid
+  token_hash String      @unique
+  rotated_at DateTime?   @db.Timestamptz(6)
+  created_at DateTime    @default(now()) @db.Timestamptz(6)
+  session    AuthSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+
   @@index([session_id])
   @@map("refresh_tokens")
 }
 
 model Family {
-  id              String          @id @default(uuid()) @db.Uuid
+  id              String                @id @default(uuid()) @db.Uuid
   name            String
-  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  created_at      DateTime              @default(now()) @db.Timestamptz(6)
   family_members  FamilyMember[]
   create_requests FamilyCreateRequest[]
   family_invites  FamilyInvite[]
   location_shares LocationShare[]
   conversations   Conversation[]
   notifications   Notification[]
+  media_objects   MediaObject[]
+  moments         Moment[]
+
   @@map("families")
 }
 
@@ -101,6 +111,7 @@ model FamilyMember {
   updated_at        DateTime           @default(now()) @db.Timestamptz(3)
   family            Family             @relation(fields: [family_id], references: [id], onDelete: Cascade)
   profile           Profile            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
   @@id([family_id, user_id])
   @@index([family_id, updated_at, user_id])
   @@map("family_members")
@@ -113,10 +124,13 @@ model FamilyInvite {
   expires_at DateTime  @db.Timestamptz(6)
   used_at    DateTime? @db.Timestamptz(6)
   revoked_at DateTime? @db.Timestamptz(6)
-  created_by String    @db.Uuid
+  created_by String?   @db.Uuid
+  claimed_by String?   @db.Uuid
   created_at DateTime  @default(now()) @db.Timestamptz(6)
   family     Family    @relation(fields: [family_id], references: [id], onDelete: Cascade)
-  creator    Profile   @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  creator    Profile?  @relation("FamilyInvitesIssued", fields: [created_by], references: [id], onDelete: SetNull)
+  claimant   Profile?  @relation("FamilyInvitesClaimed", fields: [claimed_by], references: [id], onDelete: SetNull)
+
   @@index([family_id])
   @@map("family_invites")
 }
@@ -154,6 +168,7 @@ model LocationShare {
   owner           Profile                  @relation(fields: [owner_user_id], references: [id], onDelete: Cascade)
   recipients      LocationShareRecipient[]
   samples         LocationSample[]
+
   @@unique([owner_user_id, command_id])
   @@index([family_id])
   @@map("location_shares")
@@ -164,6 +179,7 @@ model LocationShareRecipient {
   recipient_user_id String        @db.Uuid
   share             LocationShare @relation(fields: [share_id], references: [id], onDelete: Cascade)
   recipient         Profile       @relation(fields: [recipient_user_id], references: [id], onDelete: Cascade)
+
   @@id([share_id, recipient_user_id])
   @@map("location_share_recipients")
 }
@@ -183,6 +199,7 @@ model LocationSample {
   /// Optional battery level 0–100 (F25)
   battery_pct      Int?
   share            LocationShare @relation(fields: [share_id], references: [id], onDelete: Cascade)
+
   @@unique([share_id, client_sample_id])
   @@index([share_id, seq])
   @@map("location_samples")
@@ -311,6 +328,7 @@ model Notification {
   recipient    Profile                @relation("NotificationRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
   actor        Profile?               @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
   family       Family                 @relation(fields: [family_id], references: [id], onDelete: Cascade)
+
   @@unique([recipient_id, dedup_key])
   @@index([recipient_id, latest_at(sort: Desc), id(sort: Desc)])
   @@index([recipient_id, updated_at, id])
@@ -318,4 +336,81 @@ model Notification {
   @@index([entity_id])
   @@index([parent_id])
   @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// Media & Moments module (W2-T2, W2-T4, W2-T5)
+// ---------------------------------------------------------------------------
+
+model MediaObject {
+  id           String        @id @default(uuid()) @db.Uuid
+  family_id    String        @db.Uuid
+  uploader_id  String        @db.Uuid
+  storage_path String
+  mime_type    String
+  size_bytes   Int
+  created_at   DateTime      @default(now()) @db.Timestamptz(6)
+  family       Family        @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  uploader     Profile       @relation(fields: [uploader_id], references: [id], onDelete: Cascade)
+  moment_media MomentMedia[]
+
+  @@index([family_id])
+  @@index([uploader_id])
+  @@index([created_at])
+  @@map("media_objects")
+}
+
+model Moment {
+  id          String          @id @default(uuid()) @db.Uuid
+  family_id   String          @db.Uuid
+  author_id   String          @db.Uuid
+  /// Idempotency key from POST /families/:id/moments requestId (W2-T4, Section 7.4)
+  request_id  String          @db.Uuid
+  caption     String?
+  place_label String?
+  lat         Float?
+  lon         Float?
+  moment_at   DateTime        @default(now()) @db.Timestamptz(6)
+  created_at  DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime        @updatedAt @db.Timestamptz(6)
+  deleted_at  DateTime?       @db.Timestamptz(6)
+  family      Family          @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  author      Profile         @relation(fields: [author_id], references: [id], onDelete: Cascade)
+  media       MomentMedia[]
+  comments    MomentComment[]
+
+  @@unique([author_id, request_id])
+  @@index([family_id, deleted_at, created_at])
+  @@index([author_id])
+  @@map("moments")
+}
+
+model MomentMedia {
+  id         String      @id @default(uuid()) @db.Uuid
+  moment_id  String      @db.Uuid
+  media_id   String      @db.Uuid
+  sort_order Int         @default(0)
+  moment     Moment      @relation(fields: [moment_id], references: [id], onDelete: Cascade)
+  media      MediaObject @relation(fields: [media_id], references: [id], onDelete: Cascade)
+
+  @@unique([moment_id, media_id])
+  @@index([moment_id, sort_order])
+  @@index([media_id])
+  @@map("moment_media")
+}
+
+model MomentComment {
+  id         String    @id @default(uuid()) @db.Uuid
+  moment_id  String    @db.Uuid
+  author_id  String    @db.Uuid
+  body       String
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at DateTime  @updatedAt @db.Timestamptz(6)
+  deleted_at DateTime? @db.Timestamptz(6)
+  moment     Moment    @relation(fields: [moment_id], references: [id], onDelete: Cascade)
+  author     Profile   @relation(fields: [author_id], references: [id], onDelete: Cascade)
+
+  @@index([moment_id, deleted_at, created_at])
+  @@index([author_id])
+  @@map("moment_comments")
 }

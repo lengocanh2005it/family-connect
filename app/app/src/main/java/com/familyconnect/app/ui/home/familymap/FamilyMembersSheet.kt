@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.familyconnect.app.model.Freshness
+import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import kotlinx.coroutines.launch
@@ -40,6 +41,7 @@ internal fun FamilyMembersSheet(
     selectedUserId: String?,
     onSelect: (String) -> Unit,
     onRetry: () -> Unit,
+    onManage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,6 +77,7 @@ internal fun FamilyMembersSheet(
                 .padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.regular),
         ) {
             SheetHeader(state)
+            AppButton("Manage Families", onManage, Modifier.fillMaxWidth().padding(bottom = AppSpacing.regular))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AppShapes.card,

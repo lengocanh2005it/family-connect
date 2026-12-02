@@ -107,16 +107,32 @@ describe("PostgreSQL transaction runner", () => {
       )
     ).toBe(true);
 
-    const cascades = await prisma.$queryRaw<{ delete_rule: string }[]>`
-      SELECT rc.delete_rule FROM information_schema.referential_constraints rc
+    const deleteRules = await prisma.$queryRaw<
+      { constraint_name: string; delete_rule: string }[]
+    >`
+      SELECT rc.constraint_name, rc.delete_rule
+      FROM information_schema.referential_constraints rc
       JOIN information_schema.table_constraints tc
         ON tc.constraint_name = rc.constraint_name AND tc.table_schema = rc.constraint_schema
       WHERE tc.table_schema = 'public'
         AND tc.table_name IN
           ('auth_sessions', 'refresh_tokens', 'family_members', 'family_invites')
         AND tc.constraint_type = 'FOREIGN KEY'`;
-    expect(cascades.length).toBeGreaterThanOrEqual(6);
-    expect(cascades.every((row) => row.delete_rule === "CASCADE")).toBe(true);
+    expect(deleteRules.length).toBeGreaterThanOrEqual(7);
+    const inviteProfileLinks = deleteRules
+      .filter((row) => row.delete_rule === "SET NULL")
+      .map((row) => row.constraint_name)
+      .sort();
+    expect(inviteProfileLinks).toEqual([
+      "family_invites_claimed_by_fkey",
+      "family_invites_created_by_fkey",
+    ]);
+    expect(
+      deleteRules.every(
+        ({ delete_rule }) =>
+          delete_rule === "CASCADE" || delete_rule === "SET NULL"
+      )
+    ).toBe(true);
 
     const indexes = await prisma.$queryRaw<
       { tablename: string; indexdef: string }[]

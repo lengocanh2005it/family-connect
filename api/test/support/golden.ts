@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Golden responses shared with the Android app (#158, SEC-14). The app's unit
+ * Golden responses shared with the Android app (#158, SEC-16). The app's unit
  * test decodes every file here with its production DTOs, so a renamed or
  * retyped field fails CI on both sides.
  */

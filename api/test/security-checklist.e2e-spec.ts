@@ -97,7 +97,7 @@ describe("Security checklist (Section 12.2)", () => {
     });
   });
 
-  describe("SEC-09: a revoked member cannot read new locations", () => {
+  describe("SEC-10: a revoked member cannot read new locations", () => {
     it("hides the family's locations once the membership is revoked, share id or not", async () => {
       const { familyId, member, ownerToken, memberToken } =
         await arrangeFamily();

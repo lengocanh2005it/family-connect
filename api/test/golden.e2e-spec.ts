@@ -15,7 +15,7 @@ import {
 import { startSyncTestApp, syncClient } from "./support/sync.js";
 
 /**
- * Golden responses for every endpoint the Android app calls (#158, SEC-14).
+ * Golden responses for every endpoint the Android app calls (#158, SEC-16).
  * Each test seeds the same data, calls the real API and compares the
  * normalized body with `contracts/golden/<name>.json`. The app decodes the
  * same files with its production DTOs. Rewrite them with
