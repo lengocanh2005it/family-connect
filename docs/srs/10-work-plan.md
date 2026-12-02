@@ -199,7 +199,7 @@ Review W1-N4 commits in this order: Auth Session migration and persistence, use 
 |---|---|---|---|---|
 | W2-N1 | P0 | 1.0 | W1-N8 | `POST /invites/claim`: one transaction, safe against replay and two concurrent claims, idempotent for the same user, expired or used token returns 410 or 409, the raw token is never logged (T01). Read line by line by a second person. |
 | W2-N2 | P0 | 0.5 | N1 | e2e: expired, used, replayed and racing tokens never create a second membership. Outsider gets 404 on the member list. |
-| W2-N3 | P0 | 1.5 | W1-N6, W1-N8, W1-H3 | Android: Family screen (members, roles), create family, QR generation with ZXing, QR scan with `play-services-code-scanner` and claim, manual code entry as a fallback. The link flow comes in `W3-N7`. |
+| W2-N3 | P0 | 1.5 | W1-N6, W1-N8, W1-H3, N1 | Android: first deliver the Family list, creation and member roles (#18). Then add Owner invites, token QR generation with ZXing, scan with `play-services-code-scanner`, manual entry and explicit join confirmation (#19). Create and claim open the Family returned by the API. Family selection is scoped to these screens. Map and sharing integration belong to W2-H1–H3. Family name preview and invite links come in W3-N5 and W3-N7. |
 | W2-N4 | P0 | 1.0 | W1-N6 | F02 leave and ownership: `POST /families/:id/leave`. The OWNER must first `POST /families/:id/transfer-ownership` or dissolve the family. All transactional. |
 | W2-N5 | P0 | 1.0 | W1-T8, W1-B5 | Remove member (OWNER) and revocation (T10): the membership becomes inactive, the user's active shares are stopped, the user is removed as a recipient and leaves the conversations (`left_at`). Agree the ports with Tuấn Anh and Văn Bảo on Monday. Applies to leave and remove. Read line by line by a second person. |
 | W2-N6 | P1 | 1.5 | W1-N9, W0-B1 | **Deploy pipeline** (Section 11): production compose file (`api`, `postgres`, `caddy`), Caddy with automatic HTTPS and WebSocket upgrade, `/docs` behind basic auth, secrets only in a server-side env file (JWT secret, DB password), volumes for Postgres and media, images built in CI and pushed to GHCR, nightly `pg_dump` and media copy, `restart: unless-stopped`, an uptime check on `/health`, a smoke check of register and login. **Target: Wed 02/12**, so devices on different networks can use staging in week 3. |
@@ -262,7 +262,7 @@ Review W1-N4 commits in this order: Auth Session migration and persistence, use 
 | W3-N4 | P1 | 0.5 | W2-T2 | Orphan media cleanup (F12): media never attached to a moment after a set time is deleted. Job and test. |
 | W3-N5 | P1 | 0.5 | W1-N8 | Invite preview backend: `POST /invites/preview` takes the token in the body and returns the family name, inviter name and expiry only when the invite is valid. Rate limited like claim. Never logs the token. |
 | W3-N6 | P1 | 0.5 | W2-N6 | **Invite link landing page.** The link is `https://<domain>/join#<code>`. The code sits in the URL fragment, so the server, its access logs and chat link-preview bots never see it. The API serves a small static page at `/join` (unversioned, public). Its script reads the fragment, shows the code, and offers a button that opens `familyconnect://join?code=...`. The API also serves `/.well-known/assetlinks.json` with the debug SHA-256 fingerprint (the release fingerprint is added in `W4-N4`) so Android verifies the app link. These two routes are the only public routes besides `/health`. |
-| W3-N7 | P1 | 1.0 | N5, N6, W2-N3 | **Android invite link handling.** Intent filters for the verified `https` link (`autoVerify`) and the `familyconnect://join` scheme. Read the code from the fragment or the query. Keep a pending code across login and register. Show a confirmation screen with the family name (from `W3-N5`) and never join without a tap. Clear the pending code on logout. A "Share invite" button on the QR screen sends the link and the code as text. ViewModel unit test for the pending-code flow. |
+| W3-N7 | P1 | 1.0 | N5, N6, W2-N3 | **Android invite links and confirmation.** Intent filters for the verified `https` link (`autoVerify`) and the `familyconnect://join` scheme. Read the code from the fragment or the query. Keep a pending link code across login and register and clear it on logout. Use W3-N5 to show the Family name before confirmation for QR, manual entry and links. Join only after an explicit tap. A "Share invite" button on the QR screen sends the link and the code as text. ViewModel unit test for the pending-code flow. |
 | W3-N8 | P1 | 1.0 | W2-T5, W3-H6 | Android: comments sheet (add, edit, delete own) and reaction bar with counts. Optimistic update with rollback. |
 | W3-N9 | P1 | 0.5 | W2-H4, W2-T4 | Android: edit and delete your own post (reuses the Create Moment screen, confirm before delete). |
 | W3-N10 | P1 | 0.5 | W3-B7 | Android: "update required" screen on `426 APP_UPDATE_REQUIRED`. The app sends `X-Client-Platform: android` and `X-Client-Version: <versionName>`. Cached data stays readable. |
@@ -458,7 +458,7 @@ Huy has no room for more backend work. If Huy finishes early, the first candidat
 |---|---|---|---|---|
 | 1 | F25, F26, F27 and the other stretch items | 0 (not scheduled) | Everything | Recorded as future work. |
 | 2 | F15, F20, F23, F24, `audit_events`, avatar upload, refresh-token reuse detection | 0 (not scheduled) | Everything | Recorded as future work in the Definition of Done. |
-| 3 | Invite link (`W3-N5`, `W3-N6`, `W3-N7`) | 2.0 | QR and typed code still join a family | Remove the link lines from the F03 spec. |
+| 3 | Invite link and Family name preview (`W3-N5`, `W3-N6`, `W3-N7`) | 2.0 | QR and typed code still join a Family after explicit confirmation | Update F03 to retain the Week 2 confirmation criteria. |
 | 4 | F28 Context screen and F29 adaptive policy (`W3-T7`, `W3-T9`, `W3-H7`, `W5-T2`) | 1.75 | Fixed 30-second updates, no panel | Remove their lines from the Definition of Done. |
 | 5 | F18 photo in chat (part of `W2-B4`, `W3-B4`) | about 1.0 | Location snapshot in chat (demo step 7) | Keep the location snapshot. |
 | 6 | Cursor sync API (`W3-B6`) | 1.0 | Offline and reconcile by full refetch | `W3-H4` uses a full refetch. |
@@ -476,7 +476,7 @@ Huy has no room for more backend work. If Huy finishes early, the first candidat
 
 | Test | Covered by |
 |---|---|
-| T01 | `W2-N1`, `W2-N2` |
+| T01 | `W2-N1`, `W2-N2`, `W2-N3` |
 | T02, T03, T12 | `W1-T10`, `W2-B5` |
 | T04 | `W3-H4` |
 | T05, T06 | `W3-H1`, `W3-H3` |
