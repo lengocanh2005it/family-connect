@@ -27,6 +27,10 @@ import { ShareResponseDto } from "./dto/share-response.dto.js";
 import { UpdateShareDto } from "./dto/update-share.dto.js";
 import { StartShareUseCase } from "../application/start-share.use-case.js";
 import { StopShareUseCase } from "../application/stop-share.use-case.js";
+import {
+  UpdateShareUseCase,
+  type VisibilityMode,
+} from "../application/update-share.use-case.js";
 import { PublishLocationUseCase } from "../application/publish-location.use-case.js";
 import type { ShareRecord } from "../application/location-share.repository.js";
 
@@ -54,6 +58,7 @@ export class LocationSharesController {
   constructor(
     private readonly startShare: StartShareUseCase,
     private readonly stopShare: StopShareUseCase,
+    private readonly updateShareUseCase: UpdateShareUseCase,
     private readonly publishLocation: PublishLocationUseCase
   ) {}
 
@@ -111,7 +116,7 @@ export class LocationSharesController {
   })
   @ApiResponse({
     status: 400,
-    description: "VALIDATION_ERROR.",
+    description: "VALIDATION_FAILED – invalid share ID or update payload.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
@@ -121,19 +126,27 @@ export class LocationSharesController {
   })
   @ApiResponse({
     status: 404,
-    description: "SHARE_NOT_FOUND.",
+    description:
+      "NOT_FOUND – share, caller membership, or recipient not found.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
     status: 410,
-    description: "SHARE_EXPIRED.",
+    description: "GONE – share has been revoked or has expired.",
     type: ErrorResponseDto,
   })
-  updateShare(
-    @Param("id") _id: string,
-    @Body() _dto: UpdateShareDto
-  ): ShareResponseDto {
-    throw new Error("Not implemented");
+  async updateShare(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: UpdateShareDto
+  ): Promise<ShareResponseDto> {
+    const record = await this.updateShareUseCase.execute({
+      callerId: req.userId,
+      shareId: id,
+      visibilityMode: dto.visibilityMode as VisibilityMode | undefined,
+      recipients: dto.recipients,
+    });
+    return toDto(record);
   }
 
   /* PUT /v1/shares/:id/location */

@@ -67,6 +67,18 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun emailWrittenByRegisterIntoTheEntryStateIsPrefilled() = runTest {
+        val state = SavedStateHandle()
+        val vm = LoginViewModel(state, FakeAuthRepository())
+        vm.email.test {
+            assertEquals("", awaitItem())
+            state["email"] = "new.user@example.com"
+            assertEquals("new.user@example.com", awaitItem())
+        }
+        assertEquals("", vm.password)
+    }
+
+    @Test
     fun clearingPasswordDoesNotChangeEmailOrOtherInstances() {
         val first = LoginViewModel(SavedStateHandle(), FakeAuthRepository())
         val second = LoginViewModel(SavedStateHandle(), FakeAuthRepository())
