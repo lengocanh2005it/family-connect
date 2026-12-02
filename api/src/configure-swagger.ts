@@ -1,4 +1,4 @@
-import type { INestApplication } from "@nestjs/common";
+import type { INestApplication, Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter } from "@nestjs/platform-fastify";
 import {
@@ -7,14 +7,14 @@ import {
   type OpenAPIObject,
 } from "@nestjs/swagger";
 import { configureApp } from "./configure-app.js";
-import { ChatModule } from "./modules/chat/chat.module.js";
 
 /**
  * Modules whose contract is agreed but whose handlers are not mounted yet,
  * because their access checks do not exist. Remove a module from this list in
- * the PR that imports it into `AppModule` (ChatModule: W1-B5).
+ * the PR that imports it into `AppModule`. Empty since ChatModule was mounted
+ * (W1-B5).
  */
-const CONTRACT_ONLY_MODULES = [ChatModule];
+const CONTRACT_ONLY_MODULES: Type<unknown>[] = [];
 
 function documentConfig() {
   return new DocumentBuilder()
