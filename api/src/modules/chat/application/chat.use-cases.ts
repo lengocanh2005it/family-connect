@@ -1,0 +1,149 @@
+import { Injectable } from "@nestjs/common";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/domain-error.js";
+import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import {
+  decodeMessageCursor,
+  encodeMessageCursor,
+} from "../domain/message-cursor.js";
+import {
+  ChatRepository,
+  ConversationRecord,
+  MessageRecord,
+} from "./chat.repository.js";
+
+export const DEFAULT_PAGE_SIZE = 30;
+
+export class ClientMessageIdReusedError extends ConflictError {
+  readonly code = "CLIENT_MESSAGE_ID_REUSED";
+
+  constructor() {
+    super("clientMessageId was already used for a different message");
+  }
+}
+
+/**
+ * The one place that decides who may use a conversation. A missing
+ * conversation and one the caller may not see both throw the same
+ * NotFoundError, so outsiders learn nothing.
+ */
+@Injectable()
+export class ConversationAccessPolicy {
+  constructor(
+    private readonly chat: ChatRepository,
+    private readonly families: FamilyAccessPolicy
+  ) {}
+
+  async requireMember(
+    callerId: string,
+    conversationId: string
+  ): Promise<ConversationRecord> {
+    const conversation = await this.chat.findConversation(conversationId);
+    // DIRECT access arrives with F17 (W2-B3); until then it stays hidden.
+    if (conversation?.type !== "GROUP") throw new NotFoundError("Not found");
+    // The group follows active family membership, so revocation applies at once.
+    await this.families.getFamilyForActiveMember(
+      callerId,
+      conversation.familyId
+    );
+    return conversation;
+  }
+}
+
+@Injectable()
+export class GetGroupConversationUseCase {
+  constructor(
+    private readonly chat: ChatRepository,
+    private readonly families: FamilyAccessPolicy
+  ) {}
+
+  async execute(
+    callerId: string,
+    familyId: string
+  ): Promise<ConversationRecord> {
+    await this.families.getFamilyForActiveMember(callerId, familyId);
+    return this.chat.findOrCreateGroup(familyId);
+  }
+}
+
+export type SendMessageCommand = {
+  callerId: string;
+  conversationId: string;
+  clientMessageId: string;
+  body: string;
+};
+
+@Injectable()
+export class SendMessageUseCase {
+  constructor(
+    private readonly chat: ChatRepository,
+    private readonly access: ConversationAccessPolicy
+  ) {}
+
+  async execute(command: SendMessageCommand): Promise<MessageRecord> {
+    // Use the stored id from here on: the path id may differ in case
+    // (ParseUUIDPipe accepts upper case), and PostgreSQL returns lower case.
+    const conversation = await this.access.requireMember(
+      command.callerId,
+      command.conversationId
+    );
+    const stored = await this.chat.insertMessageOnce({
+      conversationId: conversation.id,
+      senderId: command.callerId,
+      clientMessageId: command.clientMessageId,
+      body: command.body,
+    });
+    // A retry matches the original; anything else is a client bug.
+    if (
+      stored.conversationId !== conversation.id ||
+      stored.body !== command.body
+    ) {
+      throw new ClientMessageIdReusedError();
+    }
+    return stored;
+  }
+}
+
+export type MessagePage = { items: MessageRecord[]; nextCursor: string | null };
+
+@Injectable()
+export class ListMessagesUseCase {
+  constructor(
+    private readonly chat: ChatRepository,
+    private readonly access: ConversationAccessPolicy
+  ) {}
+
+  async execute(
+    callerId: string,
+    conversationId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<MessagePage> {
+    // Scope the query to the stored id, not the path id (see SendMessage).
+    const conversation = await this.access.requireMember(
+      callerId,
+      conversationId
+    );
+    const before =
+      query.cursor === undefined ? null : decodeMessageCursor(query.cursor);
+    if (query.cursor !== undefined && before === null) {
+      throw new ValidationError("Invalid cursor");
+    }
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    // One extra row tells whether an older page exists.
+    const rows = await this.chat.listMessages(
+      conversation.id,
+      before,
+      limit + 1
+    );
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        rows.length > limit && last ? encodeMessageCursor(last) : null,
+    };
+  }
+}

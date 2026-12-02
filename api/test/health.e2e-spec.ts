@@ -44,7 +44,7 @@ describe("GET /health", () => {
     expect(await res.json()).toEqual({ status: "ok" });
   });
 
-  it("does not expose chat contract handlers before membership authorization exists", async () => {
+  it("mounts the chat handlers behind authentication", async () => {
     const conversationId = crypto.randomUUID();
     const clientMessageId = crypto.randomUUID();
     const requests = [
@@ -59,7 +59,7 @@ describe("GET /health", () => {
 
     expect(
       (await Promise.all(requests)).map((response) => response.status)
-    ).toEqual([404, 404, 404]);
+    ).toEqual([401, 401, 401]);
   });
 
   it("publishes the chat contract in the served Swagger document", async () => {
