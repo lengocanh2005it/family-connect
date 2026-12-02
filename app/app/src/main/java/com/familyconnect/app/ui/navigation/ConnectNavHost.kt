@@ -143,7 +143,12 @@ internal fun ConnectNavHost() {
         }
         composable("capture") {
             val vm: CaptureViewModel = hiltViewModel()
-            CaptureScreen(vm, onBack = { vm.discardPhoto(); back() })
+            val toast = LocalAppToastState.current
+            CaptureScreen(
+                vm = vm,
+                onBack = ::back,
+                onPost = { toast.show("Posting moments is coming soon.") },
+            )
         }
         if (BuildConfig.DEBUG) {
             composable("state-template") {

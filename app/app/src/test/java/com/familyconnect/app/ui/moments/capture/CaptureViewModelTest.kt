@@ -1,124 +1,203 @@
 package com.familyconnect.app.ui.moments.capture
 
-import android.graphics.Bitmap
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
-import com.familyconnect.app.testing.nextTestText
-import io.mockk.mockk
-import kotlin.random.Random
+import com.familyconnect.app.core.location.LocationFix
+import com.familyconnect.app.core.location.LocationFixSource
+import com.familyconnect.app.core.media.CapturePhotoStore
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CaptureViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val clock = Clock.fixed(Instant.parse("2026-12-02T08:00:00Z"), ZoneOffset.UTC)
+    private val fix = LocationFix(10.7769, 106.7009, 12f)
+
+    private class FakePhotoStore : CapturePhotoStore {
+        var created = 0
+        val deleted = mutableListOf<String>()
+        override fun newPhoto() = "content://test/photo${++created}.jpg"
+        override fun delete(uri: String) { deleted += uri }
+    }
+
+    private class FakeLocation(var result: suspend (Boolean) -> LocationFix) : LocationFixSource {
+        val calls = mutableListOf<Boolean>()
+        override suspend fun current(precise: Boolean): LocationFix { calls += precise; return result(precise) }
+    }
+
+    private val store = FakePhotoStore()
+    private val location = FakeLocation { fix }
+
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = CaptureViewModel(saved, store, location, clock)
+
+    @Before fun setUp() { Dispatchers.setMain(dispatcher) }
+
+    @After fun tearDown() { Dispatchers.resetMain() }
+
     @Test
-    fun cancellingWithoutPhotoEmitsErrorAndCanClearItForRetry() = runTest {
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.cameraError.test {
-            assertNull(awaitItem())
-            vm.capture(null)
-            assertTrue(requireNotNull(awaitItem()).isNotBlank())
-            assertNull(vm.capturedPhoto)
-            vm.setCameraError(null)
-            assertNull(awaitItem())
-        }
+    fun locationIsOffByDefaultAndPhotoHasNoPlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertEquals(PlaceState.Off, vm.state.value.place)
+        val uri = vm.preparePhoto()
+        vm.onPhotoResult(saved = true)
+        advanceUntilIdle()
+        assertEquals(CapturedPhoto(uri!!, clock.millis()), vm.state.value.photo)
+        assertEquals(PlaceState.Off, vm.state.value.place)
+        assertTrue(location.calls.isEmpty())
     }
 
     @Test
-    fun cancelledRetakeKeepsPhotoAndSuccessfulRetakeReplacesIt() {
-        val vm = CaptureViewModel(SavedStateHandle())
-        val original = mockk<Bitmap>(name = "originalPhoto")
-        val replacement = mockk<Bitmap>(name = "replacementPhoto")
-        vm.capture(original)
-        vm.capture(null)
-        assertSame(original, vm.capturedPhoto)
-        assertNull(vm.cameraError.value)
-        vm.capture(replacement)
-        assertSame(replacement, vm.capturedPhoto)
+    fun enablingBeforeShutterAttachesFixAfterPhotoIsTaken() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.state.test {
+            assertEquals(PlaceState.Off, awaitItem().place)
+            vm.enableLocation(precise = false)
+            assertEquals(PlaceState.Waiting, awaitItem().place)
+            vm.preparePhoto()
+            vm.onPhotoResult(saved = true)
+            val locating = awaitItem()
+            assertNotNull(locating.photo)
+            assertEquals(PlaceState.Locating, locating.place)
+            assertEquals(PlaceState.Attached(fix, precise = false), awaitItem().place)
+        }
+        assertEquals(listOf(false), location.calls)
+    }
+
+    @Test
+    fun cancelledCameraKeepsPreviousPhotoAndDeletesEmptyFile() = runTest(dispatcher) {
+        val vm = viewModel()
+        val first = vm.preparePhoto()!!
+        vm.onPhotoResult(saved = true)
+        val second = vm.preparePhoto()!!
+        vm.onPhotoResult(saved = false)
+        assertEquals(first, vm.state.value.photo?.uri)
+        assertEquals(listOf(second), store.deleted)
+    }
+
+    @Test
+    fun retakeReplacesAndDeletesOldPhoto() = runTest(dispatcher) {
+        val vm = viewModel()
+        val first = vm.preparePhoto()!!
+        vm.onPhotoResult(saved = true)
+        val second = vm.preparePhoto()!!
+        vm.onPhotoResult(saved = true)
+        assertEquals(second, vm.state.value.photo?.uri)
+        assertEquals(listOf(first), store.deleted)
+    }
+
+    @Test
+    fun locationTimeoutFailsAndRetrySucceeds() = runTest(dispatcher) {
+        val never = CompletableDeferred<LocationFix>()
+        location.result = { never.await() }
+        val vm = viewModel()
+        vm.preparePhoto()
+        vm.onPhotoResult(saved = true)
+        vm.enableLocation(precise = true)
+        advanceTimeBy(15_001)
+        assertTrue(vm.state.value.place is PlaceState.Failed)
+
+        location.result = { fix }
+        vm.retryLocation()
+        advanceUntilIdle()
+        assertEquals(PlaceState.Attached(fix, precise = true), vm.state.value.place)
+    }
+
+    @Test
+    fun locationErrorShowsFailedState() = runTest(dispatcher) {
+        location.result = { error("GPS off") }
+        val vm = viewModel()
+        vm.preparePhoto()
+        vm.onPhotoResult(saved = true)
+        vm.enableLocation(precise = true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.place is PlaceState.Failed)
+    }
+
+    @Test
+    fun deniedPermissionTurnsLocationOffWithMessage() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onLocationDenied()
+        assertEquals(PlaceState.Off, vm.state.value.place)
+        assertNotNull(vm.state.value.message)
+    }
+
+    @Test
+    fun disablingRemovesAttachedPlace() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.preparePhoto()
+        vm.onPhotoResult(saved = true)
+        vm.enableLocation(precise = true)
+        advanceUntilIdle()
+        vm.disableLocation()
+        assertEquals(PlaceState.Off, vm.state.value.place)
+    }
+
+    @Test
+    fun discardDeletesPhotoAndKeepsLocationChoice() = runTest(dispatcher) {
+        val vm = viewModel()
+        val uri = vm.preparePhoto()!!
+        vm.onPhotoResult(saved = true)
+        vm.enableLocation(precise = true)
+        advanceUntilIdle()
         vm.discardPhoto()
-        assertNull(vm.capturedPhoto)
+        assertNull(vm.state.value.photo)
+        assertEquals(PlaceState.Waiting, vm.state.value.place)
+        assertEquals(listOf(uri), store.deleted)
+    }
+
+    @Test
+    fun cameraUnavailableDeletesPendingFileAndShowsMessage() = runTest(dispatcher) {
+        val vm = viewModel()
+        val uri = vm.preparePhoto()!!
+        vm.onCameraUnavailable()
+        assertEquals(listOf(uri), store.deleted)
+        assertNotNull(vm.state.value.message)
+        vm.onPhotoResult(saved = true) // late result is ignored
+        assertNull(vm.state.value.photo)
+    }
+
+    @Test
+    fun captionIsCappedAndKeptWhenPhotoIsDiscarded() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.updateCaption("a".repeat(CAPTION_MAX_LENGTH + 20))
+        assertEquals(CAPTION_MAX_LENGTH, vm.state.value.caption.length)
+        vm.updateCaption("Dinner at grandma's")
+        vm.preparePhoto()
+        vm.onPhotoResult(saved = true)
         vm.discardPhoto()
-        assertNull(vm.capturedPhoto)
+        assertEquals("Dinner at grandma's", vm.state.value.caption)
     }
 
     @Test
-    fun captionHandlesEmptyUnicodeAndBoundaryLengthsWithoutChangingOtherInputs() {
-        val random = Random(1208)
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.selectAudience("friends")
-        vm.setAttachPlace(true)
-        val lengths = listOf(0, 1, 999, 1000, 1001, 2000) + List(50) { random.nextInt(2500) }
-        for (length in lengths) {
-            val text = random.nextTestText(length)
-            vm.updateCaption(text)
-            val actual = vm.caption.value
-            assertEquals("seed=1208 inputLength=$length", minOf(length, 1000), actual.length)
-            assertTrue(text.startsWith(actual))
-            if (length <= 1000) assertEquals(text, actual)
-            assertEquals("friends", vm.audienceId.value)
-            assertTrue(vm.attachPlace.value)
-        }
-    }
-
-    @Test
-    fun audienceAndLocationEmitChangesIndependently() = runTest {
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.audienceId.test {
-            assertEquals("", awaitItem())
-            for (recipient in vm.conversations.shuffled(Random(1209))) {
-                vm.selectAudience(recipient.id)
-                assertEquals(recipient.id, awaitItem())
-                assertFalse(vm.attachPlace.value)
-            }
-            vm.selectAudience(vm.audienceId.value)
-            expectNoEvents()
-        }
-        val selectedAudience = vm.audienceId.value
-        vm.attachPlace.test {
-            assertFalse(awaitItem())
-            vm.setAttachPlace(true)
-            assertTrue(awaitItem())
-            vm.setAttachPlace(true)
-            expectNoEvents()
-            vm.setAttachPlace(false)
-            assertFalse(awaitItem())
-        }
-        assertEquals(selectedAudience, vm.audienceId.value)
-    }
-
-    @Test
-    fun recreationRetainsFormButDoesNotPersistBitmap() {
-        val state = SavedStateHandle()
-        val vm = CaptureViewModel(state)
-        val photo = mockk<Bitmap>()
-        val caption = Random(1210).nextTestText(80)
-        vm.updateCaption(caption)
-        vm.selectAudience("project")
-        vm.setAttachPlace(true)
-        vm.capture(photo)
-
-        val restored = CaptureViewModel(state)
-        assertEquals(caption, restored.caption.value)
-        assertEquals("project", restored.audienceId.value)
-        assertTrue(restored.attachPlace.value)
-        assertNull(restored.capturedPhoto)
-        assertSame(photo, vm.capturedPhoto)
-        assertFalse(state.contains("capturedPhoto"))
-        assertTrue(state.keys().none { state.get<Any?>(it) is Bitmap })
-    }
-
-    @Test
-    fun discardingPhotoDoesNotClearCaptionAudienceOrLocation() {
-        val vm = CaptureViewModel(SavedStateHandle())
-        vm.updateCaption("Lorem ipsum")
-        vm.selectAudience("friends")
-        vm.setAttachPlace(true)
-        vm.capture(mockk<Bitmap>())
-        vm.discardPhoto()
-
-        assertNull(vm.capturedPhoto)
-        assertEquals("Lorem ipsum", vm.caption.value)
-        assertEquals("friends", vm.audienceId.value)
-        assertTrue(vm.attachPlace.value)
+    fun photoAndAttachedPlaceSurviveProcessRecreation() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved)
+        vm.updateCaption("Beach day")
+        vm.preparePhoto()
+        vm.onPhotoResult(saved = true)
+        vm.enableLocation(precise = true)
+        advanceUntilIdle()
+        val restored = viewModel(saved)
+        assertEquals("Beach day", restored.state.value.caption)
+        assertEquals(vm.state.value.photo, restored.state.value.photo)
+        assertEquals(PlaceState.Attached(fix, precise = true), restored.state.value.place)
     }
 }
