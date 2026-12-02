@@ -81,6 +81,9 @@ export function encodeCursor(createdAt: Date, id: string): string {
   ).toString("base64url");
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function decodeCursor(cursor: string): { createdAt: Date; id: string } {
   try {
     const raw = Buffer.from(cursor, "base64url").toString("utf8");
@@ -88,7 +91,7 @@ export function decodeCursor(cursor: string): { createdAt: Date; id: string } {
     if (
       typeof parsed?.t !== "string" ||
       typeof parsed?.id !== "string" ||
-      parsed.id.length === 0
+      !UUID_PATTERN.test(parsed.id)
     ) {
       throw new Error("Invalid cursor shape");
     }

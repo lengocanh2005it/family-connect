@@ -123,6 +123,10 @@ describe("moment domain rules", () => {
         JSON.stringify({ t: "bad", id: "1" })
       ).toString("base64url");
       expect(() => decodeCursor(badJson)).toThrow(ValidationError);
+      const nonUuidId = Buffer.from(
+        JSON.stringify({ t: "2026-12-02T10:00:00.000Z", id: "invalid" })
+      ).toString("base64url");
+      expect(() => decodeCursor(nonUuidId)).toThrow(ValidationError);
     });
   });
 });
