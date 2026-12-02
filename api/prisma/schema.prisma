@@ -32,6 +32,8 @@ model Profile {
   location_share_recipients LocationShareRecipient[]
   notifications_received    Notification[]           @relation("NotificationRecipient")
   notifications_caused      Notification[]           @relation("NotificationActor")
+  conversation_members      ConversationMember[]
+  messages                  Message[]
   media_objects             MediaObject[]
   moments                   Moment[]
   moment_comments           MomentComment[]
@@ -73,6 +75,7 @@ model Family {
   family_invites  FamilyInvite[]
   location_shares LocationShare[]
   notifications   Notification[]
+  conversations   Conversation[]
   media_objects   MediaObject[]
   moments         Moment[]
 
@@ -245,6 +248,78 @@ model Notification {
   @@index([entity_id])
   @@index([parent_id])
   @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// Chat module (W1-B4, F16/F17/F18)
+// ---------------------------------------------------------------------------
+
+enum ConversationType {
+  GROUP
+  DIRECT
+}
+
+enum MessageType {
+  TEXT
+  PHOTO
+  LOCATION
+}
+
+model Conversation {
+  id              String               @id @default(uuid()) @db.Uuid
+  family_id       String               @db.Uuid
+  type            ConversationType
+  /// Equals family_id for the GROUP conversation, null for DIRECT. Its UNIQUE
+  /// constraint keeps one group chat per family (F16).
+  group_family_id String?              @unique @db.Uuid
+  /// "<smaller user id>:<larger user id>" for DIRECT, null for GROUP (F17).
+  direct_pair_key String?
+  created_at      DateTime             @default(now()) @db.Timestamptz(6)
+  family          Family               @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  members         ConversationMember[]
+  messages        Message[]
+
+  @@unique([family_id, direct_pair_key])
+  @@map("conversations")
+}
+
+/// Participants of a DIRECT conversation. Group chat access follows active
+/// family membership instead. left_at is set on leave/remove (W2-N5).
+model ConversationMember {
+  conversation_id String       @db.Uuid
+  user_id         String       @db.Uuid
+  joined_at       DateTime     @default(now()) @db.Timestamptz(6)
+  left_at         DateTime?    @db.Timestamptz(6)
+  conversation    Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  profile         Profile      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([conversation_id, user_id])
+  @@index([user_id])
+  @@map("conversation_members")
+}
+
+model Message {
+  id                String       @id @default(uuid()) @db.Uuid
+  conversation_id   String       @db.Uuid
+  /// Always the caller from the JWT, never from the request body.
+  sender_id         String       @db.Uuid
+  /// Client-generated idempotency key (T13).
+  client_message_id String       @db.Uuid
+  type              MessageType  @default(TEXT)
+  body              String?
+  /// Private storage path for PHOTO (F18).
+  attachment_path   String?
+  /// Coordinate/time snapshot for LOCATION (F18), never a live share.
+  location_snapshot Json?
+  /// Millisecond precision so a cursor built from a JS Date matches exactly.
+  created_at        DateTime     @default(now()) @db.Timestamptz(3)
+  deleted_at        DateTime?    @db.Timestamptz(6)
+  conversation      Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  sender            Profile      @relation(fields: [sender_id], references: [id], onDelete: Cascade)
+
+  @@unique([sender_id, client_message_id])
+  @@index([conversation_id, created_at(sort: Desc), id(sort: Desc)])
+  @@map("messages")
 }
 
 // ---------------------------------------------------------------------------
