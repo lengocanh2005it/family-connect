@@ -72,3 +72,7 @@ The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The ad
 ## ACCURACY_LOW
 
 A flag set when `accuracyMeters > 100`. Shown alongside the freshness status badge; it **never** overrides the freshness status and is not a separate freshness level.
+
+## Media Object
+
+A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage, and access is restricted to active members of the owning family.
