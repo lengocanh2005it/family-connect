@@ -11,6 +11,7 @@ import {
   ForbiddenError,
   GoneError,
   NotFoundError,
+  PayloadTooLargeError,
   UnauthorizedError,
   ValidationError,
 } from "../shared/domain-error.js";
@@ -24,6 +25,7 @@ const DOMAIN_STATUS: Array<[new (message?: string) => DomainError, number]> = [
   [NotFoundError, 404],
   [ConflictError, 409],
   [GoneError, 410],
+  [PayloadTooLargeError, 413],
 ];
 
 // Contract codes from issue #75. Every other failure is 500 INTERNAL_SERVER_ERROR.
@@ -31,6 +33,7 @@ const HTTP_ENVELOPES: Record<number, { code: string; message: string }> = {
   400: { code: "VALIDATION_FAILED", message: "Validation failed" },
   401: { code: "UNAUTHORIZED", message: "Unauthorized" },
   404: { code: "NOT_FOUND", message: "Not found" },
+  413: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large" },
 };
 
 // Single source of the error body: always exactly { code, message } (ADR 0001).
@@ -79,11 +82,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
       exception !== null &&
       typeof exception === "object" &&
       "statusCode" in exception &&
-      (exception as { statusCode?: unknown }).statusCode === 400
+      ((exception as { statusCode?: unknown }).statusCode === 400 ||
+        (exception as { statusCode?: unknown }).statusCode === 413)
     ) {
-      // Fastify-native malformed JSON (not an HttpException).
-      status = 400;
-      body = HTTP_ENVELOPES[400]!;
+      // Fastify-native malformed JSON (400) or multipart size limit (413).
+      const fastifyStatus = (exception as { statusCode: 400 | 413 }).statusCode;
+      status = fastifyStatus;
+      body = HTTP_ENVELOPES[fastifyStatus]!;
     } else {
       status = 500;
       body = {
