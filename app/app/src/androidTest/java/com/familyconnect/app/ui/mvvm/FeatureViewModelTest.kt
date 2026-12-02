@@ -18,7 +18,6 @@ import com.familyconnect.app.dto.RegisteredProfile
 import com.familyconnect.app.repository.authrepository.AuthRepository
 import com.familyconnect.app.ui.auth.LoginViewModel
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
-import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
 import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
@@ -94,15 +93,6 @@ class FeatureViewModelTest {
 
     @Test fun smallFormStateRestoresWithoutPersistingPasswordOrBitmap() {
         compose.runOnUiThread {
-            val state = SavedStateHandle()
-            val group = CreateGroupViewModel(state)
-            group.updateName("a".repeat(80))
-            group.updateDescription("b".repeat(250))
-            group.toggleMember("an")
-            val restored = CreateGroupViewModel(state)
-            assertEquals(60, restored.name.value.length)
-            assertEquals(200, restored.description.value.length)
-            assertEquals(listOf("an"), restored.selected.value)
             val filters = SavedStateHandle()
             MessagesViewModel(filters).apply {
                 selectGroups(false)

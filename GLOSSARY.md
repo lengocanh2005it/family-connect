@@ -30,7 +30,7 @@ The authoritative relationship between a profile and a family. An active members
 _Avoid_: access, permission, linkage
 
 **Family Invite**:
-A time-limited offer created by a family owner that lets a guest join one family.
+A time-limited, single-use offer issued by a **Family Owner** that lets a **Profile** join a **Family**.
 _Avoid_: invite, invitation
 
 **Family Invite Token**:

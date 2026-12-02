@@ -19,7 +19,11 @@ import {
   ShareRecord,
   ShareWithSample,
 } from "./location-share.repository.js";
-import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import type {
+  TransactionContext,
+  TransactionOptions,
+} from "../../../shared/transaction-runner.js";
+import { TransactionRunner } from "../../../shared/transaction-runner.js";
 
 // ── FakeClock ─────────────────────────────────────────────────────────────
 
@@ -119,6 +123,13 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     return Promise.resolve(this._byId.get(id) ?? null);
   }
 
+  findByIdForUpdate(
+    id: string,
+    _tx: TransactionContext
+  ): Promise<ShareRecord | null> {
+    return this.findById(id);
+  }
+
   create(
     data: {
       id: string;
@@ -176,6 +187,33 @@ export class FakeLocationShareRepository extends LocationShareRepository {
       commandKey(existing.ownerUserId, existing.commandId),
       updated
     );
+    return Promise.resolve(updated);
+  }
+
+  updateRecipients(
+    data: {
+      shareId: string;
+      visibilityMode: "FAMILY" | "RECIPIENTS";
+      recipients?: string[];
+    },
+    _tx?: TransactionContext
+  ): Promise<ShareRecord> {
+    const existing = this._byId.get(data.shareId);
+    if (!existing) {
+      return Promise.reject(new Error(`Share ${data.shareId} not found`));
+    }
+    const updated: ShareRecord = {
+      ...existing,
+      visibilityMode: data.visibilityMode,
+      recipients:
+        data.visibilityMode === "FAMILY"
+          ? []
+          : data.recipients !== undefined
+            ? [...data.recipients]
+            : [...existing.recipients],
+    };
+    this._byId.set(data.shareId, updated);
+    this._byCommandId.set(existing.commandId, updated);
     return Promise.resolve(updated);
   }
 
@@ -276,6 +314,17 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     if (!existing || sample.seq > existing.seq) {
       this._latestSampleByShare.set(sample.shareId, sample);
     }
+  }
+}
+
+// ── FakeTransactionRunner ─────────────────────────────────────────────────
+
+export class FakeTransactionRunner extends TransactionRunner {
+  async run<T>(
+    work: (transaction: TransactionContext) => Promise<T>,
+    _options?: TransactionOptions
+  ): Promise<T> {
+    return work({} as TransactionContext);
   }
 }
 

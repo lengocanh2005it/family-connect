@@ -63,6 +63,10 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/notifications": { exempt: "The caller's own inbox." },
   "GET /v1/notifications/unread-count": { exempt: "The caller's own inbox." },
   "POST /v1/notifications/read-all": { exempt: "The caller's own inbox." },
+  "POST /v1/invites/claim": {
+    exempt:
+      "Joins by secret Family Invite token, so the caller is not a Member yet; outsider and reuse cases are covered in family.e2e-spec.ts.",
+  },
 
   "GET /v1/families/:id": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}` }),
@@ -86,7 +90,6 @@ const ROUTES: Record<string, RouteEntry> = {
     }),
   },
   "PATCH /v1/shares/:id": {
-    pending: "Stub that throws until the update-share task lands.",
     request: ({ shareId }) => ({
       path: `/v1/shares/${shareId}`,
       body: { visibilityMode: "FAMILY" },
