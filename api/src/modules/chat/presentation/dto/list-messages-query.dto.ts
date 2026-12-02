@@ -6,7 +6,7 @@ import { IsInt, IsOptional, IsString, Max, Min } from "class-validator";
 export class ListMessagesQueryDto {
   @ApiPropertyOptional({
     description:
-      "Opaque cursor from `nextCursor` of the previous page. Omit for the newest page. Do not parse or build it on the client.",
+      "Opaque position from `nextCursor` of the previous page; malformed → 400 VALIDATION_FAILED. Omit for the newest page. Do not parse or build it on the client.",
   })
   @IsOptional()
   @IsString()
