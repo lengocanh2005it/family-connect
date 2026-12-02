@@ -20,11 +20,11 @@ import com.familyconnect.app.ui.template.TemplateScreen
 import com.familyconnect.app.ui.template.TemplateViewModel
 import com.familyconnect.app.ui.chat.thread.ChatThreadScreen
 import com.familyconnect.app.ui.chat.thread.ChatThreadViewModel
-import com.familyconnect.app.ui.family.connections.ConnectionOptionsScreen
-import com.familyconnect.app.ui.family.connections.ConnectionOptionsViewModel
+import com.familyconnect.app.ui.family.FamilyDirectoryScreen
+import com.familyconnect.app.ui.family.FamilyDirectoryViewModel
+import com.familyconnect.app.ui.family.FamilyMembersScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
-import com.familyconnect.app.ui.family.qr.QRScreen
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
@@ -52,6 +52,12 @@ import com.familyconnect.app.ui.settings.SettingsViewModel
 internal fun ConnectNavHost() {
     val nav = rememberNavController()
     fun back() { nav.popBackStack() }
+    fun openFamily(familyId: String) {
+        nav.navigate("families/${Uri.encode(familyId)}") {
+            popUpTo("families")
+            launchSingleTop = true
+        }
+    }
     fun openChat(chat: OpenChat) {
         nav.navigate("chat/${Uri.encode(chat.conversationId)}?${ChatThreadViewModel.TITLE}=${Uri.encode(chat.title)}") {
             popUpTo("map")
@@ -74,22 +80,32 @@ internal fun ConnectNavHost() {
                 val vm: MessagesViewModel = hiltViewModel()
                 MessagesScreen(vm, onDismiss = { showMessages = false }, onCreateOrJoin = {
                     showMessages = false
-                    nav.navigate("connections")
+                    nav.navigate("families")
                 }, onChat = {
                     showMessages = false
                     openChat(it)
                 })
             }
         }
-        composable("connections") {
-            val vm: ConnectionOptionsViewModel = hiltViewModel()
-            ConnectionOptionsScreen(vm, onBack = ::back, onCreateGroup = {
-                nav.navigate("create-group")
-            }, onScanQR = { nav.navigate("scan-qr") })
+        composable("families") {
+            val vm: FamilyDirectoryViewModel = hiltViewModel()
+            FamilyDirectoryScreen(
+                vm,
+                onBack = ::back,
+                onCreate = { nav.navigate("create-group") },
+                onFamily = ::openFamily,
+            )
+        }
+        composable(
+            "families/{familyId}",
+            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+        ) {
+            val vm: FamilyDirectoryViewModel = hiltViewModel()
+            FamilyMembersScreen(vm, onBack = ::back)
         }
         composable("create-group") {
             val vm: CreateGroupViewModel = hiltViewModel()
-            CreateGroupScreen(vm, onBack = ::back)
+            CreateGroupScreen(vm, onBack = ::back, onCreated = ::openFamily)
         }
         composable("share-location") {
             val vm: ShareLocationViewModel = hiltViewModel()
@@ -106,9 +122,6 @@ internal fun ConnectNavHost() {
         composable("inbox") {
             val vm: InboxViewModel = hiltViewModel()
             InboxScreen(vm, onBack = ::back, onOpen = { openInboxTarget(nav, it) })
-        }
-        composable("scan-qr") {
-            QRScreen(onBack = ::back)
         }
         // Group chat and DM threads. "chat/{id}" without a title (as the Inbox opens it) still matches.
         composable(
@@ -164,6 +177,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         routeVm = routeVm,
         place = place,
         onSettings = { nav.navigate("settings") },
+        onManageFamilies = { nav.navigate("families") { launchSingleTop = true } },
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
         onCamera = { nav.navigate("capture") },

@@ -93,7 +93,7 @@ internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegiste
             AppPasswordField(
                 value = password,
                 onValueChange = vm::updatePassword,
-                placeholder = "Password (at least ${AuthFieldRules.PASSWORD_MIN} characters)",
+                placeholder = "Password",
                 modifier = Modifier.fillMaxWidth(),
                 error = errors.password?.message(),
                 enabled = !submitting,

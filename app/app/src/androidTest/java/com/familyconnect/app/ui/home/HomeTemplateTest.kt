@@ -2,14 +2,10 @@ package com.familyconnect.app.ui.home
 
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.familyconnect.app.ui.MainActivity
@@ -47,16 +43,10 @@ class HomeTemplateTest {
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
     }
 
-    @Test fun createGroupKeepsFormButCannotSubmit() {
+    @Test fun addingAConnectionOpensTheFamilyDirectory() {
         compose.onNodeWithContentDescription("Messages").performClick()
         compose.onNodeWithContentDescription("Add contact").performClick()
-        compose.onNodeWithText("Create group").performClick()
-        compose.onNodeWithContentDescription("Group name *").performTextInput("Family")
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithTag("page-list").performScrollToNode(hasText("Create group · 1 member"))
-        compose.onNodeWithText("Create group · 1 member").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("New connection").assertIsDisplayed()
+        compose.onNodeWithText("Families").assertExists()
     }
 
     @Test fun cameraBackReturnsToFeed() {

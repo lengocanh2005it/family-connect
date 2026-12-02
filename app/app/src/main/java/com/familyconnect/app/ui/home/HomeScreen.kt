@@ -50,6 +50,7 @@ internal fun HomeScreen(
     routeVm: MemberRouteViewModel,
     place: String?,
     onSettings: () -> Unit,
+    onManageFamilies: () -> Unit,
     onMessages: () -> Unit,
     onFeed: () -> Unit,
     onCamera: () -> Unit,
@@ -251,6 +252,10 @@ internal fun HomeScreen(
                     showFamily = false
                 },
                 onRetry = familyVm::load,
+                onManage = {
+                    showFamily = false
+                    onManageFamilies()
+                },
                 onDismiss = { showFamily = false },
             )
         }
