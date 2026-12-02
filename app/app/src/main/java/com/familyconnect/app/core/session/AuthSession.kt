@@ -183,8 +183,7 @@ class AuthSession @Inject constructor(
             expiresAt - EXPIRY_MARGIN_MS > clock.millis() -> SessionState.SignedIn
             else -> when (refreshTokens(token)) {
                 is RefreshOutcome.Refreshed -> SessionState.SignedIn
-                RefreshOutcome.Transient -> SessionState.Unavailable
-                RefreshOutcome.SignedOut, RefreshOutcome.Stale -> SessionState.SignedOut
+                RefreshOutcome.Transient, RefreshOutcome.SignedOut, RefreshOutcome.Stale -> SessionState.SignedOut
             }
         }
         _state.compareAndSet(SessionState.Restoring, next)
