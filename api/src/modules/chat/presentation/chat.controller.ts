@@ -29,7 +29,7 @@ import {
   GetGroupConversationUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
-import { ApiErrorResponses } from "./api-error-responses.js";
+import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
 import { ConversationResponseDto } from "./dto/conversation-response.dto.js";
 import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {

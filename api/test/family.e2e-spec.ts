@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { jest } from "@jest/globals";
 import { JwtService } from "@nestjs/jwt";
 import {
   FastifyAdapter,
@@ -7,11 +8,14 @@ import {
 } from "@nestjs/platform-fastify";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { Test } from "@nestjs/testing";
+import type { Prisma } from "@prisma/client";
 import { AppModule } from "../src/app.module.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { configureApp } from "../src/configure-app.js";
 import { createApiDocument } from "../src/configure-swagger.js";
+import { FamilyModule } from "../src/modules/family/family.module.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
+import { Clock } from "../src/shared/clock.js";
 
 const SECRET = "w1-n5-test-secret";
 const notFound = { code: "NOT_FOUND", message: "Not found" };
@@ -300,6 +304,180 @@ describe("Family API with PostgreSQL", () => {
       body: JSON.stringify(body),
     });
   }
+
+  function claimInvite(auth: string, token: string) {
+    return fetch(`${url}/v1/invites/claim`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${auth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ token }),
+    });
+  }
+
+  async function waitForBlockedClaims(
+    tx: Prisma.TransactionClient,
+    count: number
+  ) {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const [waiters] = await tx.$queryRaw<{ count: number }[]>`
+        WITH RECURSIVE blocked(pid) AS (
+          SELECT pg_backend_pid()
+          UNION
+          SELECT waiting.pid
+          FROM blocked
+          JOIN (SELECT DISTINCT pid FROM pg_locks WHERE NOT granted) AS waiting
+            ON blocked.pid = ANY(pg_blocking_pids(waiting.pid))
+        )
+        SELECT (count(*) - 1)::int AS count FROM blocked
+      `;
+      if (waiters?.count === count) return;
+      await delay(10);
+    }
+    throw new Error("Claims did not all wait for the fixture transaction");
+  }
+
+  async function withBlockedClaims(
+    token: string,
+    requests: (() => Promise<Response>)[],
+    onBlocked?: () => Promise<unknown>
+  ) {
+    const hash = createHash("sha256").update(token).digest("hex");
+    let results!: Promise<Response[]>;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM family_invites WHERE token_hash = ${hash} FOR UPDATE`;
+      results = Promise.all(requests.map((request) => request()));
+      await waitForBlockedClaims(tx, requests.length);
+      await onBlocked?.();
+    });
+    return results;
+  }
+
+  it("joins with a Family Invite Token and returns the same Family on retry", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const guest = await signFor(fixture.outsiderId);
+    const { token } = await (
+      await createInvite(fixture.familyId, owner)
+    ).json();
+    const expected = {
+      id: fixture.familyId,
+      name: "Test family",
+      role: "MEMBER",
+    };
+
+    const first = await claimInvite(guest, token);
+    expect(first.status).toBe(201);
+    expect(await first.json()).toEqual(expected);
+
+    const typedToken = token.toLowerCase().replace(/.{4}(?=.)/g, "$&-");
+    const [retry] = await withBlockedClaims(
+      token,
+      [() => claimInvite(guest, ` ${typedToken} `)],
+      () =>
+        prisma.family.update({
+          where: { id: fixture.familyId },
+          data: { name: "Renamed Family" },
+        })
+    );
+    expect(retry?.status).toBe(200);
+    expect(await retry?.json()).toEqual({
+      ...expected,
+      name: "Renamed Family",
+    });
+
+    const otherMember = await signFor(fixture.memberId);
+    const used = await claimInvite(otherMember, token);
+    expect(used.status).toBe(409);
+    expect(await used.json()).toMatchObject({ code: "INVITE_ALREADY_USED" });
+  });
+
+  it("returns 404 to a Profile outside the Family with an unknown Family Invite Token", async () => {
+    const outsider = await signFor(fixture.outsiderId);
+    const response = await claimInvite(outsider, "0000000000000000");
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(notFound);
+    expect((await getFamily(fixture.familyId, outsider)).status).toBe(404);
+  });
+
+  it("lets only one Profile join when they claim the same Family Invite concurrently", async () => {
+    const owner = await signFor(fixture.outsiderId);
+    const { token } = await (
+      await createInvite(fixture.otherFamilyId, owner)
+    ).json();
+    const claimants = await Promise.all([
+      signFor(fixture.ownerId),
+      signFor(fixture.memberId),
+    ]);
+    const results = await withBlockedClaims(
+      token,
+      claimants.map((auth) => () => claimInvite(auth, token))
+    );
+    const statuses = results.map(({ status }) => status).sort();
+    expect(statuses).toEqual([201, 409]);
+    const roster = await getFamilies(
+      `/${fixture.otherFamilyId}/members`,
+      owner
+    );
+    expect(await roster.json()).toHaveLength(2);
+  });
+
+  it("returns 410 when an unused Family Invite expires while a concurrent membership wins", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const guest = await signFor(fixture.outsiderId);
+    const { token, expiresAt } = await (
+      await createInvite(fixture.familyId, owner)
+    ).json();
+    const clock = app.select(FamilyModule).get(Clock, { strict: true });
+    const expiry = new Date(expiresAt);
+    const now = jest
+      .spyOn(clock, "now")
+      .mockReturnValue(new Date(expiry.getTime() - 1));
+    let claim!: Promise<Response>;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.familyMember.create({
+          data: {
+            family_id: fixture.familyId,
+            user_id: fixture.outsiderId,
+            role: "MEMBER",
+          },
+        });
+        claim = claimInvite(guest, token);
+        await waitForBlockedClaims(tx, 1);
+        now.mockReturnValue(expiry);
+      });
+      const response = await claim;
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({
+        code: "INVITE_UNAVAILABLE",
+      });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("publishes the authenticated Family Invite claim contract in Swagger", () => {
+    const route = createApiDocument(app).paths["/v1/invites/claim"]?.post;
+    expect(route?.security).toEqual([{ bearer: [] }]);
+    expect(Object.keys(route?.responses ?? {})).toEqual([
+      "200",
+      "201",
+      "400",
+      "401",
+      "404",
+      "409",
+      "410",
+      "426",
+    ]);
+    for (const status of ["200", "201"]) {
+      expect(route?.responses[status]).toHaveProperty(
+        "content.application/json.schema.$ref",
+        "#/components/schemas/MyFamilyDto"
+      );
+    }
+  });
 
   it("lets an active Owner create a short-lived Family Invite", async () => {
     const token = await signFor(fixture.ownerId);
