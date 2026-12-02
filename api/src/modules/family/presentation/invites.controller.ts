@@ -13,6 +13,8 @@ import {
 } from "../../auth/presentation/auth.openapi.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
+import { rateLimitGuard } from "../../../shared/rate-limit.guard.js";
+import { ApiRateLimit } from "../../../shared/api-rate-limit.js";
 import { ClaimFamilyInviteUseCase } from "../application/claim-family-invite.use-case.js";
 import { ClaimFamilyInviteDto } from "./dto/family-invite.dto.js";
 import { MyFamilyDto } from "./dto/family-response.dto.js";
@@ -21,12 +23,17 @@ import { MyFamilyDto } from "./dto/family-response.dto.js";
 @ApiBearerAuth()
 @ApiClientVersionHeaders()
 @ApiUpgradeRequiredResponse()
-@UseGuards(JwtAuthGuard)
 @Controller("invites")
 export class InvitesController {
   constructor(private readonly claimInvite: ClaimFamilyInviteUseCase) {}
 
   @Post("claim")
+  @UseGuards(
+    rateLimitGuard("INVITE_CLAIM_IP"),
+    JwtAuthGuard,
+    rateLimitGuard("INVITE_CLAIM_PROFILE")
+  )
+  @ApiRateLimit("INVITE_CLAIM_IP", "INVITE_CLAIM_PROFILE")
   @ApiOperation({ summary: "Join a Family with a single-use Family Invite" })
   @ApiBody({ type: ClaimFamilyInviteDto })
   @ApiResponse({
