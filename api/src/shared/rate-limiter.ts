@@ -4,12 +4,21 @@ import {
 } from "./rate-limit-policies.js";
 
 type Bucket = { count: number; expiresAt: number };
+type Expiration = { key: string; expiresAt: number };
+
+const MAX_BUCKETS = 10_000;
 
 // shortcut: counters are process-local, move them to shared storage for multiple API instances.
 export class RateLimiter {
   private readonly policies = new Map<
     RateLimitPolicy,
-    { limit: number; windowMs: number; buckets: Map<string, Bucket> }
+    {
+      limit: number;
+      windowMs: number;
+      buckets: Map<string, Bucket>;
+      expirations: Expiration[];
+      expirationOffset: number;
+    }
   >();
 
   constructor(env: NodeJS.ProcessEnv) {
@@ -27,7 +36,13 @@ export class RateLimiter {
       ) {
         throw new Error(`${variable} must be a positive LIMIT/SECONDS pair`);
       }
-      this.policies.set(policy, { limit, windowMs, buckets: new Map() });
+      this.policies.set(policy, {
+        limit,
+        windowMs,
+        buckets: new Map(),
+        expirations: [],
+        expirationOffset: 0,
+      });
     }
   }
 
@@ -37,19 +52,60 @@ export class RateLimiter {
     identity: string,
     now = performance.now()
   ): number {
-    const { limit, windowMs, buckets } = this.policies.get(policy)!;
-    for (const [key, bucket] of buckets) {
-      if (bucket.expiresAt > now) continue;
-      buckets.delete(key);
-    }
-    const bucket = buckets.get(identity);
+    const state = this.policies.get(policy)!;
+    this.expire(state, now);
+    const bucket = state.buckets.get(identity);
     if (bucket) {
-      if (bucket.count === limit)
+      if (bucket.count === state.limit)
         return Math.ceil((bucket.expiresAt - now) / 1000);
       bucket.count++;
-    } else {
-      buckets.set(identity, { count: 1, expiresAt: now + windowMs });
+      return 0;
     }
+    if (state.buckets.size >= MAX_BUCKETS) this.expireOldest(state);
+    const expiresAt = now + state.windowMs;
+    state.buckets.set(identity, { count: 1, expiresAt });
+    state.expirations.push({ key: identity, expiresAt });
     return 0;
+  }
+
+  private expire(
+    state: {
+      buckets: Map<string, Bucket>;
+      expirations: Expiration[];
+      expirationOffset: number;
+    },
+    now: number
+  ) {
+    while (state.expirations[state.expirationOffset]?.expiresAt <= now) {
+      const expiration = state.expirations[state.expirationOffset++];
+      const bucket = state.buckets.get(expiration.key);
+      if (bucket?.expiresAt === expiration.expiresAt) {
+        state.buckets.delete(expiration.key);
+      }
+    }
+    if (
+      state.expirationOffset > 1024 &&
+      state.expirationOffset * 2 >= state.expirations.length
+    ) {
+      state.expirations = state.expirations.slice(state.expirationOffset);
+      state.expirationOffset = 0;
+    }
+  }
+
+  private expireOldest(state: {
+    buckets: Map<string, Bucket>;
+    expirations: Expiration[];
+    expirationOffset: number;
+  }) {
+    while (state.expirationOffset < state.expirations.length) {
+      const expiration = state.expirations[state.expirationOffset++];
+      const bucket = state.buckets.get(expiration.key);
+      if (bucket?.expiresAt === expiration.expiresAt) {
+        state.buckets.delete(expiration.key);
+        return;
+      }
+    }
+    const oldest = state.buckets.keys().next().value;
+    if (oldest !== undefined) state.buckets.delete(oldest);
   }
 }
