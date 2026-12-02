@@ -10,9 +10,17 @@ class FakeAuthRepository : AuthRepository {
     var email: String? = null
     var password: String? = null
     var login: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
+    var registerCalls = 0
+    var displayName: String? = null
+    var registration: suspend () -> ApiResult<RegisteredProfile> = { ApiResult.Success(RegisteredProfile("profile-id")) }
 
-    override suspend fun register(email: String, password: String, displayName: String): ApiResult<RegisteredProfile> =
-        error("Registration is not used by these tests")
+    override suspend fun register(email: String, password: String, displayName: String): ApiResult<RegisteredProfile> {
+        registerCalls++
+        this.email = email
+        this.password = password
+        this.displayName = displayName
+        return registration()
+    }
 
     override suspend fun signIn(email: String, password: String): ApiResult<Unit> {
         signInCalls++
