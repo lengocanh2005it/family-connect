@@ -16,7 +16,7 @@ const clientHeaders = {
   "X-Client-Version": "2.0.0",
 };
 
-describe("Family group chat (F16)", () => {
+describe("Family group chat (F16, T13)", () => {
   let app: NestFastifyApplication;
   let prisma: PrismaService;
   let url: string;
@@ -172,6 +172,20 @@ describe("Family group chat (F16)", () => {
     });
   });
 
+  it("stores one message for the same clientMessageId sent twice (T13)", async () => {
+    const { alice, group } = await chatRoom();
+    const message = { clientMessageId: crypto.randomUUID(), body: "Dinner?" };
+
+    const first = await send(alice.token, group.id, message);
+    const retry = await send(alice.token, group.id, message);
+
+    expect([first.status, retry.status]).toEqual([201, 201]);
+    expect(await retry.json()).toEqual(await first.json());
+    expect(
+      await prisma.message.count({ where: { conversation_id: group.id } })
+    ).toBe(1);
+  });
+
   it("accepts an upper-case conversation id and treats retries as one message", async () => {
     // ParseUUIDPipe accepts upper case; PostgreSQL returns lower case.
     const { bob, group } = await chatRoom();
@@ -191,6 +205,98 @@ describe("Family group chat (F16)", () => {
     expect(
       await prisma.message.count({ where: { conversation_id: group.id } })
     ).toBe(1);
+  });
+
+  it("stores one row when duplicates race (T13)", async () => {
+    const { alice, group } = await chatRoom();
+    const message = { clientMessageId: crypto.randomUUID(), body: "race" };
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => send(alice.token, group.id, message))
+    );
+
+    expect(responses.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+    const ids = new Set(
+      (await Promise.all(responses.map((r) => r.json()))).map(
+        (body) => (body as { id: string }).id
+      )
+    );
+    expect(ids.size).toBe(1);
+    expect(
+      await prisma.message.count({ where: { conversation_id: group.id } })
+    ).toBe(1);
+  });
+
+  it("answers 409 when a clientMessageId is reused with another body", async () => {
+    const { alice, group } = await chatRoom();
+    const clientMessageId = crypto.randomUUID();
+    await send(alice.token, group.id, { clientMessageId, body: "one" });
+
+    const reused = await send(alice.token, group.id, {
+      clientMessageId,
+      body: "two",
+    });
+
+    expect(reused.status).toBe(409);
+    expect(await reused.json()).toMatchObject({
+      code: "CLIENT_MESSAGE_ID_REUSED",
+    });
+    expect(
+      await prisma.message.findMany({
+        where: { conversation_id: group.id },
+        select: { body: true },
+      })
+    ).toEqual([{ body: "one" }]);
+  });
+
+  it("answers 409 when a clientMessageId is reused in another conversation", async () => {
+    // The key is (caller, clientMessageId) across all conversations, so a
+    // second family's group must not get its own copy.
+    const { alice, group } = await chatRoom();
+    const otherFamilyId = await family(alice.id);
+    const other = (await (
+      await call(alice.token, `/families/${otherFamilyId}/conversations/group`)
+    ).json()) as { id: string };
+    const message = { clientMessageId: crypto.randomUUID(), body: "same" };
+    expect((await send(alice.token, group.id, message)).status).toBe(201);
+
+    const reused = await send(alice.token, other.id, message);
+
+    expect(reused.status).toBe(409);
+    expect(await reused.json()).toMatchObject({
+      code: "CLIENT_MESSAGE_ID_REUSED",
+    });
+    expect(
+      await prisma.message.count({
+        where: {
+          sender_id: alice.id,
+          client_message_id: message.clientMessageId,
+        },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.message.count({ where: { conversation_id: other.id } })
+    ).toBe(0);
+  });
+
+  it("ignores a forged sender and uses the caller from the token", async () => {
+    const { alice, bob, group } = await chatRoom();
+
+    const response = await send(bob.token, group.id, {
+      clientMessageId: crypto.randomUUID(),
+      body: "I am Alice",
+      senderId: alice.id,
+      sender_id: alice.id,
+    });
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ senderId: bob.id });
+    expect(
+      await prisma.message.findMany({
+        where: { conversation_id: group.id },
+        select: { sender_id: true },
+      })
+    ).toEqual([{ sender_id: bob.id }]);
   });
 
   it("hides every chat route from a user of another family", async () => {
