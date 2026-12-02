@@ -1,28 +1,35 @@
 # 05. End-to-End Use Cases
 
-## Flow A — Create a family and join with a code
+## Flow A — Create a Family and join with a QR or typed code
 
 ```mermaid
 sequenceDiagram
     actor Owner
     participant A as Owner App
     participant S as NestJS API
-    participant B as Member App
-    actor Member
-    Owner->>A: Create family group
-    A->>S: createFamily(name)
-    S-->>A: familyId + OWNER
-    Owner->>A: Create QR invite
-    A->>S: createInvite(familyId)
+    participant B as Recipient App
+    actor Recipient
+    Owner->>A: Create Family
+    A->>S: POST /v1/families with name and requestId
+    S-->>A: 201 or 200 with id and name
+    A->>S: GET /v1/families/:id/members
+    S-->>A: Members and roles
+    Owner->>A: Create a Family Invite for the open Family
+    A->>S: POST /v1/families/:id/invites
     S-->>A: one-time token + expiry
-    Member->>B: Scan QR / enter code
-    B->>S: claimInvite(token)
+    Recipient->>B: Scan QR or enter code
+    B-->>Recipient: Show confirmation (with Family name starting in Week 3)
+    Recipient->>B: Tap Join family
+    B->>S: POST /v1/invites/claim with token
     S->>S: Validate token + membership transaction
-    alt Valid
-        S-->>B: Joined
-        S-->>A: Member added (hint)
-    else Invalid / expired / replay
-        S-->>B: Error, request a new code
+    alt First claim or retry by the active claimant
+        S-->>B: 201 or 200 with Family and role
+        B-->>Recipient: Open the returned Family
+        Owner->>A: Refresh members
+        A->>S: GET /v1/families/:id/members
+        S-->>A: Members including the new member
+    else Claim rejected
+        S-->>B: Error
     end
 ```
 

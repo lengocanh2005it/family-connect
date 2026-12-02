@@ -4,7 +4,7 @@
 
 | ID | Scenario | Expected result |
 |---|---|---|
-| T01 | Owner A creates a family, B joins through the QR | B enters the right family; an expired/replayed token creates no duplicate membership |
+| T01 | Owner A creates a Family on one Android device. Profile B scans A's QR on a second device and taps **Join family**. Repeat with a new Family and manual entry. | Before inviting B, A sees one Owner in the member list. B opens the correct Family after confirming. After A refreshes, the roster shows B as a Member. |
 | T02 | A shares a location while the app is in the foreground, B opens the map | B sees only the permitted location, with timestamp/accuracy |
 | T03 | A taps Stop Sharing | After a refresh B can no longer view the active location; the server rejects access after the revoke |
 | T04 | A revokes Location Permission | No GPS is collected; Chat/Moments still work |
@@ -30,12 +30,14 @@
 
 - A Member of group A cannot query group B's moments, location_samples or messages.
 - A Member cannot forge the `sender_id` or the `owner_user_id` of a location share.
-- A person who was not invited cannot claim a QR that was already used or has expired.
+- A different Profile receives `409 INVITE_ALREADY_USED` when claiming a used token. An expired unused token returns `410 INVITE_UNAVAILABLE`. Both rejections leave Family Memberships unchanged.
+- The original claimant with an active Family Membership receives `200` on retry with the same token, including after expiry, and the roster still contains one membership for that Profile.
 - A revoked member cannot read new locations through the endpoint, even while still holding the old `share_id`.
 - Private media storage: photos cannot be accessed through a public URL that is not authorized.
 - Retrying with the same `client_message_id`, `client_sample_id` or `requestId` creates no duplicate record.
 - W1-N6 on real PostgreSQL: two concurrent creates with the same Profile and request ID produce `201` and `200` for one Family with one active OWNER membership. Different Profiles can use the same key independently. Changed names on an accessible retry return `409`. Retrying after dissolution or loss of membership returns `404` and creates no Family or membership.
 - W1-N6 reads include only active memberships. The member list returns identical `404` responses for absent Families and outsiders. With the same access JWT, a caller sees `200` before their membership is deactivated and `404` afterwards. Swagger generated from the mounted controllers matches the three route contracts.
+- W2-N3 Android ViewModel tests cover retrying creation with the same name and request ID after timeout and recreation, clearing the roster when a refresh returns `404`, and targeting the open Family when creating an invite. Cover scan and manual entry using the same confirmation action, retry after a lost claim response, and opening the Family returned on `201` or `200`.
 - Backward compatibility: `oasdiff breaking` against the previous release spec reports no breaking change on `/v1`; golden requests from the previous release are still accepted, and golden responses still decode in the Kotlin DTOs (Section 6.7).
 - An app build below `MIN_SUPPORTED_APP_VERSION` receives `426` with `APP_UPDATE_REQUIRED`, and cached data stays readable.
 
