@@ -9,7 +9,7 @@ import { configureApp } from "../src/configure-app.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 
-const SECRET = "w2-t4-t5-moments-test-secret";
+const SECRET = "w2-t4-t5-moments-test-secret-at-least-32-bytes";
 
 describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
   let app: NestFastifyApplication;
