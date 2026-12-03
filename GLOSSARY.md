@@ -80,3 +80,7 @@ A post shared within a **Family** by an active **Family Member**, containing tex
 ## MomentComment
 
 A text reply by an active **Family Member** on a non-deleted **Moment** in their **Family**. Only the comment's author may edit or soft-delete it.
+
+## Media Object
+
+A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage, and access is restricted to active members of the owning family.

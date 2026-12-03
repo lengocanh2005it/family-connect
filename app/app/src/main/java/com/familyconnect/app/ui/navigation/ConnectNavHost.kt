@@ -25,6 +25,10 @@ import com.familyconnect.app.ui.family.FamilyDirectoryViewModel
 import com.familyconnect.app.ui.family.FamilyMembersScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupScreen
 import com.familyconnect.app.ui.family.creategroup.CreateGroupViewModel
+import com.familyconnect.app.ui.family.invite.FamilyInviteScreen
+import com.familyconnect.app.ui.family.invite.InviteViewModel
+import com.familyconnect.app.ui.family.invite.JoinFamilyScreen
+import com.familyconnect.app.ui.family.invite.JoinFamilyViewModel
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
@@ -88,6 +92,7 @@ internal fun ConnectNavHost() {
                 onBack = ::back,
                 onCreate = { nav.navigate("create-group") },
                 onFamily = ::openFamily,
+                onJoin = { nav.navigate("join-family") { launchSingleTop = true } },
             )
         }
         composable(
@@ -95,7 +100,20 @@ internal fun ConnectNavHost() {
             arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
         ) {
             val vm: FamilyDirectoryViewModel = hiltViewModel()
-            FamilyMembersScreen(vm, onBack = ::back)
+            FamilyMembersScreen(vm, onBack = ::back, onInvite = { familyId ->
+                nav.navigate("families/${Uri.encode(familyId)}/invite") { launchSingleTop = true }
+            })
+        }
+        composable(
+            "families/{familyId}/invite",
+            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+        ) {
+            val vm: InviteViewModel = hiltViewModel()
+            FamilyInviteScreen(vm, onBack = ::back)
+        }
+        composable("join-family") {
+            val vm: JoinFamilyViewModel = hiltViewModel()
+            JoinFamilyScreen(vm, onBack = ::back, onJoined = ::openFamily)
         }
         composable("create-group") {
             val vm: CreateGroupViewModel = hiltViewModel()

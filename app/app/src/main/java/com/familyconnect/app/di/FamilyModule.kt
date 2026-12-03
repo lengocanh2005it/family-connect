@@ -1,6 +1,8 @@
 package com.familyconnect.app.di
 
+import com.familyconnect.app.api.family.FamilyInviteRepository
 import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.api.family.RetrofitFamilyInviteRepository
 import com.familyconnect.app.api.family.RetrofitFamilyRepository
 import dagger.Binds
 import dagger.Module
@@ -11,4 +13,5 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 internal interface FamilyModule {
     @Binds fun familyRepository(implementation: RetrofitFamilyRepository): FamilyRepository
+    @Binds fun invites(implementation: RetrofitFamilyInviteRepository): FamilyInviteRepository
 }

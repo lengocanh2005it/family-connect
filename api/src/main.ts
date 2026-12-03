@@ -8,6 +8,7 @@ import { AppModule } from "./app.module.js";
 import { configureApp } from "./configure-app.js";
 import { createPublishedApiDocument } from "./configure-swagger.js";
 import { requireEnv } from "./infrastructure/config/require-env.js";
+import { parseTrustProxy } from "./shared/client-ip.js";
 import { useRealtimeAdapter } from "./modules/realtime/realtime.setup.js";
 
 async function bootstrap() {
@@ -15,7 +16,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter()
+    new FastifyAdapter({ trustProxy: parseTrustProxy(process.env.TRUST_PROXY) })
   );
 
   configureApp(app);
