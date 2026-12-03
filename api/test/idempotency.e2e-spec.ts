@@ -141,6 +141,37 @@ describe("Idempotency of location share commands", () => {
     expect(await replay.json()).toMatchObject({ id: legacy.id });
   });
 
+  it("keeps the previous server lookup and insert shape usable during the expand window", async () => {
+    const commandId = crypto.randomUUID();
+    const legacy = await prisma.locationShare.create({
+      data: {
+        family_id: familyId,
+        owner_user_id: ownerId,
+        command_id: commandId,
+        owner_command_id: null,
+        expires_at: new Date(expiry),
+      },
+    });
+
+    // The previous server only knows the globally unique command_id column.
+    const replay = await prisma.locationShare.findUnique({
+      where: { command_id: commandId },
+    });
+    expect(replay).toMatchObject({ id: legacy.id, command_id: commandId });
+
+    await expect(
+      prisma.locationShare.create({
+        data: {
+          family_id: familyId,
+          owner_user_id: outsiderId,
+          command_id: commandId,
+          owner_command_id: null,
+          expires_at: new Date(expiry),
+        },
+      })
+    ).rejects.toMatchObject({ code: "P2002" });
+  });
+
   it("returns one share for the same commandId sent twice, also concurrently", async () => {
     const owner = await signFor(ownerId);
     const commandId = crypto.randomUUID();
