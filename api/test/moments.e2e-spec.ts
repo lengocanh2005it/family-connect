@@ -138,7 +138,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
 
   it("enforces outsider 404 across all moment and comment endpoints", async () => {
     const createRes = await fetch(
-      `${url}/families/${fixture.familyId}/moments`,
+      `${url}/v1/families/${fixture.familyId}/moments`,
       {
         method: "POST",
         headers: {
@@ -154,7 +154,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     expect(createRes.status).toBe(201);
     const moment = (await createRes.json()) as { id: string };
 
-    const commentRes = await fetch(`${url}/moments/${moment.id}/comments`, {
+    const commentRes = await fetch(`${url}/v1/moments/${moment.id}/comments`, {
       method: "POST",
       headers: {
         ...authHeaders(fixture.memberId),
@@ -168,7 +168,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     const outsiderHeaders = authHeaders(fixture.outsiderId);
 
     const outsiderRequests = await Promise.all([
-      fetch(`${url}/families/${fixture.familyId}/moments`, {
+      fetch(`${url}/v1/families/${fixture.familyId}/moments`, {
         method: "POST",
         headers: { ...outsiderHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -176,32 +176,32 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
           caption: "Intruder post",
         }),
       }),
-      fetch(`${url}/families/${fixture.familyId}/moments`, {
+      fetch(`${url}/v1/families/${fixture.familyId}/moments`, {
         headers: outsiderHeaders,
       }),
-      fetch(`${url}/moments/${moment.id}`, {
+      fetch(`${url}/v1/moments/${moment.id}`, {
         method: "PATCH",
         headers: { ...outsiderHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ caption: "Tampered" }),
       }),
-      fetch(`${url}/moments/${moment.id}`, {
+      fetch(`${url}/v1/moments/${moment.id}`, {
         method: "DELETE",
         headers: outsiderHeaders,
       }),
-      fetch(`${url}/moments/${moment.id}/comments`, {
+      fetch(`${url}/v1/moments/${moment.id}/comments`, {
         method: "POST",
         headers: { ...outsiderHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ body: "Intruder comment" }),
       }),
-      fetch(`${url}/moments/${moment.id}/comments`, {
+      fetch(`${url}/v1/moments/${moment.id}/comments`, {
         headers: outsiderHeaders,
       }),
-      fetch(`${url}/comments/${comment.id}`, {
+      fetch(`${url}/v1/comments/${comment.id}`, {
         method: "PATCH",
         headers: { ...outsiderHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ body: "Tampered comment" }),
       }),
-      fetch(`${url}/comments/${comment.id}`, {
+      fetch(`${url}/v1/comments/${comment.id}`, {
         method: "DELETE",
         headers: outsiderHeaders,
       }),
@@ -217,18 +217,21 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       data: { status: "INACTIVE" },
     });
 
-    const leftMemberMomentPatch = await fetch(`${url}/moments/${moment.id}`, {
-      method: "PATCH",
-      headers: {
-        ...authHeaders(fixture.memberId),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ caption: "Left member edit" }),
-    });
+    const leftMemberMomentPatch = await fetch(
+      `${url}/v1/moments/${moment.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          ...authHeaders(fixture.memberId),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ caption: "Left member edit" }),
+      }
+    );
     expect(leftMemberMomentPatch.status).toBe(404);
 
     const leftMemberCommentPatch = await fetch(
-      `${url}/comments/${comment.id}`,
+      `${url}/v1/comments/${comment.id}`,
       {
         method: "PATCH",
         headers: {
@@ -242,21 +245,24 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
   });
 
   it("rejects clearing caption on text-only moment and allows it on media moment", async () => {
-    const textRes = await fetch(`${url}/families/${fixture.familyId}/moments`, {
-      method: "POST",
-      headers: {
-        ...authHeaders(fixture.authorId),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        requestId: crypto.randomUUID(),
-        caption: "Text-only post",
-      }),
-    });
+    const textRes = await fetch(
+      `${url}/v1/families/${fixture.familyId}/moments`,
+      {
+        method: "POST",
+        headers: {
+          ...authHeaders(fixture.authorId),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          requestId: crypto.randomUUID(),
+          caption: "Text-only post",
+        }),
+      }
+    );
     expect(textRes.status).toBe(201);
     const textMoment = (await textRes.json()) as { id: string };
 
-    const clearTextCaption = await fetch(`${url}/moments/${textMoment.id}`, {
+    const clearTextCaption = await fetch(`${url}/v1/moments/${textMoment.id}`, {
       method: "PATCH",
       headers: {
         ...authHeaders(fixture.authorId),
@@ -267,7 +273,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     expect(clearTextCaption.status).toBe(400);
 
     const mediaRes = await fetch(
-      `${url}/families/${fixture.familyId}/moments`,
+      `${url}/v1/families/${fixture.familyId}/moments`,
       {
         method: "POST",
         headers: {
@@ -284,14 +290,17 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     expect(mediaRes.status).toBe(201);
     const mediaMoment = (await mediaRes.json()) as { id: string };
 
-    const clearMediaCaption = await fetch(`${url}/moments/${mediaMoment.id}`, {
-      method: "PATCH",
-      headers: {
-        ...authHeaders(fixture.authorId),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ caption: null }),
-    });
+    const clearMediaCaption = await fetch(
+      `${url}/v1/moments/${mediaMoment.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          ...authHeaders(fixture.authorId),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ caption: null }),
+      }
+    );
     expect(clearMediaCaption.status).toBe(200);
     const updatedMediaMoment = (await clearMediaCaption.json()) as {
       caption: string | null;
@@ -301,7 +310,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
 
   it("returns 400 VALIDATION_FAILED when listing with a non-UUID cursor ID", async () => {
     const createRes = await fetch(
-      `${url}/families/${fixture.familyId}/moments`,
+      `${url}/v1/families/${fixture.familyId}/moments`,
       {
         method: "POST",
         headers: {
@@ -323,13 +332,13 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     ).toString("base64url");
 
     const momentsListRes = await fetch(
-      `${url}/families/${fixture.familyId}/moments?cursor=${badCursor}`,
+      `${url}/v1/families/${fixture.familyId}/moments?cursor=${badCursor}`,
       { headers: authHeaders(fixture.authorId) }
     );
     expect(momentsListRes.status).toBe(400);
 
     const commentsListRes = await fetch(
-      `${url}/moments/${moment.id}/comments?cursor=${badCursor}`,
+      `${url}/v1/moments/${moment.id}/comments?cursor=${badCursor}`,
       { headers: authHeaders(fixture.authorId) }
     );
     expect(commentsListRes.status).toBe(400);
