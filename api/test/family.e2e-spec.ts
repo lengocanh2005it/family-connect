@@ -470,7 +470,19 @@ describe("Family API with PostgreSQL", () => {
       "409",
       "410",
       "426",
+      "429",
     ]);
+    expect(route?.responses[429]).toMatchObject({
+      description: expect.stringContaining(
+        "RATE_LIMIT_INVITE_CLAIM_PROFILE=10/900"
+      ),
+      headers: { "Retry-After": { schema: { type: "integer" } } },
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/ErrorResponseDto" },
+        },
+      },
+    });
     for (const status of ["200", "201"]) {
       expect(route?.responses[status]).toHaveProperty(
         "content.application/json.schema.$ref",

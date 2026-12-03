@@ -1,17 +1,18 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import { IsEmail, IsString, Matches } from "class-validator";
+import { normalizeEmail } from "../../../../shared/normalize-email.js";
 import { DisplayNameField } from "./own-profile.dto.js";
 
 const emailDescription = "Trimmed and lowercased before email validation.";
-const normalizeEmail = ({ value }: { value: unknown }) =>
-  typeof value === "string" ? value.trim().toLowerCase() : value;
+const transformEmail = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? normalizeEmail(value) : value;
 // A 32-byte value leaves two zero padding bits in the last Base64URL character.
 const refreshTokenPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048](?![\s\S])/;
 
 export class RegisterRequestDto {
   @ApiProperty({ description: emailDescription })
-  @Transform(normalizeEmail)
+  @Transform(transformEmail)
   @IsEmail()
   email!: string;
 
@@ -33,7 +34,7 @@ export class RegisterRequestDto {
 
 export class LoginRequestDto {
   @ApiProperty({ description: emailDescription })
-  @Transform(normalizeEmail)
+  @Transform(transformEmail)
   @IsEmail()
   email!: string;
 

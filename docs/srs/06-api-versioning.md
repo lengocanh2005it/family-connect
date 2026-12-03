@@ -43,7 +43,7 @@ If in doubt, treat the change as breaking.
 - New request fields are optional, and omitting them keeps the previous behavior.
 - Errors use one stable envelope: `{ "code": "...", "message": "..." }`. The `code` values are part of the contract.
 - List endpoints use **opaque cursors**, so the ordering or paging internals can change without breaking clients.
-- WebSocket hints carry an envelope with a version field, `{ "v": 1, "type": "...", ... }`. Clients ignore unknown `type` values. A hint only tells the client what to refetch; it carries no data that the client must parse.
+- WebSocket hints are sent as `{ "event": "hint", "data": { "v": 1, "type": "...", ... } }`: the outer frame is the Nest `WsAdapter` routing envelope, and the version field `v` sits inside `data`. Clients ignore unknown `type` and `v` values. A hint only tells the client what to refetch; it carries no data that the client must parse. The exact frames are defined in [`docs/contracts/realtime-hints.md`](../contracts/realtime-hints.md), which is the source of truth.
 
 ## 6.7.4. Release order and minimum app version
 

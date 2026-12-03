@@ -14,6 +14,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../shared/domain-error.js";
+import { RateLimitExceeded } from "../shared/rate-limit.guard.js";
 import { AppUpdateRequiredError } from "./app-update-required.error.js";
 
 // Domain error classes keep their `code`; this map only supplies the HTTP status (docs/srs/06-technical-architecture.md 6.6).
@@ -31,6 +32,8 @@ const HTTP_ENVELOPES: Record<number, { code: string; message: string }> = {
   400: { code: "VALIDATION_FAILED", message: "Validation failed" },
   401: { code: "UNAUTHORIZED", message: "Unauthorized" },
   404: { code: "NOT_FOUND", message: "Not found" },
+  // A mounted route whose implementation lands in a later PR.
+  501: { code: "NOT_IMPLEMENTED", message: "Not implemented" },
 };
 
 // Single source of the error body: always exactly { code, message } (ADR 0001).
@@ -41,6 +44,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const response = http.getResponse<{
+      header(name: string, value: string): void;
       status(code: number): { send(body: unknown): void };
     }>();
     const route = http.getRequest<{ routeOptions?: { url?: string } }>()
@@ -54,6 +58,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (domain && exception instanceof DomainError) {
       status = domain[1];
       body = { code: exception.code, message: exception.message };
+    } else if (exception instanceof RateLimitExceeded) {
+      status = 429;
+      body = { code: "TOO_MANY_REQUESTS", message: exception.message };
+      response.header("Retry-After", String(exception.retryAfter));
     } else if (exception instanceof AppUpdateRequiredError) {
       status = 426;
       body = { code: exception.code, message: exception.message };

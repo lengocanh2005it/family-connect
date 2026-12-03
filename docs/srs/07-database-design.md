@@ -58,7 +58,7 @@ erDiagram
 | `conversations` | `id`, `family_id`, `type (GROUP/DIRECT)`, `created_at`, `direct_pair_key?` | One group chat per family; a unique DIRECT pair where applicable |
 | `conversation_members` | `conversation_id + user_id PK`, `joined_at`, `left_at` | Message reads follow active membership |
 | `messages` | `id`, `conversation_id`, `sender_id`, `client_message_id`, `type`, `body?`, `attachment_path?`, `location_snapshot?`, `created_at`, `deleted_at` | UNIQUE(sender_id, client_message_id); the sender cannot be spoofed |
-| `notifications` | `id`, `recipient_id`, `family_id`, `event_type`, `entity_id`, `read_at`, `created_at` | Only the recipient reads; a dedup key when emitted per event |
+| `notifications` | `id`, `recipient_id`, `family_id`, `event_type`, `entity_type`, `entity_id`, `parent_id?`, `actor_id?`, `count`, `latest_at`, `read_at`, `created_at`, `dedup_key?` | Only the recipient reads; UNIQUE(recipient_id, dedup_key) dedups per (recipient, event type, entity); group chat rows collapse in place (see `docs/contracts/notification-port.md`) |
 | `audit_events` | `id`, `family_id`, `actor_id`, `action`, `metadata`, `created_at` | Never store coordinates or raw location tokens in the audit log |
 
 **Count:** 19 planned business tables (including refresh tokens, recipients, audit and conversation membership). It is not mandatory to implement every table before a complete vertical flow exists; tables can be simplified where reasonable, but access control must never be traded away.
