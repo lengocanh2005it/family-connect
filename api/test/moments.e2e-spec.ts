@@ -31,12 +31,17 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     "X-Client-Version": "2.0.0",
   };
 
-  function authHeaders(userId: string) {
-    const token = signer.sign({
-      sub: userId,
-      sid: crypto.randomUUID(),
-      type: "access",
+  async function authHeaders(userId: string) {
+    const session = await prisma.authSession.create({
+      data: {
+        profile_id: userId,
+        expires_at: new Date(Date.now() + 60_000),
+      },
     });
+    const token = await signer.signAsync(
+      { sub: userId, sid: session.id },
+      { expiresIn: 60 }
+    );
     return {
       ...clientHeaders,
       Authorization: `Bearer ${token}`,
@@ -142,7 +147,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       {
         method: "POST",
         headers: {
-          ...authHeaders(fixture.authorId),
+          ...(await authHeaders(fixture.authorId)),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -157,7 +162,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     const commentRes = await fetch(`${url}/v1/moments/${moment.id}/comments`, {
       method: "POST",
       headers: {
-        ...authHeaders(fixture.memberId),
+        ...(await authHeaders(fixture.memberId)),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ body: "Looks delicious!" }),
@@ -165,7 +170,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     expect(commentRes.status).toBe(201);
     const comment = (await commentRes.json()) as { id: string };
 
-    const outsiderHeaders = authHeaders(fixture.outsiderId);
+    const outsiderHeaders = await authHeaders(fixture.outsiderId);
 
     const outsiderRequests = await Promise.all([
       fetch(`${url}/v1/families/${fixture.familyId}/moments`, {
@@ -222,7 +227,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       {
         method: "PATCH",
         headers: {
-          ...authHeaders(fixture.memberId),
+          ...(await authHeaders(fixture.memberId)),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ caption: "Left member edit" }),
@@ -235,7 +240,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       {
         method: "PATCH",
         headers: {
-          ...authHeaders(fixture.memberId),
+          ...(await authHeaders(fixture.memberId)),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ body: "Left member edit" }),
@@ -250,7 +255,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       {
         method: "POST",
         headers: {
-          ...authHeaders(fixture.authorId),
+          ...(await authHeaders(fixture.authorId)),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -265,7 +270,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
     const clearTextCaption = await fetch(`${url}/v1/moments/${textMoment.id}`, {
       method: "PATCH",
       headers: {
-        ...authHeaders(fixture.authorId),
+        ...(await authHeaders(fixture.authorId)),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ caption: "   " }),
@@ -277,7 +282,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       {
         method: "POST",
         headers: {
-          ...authHeaders(fixture.authorId),
+          ...(await authHeaders(fixture.authorId)),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -295,7 +300,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       {
         method: "PATCH",
         headers: {
-          ...authHeaders(fixture.authorId),
+          ...(await authHeaders(fixture.authorId)),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ caption: null }),
@@ -314,7 +319,7 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
       {
         method: "POST",
         headers: {
-          ...authHeaders(fixture.authorId),
+          ...(await authHeaders(fixture.authorId)),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -333,13 +338,13 @@ describe("Moments & Comments API with PostgreSQL (W2-T4/T5)", () => {
 
     const momentsListRes = await fetch(
       `${url}/v1/families/${fixture.familyId}/moments?cursor=${badCursor}`,
-      { headers: authHeaders(fixture.authorId) }
+      { headers: await authHeaders(fixture.authorId) }
     );
     expect(momentsListRes.status).toBe(400);
 
     const commentsListRes = await fetch(
       `${url}/v1/moments/${moment.id}/comments?cursor=${badCursor}`,
-      { headers: authHeaders(fixture.authorId) }
+      { headers: await authHeaders(fixture.authorId) }
     );
     expect(commentsListRes.status).toBe(400);
   });
