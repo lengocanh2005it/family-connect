@@ -21,6 +21,7 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
+import "@fastify/multipart";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
 import {
