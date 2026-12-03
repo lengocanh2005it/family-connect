@@ -8,6 +8,8 @@ line in [12-test-plan.md](../srs/12-test-plan.md) Section 12.2: "Retrying with t
 
 Paths omit the `/v1` prefix. Test references are `api/test/<file>:<line>`.
 
+During the expand compatibility window, `OWNER_SCOPED_COMMAND_IDS` stays `false` so the previous server semantics remain active. Enable it only after old server versions are retired.
+
 ## Rules
 
 1. Every create command carries a **natural key** chosen by the client and stored under a unique

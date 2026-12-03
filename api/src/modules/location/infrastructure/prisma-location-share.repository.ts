@@ -151,6 +151,9 @@ const SAMPLE_SELECT = {
 
 @Injectable()
 export class PrismaLocationShareRepository extends LocationShareRepository {
+  private readonly ownerScopedCommandIds =
+    process.env.OWNER_SCOPED_COMMAND_IDS === "true";
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock
@@ -162,13 +165,18 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     ownerUserId: string,
     commandId: string
   ): Promise<ShareRecord | null> {
-    const raw = await this.prisma.locationShare.findFirst({
-      where: {
-        owner_user_id: ownerUserId,
-        OR: [{ owner_command_id: commandId }, { command_id: commandId }],
-      },
-      select: SHARE_SELECT,
-    });
+    const raw = this.ownerScopedCommandIds
+      ? await this.prisma.locationShare.findFirst({
+          where: {
+            owner_user_id: ownerUserId,
+            OR: [{ owner_command_id: commandId }, { command_id: commandId }],
+          },
+          select: SHARE_SELECT,
+        })
+      : await this.prisma.locationShare.findUnique({
+          where: { command_id: commandId },
+          select: SHARE_SELECT,
+        });
     return raw ? mapRecord(raw) : null;
   }
 
@@ -214,7 +222,7 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           family_id: data.familyId,
           owner_user_id: data.ownerUserId,
           command_id: legacyCommandId,
-          owner_command_id: data.commandId,
+          owner_command_id: this.ownerScopedCommandIds ? data.commandId : null,
           expires_at: data.expiresAt,
           started_at: data.startedAt,
           visibility_mode: data.visibilityMode,
@@ -234,6 +242,9 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     } catch (err: unknown) {
       const constraint = commandIdConstraint(err);
       if (constraint === "legacy") {
+        if (!this.ownerScopedCommandIds) {
+          throw new Error("COMMAND_ID_CONFLICT");
+        }
         try {
           return mapRecord(
             await insert(legacyCommandId(data.ownerUserId, data.commandId))

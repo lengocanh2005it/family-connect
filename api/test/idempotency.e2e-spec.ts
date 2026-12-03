@@ -28,9 +28,11 @@ describe("Idempotency of location share commands", () => {
   let outsiderId: string;
   const signer = new JwtService({ secret: SECRET });
   const previousSecret = process.env.JWT_SECRET;
+  const previousOwnerScoped = process.env.OWNER_SCOPED_COMMAND_IDS;
 
   beforeAll(async () => {
     process.env.JWT_SECRET = SECRET;
+    process.env.OWNER_SCOPED_COMMAND_IDS = "true";
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -48,6 +50,9 @@ describe("Idempotency of location share commands", () => {
     if (app) await app.close();
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
+    if (previousOwnerScoped === undefined)
+      delete process.env.OWNER_SCOPED_COMMAND_IDS;
+    else process.env.OWNER_SCOPED_COMMAND_IDS = previousOwnerScoped;
   });
 
   beforeEach(async () => {
