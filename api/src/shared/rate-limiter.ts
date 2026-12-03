@@ -61,7 +61,12 @@ export class RateLimiter {
       bucket.count++;
       return 0;
     }
-    if (state.buckets.size >= MAX_BUCKETS) this.expireOldest(state);
+    if (state.buckets.size >= MAX_BUCKETS) {
+      const nextExpiration = state.expirations[state.expirationOffset];
+      return nextExpiration
+        ? Math.max(1, Math.ceil((nextExpiration.expiresAt - now) / 1000))
+        : 1;
+    }
     const expiresAt = now + state.windowMs;
     state.buckets.set(identity, { count: 1, expiresAt });
     state.expirations.push({ key: identity, expiresAt });
@@ -90,22 +95,5 @@ export class RateLimiter {
       state.expirations = state.expirations.slice(state.expirationOffset);
       state.expirationOffset = 0;
     }
-  }
-
-  private expireOldest(state: {
-    buckets: Map<string, Bucket>;
-    expirations: Expiration[];
-    expirationOffset: number;
-  }) {
-    while (state.expirationOffset < state.expirations.length) {
-      const expiration = state.expirations[state.expirationOffset++];
-      const bucket = state.buckets.get(expiration.key);
-      if (bucket?.expiresAt === expiration.expiresAt) {
-        state.buckets.delete(expiration.key);
-        return;
-      }
-    }
-    const oldest = state.buckets.keys().next().value;
-    if (oldest !== undefined) state.buckets.delete(oldest);
   }
 }

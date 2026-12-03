@@ -12,7 +12,7 @@ it("starts the window on the first attempt and leaves it fixed on retries", () =
   expect(take(3100)).toBe(0);
 });
 
-it("expires buckets incrementally and bounds retained identities", () => {
+it("expires buckets incrementally and preserves active identities at capacity", () => {
   const limiter = new RateLimiter({ RATE_LIMIT_LOGIN_IP: "1/60" });
   for (let index = 0; index < 10_100; index++) {
     limiter.take("LOGIN_IP", `192.0.2.${index}`, 100);
@@ -22,6 +22,9 @@ it("expires buckets incrementally and bounds retained identities", () => {
       policies: Map<string, { buckets: Map<string, unknown> }>;
     }
   ).policies.get("LOGIN_IP")!;
+  expect(state.buckets.size).toBe(10_000);
+  expect(limiter.take("LOGIN_IP", "192.0.2.10_000", 101)).toBe(60);
+  expect(limiter.take("LOGIN_IP", "192.0.2.1", 101)).toBe(60);
   expect(state.buckets.size).toBe(10_000);
   limiter.take("LOGIN_IP", "192.0.2.1", 60_100);
   expect(state.buckets.size).toBe(1);
