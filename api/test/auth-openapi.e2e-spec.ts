@@ -14,6 +14,7 @@ import {
   RegisterUseCase,
 } from "../src/modules/auth/application/auth.use-cases.js";
 import { AuthController } from "../src/modules/auth/presentation/auth.controller.js";
+import { SharedModule } from "../src/shared/shared.module.js";
 
 function expectJsonSchema(body: unknown, model: string) {
   expect(body).toHaveProperty(
@@ -28,6 +29,7 @@ describe("Auth OpenAPI", () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
+      imports: [SharedModule],
       controllers: [HealthController, AuthController],
       providers: [
         RegisterUseCase,
@@ -47,8 +49,8 @@ describe("Auth OpenAPI", () => {
   afterAll(() => app?.close());
 
   it.each([
-    ["register", "RegisterRequestDto", ["201", "400", "409", "426"]],
-    ["login", "LoginRequestDto", ["200", "400", "401", "426"]],
+    ["register", "RegisterRequestDto", ["201", "400", "409", "426", "429"]],
+    ["login", "LoginRequestDto", ["200", "400", "401", "426", "429"]],
     ["refresh", "RefreshTokenRequestDto", ["200", "400", "401"]],
     ["logout", "RefreshTokenRequestDto", ["204", "400"]],
   ])("documents POST /v1/auth/%s", (route, requestModel, statuses) => {
@@ -63,6 +65,17 @@ describe("Auth OpenAPI", () => {
     });
     expectJsonSchema(operation?.requestBody, requestModel);
     expect(Object.keys(operation?.responses ?? {})).toEqual(statuses);
+  });
+
+  it("documents the login limits and the Retry-After header", () => {
+    const response = document.paths["/v1/auth/login"]?.post?.responses["429"];
+    expect(response).toMatchObject({
+      description: expect.stringMatching(
+        /RATE_LIMIT_LOGIN_IP=20\/300.*RATE_LIMIT_LOGIN_EMAIL=10\/900/
+      ),
+      headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } },
+    });
+    expectJsonSchema(response, "ErrorResponseDto");
   });
 
   it("defines the input fields and the two success response schemas", () => {

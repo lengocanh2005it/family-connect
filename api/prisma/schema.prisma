@@ -30,6 +30,8 @@ model Profile {
   claimed_family_invites    FamilyInvite[]           @relation("FamilyInvitesClaimed")
   location_shares           LocationShare[]
   location_share_recipients LocationShareRecipient[]
+  notifications_received    Notification[]           @relation("NotificationRecipient")
+  notifications_caused      Notification[]           @relation("NotificationActor")
   conversation_members      ConversationMember[]
   messages                  Message[]
   media_objects             MediaObject[]
@@ -72,6 +74,7 @@ model Family {
   create_requests FamilyCreateRequest[]
   family_invites  FamilyInvite[]
   location_shares LocationShare[]
+  notifications   Notification[]
   conversations   Conversation[]
   media_objects   MediaObject[]
   moments         Moment[]
@@ -193,6 +196,58 @@ model LocationSample {
   @@unique([share_id, client_sample_id])
   @@index([share_id, seq])
   @@map("location_samples")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications module (W2-B7, F19)
+// ---------------------------------------------------------------------------
+
+enum NotificationEventType {
+  MEMBER_JOINED
+  COMMENT_ADDED
+  CHECKIN_CREATED
+  DM_RECEIVED
+  GROUP_MESSAGES
+}
+
+/// Fixed by the event type: MEMBER_JOINED -> PROFILE, COMMENT_ADDED -> COMMENT,
+/// CHECKIN_CREATED -> CHECKIN, DM_RECEIVED -> MESSAGE, GROUP_MESSAGES -> CONVERSATION.
+enum NotificationEntityType {
+  PROFILE
+  COMMENT
+  CHECKIN
+  MESSAGE
+  CONVERSATION
+}
+
+model Notification {
+  id           String                 @id @default(uuid()) @db.Uuid
+  recipient_id String                 @db.Uuid
+  family_id    String                 @db.Uuid
+  event_type   NotificationEventType
+  entity_type  NotificationEntityType
+  entity_id    String                 @db.Uuid
+  /// What the app opens when the entity lives inside another one (the moment of a comment, the conversation of a DM).
+  parent_id    String?                @db.Uuid
+  actor_id     String?                @db.Uuid
+  /// Events collapsed into this row (GROUP_MESSAGES); 1 for every other event type.
+  count        Int                    @default(1)
+  latest_at    DateTime               @db.Timestamptz(6)
+  read_at      DateTime?              @db.Timestamptz(6)
+  created_at   DateTime               @default(now()) @db.Timestamptz(6)
+  /// "<event_type>:<entity_id>". Unique per recipient. Cleared when a collapsed
+  /// GROUP_MESSAGES row is read, so the next message opens a new row.
+  dedup_key    String?
+  recipient    Profile                @relation("NotificationRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
+  actor        Profile?               @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
+  family       Family                 @relation(fields: [family_id], references: [id], onDelete: Cascade)
+
+  @@unique([recipient_id, dedup_key])
+  @@index([recipient_id, latest_at(sort: Desc), id(sort: Desc)])
+  @@index([family_id])
+  @@index([entity_id])
+  @@index([parent_id])
+  @@map("notifications")
 }
 
 // ---------------------------------------------------------------------------

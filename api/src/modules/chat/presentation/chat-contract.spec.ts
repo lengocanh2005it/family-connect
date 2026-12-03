@@ -6,15 +6,28 @@ import { Test } from "@nestjs/testing";
 import { OpenAPIObject } from "@nestjs/swagger";
 import { configureApp } from "../../../configure-app.js";
 import { createApiDocument } from "../../../configure-swagger.js";
-import { ChatModule } from "../chat.module.js";
+import { AccessTokenVerifier } from "../../auth/application/access-token.js";
+import {
+  GetGroupConversationUseCase,
+  ListMessagesUseCase,
+  SendMessageUseCase,
+} from "../application/chat.use-cases.js";
+import { ChatController } from "./chat.controller.js";
 
 describe("chat contract in Swagger", () => {
   let app: NestFastifyApplication;
   let doc: OpenAPIObject;
 
   beforeAll(async () => {
+    // Only the controller's decorators matter here, so its collaborators are stubs.
     const moduleRef = await Test.createTestingModule({
-      imports: [ChatModule],
+      controllers: [ChatController],
+      providers: [
+        GetGroupConversationUseCase,
+        SendMessageUseCase,
+        ListMessagesUseCase,
+        AccessTokenVerifier,
+      ].map((provide) => ({ provide, useValue: {} })),
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter()
