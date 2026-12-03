@@ -1,0 +1,79 @@
+package com.familyconnect.app.api.moments
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+@Serializable
+internal data class MomentAuthorDto(val id: String, val displayName: String, val avatarPath: String? = null)
+
+@Serializable
+internal data class MomentMediaDto(val id: String, val mimeType: String? = null, val sortOrder: Int = 0)
+
+@Serializable
+internal data class MomentDto(
+    val id: String,
+    val familyId: String,
+    val authorId: String,
+    val author: MomentAuthorDto,
+    val caption: String? = null,
+    val placeName: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val momentAt: String,
+    val createdAt: String,
+    val updatedAt: String,
+    val media: List<MomentMediaDto> = emptyList(),
+    val commentCount: Int = 0,
+    val reactionCounts: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
+internal data class MomentPageDto(val items: List<MomentDto>, val nextCursor: String? = null)
+
+@Serializable
+internal data class CommentDto(
+    val id: String,
+    val momentId: String,
+    val authorId: String,
+    val author: MomentAuthorDto,
+    val body: String,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+@Serializable
+internal data class CommentPageDto(val items: List<CommentDto>, val nextCursor: String? = null)
+
+@Serializable
+internal data class CommentBodyDto(val body: String)
+
+internal interface MomentsService {
+    @GET("v1/families/{id}/moments")
+    suspend fun list(@Path("id") familyId: String, @Query("cursor") cursor: String? = null): Response<MomentPageDto>
+
+    @PATCH("v1/moments/{id}")
+    suspend fun update(@Path("id") momentId: String, @Body body: JsonObject): Response<MomentDto>
+
+    @DELETE("v1/moments/{id}")
+    suspend fun delete(@Path("id") momentId: String): Response<Unit>
+
+    @GET("v1/moments/{id}/comments")
+    suspend fun comments(@Path("id") momentId: String, @Query("cursor") cursor: String? = null): Response<CommentPageDto>
+
+    @POST("v1/moments/{id}/comments")
+    suspend fun addComment(@Path("id") momentId: String, @Body body: CommentBodyDto): Response<CommentDto>
+
+    @PATCH("v1/comments/{id}")
+    suspend fun editComment(@Path("id") commentId: String, @Body body: CommentBodyDto): Response<CommentDto>
+
+    @DELETE("v1/comments/{id}")
+    suspend fun deleteComment(@Path("id") commentId: String): Response<Unit>
+}

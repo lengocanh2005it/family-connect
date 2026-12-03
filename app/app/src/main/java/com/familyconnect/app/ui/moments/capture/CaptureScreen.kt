@@ -25,11 +25,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,25 +43,28 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.X
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.model.AppButtonSize
-import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.capture.components.CaptureLocationSection
+import com.familyconnect.app.ui.moments.capture.components.CapturePhotoStrip
 import com.familyconnect.app.ui.moments.capture.components.CapturePreview
+import com.familyconnect.app.ui.moments.capture.components.PhotoCropDialog
+import com.familyconnect.app.ui.moments.capture.components.PhotoEditActions
 import com.familyconnect.app.ui.moments.capture.components.rememberPlaceName
 
 @Composable
-internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPost: () -> Unit) {
+internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val placeName by rememberPlaceName((state.place as? PlaceState.Attached)?.fix)
+    val posted = state.post == PostState.Posted
+    var cropping by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(posted) { if (posted) onPosted() }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture(), vm::onPhotoResult)
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -66,9 +73,9 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPost: () 
         if (precise || approximate) vm.enableLocation(precise) else vm.onLocationDenied()
     }
 
-    fun takePhoto() {
+    fun takePhoto(retake: Boolean = false) {
         vm.dismissMessage()
-        val uri = vm.preparePhoto() ?: return
+        val uri = vm.preparePhoto(retake) ?: return
         try {
             camera.launch(Uri.parse(uri))
         } catch (_: ActivityNotFoundException) {
@@ -90,16 +97,44 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPost: () 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         AppHeader(title = "New moment", onBack = onBack)
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = AppSpacing.medium),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.medium).padding(top = AppSpacing.small, bottom = AppSpacing.regular),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.regular),
         ) {
-            CaptureLocationSection(state.place, placeName, onToggle = ::toggleLocation, onRetry = vm::retryLocation)
-            CapturePreview(photo = state.photo, onTakePhoto = ::takePhoto)
+            CaptureLocationSection(
+                place = state.place,
+                detectedName = placeName,
+                customName = state.customPlaceName,
+                onToggle = ::toggleLocation,
+                onRetry = vm::retryLocation,
+                onRename = vm::renamePlace,
+                renameEnabled = state.canEdit,
+            )
+            CapturePreview(
+                photo = state.photo,
+                onTakePhoto = { takePhoto() },
+                edits = PhotoEditActions(
+                    onCrop = { cropping = true },
+                    onRotate = vm::rotatePhoto,
+                    onRetake = { takePhoto(retake = true) },
+                    onDelete = vm::discardPhoto,
+                ).takeIf { state.canEdit },
+            )
+            if (state.photos.isNotEmpty()) {
+                CapturePhotoStrip(
+                    photos = state.photos,
+                    selected = state.selected,
+                    canAdd = state.canAddPhoto && !posted,
+                    onSelect = vm::selectPhoto,
+                    onAdd = { takePhoto() },
+                )
+            }
             AppTextField(
                 value = state.caption,
                 onValueChange = vm::updateCaption,
                 placeholder = "Write a caption…",
                 modifier = Modifier.fillMaxWidth(),
+                enabled = state.canEdit,
                 singleLine = false,
                 minLines = 2,
                 maxLines = 5,
@@ -108,30 +143,62 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPost: () 
             state.message?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+            PostStatus(state.post)
         }
         CaptureControls(
-            hasPhoto = state.photo != null,
-            onTakePhoto = ::takePhoto,
-            onDiscard = vm::discardPhoto,
-            onPost = onPost,
+            photoCount = state.photos.size,
+            posting = state.isPosting || posted,
+            onTakePhoto = { takePhoto() },
+            onPost = { vm.post(placeName) },
+        )
+    }
+
+    val cropTarget = state.photo
+    if (cropping && cropTarget != null && !state.isPosting) {
+        PhotoCropDialog(
+            photo = cropTarget,
+            onDone = { crop ->
+                vm.cropPhoto(crop)
+                cropping = false
+            },
+            onDismiss = { cropping = false },
         )
     }
 }
 
 @Composable
-private fun CaptureControls(hasPhoto: Boolean, onTakePhoto: () -> Unit, onDiscard: () -> Unit, onPost: () -> Unit) {
+private fun PostStatus(post: PostState) {
+    when (post) {
+        is PostState.Uploading -> Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            Text("Uploading photo… ${(post.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(progress = { post.progress }, modifier = Modifier.fillMaxWidth())
+        }
+        PostState.Creating -> Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            Text("Posting moment…", style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        is PostState.Failed ->
+            Text(post.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        PostState.Idle, PostState.Posted -> Unit
+    }
+}
+
+@Composable
+private fun CaptureControls(
+    photoCount: Int,
+    posting: Boolean,
+    onTakePhoto: () -> Unit,
+    onPost: () -> Unit,
+) {
+    val hasPhoto = photoCount > 0
     Row(
         Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f)) {
-            if (hasPhoto) {
-                AppIconButton(onClick = onDiscard) { Icon(Lucide.X, contentDescription = "Discard photo") }
-            }
-        }
-        ShutterButton(label = if (hasPhoto) "Retake photo" else "Take photo", onClick = onTakePhoto)
+        Box(Modifier.weight(1f))
+        ShutterButton(label = if (hasPhoto) "Add photo" else "Take photo", onClick = onTakePhoto)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            AppButton(text = "Post", onClick = onPost, enabled = hasPhoto, size = AppButtonSize.Small)
+            AppButton(text = "Post", onClick = onPost, enabled = hasPhoto, isLoading = posting, size = AppButtonSize.Medium)
         }
     }
 }

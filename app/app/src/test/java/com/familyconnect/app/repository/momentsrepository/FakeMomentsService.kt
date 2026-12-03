@@ -1,0 +1,170 @@
+package com.familyconnect.app.repository.momentsrepository
+
+import com.familyconnect.app.api.moments.CommentBodyDto
+import com.familyconnect.app.api.moments.CommentDto
+import com.familyconnect.app.api.moments.CommentPageDto
+import com.familyconnect.app.api.moments.MomentAuthorDto
+import com.familyconnect.app.api.moments.MomentDto
+import com.familyconnect.app.api.moments.MomentMediaDto
+import com.familyconnect.app.api.moments.MomentPageDto
+import com.familyconnect.app.api.moments.MomentsService
+import com.familyconnect.app.api.profile.OwnProfileDto
+import com.familyconnect.app.api.profile.ProfileService
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.Response
+
+internal class FakeMomentsService(
+    var pages: Map<String?, MomentPageDto> = mapOf(null to MomentPageDto(listOf(momentDto("moment-1")))),
+    var commentPages: Map<String?, CommentPageDto> = mapOf(null to CommentPageDto(emptyList())),
+) : MomentsService {
+    val calls = mutableListOf<Pair<String, String?>>()
+    val commentCalls = mutableListOf<Pair<String, String?>>()
+    val updates = mutableListOf<Pair<String, JsonObject>>()
+    val deletedMoments = mutableListOf<String>()
+    val addedComments = mutableListOf<Pair<String, String>>()
+    val editedComments = mutableListOf<Pair<String, String>>()
+    val deletedComments = mutableListOf<String>()
+    var status = 200
+    var updateStatus = 200
+    var deleteStatus = 204
+    var commentsStatus = 200
+    var addStatus = 201
+    var editStatus = 200
+    var deleteCommentStatus = 204
+    var listGate: CompletableDeferred<Unit>? = null
+    var commentsGate: CompletableDeferred<Unit>? = null
+    var addGate: CompletableDeferred<Unit>? = null
+    var editGate: CompletableDeferred<Unit>? = null
+    var deleteCommentGate: CompletableDeferred<Unit>? = null
+    private var nextComment = 1
+
+    override suspend fun list(familyId: String, cursor: String?): Response<MomentPageDto> {
+        calls += familyId to cursor
+        listGate?.await()
+        if (status != 200) return error(status)
+        return Response.success(pages.getValue(cursor))
+    }
+
+    override suspend fun update(momentId: String, body: JsonObject): Response<MomentDto> {
+        updates += momentId to body
+        if (updateStatus != 200) return error(updateStatus)
+        val old = pages.values.flatMap { it.items }.first { it.id == momentId }
+        val clearPlace = "placeName" in body
+        return Response.success(
+            old.copy(
+                caption = body["caption"]?.jsonPrimitive?.contentOrNull,
+                placeName = if (clearPlace) null else old.placeName,
+                lat = if (clearPlace) null else old.lat,
+                lon = if (clearPlace) null else old.lon,
+                updatedAt = "2026-12-03T09:00:00Z",
+            ),
+        )
+    }
+
+    override suspend fun delete(momentId: String): Response<Unit> {
+        deletedMoments += momentId
+        if (deleteStatus != 204) return error(deleteStatus)
+        return Response.success<Unit>(204, null as Unit?)
+    }
+
+    override suspend fun comments(momentId: String, cursor: String?): Response<CommentPageDto> {
+        commentCalls += momentId to cursor
+        if (commentsStatus != 200) return error(commentsStatus)
+        val page = commentPages.getValue(cursor)
+        commentsGate?.await()
+        return Response.success(page)
+    }
+
+    override suspend fun addComment(momentId: String, body: CommentBodyDto): Response<CommentDto> {
+        addedComments += momentId to body.body
+        addGate?.await()
+        if (addStatus != 201) return error(addStatus)
+        return Response.success(201, commentDto("server-${nextComment++}", momentId = momentId, body = body.body))
+    }
+
+    override suspend fun editComment(commentId: String, body: CommentBodyDto): Response<CommentDto> {
+        editedComments += commentId to body.body
+        editGate?.await()
+        if (editStatus != 200) return error(editStatus)
+        return Response.success(commentDto(commentId, body = body.body, updatedAt = "2026-12-03T09:00:00Z"))
+    }
+
+    override suspend fun deleteComment(commentId: String): Response<Unit> {
+        deletedComments += commentId
+        deleteCommentGate?.await()
+        if (deleteCommentStatus != 204) return error(deleteCommentStatus)
+        return Response.success<Unit>(204, null as Unit?)
+    }
+
+    private fun <T> error(code: Int): Response<T> = Response.error(code, "{}".toResponseBody("application/json".toMediaType()))
+}
+
+internal class FakeProfileService(var id: String = ME, var status: Int = 200) : ProfileService {
+    var calls = 0
+
+    override suspend fun me(): Response<OwnProfileDto> {
+        calls++
+        if (status != 200) return Response.error(status, "{}".toResponseBody("application/json".toMediaType()))
+        return Response.success(OwnProfileDto(id, "me@example.test", "Me"))
+    }
+}
+
+internal const val ME = "user-1"
+internal const val OTHER = "user-2"
+
+internal fun momentDto(
+    id: String,
+    createdAt: String = "2026-12-02T08:00:00Z",
+    placeName: String? = null,
+    lat: Double? = null,
+    lon: Double? = null,
+    commentCount: Int = 0,
+    reactionCounts: Map<String, Int> = emptyMap(),
+    authorId: String = ME,
+) = MomentDto(
+    id = id,
+    familyId = "family-1",
+    authorId = authorId,
+    author = MomentAuthorDto(authorId, if (authorId == ME) "Minh" else "Lan"),
+    caption = "Caption $id",
+    placeName = placeName,
+    lat = lat,
+    lon = lon,
+    momentAt = createdAt,
+    createdAt = createdAt,
+    updatedAt = createdAt,
+    media = listOf(MomentMediaDto("$id-media-b", sortOrder = 1), MomentMediaDto("$id-media-a", sortOrder = 0)),
+    commentCount = commentCount,
+    reactionCounts = reactionCounts,
+)
+
+internal fun commentDto(
+    id: String,
+    momentId: String = "moment-1",
+    body: String = "Comment $id",
+    authorId: String = ME,
+    createdAt: String = "2026-12-02T08:00:00Z",
+    updatedAt: String = createdAt,
+) = CommentDto(
+    id = id,
+    momentId = momentId,
+    authorId = authorId,
+    author = MomentAuthorDto(authorId, if (authorId == ME) "Minh" else "Lan"),
+    body = body,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+internal fun momentsRepository(
+    service: FakeMomentsService = FakeMomentsService(),
+    profiles: FakeProfileService = FakeProfileService(),
+) = MomentsRepositoryImpl(service, profiles, Json { ignoreUnknownKeys = true })
+
+internal fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull

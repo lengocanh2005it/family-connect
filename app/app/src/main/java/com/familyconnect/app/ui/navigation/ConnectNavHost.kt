@@ -39,6 +39,8 @@ import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
 import com.familyconnect.app.ui.moments.detail.MomentDetailScreen
 import com.familyconnect.app.ui.moments.detail.MomentDetailViewModel
+import com.familyconnect.app.ui.moments.edit.EditMomentScreen
+import com.familyconnect.app.ui.moments.edit.EditMomentViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
@@ -130,16 +132,35 @@ internal fun ConnectNavHost() {
                 vm,
                 onBack = ::back,
                 onCamera = { nav.navigate("capture") },
-                onOpenMoment = { id -> nav.navigate("moment/$id") { launchSingleTop = true } },
+                onOpenMoment = { id -> nav.navigate("moment/$id?familyId=${vm.state.value.moments.first { it.id == id }.familyId}") { launchSingleTop = true } },
+                onEditMoment = { id -> nav.navigate("moment/$id/edit?familyId=${vm.state.value.moments.first { it.id == id }.familyId}") { launchSingleTop = true } },
                 onPlace = { place -> nav.navigateToMomentPlace(place) },
             )
         }
         composable(
-            "moment/{${MomentDetailViewModel.MOMENT_ID_ARG}}",
-            arguments = listOf(navArgument(MomentDetailViewModel.MOMENT_ID_ARG) { type = NavType.StringType }),
+            "moment/{${MomentDetailViewModel.MOMENT_ID_ARG}}?familyId={familyId}",
+            arguments = listOf(
+                navArgument(MomentDetailViewModel.MOMENT_ID_ARG) { type = NavType.StringType },
+                navArgument("familyId") { type = NavType.StringType },
+            ),
         ) {
             val vm: MomentDetailViewModel = hiltViewModel()
-            MomentDetailScreen(vm, onBack = ::back, onPlace = { place -> nav.navigateToMomentPlace(place) })
+            MomentDetailScreen(
+                vm,
+                onBack = ::back,
+                onPlace = { place -> nav.navigateToMomentPlace(place) },
+                onEdit = { id -> nav.navigate("moment/$id/edit?familyId=${vm.moment.value?.familyId}") { launchSingleTop = true } },
+            )
+        }
+        composable(
+            "moment/{${EditMomentViewModel.MOMENT_ID_ARG}}/edit?familyId={familyId}",
+            arguments = listOf(
+                navArgument(EditMomentViewModel.MOMENT_ID_ARG) { type = NavType.StringType },
+                navArgument("familyId") { type = NavType.StringType },
+            ),
+        ) {
+            val vm: EditMomentViewModel = hiltViewModel()
+            EditMomentScreen(vm, onBack = ::back)
         }
         composable("capture") {
             val vm: CaptureViewModel = hiltViewModel()
@@ -147,7 +168,11 @@ internal fun ConnectNavHost() {
             CaptureScreen(
                 vm = vm,
                 onBack = ::back,
-                onPost = { toast.show("Posting moments is coming soon.") },
+                onPosted = {
+                    nav.previousBackStackEntry?.savedStateHandle?.set(FeedViewModel.REFRESH_ARG, true)
+                    toast.show("Moment posted.")
+                    back()
+                },
             )
         }
         if (BuildConfig.DEBUG) {

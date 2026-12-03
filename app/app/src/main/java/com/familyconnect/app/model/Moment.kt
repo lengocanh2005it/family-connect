@@ -14,8 +14,12 @@ internal data class Moment(
     val createdAt: Instant,
     val updatedAt: Instant,
     val reactions: ReactionSummary,
-    val comments: List<MomentComment> = emptyList(),
-)
+    val commentCount: Int = 0,
+) {
+    fun isOwnedBy(profileId: String?): Boolean = profileId != null && authorId == profileId
+}
+
+internal data class MomentEdit(val caption: String?, val clearPlace: Boolean = false)
 
 internal data class MomentPlace(
     val label: String,

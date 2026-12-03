@@ -1,10 +1,6 @@
 package com.familyconnect.app.ui.moments.capture.components
 
-import android.content.ContentResolver
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,16 +9,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -30,16 +33,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Camera
+import com.composables.icons.lucide.Crop
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.RotateCw
+import com.composables.icons.lucide.Trash2
+import com.familyconnect.app.core.media.decodeOrientedPhoto
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.capture.CapturedPhoto
-import java.io.IOException
+import com.familyconnect.app.ui.moments.capture.MAX_PHOTOS
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -54,8 +67,15 @@ private sealed interface PreviewImage {
     data object Broken : PreviewImage
 }
 
+internal data class PhotoEditActions(
+    val onCrop: () -> Unit,
+    val onRotate: () -> Unit,
+    val onRetake: () -> Unit,
+    val onDelete: () -> Unit,
+)
+
 @Composable
-internal fun CapturePreview(photo: CapturedPhoto?, onTakePhoto: () -> Unit) {
+internal fun CapturePreview(photo: CapturedPhoto?, onTakePhoto: () -> Unit, edits: PhotoEditActions? = null) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(AppShapes.card).background(colors.surfaceContainerLow)
@@ -73,78 +93,128 @@ internal fun CapturePreview(photo: CapturedPhoto?, onTakePhoto: () -> Unit) {
             }
         } else {
             PhotoImage(photo)
+            if (edits != null) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(AppSpacing.medium),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+                ) {
+                    OverlayButton(Lucide.Crop, "Crop photo", edits.onCrop)
+                    OverlayButton(Lucide.RotateCw, "Rotate photo", edits.onRotate)
+                    OverlayButton(Lucide.RefreshCw, "Retake photo", edits.onRetake)
+                    OverlayButton(Lucide.Trash2, "Delete photo", edits.onDelete)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PhotoImage(photo: CapturedPhoto) {
+private fun OverlayButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f))
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, Modifier.size(18.dp), tint = Color.White)
+    }
+}
+
+@Composable
+internal fun CapturePhotoStrip(
+    photos: List<CapturedPhoto>,
+    selected: Int,
+    canAdd: Boolean,
+    onSelect: (Int) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val list = rememberLazyListState()
+    LaunchedEffect(selected, photos.size) { if (selected in photos.indices) list.animateScrollToItem(selected) }
+    LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        itemsIndexed(photos, key = { _, photo -> photo.uri }) { index, photo ->
+            val isSelected = index == selected
+            Box(
+                Modifier.size(THUMB_SIZE).clip(AppShapes.small).background(colors.surfaceContainer)
+                    .then(if (isSelected) Modifier.border(2.dp, colors.secondary, AppShapes.small) else Modifier)
+                    .clickable(onClickLabel = "Show photo ${index + 1}", role = Role.Button) { onSelect(index) }
+                    .semantics {
+                        contentDescription = "Photo ${index + 1} of ${photos.size}"
+                        this.selected = isSelected
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                PhotoImage(photo, maxEdge = THUMB_EDGE_PX, showTakenAt = false)
+            }
+        }
+        if (canAdd) item(key = "add") {
+            Column(
+                Modifier.size(THUMB_SIZE).clip(AppShapes.small).background(colors.surfaceContainer)
+                    .clickable(onClickLabel = "Add photo", role = Role.Button, onClick = onAdd),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                Icon(Lucide.Plus, contentDescription = "Add photo", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                Text("${photos.size}/$MAX_PHOTOS", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberPhotoBitmap(photo: CapturedPhoto, maxEdge: Int?): State<PreviewImage> {
     val resolver = LocalContext.current.contentResolver
-    val image by produceState<PreviewImage>(PreviewImage.Loading, photo.uri) {
+    return produceState<PreviewImage>(PreviewImage.Loading, photo.uri, photo.rotation, photo.crop, maxEdge) {
+        value = PreviewImage.Loading
         value = try {
-            PreviewImage.Ready(withContext(Dispatchers.IO) { decodePhoto(resolver, Uri.parse(photo.uri)) })
+            PreviewImage.Ready(
+                withContext(Dispatchers.IO) {
+                    val uri = Uri.parse(photo.uri)
+                    if (maxEdge == null) decodeOrientedPhoto(resolver, uri, rotation = photo.rotation, crop = photo.crop)
+                    else decodeOrientedPhoto(resolver, uri, maxEdge = maxEdge, rotation = photo.rotation, crop = photo.crop)
+                },
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             PreviewImage.Broken
         }
     }
+}
+
+@Composable
+private fun PhotoImage(photo: CapturedPhoto, maxEdge: Int? = null, showTakenAt: Boolean = true) {
+    val image by rememberPhotoBitmap(photo, maxEdge)
     when (val current = image) {
-        PreviewImage.Loading -> CircularProgressIndicator()
-        PreviewImage.Broken -> Text("Unable to show this photo", color = MaterialTheme.colorScheme.error)
+        PreviewImage.Loading -> CircularProgressIndicator(Modifier.size(if (showTakenAt) 40.dp else 20.dp), strokeWidth = 2.dp)
+        PreviewImage.Broken -> Text(
+            if (showTakenAt) "Unable to show this photo" else "!",
+            color = MaterialTheme.colorScheme.error,
+        )
         is PreviewImage.Ready -> Box(Modifier.fillMaxSize()) {
             Image(
                 current.bitmap.asImageBitmap(),
-                contentDescription = "Captured photo",
+                contentDescription = if (showTakenAt) "Captured photo" else null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
-            Text(
-                formatTakenAt(photo.takenAtMillis),
-                Modifier.align(Alignment.BottomStart).padding(AppSpacing.medium)
-                    .background(Color.Black.copy(alpha = .4f), AppShapes.pill)
-                    .padding(horizontal = AppSpacing.small + AppSpacing.tiny, vertical = AppSpacing.tiny),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-            )
+            if (showTakenAt) {
+                Text(
+                    formatTakenAt(photo.takenAtMillis),
+                    Modifier.align(Alignment.BottomStart).padding(AppSpacing.medium)
+                        .background(Color.Black.copy(alpha = .4f), AppShapes.pill)
+                        .padding(horizontal = AppSpacing.small + AppSpacing.tiny, vertical = AppSpacing.tiny),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                )
+            }
         }
     }
 }
+
+private val THUMB_SIZE = 64.dp
+private const val THUMB_EDGE_PX = 256
 
 private val takenAtFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
 
 private fun formatTakenAt(millis: Long): String =
     takenAtFormat.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
-
-private fun decodePhoto(resolver: ContentResolver, uri: Uri): Bitmap {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Empty photo")
-    val orientation = try {
-        resolver.openInputStream(uri)?.use {
-            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        } ?: ExifInterface.ORIENTATION_NORMAL
-    } catch (_: IOException) {
-        ExifInterface.ORIENTATION_NORMAL
-    }
-    var sampleSize = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 1600) sampleSize *= 2
-    val bitmap = resolver.openInputStream(uri)?.use {
-        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
-    } ?: throw IOException("Cannot decode photo")
-    val transform = Matrix().apply {
-        when (orientation) {
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> setRotate(180f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> setScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> { setRotate(90f); postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_90 -> setRotate(90f)
-            ExifInterface.ORIENTATION_TRANSVERSE -> { setRotate(270f); postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_ROTATE_270 -> setRotate(270f)
-        }
-    }
-    if (transform.isIdentity) return bitmap
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, true).also {
-        if (it !== bitmap) bitmap.recycle()
-    }
-}

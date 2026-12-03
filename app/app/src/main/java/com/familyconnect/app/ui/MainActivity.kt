@@ -7,6 +7,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import com.familyconnect.app.core.session.SessionState
+import com.familyconnect.app.core.media.MediaImageLoader
+import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +27,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
+    @Inject internal lateinit var moments: MomentsRepository
+    @Inject internal lateinit var mediaImages: MediaImageLoader
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,6 +38,16 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val sessionState by authSession.state.collectAsStateWithLifecycle()
+            if (sessionState == SessionState.SignedIn) {
+                DisposableEffect(Unit) {
+                    onDispose {
+                        if (!isChangingConfigurations) {
+                            moments.clear()
+                            mediaImages.clear()
+                        }
+                    }
+                }
+            }
             val signOutResult by authSession.signOutResult.collectAsStateWithLifecycle()
             FamilyConnectTheme {
                 AppToastContainer {
