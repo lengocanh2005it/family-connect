@@ -72,3 +72,15 @@ The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The ad
 ## ACCURACY_LOW
 
 A flag set when `accuracyMeters > 100`. Shown alongside the freshness status badge; it **never** overrides the freshness status and is not a separate freshness level.
+
+## Moment
+
+A post shared within a **Family** by an active **Family Member**, containing text (`caption`), attached **MediaObject** items, or both, with optional place and remembered time (`momentAt`). Soft-deleted via `deletedAt` and visible only to active members of that **Family**.
+
+## MomentComment
+
+A text reply by an active **Family Member** on a non-deleted **Moment** in their **Family**. Only the comment's author may edit or soft-delete it.
+
+## Media Object
+
+A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage, and access is restricted to active members of the owning family.
