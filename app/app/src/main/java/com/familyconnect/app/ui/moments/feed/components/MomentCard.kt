@@ -1,0 +1,265 @@
+package com.familyconnect.app.ui.moments.feed.components
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.*
+import com.familyconnect.app.model.Moment
+import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.ui.common.components.AppAvatar
+import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.model.AppButtonSize
+import com.familyconnect.app.ui.common.theme.AppShapes
+import com.familyconnect.app.ui.common.theme.AppSpacing
+import java.time.Instant
+
+@Composable
+internal fun MomentCard(
+    moment: Moment,
+    onLike: () -> Unit,
+    onComments: () -> Unit,
+    onPlace: (MomentPlace) -> Unit,
+    modifier: Modifier = Modifier,
+    owner: MomentOwnerActions? = null,
+) {
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        MomentHeader(moment, owner)
+        MomentPhoto(moment, onPlace)
+        MomentActions(moment, onLike, onComments)
+        Column(
+            Modifier.padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.medium),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
+        ) {
+            MomentCaption(moment)
+            if (moment.commentCount > 0) {
+                Text(
+                    commentsLink(moment.commentCount),
+                    Modifier.clip(AppShapes.small).clickable(onClick = onComments).padding(vertical = AppSpacing.tiny),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun commentsLink(count: Int) = if (count == 1) "View 1 comment" else "View all $count comments"
+
+@Composable
+internal fun MomentHeader(
+    moment: Moment,
+    owner: MomentOwnerActions? = null,
+    padding: PaddingValues = PaddingValues(
+        start = AppSpacing.regular,
+        end = if (owner != null) AppSpacing.tiny else AppSpacing.regular,
+        top = AppSpacing.medium,
+        bottom = AppSpacing.medium,
+    ),
+) {
+    Row(Modifier.fillMaxWidth().padding(padding), verticalAlignment = Alignment.CenterVertically) {
+        AppAvatar(moment.authorName, Modifier.size(36.dp).clip(CircleShape))
+        Column(Modifier.weight(1f).padding(start = AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                Text(
+                    moment.authorName,
+                    Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (moment.mediaIds.size > 1) PhotoCount(moment.mediaIds.size)
+            }
+            Text(relativeTime(moment.momentAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (owner != null) MomentOptionsButton(owner)
+    }
+}
+
+@Composable
+private fun PhotoCount(count: Int) {
+    Row(
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainer, AppShapes.pill)
+            .padding(horizontal = AppSpacing.small, vertical = 2.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "$count photos" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
+    ) {
+        Icon(Lucide.Images, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "$count",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+internal data class MomentOwnerActions(val onEdit: () -> Unit, val onDelete: () -> Unit)
+
+@Composable
+private fun MomentOptionsButton(owner: MomentOwnerActions) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AppIconButton(onClick = { open = true }, size = AppButtonSize.Small) {
+            Icon(Lucide.Ellipsis, "Post options", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        MomentMenu(open, onDismiss = { open = false }) {
+            MomentMenuItem("Edit post", Lucide.Pencil) { open = false; owner.onEdit() }
+            MomentMenuItem("Delete post", Lucide.Trash2, destructive = true) { open = false; owner.onDelete() }
+        }
+    }
+}
+
+@Composable
+internal fun MomentMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = AppShapes.small,
+        containerColor = MaterialTheme.colorScheme.surface,
+        content = content,
+    )
+}
+
+@Composable
+internal fun MomentMenuItem(label: String, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
+    val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    DropdownMenuItem(
+        text = { Text(label, style = MaterialTheme.typography.bodyMedium, color = color) },
+        leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = color) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun MomentPhoto(moment: Moment, onPlace: (MomentPlace) -> Unit, modifier: Modifier = Modifier) {
+    val mediaIds = moment.mediaIds
+    val description = moment.caption ?: "Photo by ${moment.authorName}"
+    val placeholder = MaterialTheme.colorScheme.surfaceContainer
+    Box(modifier.fillMaxWidth()) {
+        when {
+            mediaIds.size > 1 -> PhotoCarousel(mediaIds, description)
+            else -> MediaImage(
+                mediaIds.firstOrNull(),
+                contentDescription = description,
+                modifier = Modifier.padding(horizontal = PHOTO_MARGIN).fillMaxWidth().aspectRatio(PHOTO_ASPECT_RATIO).background(placeholder),
+            )
+        }
+        moment.place?.let { place ->
+            Surface(
+                onClick = { onPlace(place) },
+                enabled = place.hasCoordinates,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = PHOTO_MARGIN + AppSpacing.medium, bottom = AppSpacing.medium),
+                shape = AppShapes.pill,
+                color = Color.Black.copy(alpha = .5f),
+                contentColor = Color.White,
+            ) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Lucide.MapPin, null, Modifier.size(14.dp))
+                    Text(
+                        place.label,
+                        Modifier.padding(start = AppSpacing.tiny).widthIn(max = 240.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoCarousel(mediaIds: List<String>, description: String) {
+    val list = rememberLazyListState()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val itemWidth = (maxWidth - PHOTO_MARGIN) * CAROUSEL_ITEM_FRACTION
+        LazyRow(
+            state = list,
+            contentPadding = PaddingValues(horizontal = PHOTO_MARGIN),
+            flingBehavior = rememberSnapFlingBehavior(list),
+            horizontalArrangement = Arrangement.spacedBy(CAROUSEL_GAP),
+        ) {
+            itemsIndexed(mediaIds, key = { _, id -> id }) { index, mediaId ->
+                MediaImage(
+                    mediaId,
+                    contentDescription = "$description, photo ${index + 1} of ${mediaIds.size}",
+                    modifier = Modifier.width(itemWidth).aspectRatio(PHOTO_ASPECT_RATIO)
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MomentActions(
+    moment: Moment,
+    onLike: () -> Unit,
+    onComments: () -> Unit,
+    padding: PaddingValues = PaddingValues(horizontal = AppSpacing.medium, vertical = AppSpacing.small),
+) {
+    Row(Modifier.fillMaxWidth().padding(padding), verticalAlignment = Alignment.CenterVertically) {
+        val liked = moment.reactions.myReaction != null
+        CountAction(
+            Lucide.Heart,
+            if (liked) "Remove like" else "Like",
+            moment.reactions.total,
+            onLike,
+            tint = if (liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.width(AppSpacing.tiny))
+        CountAction(Lucide.MessageCircle, "Comments", moment.commentCount, onComments)
+    }
+}
+
+@Composable
+internal fun MomentCaption(moment: Moment) {
+    moment.caption?.takeIf { it.isNotBlank() }?.let { caption ->
+        Text(caption, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun CountAction(icon: ImageVector, label: String, count: Int, onClick: () -> Unit, tint: Color = MaterialTheme.colorScheme.onSurface) {
+    Row(
+        Modifier.clip(AppShapes.small).clickable(onClickLabel = label, onClick = onClick).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, label, Modifier.size(24.dp), tint = tint)
+        if (count > 0) Text("$count", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+internal fun relativeTime(at: Instant): String =
+    DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+private const val PHOTO_ASPECT_RATIO = 4f / 5f
+private const val CAROUSEL_ITEM_FRACTION = .9f
+private val CAROUSEL_GAP = 4.dp
+
+private val PHOTO_MARGIN = 8.dp

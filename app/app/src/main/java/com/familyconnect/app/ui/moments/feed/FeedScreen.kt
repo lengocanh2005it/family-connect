@@ -1,81 +1,114 @@
 package com.familyconnect.app.ui.moments.feed
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
-import com.familyconnect.app.ui.common.components.AppActionCard
-import com.familyconnect.app.ui.common.components.AppAvatar
-import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.ui.common.components.AppHeader
+import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppIconButton
-import com.familyconnect.app.ui.common.components.AppScreenLayout
+import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
-import com.familyconnect.app.ui.common.model.AppButtonStyle
-import com.familyconnect.app.ui.moments.feed.components.MomentArtwork
+import com.familyconnect.app.ui.moments.feed.components.MomentCard
+import com.familyconnect.app.ui.moments.feed.components.MomentOwnerActions
+import com.familyconnect.app.ui.moments.show
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FeedScreen(
+    vm: FeedViewModel,
+    onBack: () -> Unit,
+    onCamera: () -> Unit,
+    onOpenMoment: (String) -> Unit,
+    onEditMoment: (String) -> Unit,
+    onPlace: (MomentPlace) -> Unit,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val moments = state.moments
+    val toast = LocalAppToastState.current
+    var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(vm) { vm.messages.collect { toast.show(it) } }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+        AppHeader("Feed", onBack, actions = {
+            AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, "Create post") }
+        })
+        PullToRefreshBox(
+            isRefreshing = state.loading && moments.isNotEmpty(),
+            onRefresh = vm::refresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("page-list"),
+                contentPadding = PaddingValues(bottom = AppSpacing.large),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
+                if (moments.isEmpty()) item {
+                    when {
+                        state.loading -> Box(Modifier.fillMaxWidth().padding(AppSpacing.large), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                        state.error != null -> FeedNotice("Couldn’t load moments", state.error!!, action = "Try again", onAction = vm::refresh)
+                        state.noFamily -> FeedNotice("No family yet", "Create or join a family to share moments.")
+                        else -> FeedNotice("Start your group’s story", "No moments yet. Tap the camera to post the first one.")
+                    }
+                } else state.error?.let { error ->
+                    item { Text(error, Modifier.padding(AppSpacing.regular), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+                items(moments, key = { it.id }) { moment ->
+                    MomentCard(
+                        moment = moment,
+                        onLike = { vm.toggleLike(moment.id) },
+                        onComments = { onOpenMoment(moment.id) },
+                        onPlace = onPlace,
+                        owner = if (moment.isOwnedBy(state.myProfileId)) {
+                            MomentOwnerActions(onEdit = { onEditMoment(moment.id) }, onDelete = { confirmDeleteId = moment.id })
+                        } else null,
+                    )
+                }
+                if (state.canLoadMore && moments.isNotEmpty()) item(key = "load-more") {
+                    LaunchedEffect(moments.size) { vm.loadMore() }
+                    Box(Modifier.fillMaxWidth().padding(AppSpacing.regular), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        if (state.loadingMore) CircularProgressIndicator() else TextButton(onClick = vm::loadMore) { Text("Load more") }
+                    }
+                }
+            }
+        }
+    }
+
+    confirmDeleteId?.let { id ->
+        AppDialog(
+            title = "Delete this moment?",
+            text = "It will be removed from the family feed. This can't be undone.",
+            confirmText = "Delete",
+            onConfirm = { confirmDeleteId = null; vm.deleteMoment(id) },
+            onDismissRequest = { confirmDeleteId = null },
+            dismissText = "Cancel",
+            onDismiss = { confirmDeleteId = null },
+            confirmStyle = AppDialogConfirmStyle.Destructive,
+            confirmEnabled = state.deletingId == null,
+        )
+    }
+}
 
 @Composable
-internal fun FeedScreen(vm: FeedViewModel, onBack: () -> Unit, onCamera: () -> Unit, onPlace: (String) -> Unit) {
-    AppScreenLayout("Feed", onBack, actions = {
-        AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, "Create post") }
-    }) {
-        item {
-            Text("Stories around you.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
-        }
-        item { AppActionCard(Lucide.Camera, "What made you smile today?", "Lorem ipsum dolor sit amet, consectetur adipiscing elit.") { onCamera() } }
-        if (vm.visibleMoments.isEmpty()) item {
-            Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.primaryContainer) {
-                Column(Modifier.fillMaxWidth().padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-                    Text("Start your group’s story", style = MaterialTheme.typography.titleMedium)
-                    Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.")
-                }
-            }
-        }
-        items(vm.visibleMoments, key = { it.id }) { moment ->
-            Card(shape = AppShapes.card, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
-                Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppAvatar(moment.author)
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text(moment.author, fontWeight = FontWeight.Bold)
-                            Text("${moment.audience} · Lorem ipsum.", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    if (moment.photo != null) Image(moment.photo.asImageBitmap(), "Photo captured by ${moment.author}", Modifier.fillMaxWidth().height(240.dp).clip(AppShapes.small), contentScale = ContentScale.Crop)
-                    else MomentArtwork(moment)
-                    if (moment.caption.isNotBlank()) Text(moment.caption, style = MaterialTheme.typography.bodyLarge)
-                    moment.place?.let { place ->
-                        AppButton(text = place, onClick = { onPlace(place) }, style = AppButtonStyle.Outlined, leadingIcon = { Icon(Lucide.MapPin, null) })
-                    }
-                    HorizontalDivider()
-                    Row {
-                        AppButton(
-                            text = if (moment.liked) "Liked" else "Like",
-                            onClick = {},
-                            enabled = false,
-                            style = AppButtonStyle.Text,
-                            leadingIcon = { Icon(Lucide.Heart, null, tint = if (moment.liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
-                        )
-                        AppButton(
-                            text = "Comments (${moment.comments.size})",
-                            onClick = {},
-                            enabled = false,
-                            style = AppButtonStyle.Text,
-                            leadingIcon = { Icon(Lucide.MessageCircle, null) },
-                        )
-                    }
-                }
-            }
+private fun FeedNotice(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+    Surface(Modifier.fillMaxWidth().padding(AppSpacing.regular), shape = AppShapes.card, color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body)
+            if (action != null) TextButton(onClick = onAction) { Text(action) }
         }
     }
 }

@@ -41,7 +41,12 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.model.Conversation
 import com.familyconnect.app.ui.moments.capture.CaptureScreen
 import com.familyconnect.app.ui.moments.capture.CaptureViewModel
+import com.familyconnect.app.ui.moments.detail.MomentDetailScreen
+import com.familyconnect.app.ui.moments.detail.MomentDetailViewModel
+import com.familyconnect.app.ui.moments.edit.EditMomentScreen
+import com.familyconnect.app.ui.moments.edit.EditMomentViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
+import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
@@ -141,14 +146,52 @@ internal fun ConnectNavHost() {
         }
         composable("feed") {
             val vm: FeedViewModel = hiltViewModel()
-            FeedScreen(vm, onBack = ::back, onCamera = { nav.navigate("capture") }, onPlace = { place ->
-                nav.getBackStackEntry("map").savedStateHandle["place"] = place
-                nav.popBackStack("map", inclusive = false)
-            })
+            FeedScreen(
+                vm,
+                onBack = ::back,
+                onCamera = { nav.navigate("capture") },
+                onOpenMoment = { id -> nav.navigate("moment/$id?familyId=${vm.state.value.moments.first { it.id == id }.familyId}") { launchSingleTop = true } },
+                onEditMoment = { id -> nav.navigate("moment/$id/edit?familyId=${vm.state.value.moments.first { it.id == id }.familyId}") { launchSingleTop = true } },
+                onPlace = { place -> nav.navigateToMomentPlace(place) },
+            )
+        }
+        composable(
+            "moment/{${MomentDetailViewModel.MOMENT_ID_ARG}}?familyId={familyId}",
+            arguments = listOf(
+                navArgument(MomentDetailViewModel.MOMENT_ID_ARG) { type = NavType.StringType },
+                navArgument("familyId") { type = NavType.StringType },
+            ),
+        ) {
+            val vm: MomentDetailViewModel = hiltViewModel()
+            MomentDetailScreen(
+                vm,
+                onBack = ::back,
+                onPlace = { place -> nav.navigateToMomentPlace(place) },
+                onEdit = { id -> nav.navigate("moment/$id/edit?familyId=${vm.moment.value?.familyId}") { launchSingleTop = true } },
+            )
+        }
+        composable(
+            "moment/{${EditMomentViewModel.MOMENT_ID_ARG}}/edit?familyId={familyId}",
+            arguments = listOf(
+                navArgument(EditMomentViewModel.MOMENT_ID_ARG) { type = NavType.StringType },
+                navArgument("familyId") { type = NavType.StringType },
+            ),
+        ) {
+            val vm: EditMomentViewModel = hiltViewModel()
+            EditMomentScreen(vm, onBack = ::back)
         }
         composable("capture") {
             val vm: CaptureViewModel = hiltViewModel()
-            CaptureScreen(vm, onBack = { vm.discardPhoto(); back() })
+            val toast = LocalAppToastState.current
+            CaptureScreen(
+                vm = vm,
+                onBack = ::back,
+                onPosted = {
+                    nav.previousBackStackEntry?.savedStateHandle?.set(FeedViewModel.REFRESH_ARG, true)
+                    toast.show("Moment posted.")
+                    back()
+                },
+            )
         }
         if (BuildConfig.DEBUG) {
             composable("state-template") {
@@ -168,12 +211,18 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
     val vm: HomeViewModel = hiltViewModel(entry)
     val familyVm: FamilyMapViewModel = hiltViewModel(entry)
     val routeVm: MemberRouteViewModel = hiltViewModel(entry)
-    val place by entry.savedStateHandle.getStateFlow<String?>("place", null).collectAsStateWithLifecycle()
+    val placeLabel by entry.savedStateHandle.getStateFlow<String?>(PLACE_LABEL_KEY, null).collectAsStateWithLifecycle()
+    val placeLat by entry.savedStateHandle.getStateFlow<Double?>(PLACE_LAT_KEY, null).collectAsStateWithLifecycle()
+    val placeLon by entry.savedStateHandle.getStateFlow<Double?>(PLACE_LON_KEY, null).collectAsStateWithLifecycle()
+    val place = placeLabel?.let { MomentPlace(it, placeLat, placeLon) }
+    val shouldCenterPlace by entry.savedStateHandle.getStateFlow(PLACE_PENDING_KEY, false).collectAsStateWithLifecycle()
     HomeScreen(
         vm = vm,
         familyVm = familyVm,
         routeVm = routeVm,
         place = place,
+        shouldCenterPlace = shouldCenterPlace,
+        onPlaceCentered = { entry.savedStateHandle[PLACE_PENDING_KEY] = false },
         onSettings = { nav.navigate("settings") },
         onManageFamilies = { nav.navigate("families") { launchSingleTop = true } },
         onMessages = onMessages,
@@ -181,4 +230,19 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onCamera = { nav.navigate("capture") },
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
     )
+}
+
+private const val PLACE_LABEL_KEY = "place"
+private const val PLACE_LAT_KEY = "placeLat"
+private const val PLACE_LON_KEY = "placeLon"
+private const val PLACE_PENDING_KEY = "placePending"
+
+private fun NavHostController.navigateToMomentPlace(place: MomentPlace) {
+    if (!place.hasCoordinates) return
+    val map = getBackStackEntry("map").savedStateHandle
+    map[PLACE_LABEL_KEY] = place.label
+    map[PLACE_LAT_KEY] = place.lat
+    map[PLACE_LON_KEY] = place.lon
+    map[PLACE_PENDING_KEY] = true
+    popBackStack("map", inclusive = false)
 }

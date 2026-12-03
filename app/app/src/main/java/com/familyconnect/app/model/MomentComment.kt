@@ -1,9 +1,18 @@
 package com.familyconnect.app.model
 
-import java.util.UUID
+import java.time.Instant
 
 internal data class MomentComment(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String,
+    val momentId: String,
+    val authorId: String,
+    val authorName: String,
     val text: String,
-    val parentId: String? = null,
-)
+    val createdAt: Instant,
+    val updatedAt: Instant = createdAt,
+    val pending: Boolean = false,
+) {
+    val isEdited: Boolean get() = updatedAt.isAfter(createdAt.plusSeconds(1))
+}
+
+internal data class CommentPage(val items: List<MomentComment>, val nextCursor: String?)
