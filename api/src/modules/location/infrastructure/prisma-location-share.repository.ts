@@ -12,6 +12,7 @@
 
 import { Injectable } from "@nestjs/common";
 import { Prisma, type LocationShareState } from "@prisma/client";
+import { createHash } from "node:crypto";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import { Clock } from "../../../shared/clock.js";
 import { GoneError } from "../../../shared/domain-error.js";
@@ -37,21 +38,32 @@ function asTx(
 
 type UniqueViolationCause = { constraint?: { index?: string } };
 
-function isCommandIdConflict(err: unknown): boolean {
+function legacyCommandId(ownerUserId: string, commandId: string): string {
+  return createHash("sha256")
+    .update(`${ownerUserId}\0${commandId}`)
+    .digest("hex");
+}
+
+function commandIdConstraint(err: unknown): "legacy" | "owner" | null {
   if (
     !(err instanceof Prisma.PrismaClientKnownRequestError) ||
     err.code !== "P2002"
   )
-    return false;
+    return null;
   const target = err.meta?.["target"];
-  if (Array.isArray(target)) return target.includes("command_id");
+  if (Array.isArray(target)) {
+    if (target.includes("owner_command_id")) return "owner";
+    if (target.includes("command_id")) return "legacy";
+  }
   // With the pg driver adapter, Prisma reports the violated index, not `target`.
   const adapterError = err.meta?.["driverAdapterError"] as
     { cause?: UniqueViolationCause } | undefined;
-  return (
-    adapterError?.cause?.constraint?.index ===
-    "location_shares_owner_user_id_command_id_key"
-  );
+  const index = adapterError?.cause?.constraint?.index;
+  if (index === "location_shares_command_id_key") return "legacy";
+  if (index === "location_shares_owner_user_id_owner_command_id_key") {
+    return "owner";
+  }
+  return null;
 }
 
 function mapRecord(raw: {
@@ -61,6 +73,7 @@ function mapRecord(raw: {
   state: string;
   visibility_mode: string;
   command_id: string;
+  owner_command_id: string | null;
   started_at: Date;
   expires_at: Date;
   revoked_at: Date | null;
@@ -73,7 +86,7 @@ function mapRecord(raw: {
     ownerUserId: raw.owner_user_id,
     state: raw.state,
     visibilityMode: raw.visibility_mode,
-    commandId: raw.command_id,
+    commandId: raw.owner_command_id ?? raw.command_id,
     startedAt: raw.started_at,
     expiresAt: raw.expires_at,
     revokedAt: raw.revoked_at,
@@ -115,6 +128,7 @@ const SHARE_SELECT = {
   state: true,
   visibility_mode: true,
   command_id: true,
+  owner_command_id: true,
   started_at: true,
   expires_at: true,
   revoked_at: true,
@@ -137,6 +151,9 @@ const SAMPLE_SELECT = {
 
 @Injectable()
 export class PrismaLocationShareRepository extends LocationShareRepository {
+  private readonly ownerScopedCommandIds =
+    process.env.OWNER_SCOPED_COMMAND_IDS === "true";
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock
@@ -148,15 +165,18 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     ownerUserId: string,
     commandId: string
   ): Promise<ShareRecord | null> {
-    const raw = await this.prisma.locationShare.findUnique({
-      where: {
-        owner_user_id_command_id: {
-          owner_user_id: ownerUserId,
-          command_id: commandId,
-        },
-      },
-      select: SHARE_SELECT,
-    });
+    const raw = this.ownerScopedCommandIds
+      ? await this.prisma.locationShare.findFirst({
+          where: {
+            owner_user_id: ownerUserId,
+            OR: [{ owner_command_id: commandId }, { command_id: commandId }],
+          },
+          select: SHARE_SELECT,
+        })
+      : await this.prisma.locationShare.findUnique({
+          where: { command_id: commandId },
+          select: SHARE_SELECT,
+        });
     return raw ? mapRecord(raw) : null;
   }
 
@@ -195,13 +215,14 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     tx?: TransactionContext
   ): Promise<ShareRecord> {
     const client = asTx(tx, this.prisma);
-    try {
-      const raw = await (client as PrismaTx).locationShare.create({
+    const insert = (legacyCommandId: string) =>
+      (client as PrismaTx).locationShare.create({
         data: {
           id: data.id,
           family_id: data.familyId,
           owner_user_id: data.ownerUserId,
-          command_id: data.commandId,
+          command_id: legacyCommandId,
+          owner_command_id: this.ownerScopedCommandIds ? data.commandId : null,
           expires_at: data.expiresAt,
           started_at: data.startedAt,
           visibility_mode: data.visibilityMode,
@@ -216,9 +237,26 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
         },
         select: SHARE_SELECT,
       });
-      return mapRecord(raw);
+    try {
+      return mapRecord(await insert(data.commandId));
     } catch (err: unknown) {
-      if (isCommandIdConflict(err)) throw new Error("COMMAND_ID_CONFLICT");
+      const constraint = commandIdConstraint(err);
+      if (constraint === "legacy") {
+        if (!this.ownerScopedCommandIds) {
+          throw new Error("COMMAND_ID_CONFLICT");
+        }
+        try {
+          return mapRecord(
+            await insert(legacyCommandId(data.ownerUserId, data.commandId))
+          );
+        } catch (retryError: unknown) {
+          if (commandIdConstraint(retryError)) {
+            throw new Error("COMMAND_ID_CONFLICT");
+          }
+          throw retryError;
+        }
+      }
+      if (constraint === "owner") throw new Error("COMMAND_ID_CONFLICT");
       throw err;
     }
   }

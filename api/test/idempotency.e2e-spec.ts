@@ -28,9 +28,11 @@ describe("Idempotency of location share commands", () => {
   let outsiderId: string;
   const signer = new JwtService({ secret: SECRET });
   const previousSecret = process.env.JWT_SECRET;
+  const previousOwnerScoped = process.env.OWNER_SCOPED_COMMAND_IDS;
 
   beforeAll(async () => {
     process.env.JWT_SECRET = SECRET;
+    process.env.OWNER_SCOPED_COMMAND_IDS = "true";
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -48,6 +50,9 @@ describe("Idempotency of location share commands", () => {
     if (app) await app.close();
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
+    if (previousOwnerScoped === undefined)
+      delete process.env.OWNER_SCOPED_COMMAND_IDS;
+    else process.env.OWNER_SCOPED_COMMAND_IDS = previousOwnerScoped;
   });
 
   beforeEach(async () => {
@@ -117,6 +122,24 @@ describe("Idempotency of location share commands", () => {
 
   const countShares = () =>
     prisma.locationShare.count({ where: { family_id: familyId } });
+
+  it("replays a legacy row while the expand migration is in progress", async () => {
+    const owner = await signFor(ownerId);
+    const commandId = crypto.randomUUID();
+    const legacy = await prisma.locationShare.create({
+      data: {
+        family_id: familyId,
+        owner_user_id: ownerId,
+        command_id: commandId,
+        owner_command_id: null,
+        expires_at: new Date(expiry),
+      },
+    });
+
+    const replay = await createShare(owner, commandId);
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toMatchObject({ id: legacy.id });
+  });
 
   it("returns one share for the same commandId sent twice, also concurrently", async () => {
     const owner = await signFor(ownerId);
@@ -233,6 +256,21 @@ describe("Idempotency of location share commands", () => {
     expect(mine.status).toBe(201);
     expect(await mine.json()).toMatchObject({ ownerUserId: ownerId });
     expect(await countShares()).toBe(2);
+
+    const rows = await prisma.locationShare.findMany({
+      select: {
+        owner_user_id: true,
+        command_id: true,
+        owner_command_id: true,
+      },
+      orderBy: { owner_user_id: "asc" },
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.owner_command_id)).toEqual([
+      commandId,
+      commandId,
+    ]);
+    expect(new Set(rows.map((row) => row.command_id)).size).toBe(2);
   });
 
   it("answers 400 VALIDATION_FAILED to a client time without a zone", async () => {

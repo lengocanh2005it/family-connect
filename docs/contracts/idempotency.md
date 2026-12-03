@@ -8,6 +8,8 @@ line in [12-test-plan.md](../srs/12-test-plan.md) Section 12.2: "Retrying with t
 
 Paths omit the `/v1` prefix. Test references are `api/test/<file>:<line>`.
 
+During the expand compatibility window, `OWNER_SCOPED_COMMAND_IDS` stays `false` so the previous server semantics remain active. Enable it only after old server versions are retired.
+
 ## Rules
 
 1. Every create command carries a **natural key** chosen by the client and stored under a unique
@@ -31,7 +33,7 @@ Paths omit the `/v1` prefix. Test references are `api/test/<file>:<line>`.
 | `PATCH /me` | None needed: sets a value | Caller | `200` with the same Profile | Last write wins | `auth.e2e-spec.ts:153` |
 | `POST /families` | `requestId` (UUID), PK `family_create_requests(profile_id, request_id)` | Caller's Profile | `201` first, `200` with the same Family on retry; one Family, one Owner | `409 REQUEST_ID_CONFLICT` | `family.e2e-spec.ts:498` (concurrent), `:527` (scoped per Profile, changed name), `:552` (after transfer, access loss, dissolution) |
 | `POST /families/:id/invites` | None, by spec | — | Each call creates a new single-use invite (`04-specs-account-family.md:52`) | — | `family.e2e-spec.ts:322` (independent invites); see Proposals |
-| `POST /shares` | `commandId` (at most 128 characters), `location_shares UNIQUE(owner_user_id, command_id)` | Caller; another user's key never matches, so it can neither be read nor blocked. A replay by an owner who is no longer an active member of the share's family gets `404` | `201` with the original share, also for concurrent retries | `409 COMMAND_ID_CONFLICT` when `familyId`, `expiry` or `recipients` differ (#125) | **New:** `idempotency.e2e-spec.ts` "returns one share for the same commandId sent twice, also concurrently", "answers 409 COMMAND_ID_CONFLICT ...", "answers the outsider 404 to a replay after the caller lost membership", "refuses another user's commandId" and "does not let another member block the caller's commandId" |
+| `POST /shares` | `commandId` (at most 128 characters), `current rows use UNIQUE(owner_user_id, owner_command_id) while legacy command_id remains globally unique during the expand phase` | Caller; another user's key never matches, so it can neither be read nor blocked. A replay by an owner who is no longer an active member of the share's family gets `404` | `201` with the original share, also for concurrent retries | `409 COMMAND_ID_CONFLICT` when `familyId`, `expiry` or `recipients` differ (#125) | **New:** `idempotency.e2e-spec.ts` "returns one share for the same commandId sent twice, also concurrently", "answers 409 COMMAND_ID_CONFLICT ...", "answers the outsider 404 to a replay after the caller lost membership", "refuses another user's commandId" and "does not let another member block the caller's commandId" |
 | `PUT /shares/:id/location` | `sampleId`, `location_samples(share_id, client_sample_id) UNIQUE`; plus monotonic `seq` | Share | `204`; one sample; an older or equal `seq` is ignored | The stored sample wins; the new body is ignored | `family.e2e-spec.ts:206` (same `seq` twice), `:223` (four concurrent uploads, same and different `sampleId`) |
 | `POST /shares/:id/stop` | None needed: sets `STOPPED` | Share owner | `204`; `revoked_at` set once and never moved | — | **New:** `idempotency.e2e-spec.ts` "stops a share once and answers 204 to every retry" (also the outsider `404` and the malformed ID `400`) |
 | `PATCH /shares/:id` | None needed: sets visibility/recipients | Share owner | Not implemented: the handler throws, so it returns `500` | — | None |
@@ -83,10 +85,11 @@ These are not on `main` yet. Each row says what its PR must provide, so part 2 o
    `201` for the first create and `200` for a replay, like `POST /families`.
 7. **Fixed (security review) — `POST /shares` keys were global.** `command_id` was `UNIQUE` on its
    own, so a user who learned or guessed another user's `commandId` could use it first and every later
-   `POST /shares` by the real owner with that key got `404`. The key is now `UNIQUE(owner_user_id,
-   command_id)` (migration `20261201_location_scope_command_id`) and the lookup is per caller. The
-   key is also capped at 128 characters: a longer, incompressible key overflowed the btree index row
-   and returned `500`.
+   `POST /shares` by the real owner with that key got `404`. The expand migration adds nullable
+   `owner_command_id`, backfills it from `command_id`, and adds `UNIQUE(owner_user_id,
+   owner_command_id)` while retaining the legacy global key for rollback compatibility. New writes
+   use the owner-scoped key and a globally unique legacy value when needed. The key is capped at 128
+   characters: a longer, incompressible key overflowed the btree index row and returned `500`.
 
 ## Proposals: endpoints without a natural key
 
