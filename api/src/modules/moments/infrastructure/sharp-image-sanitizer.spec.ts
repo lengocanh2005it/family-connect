@@ -98,4 +98,39 @@ describe("SharpImageSanitizer", () => {
       ValidationError
     );
   });
+
+  it("rejects images whose decoded pixel count exceeds the limit", async () => {
+    // 7000x7000 solid PNG compresses well below 10 MiB but declares 49 MP (> 40 MP limit).
+    const hugePng = await sharp({
+      create: {
+        width: 7000,
+        height: 7000,
+        channels: 3,
+        background: { r: 0, g: 0, b: 0 },
+      },
+    })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+
+    await expect(sanitizer.sanitize(hugePng, "image/png")).rejects.toThrow(
+      ValidationError
+    );
+  });
+
+  it("rejects images whose single dimension exceeds the maximum width or height", async () => {
+    const widePng = await sharp({
+      create: {
+        width: 17000,
+        height: 1,
+        channels: 3,
+        background: { r: 0, g: 0, b: 0 },
+      },
+    })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+
+    await expect(sanitizer.sanitize(widePng, "image/png")).rejects.toThrow(
+      ValidationError
+    );
+  });
 });
