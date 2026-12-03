@@ -34,3 +34,11 @@ export class ConflictError extends DomainError {
 export class GoneError extends DomainError {
   readonly code: string = "GONE";
 }
+
+export class PayloadTooLargeError extends DomainError {
+  readonly code = "PAYLOAD_TOO_LARGE";
+
+  constructor(message = "Payload too large") {
+    super(message);
+  }
+}
