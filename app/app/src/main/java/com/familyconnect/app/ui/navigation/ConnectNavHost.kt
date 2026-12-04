@@ -130,8 +130,8 @@ internal fun ConnectNavHost() {
             ShareLocationScreen(
                 vm = vm,
                 onBack = ::back,
-                onStart = {
-                    toast.show("Location sharing is coming soon.")
+                onStarted = { message ->
+                    message?.let { toast.show(it) }
                     back()
                 },
             )

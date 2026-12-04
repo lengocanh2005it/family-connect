@@ -2,7 +2,9 @@ package com.familyconnect.app.ui.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -23,11 +25,16 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.GeoPoint
+import com.familyconnect.app.core.location.LocationSharingState
+import com.familyconnect.app.core.location.PublishErrorKind
 import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -42,6 +49,15 @@ import com.familyconnect.app.ui.home.familymap.MemberRouteUiState
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationButton
 import org.maplibre.android.geometry.LatLng
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.delay
 import com.familyconnect.app.model.MomentPlace
 
 @Composable
@@ -65,6 +81,37 @@ internal fun HomeScreen(
     val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
     val isLocating = locationStatus == "Getting location…"
     val canShare = isLocationEnabled && location != null
+    val sharingState by vm.sharingState.collectAsStateWithLifecycle()
+    val isSharing = sharingState is LocationSharingState.Active || sharingState is LocationSharingState.Stopping
+    val isShareBusy = sharingState is LocationSharingState.Starting || sharingState is LocationSharingState.Stopping
+    val shareMessage by vm.shareMessage.collectAsStateWithLifecycle()
+    val toast = LocalAppToastState.current
+    LaunchedEffect(shareMessage) {
+        shareMessage?.let {
+            toast.show(it)
+            vm.clearShareMessage()
+        }
+    }
+    val activeShare = sharingState as? LocationSharingState.Active
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.retryPendingStopIfNeeded() }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val liveShareId = activeShare?.takeUnless { it.stopPending }?.shareId
+    LaunchedEffect(liveShareId, lifecycleOwner) {
+        if (liveShareId == null) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                fun granted(permission: String) =
+                    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+                vm.publishShareUpdateIfDue(
+                    hasPermission = precise || granted(Manifest.permission.ACCESS_COARSE_LOCATION),
+                    precise = precise,
+                )
+                delay(5_000L)
+            }
+        }
+    }
     val familyState by familyVm.state.collectAsStateWithLifecycle()
     val selectedUserId by familyVm.selectedUserId.collectAsStateWithLifecycle()
     LaunchedEffect(place, shouldCenterPlace) {
@@ -135,9 +182,11 @@ internal fun HomeScreen(
                 ) {
                     LocationChip(vm, modifier = Modifier.weight(1f, fill = false))
                     ShareLocationButton(
-                        visible = canShare,
-                        onClick = onShareLocation,
+                        visible = canShare || isSharing || isShareBusy,
+                        onClick = { if (isSharing) vm.stopSharing() else onShareLocation() },
                         modifier = Modifier.padding(start = AppSpacing.small),
+                        isSharing = isSharing,
+                        isBusy = isShareBusy,
                     )
                 }
                 Row(
@@ -149,7 +198,24 @@ internal fun HomeScreen(
                     }
                 }
             }
-            val accuracyMeters = location?.accuracy?.toInt()
+            when {
+                sharingState is LocationSharingState.RestoreFailed -> SharingStatusNotice(
+                    message = "Couldn't check your sharing status.",
+                    onRetry = vm::retryRestoreShare,
+                )
+                activeShare?.stopPending == true -> SharingStatusNotice(
+                    message = activeShare.warningMessage ?: "Couldn't stop sharing. Tap Stop again to retry.",
+                    onRetry = null,
+                )
+                activeShare?.publishError != null && activeShare.warningMessage != null -> SharingStatusNotice(
+                    message = activeShare.warningMessage,
+                    onRetry = if (activeShare.publishError == PublishErrorKind.Uncertain && activeShare.pendingSample != null) {
+                        vm::retryPendingSample
+                    } else null,
+                )
+            }
+            val accuracyMeters = location?.takeIf { it.hasAccuracy() }?.accuracy?.toInt()
+            Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(
                 visible = accuracyMeters != null,
                 enter = fadeIn() + expandVertically(),
@@ -170,6 +236,17 @@ internal fun HomeScreen(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
+            }
+            val shareExpiresAt = (sharingState as? LocationSharingState.Active)?.takeUnless { it.stopPending }?.expiresAt
+            AnimatedVisibility(
+                visible = shareExpiresAt != null,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally(),
+            ) {
+                var lastExpiresAt by remember { mutableStateOf(shareExpiresAt) }
+                if (shareExpiresAt != null) lastExpiresAt = shareExpiresAt
+                lastExpiresAt?.let { ShareCountdown(it, Modifier.padding(start = AppSpacing.small, top = AppSpacing.small)) }
+            }
             }
             locationStatus?.takeUnless { isLocating }?.let {
                 Surface(
@@ -260,6 +337,65 @@ internal fun HomeScreen(
 }
 
 @Composable
+private fun ShareCountdown(expiresAt: Instant, modifier: Modifier = Modifier) {
+    val remaining by produceState(Duration.between(Instant.now(), expiresAt), expiresAt) {
+        while (true) {
+            value = Duration.between(Instant.now(), expiresAt).coerceAtLeast(Duration.ZERO)
+            if (value.isZero) break
+            delay(1_000L - Instant.now().toEpochMilli() % 1_000L)
+        }
+    }
+    val seconds = remaining.coerceAtLeast(Duration.ZERO).seconds
+    val text = "%02d:%02d:%02d".format(seconds / 3600, seconds % 3600 / 60, seconds % 60)
+    Surface(
+        modifier = modifier,
+        shape = AppShapes.pill,
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.error,
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .clearAndSetSemantics {
+                    contentDescription = "Sharing ends in ${seconds / 3600} hours ${seconds % 3600 / 60} minutes"
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Lucide.Timer, contentDescription = null, modifier = Modifier.size(12.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SharingStatusNotice(message: String, onRetry: (() -> Unit)?) {
+    Surface(
+        modifier = Modifier.padding(top = AppSpacing.small),
+        shape = AppShapes.small,
+        color = MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = AppSpacing.regular,
+                end = if (onRetry == null) AppSpacing.regular else AppSpacing.small,
+                top = if (onRetry == null) AppSpacing.small else 0.dp,
+                bottom = if (onRetry == null) AppSpacing.small else 0.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) { Text("Retry") }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MapActions(
     is3D: Boolean,
     onToggle3D: () -> Unit,
@@ -293,13 +429,7 @@ private fun MapActions(
 
 @Composable
 private fun LocationChip(vm: HomeViewModel, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.height(48.dp),
-        shape = AppShapes.pill,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    ) {
-        LocationPermissionButton(vm, modifier = Modifier.fillMaxHeight())
-    }
+    LocationPermissionButton(vm, modifier = modifier.height(48.dp))
 }
 
 @Composable

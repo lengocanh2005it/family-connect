@@ -1,0 +1,129 @@
+package com.familyconnect.app.ui.home
+
+import app.cash.turbine.test
+import com.familyconnect.app.core.location.FakeActiveShareStore
+import com.familyconnect.app.core.location.FAKE_SHARE_EXPIRES
+import com.familyconnect.app.core.location.FakeLocationFixSource
+import com.familyconnect.app.core.location.FakeLocationShareRepository
+import com.familyconnect.app.core.location.LocationSharingController
+import com.familyconnect.app.core.location.LocationSharingState
+import com.familyconnect.app.core.location.StartShareResult
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.session.SessionState
+import com.familyconnect.app.ui.home.share.ShareRequest
+import io.mockk.mockk
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    @get:Rule val mainDispatcherRule = object : TestWatcher() {
+        override fun starting(description: Description) { Dispatchers.setMain(dispatcher) }
+        override fun finished(description: Description) { Dispatchers.resetMain() }
+    }
+
+    private val clock: Clock = Clock.fixed(Instant.parse("2026-11-28T10:00:00Z"), ZoneOffset.UTC)
+    private val shares = FakeLocationShareRepository()
+    private val fixes = FakeLocationFixSource()
+    private val request = ShareRequest("family-1", FAKE_SHARE_EXPIRES, emptyList(), everyone = true)
+
+    private fun TestScope.controller() = LocationSharingController(
+        shares, fixes, clock, MutableStateFlow(SessionState.SignedIn),
+        CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
+    )
+
+    private fun vm(sharing: LocationSharingController) = HomeViewModel(mockk(relaxed = true), sharing)
+
+    private val LocationSharingController.active get() = state.value as LocationSharingState.Active
+
+    @Test fun stopSharingStopsShareAndReportsStopped() = runTest(dispatcher) {
+        val sharing = controller()
+        assertEquals(StartShareResult.Started, sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true))
+        val vm = vm(sharing)
+        vm.shareMessage.test {
+            assertNull(awaitItem())
+            vm.stopSharing()
+            runCurrent()
+            assertEquals("Stopped sharing your location.", awaitItem())
+        }
+        assertEquals(listOf("share-1"), shares.stops)
+        assertEquals(LocationSharingState.Inactive, sharing.state.value)
+    }
+
+    @Test fun stopFailureKeepsShareAndAsksToRetry() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
+        shares.stopResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = vm(sharing)
+        vm.stopSharing()
+        runCurrent()
+        assertEquals("Couldn't stop sharing. Tap Stop again to retry.", vm.shareMessage.value)
+        assertEquals("share-1", sharing.active.shareId)
+    }
+
+    @Test fun retryPendingSampleResendsStoredSampleWithoutGps() = runTest(dispatcher) {
+        val sharing = controller()
+        shares.publishResult = { ApiResult.Failure(ApiError.Network) }
+        assertEquals(
+            StartShareResult.StartedWithPublishError,
+            sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true),
+        )
+        val pending = sharing.active.pendingSample!!
+        shares.publishResult = { ApiResult.Success(Unit) }
+        val vm = vm(sharing)
+        vm.shareMessage.test {
+            assertNull(awaitItem())
+            vm.retryPendingSample()
+            runCurrent()
+            assertEquals("Location sent.", awaitItem())
+        }
+        assertEquals(1, fixes.calls)
+        assertEquals(pending.sampleId, shares.publishes.last().second.sampleId)
+        assertNull(sharing.active.pendingSample)
+    }
+
+    @Test fun retryFailureShowsPublishMessageAndKeepsSample() = runTest(dispatcher) {
+        val sharing = controller()
+        shares.publishResult = { ApiResult.Failure(ApiError.Network) }
+        sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
+        val vm = vm(sharing)
+        vm.retryPendingSample()
+        runCurrent()
+        assertEquals(sharing.active.warningMessage, vm.shareMessage.value)
+        assertEquals(2, shares.publishes.size)
+        assertTrue(sharing.active.pendingSample != null)
+        vm.clearShareMessage()
+        assertNull(vm.shareMessage.value)
+    }
+
+    @Test fun retryWithoutPendingSampleDoesNothing() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
+        val vm = vm(sharing)
+        vm.retryPendingSample()
+        runCurrent()
+        assertEquals(1, shares.publishes.size)
+        assertNull(vm.shareMessage.value)
+    }
+}

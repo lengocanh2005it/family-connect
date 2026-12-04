@@ -1,20 +1,34 @@
 package com.familyconnect.app.repository.connectedmembersrepository
 
+import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.api.profile.ProfileService
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.ui.home.share.ShareMember
+import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.Json
 
-internal class ConnectedMembersRepositoryImpl @Inject constructor() : ConnectedMembersRepository {
-    override suspend fun connectedMembers(): List<ShareMember> = listOf(
-        ShareMember(id = "member-1", name = "Mom"),
-        ShareMember(id = "member-2", name = "Dad"),
-        ShareMember(id = "member-3", name = "Emily Johnson"),
-        ShareMember(id = "member-4", name = "Grandma"),
-        ShareMember(id = "member-5", name = "Grandpa"),
-        ShareMember(id = "member-6", name = "Uncle Ben"),
-        ShareMember(id = "member-7", name = "Aunt Mary"),
-        ShareMember(id = "member-8", name = "Cousin Tom"),
-        ShareMember(id = "member-9", name = "Michael Brown"),
-        ShareMember(id = "member-10", name = "Sarah Wilson"),
-        ShareMember(id = "member-11", name = "Christopher Alexander Montgomery"),
-    )
+internal class ConnectedMembersRepositoryImpl @Inject constructor(
+    private val families: FamilyRepository,
+    private val profiles: ProfileService,
+    private val json: Json,
+) : ConnectedMembersRepository {
+    override suspend fun connectedFamily(): ConnectedFamily = coroutineScope {
+        val familyId = families.list().orThrow().firstOrNull()?.id ?: return@coroutineScope ConnectedFamily(null, emptyList())
+        val members = async { families.members(familyId).orThrow() }
+        val me = async { json.apiCall { profiles.me() }.orThrow() }
+        val myId = me.await().id
+        ConnectedFamily(
+            familyId = familyId,
+            members = members.await().filter { it.userId != myId }.map { ShareMember(id = it.userId, name = it.displayName) },
+        )
+    }
+
+    private fun <T> ApiResult<T>.orThrow(): T = when (this) {
+        is ApiResult.Success -> value
+        is ApiResult.Failure -> throw IOException("Couldn't load family: $error")
+    }
 }

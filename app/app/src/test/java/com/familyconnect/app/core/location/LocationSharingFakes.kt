@@ -1,0 +1,68 @@
+package com.familyconnect.app.core.location
+
+import com.familyconnect.app.api.location.ActiveShare
+import com.familyconnect.app.api.location.LocationSample
+import com.familyconnect.app.api.location.LocationShareRepository
+import com.familyconnect.app.core.network.ApiResult
+import java.time.Instant
+
+internal val FAKE_SHARE_STARTED: Instant = Instant.parse("2026-11-28T10:00:00Z")
+internal val FAKE_SHARE_EXPIRES: Instant = Instant.parse("2026-11-28T10:30:00Z")
+
+internal data class CreateCall(val familyId: String, val expiry: Instant, val commandId: String, val recipients: List<String>?)
+
+internal class FakeLocationShareRepository : LocationShareRepository {
+    val creates = mutableListOf<CreateCall>()
+    val publishes = mutableListOf<Pair<String, LocationSample>>()
+    val stops = mutableListOf<String>()
+    var createResult: suspend () -> ApiResult<ActiveShare> =
+        { ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)) }
+    var publishResult: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
+    var stopResult: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
+
+    override suspend fun createShare(familyId: String, expiry: Instant, commandId: String, recipients: List<String>?): ApiResult<ActiveShare> {
+        creates += CreateCall(familyId, expiry, commandId, recipients)
+        return createResult()
+    }
+
+    override suspend fun publishLocation(shareId: String, sample: LocationSample): ApiResult<Unit> {
+        publishes += shareId to sample
+        return publishResult()
+    }
+
+    override suspend fun stopShare(shareId: String): ApiResult<Unit> {
+        stops += shareId
+        return stopResult()
+    }
+}
+
+internal class FakeLocationFixSource(
+    var fix: suspend (precise: Boolean) -> LocationFix = { LocationFix(10.0, 106.0, 12.5f) },
+) : LocationFixSource {
+    var calls = 0
+    override suspend fun current(precise: Boolean): LocationFix {
+        calls++
+        return fix(precise)
+    }
+}
+
+internal class FakeActiveShareStore : ActiveShareStore {
+    private val records = mutableMapOf<String, LocationSharingState.Active>()
+    private val pendingCreates = mutableMapOf<String, PendingCreateShare>()
+    var failRead: Boolean = false
+
+    override suspend fun read(userId: String): LocationSharingState.Active? {
+        if (failRead) throw java.io.IOException("disk error")
+        return records[userId]
+    }
+
+    override suspend fun write(userId: String, active: LocationSharingState.Active?) {
+        if (active == null) records.remove(userId) else records[userId] = active
+    }
+
+    override suspend fun readPendingCreate(userId: String): PendingCreateShare? = pendingCreates[userId]
+
+    override suspend fun writePendingCreate(userId: String, pending: PendingCreateShare?) {
+        if (pending == null) pendingCreates.remove(userId) else pendingCreates[userId] = pending
+    }
+}
