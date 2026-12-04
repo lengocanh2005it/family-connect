@@ -164,12 +164,11 @@ export abstract class LocationShareRepository {
    *
    * Filtering rules (enforced server-side, never on the client):
    *   - share.family_id === familyId
-   *   - share.state === "ACTIVE"
    *   - share.visibilityMode === "FAMILY"
    *     OR callerId ∈ location_share_recipients for that share
    *
-   * Returns one entry per sharing member (latestSample is null if no sample
-   * has been received yet for that share).
+   * Returns active shares and the latest visible ended share for each owner
+   * without an active visible share. Ended shares have no sample payload.
    */
   abstract listFamilySharesForRecipient(
     familyId: string,

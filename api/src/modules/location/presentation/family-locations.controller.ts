@@ -54,7 +54,8 @@ export class FamilyLocationsController {
   @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
   @ApiResponse({
     status: 200,
-    description: "Visible locations.",
+    description:
+      "Visible locations, including SHARING_OFF with empty sample fields after sharing stops.",
     type: FamilyLocationsResponseDto,
   })
   @ApiResponse({
