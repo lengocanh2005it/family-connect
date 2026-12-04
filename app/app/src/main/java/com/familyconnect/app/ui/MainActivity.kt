@@ -9,7 +9,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import com.familyconnect.app.core.session.SessionState
-import com.familyconnect.app.core.media.MediaImageLoader
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +27,6 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
     @Inject internal lateinit var moments: MomentsRepository
-    @Inject internal lateinit var mediaImages: MediaImageLoader
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +41,6 @@ class MainActivity : ComponentActivity() {
                     onDispose {
                         if (!isChangingConfigurations) {
                             moments.clear()
-                            mediaImages.clear()
                         }
                     }
                 }

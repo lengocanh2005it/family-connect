@@ -1,0 +1,146 @@
+package com.familyconnect.app.repository.momentsrepository
+
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.model.CommentPage
+import com.familyconnect.app.model.Moment
+import com.familyconnect.app.model.MomentComment
+import com.familyconnect.app.model.MomentEdit
+import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.model.ReactionSummary
+import com.familyconnect.app.model.ReactionType
+import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** In-memory [MomentsRepository] for Compose previews and unit tests. */
+internal class FakeMomentsRepository(
+    initialPages: Map<String?, Pair<List<Moment>, String?>> = mapOf(null to (sampleMoments() to null)),
+    profileId: String? = "user-1",
+) : MomentsRepository {
+    private val _moments = MutableStateFlow<List<Moment>>(emptyList())
+    override val moments: StateFlow<List<Moment>> = _moments.asStateFlow()
+
+    private val _myProfileId = MutableStateFlow(profileId)
+    override val myProfileId: StateFlow<String?> = _myProfileId.asStateFlow()
+
+    var pages: Map<String?, Pair<List<Moment>, String?>> = initialPages
+    var refreshError: ApiError? = null
+    var loadMoreError: ApiError? = null
+    var deleteError: ApiError? = null
+
+    val refreshCalls = mutableListOf<String>()
+    val loadMoreCursors = mutableListOf<String?>()
+    val deletedIds = mutableListOf<String>()
+
+    private var nextCursor: String? = null
+    override val hasMore: Boolean get() = nextCursor != null
+
+    override suspend fun refresh(familyId: String): ApiResult<Unit> {
+        refreshCalls += familyId
+        refreshError?.let { error ->
+            if ((error as? ApiError.Unexpected)?.status == 404) clear()
+            return ApiResult.Failure(error)
+        }
+        val (items, cursor) = pages[null] ?: (emptyList<Moment>() to null)
+        nextCursor = cursor
+        _moments.value = items
+        return ApiResult.Success(Unit)
+    }
+
+    override fun clear() {
+        nextCursor = null
+        _moments.value = emptyList()
+        _myProfileId.value = null
+    }
+
+    override suspend fun restoreMoment(momentId: String, familyId: String): ApiResult<Unit> {
+        val found = pages.values.flatMap { it.first }.firstOrNull { it.id == momentId }
+            ?: return ApiResult.Failure(ApiError.Unexpected(404, null))
+        _moments.update { current -> if (current.any { it.id == momentId }) current else current + found }
+        return ApiResult.Success(Unit)
+    }
+
+    override suspend fun loadMore(): ApiResult<Unit> {
+        val cursor = nextCursor ?: return ApiResult.Success(Unit)
+        loadMoreCursors += cursor
+        loadMoreError?.let { return ApiResult.Failure(it) }
+        val (items, next) = pages[cursor] ?: (emptyList<Moment>() to null)
+        nextCursor = next
+        _moments.update { current ->
+            val known = current.mapTo(HashSet()) { it.id }
+            current + items.filterNot { it.id in known }
+        }
+        return ApiResult.Success(Unit)
+    }
+
+    override fun toggleLike(momentId: String) {
+        _moments.update { list ->
+            list.map { moment ->
+                if (moment.id != momentId) return@map moment
+                val mine = moment.reactions.myReaction
+                val counts = moment.reactions.counts.toMutableMap()
+                if (mine == null) {
+                    counts[ReactionType.LIKE] = (counts[ReactionType.LIKE] ?: 0) + 1
+                    moment.copy(reactions = ReactionSummary(counts, ReactionType.LIKE))
+                } else {
+                    counts[mine] = ((counts[mine] ?: 0) - 1).coerceAtLeast(0)
+                    moment.copy(reactions = ReactionSummary(counts, null))
+                }
+            }
+        }
+    }
+
+    override suspend fun updateMoment(momentId: String, edit: MomentEdit): ApiResult<Moment> {
+        val updated = _moments.value.firstOrNull { it.id == momentId }?.let {
+            it.copy(caption = edit.caption, place = if (edit.clearPlace) null else it.place)
+        } ?: return ApiResult.Failure(ApiError.Unexpected(404, null))
+        _moments.update { list -> list.map { if (it.id == momentId) updated else it } }
+        return ApiResult.Success(updated)
+    }
+
+    override suspend fun deleteMoment(momentId: String): ApiResult<Unit> {
+        deletedIds += momentId
+        deleteError?.let { error ->
+            if ((error as? ApiError.Unexpected)?.status == 404) {
+                _moments.update { list -> list.filterNot { it.id == momentId } }
+            }
+            return ApiResult.Failure(error)
+        }
+        _moments.update { list -> list.filterNot { it.id == momentId } }
+        return ApiResult.Success(Unit)
+    }
+
+    override suspend fun loadComments(momentId: String, cursor: String?): ApiResult<CommentPage> =
+        ApiResult.Success(CommentPage(emptyList(), null))
+
+    override suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment> =
+        ApiResult.Failure(ApiError.Unexpected(501, null))
+
+    override suspend fun editComment(commentId: String, body: String): ApiResult<MomentComment> =
+        ApiResult.Failure(ApiError.Unexpected(501, null))
+
+    override suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit> =
+        ApiResult.Success(Unit)
+
+    companion object {
+        fun sampleMoments(): List<Moment> = listOf(
+            Moment(
+                id = "preview-1",
+                familyId = "family-1",
+                authorId = "user-1",
+                authorName = "Minh",
+                caption = "Chiều hoàng hôn ở Hồ Xuân Hương",
+                place = MomentPlace("Hồ Xuân Hương, Đà Lạt", 11.9404, 108.4583),
+                mediaIds = listOf("media-1"),
+                momentAt = Instant.parse("2026-12-02T09:00:00Z"),
+                createdAt = Instant.parse("2026-12-02T09:00:00Z"),
+                updatedAt = Instant.parse("2026-12-02T09:00:00Z"),
+                reactions = ReactionSummary(mapOf(ReactionType.LIKE to 3), myReaction = ReactionType.LIKE),
+                commentCount = 2,
+            ),
+        )
+    }
+}

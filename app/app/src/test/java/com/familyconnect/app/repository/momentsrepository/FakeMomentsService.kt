@@ -21,7 +21,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 
 internal class FakeMomentsService(
-    var pages: Map<String?, MomentPageDto> = mapOf(null to MomentPageDto(listOf(momentDto("moment-1")))),
+    var pages: Map<String?, MomentPageDto> = mapOf(null to MomentPageDto(listOf(momentDto("moment-1")), nextCursor = null)),
     var commentPages: Map<String?, CommentPageDto> = mapOf(null to CommentPageDto(emptyList())),
 ) : MomentsService {
     val calls = mutableListOf<Pair<String, String?>>()
@@ -45,7 +45,7 @@ internal class FakeMomentsService(
     var deleteCommentGate: CompletableDeferred<Unit>? = null
     private var nextComment = 1
 
-    override suspend fun list(familyId: String, cursor: String?): Response<MomentPageDto> {
+    override suspend fun list(familyId: String, cursor: String?, limit: Int?): Response<MomentPageDto> {
         calls += familyId to cursor
         listGate?.await()
         if (status != 200) return error(status)
@@ -132,7 +132,8 @@ internal fun momentDto(
     id = id,
     familyId = "family-1",
     authorId = authorId,
-    author = MomentAuthorDto(authorId, if (authorId == ME) "Minh" else "Lan"),
+    requestId = "request-$id",
+    author = MomentAuthorDto(authorId, if (authorId == ME) "Minh" else "Lan", avatarPath = null),
     caption = "Caption $id",
     placeName = placeName,
     lat = lat,
@@ -140,7 +141,7 @@ internal fun momentDto(
     momentAt = createdAt,
     createdAt = createdAt,
     updatedAt = createdAt,
-    media = listOf(MomentMediaDto("$id-media-b", sortOrder = 1), MomentMediaDto("$id-media-a", sortOrder = 0)),
+    media = listOf(MomentMediaDto("$id-media-b", "image/jpeg", 10, 1), MomentMediaDto("$id-media-a", "image/jpeg", 10, 0)),
     commentCount = commentCount,
     reactionCounts = reactionCounts,
 )
@@ -156,7 +157,7 @@ internal fun commentDto(
     id = id,
     momentId = momentId,
     authorId = authorId,
-    author = MomentAuthorDto(authorId, if (authorId == ME) "Minh" else "Lan"),
+    author = MomentAuthorDto(authorId, if (authorId == ME) "Minh" else "Lan", avatarPath = null),
     body = body,
     createdAt = createdAt,
     updatedAt = updatedAt,

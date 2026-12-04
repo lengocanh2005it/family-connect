@@ -150,8 +150,8 @@ internal fun ConnectNavHost() {
                 vm,
                 onBack = ::back,
                 onCamera = { nav.navigate("capture") },
-                onOpenMoment = { id -> nav.navigate("moment/$id?familyId=${vm.state.value.moments.first { it.id == id }.familyId}") { launchSingleTop = true } },
-                onEditMoment = { id -> nav.navigate("moment/$id/edit?familyId=${vm.state.value.moments.first { it.id == id }.familyId}") { launchSingleTop = true } },
+                onOpenMoment = { moment -> nav.navigate("moment/${moment.id}?familyId=${moment.familyId}") { launchSingleTop = true } },
+                onEditMoment = { moment -> nav.navigate("moment/${moment.id}/edit?familyId=${moment.familyId}") { launchSingleTop = true } },
                 onPlace = { place -> nav.navigateToMomentPlace(place) },
             )
         }
