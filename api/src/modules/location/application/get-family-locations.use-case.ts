@@ -9,12 +9,7 @@
  *      caller only sees shares that are FAMILY-visible or where caller ∈ recipients.
  *   3. Freshness is computed from the domain's computeLocationFreshness(), which
  *      uses server-side received_at – never the client's captured_at.
- *   4. Members with no active share appear in the result list with
- *      freshness=SHARING_OFF and all location fields null.
- *      (The repository only returns active shares, so non-sharing members come
- *      from a separate family member list comparison. For the MVP, we return
- *      only the visible sharing members; SHARING_OFF rows are added for each
- *      active member with no current share.)
+ *   4. Visible ended shares return SHARING_OFF with all sample fields null.
  */
 
 import { Injectable } from "@nestjs/common";
@@ -81,17 +76,20 @@ export class GetFamilyLocationsUseCase {
         revokedAt: share.revokedAt,
       });
 
-      const { status, accuracyLow } = computeLocationFreshness({
-        now,
-        session,
-        sample: latestSample
-          ? {
-              receivedAt: latestSample.receivedAt,
-              capturedAt: latestSample.capturedAt,
-              accuracyMeters: latestSample.accuracyM,
-            }
-          : null,
-      });
+      const { status, accuracyLow } =
+        share.state === "ACTIVE"
+          ? computeLocationFreshness({
+              now,
+              session,
+              sample: latestSample
+                ? {
+                    receivedAt: latestSample.receivedAt,
+                    capturedAt: latestSample.capturedAt,
+                    accuracyMeters: latestSample.accuracyM,
+                  }
+                : null,
+            })
+          : { status: FreshnessStatus.SHARING_OFF, accuracyLow: false };
       const visibleSample =
         status === FreshnessStatus.SHARING_OFF ? null : latestSample;
 

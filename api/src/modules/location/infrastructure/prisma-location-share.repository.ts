@@ -368,11 +368,10 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     familyId: string,
     callerId: string
   ): Promise<ShareWithSample[]> {
-    // Fetch all ACTIVE shares for the family where the caller is allowed to see.
+    // Apply the same visibility rules to active and ended shares.
     const rows = await this.prisma.locationShare.findMany({
       where: {
         family_id: familyId,
-        state: "ACTIVE",
         OR: [
           { visibility_mode: "FAMILY" },
           {
@@ -381,6 +380,7 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           },
         ],
       },
+      orderBy: [{ started_at: "desc" }, { id: "desc" }],
       select: {
         ...SHARE_SELECT,
         // Fetch the most recent sample for this share using the `samples` relation name
@@ -392,13 +392,25 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       },
     });
 
-    return rows.map((row) => {
-      const { samples, ...shareRaw } = row;
-      const latestRaw = samples[0] ?? null;
-      return {
-        share: mapRecord(shareRaw),
-        latestSample: latestRaw ? mapSampleRecord(latestRaw) : null,
-      };
-    });
+    const ownersWithStatus = new Set(
+      rows
+        .filter((row) => row.state === "ACTIVE")
+        .map((row) => row.owner_user_id)
+    );
+    const visibleShares: ShareWithSample[] = [];
+    for (const { samples, ...share } of rows) {
+      if (share.state !== "ACTIVE") {
+        if (ownersWithStatus.has(share.owner_user_id)) continue;
+        ownersWithStatus.add(share.owner_user_id);
+      }
+      visibleShares.push({
+        share: mapRecord(share),
+        latestSample:
+          share.state === "ACTIVE" && samples[0]
+            ? mapSampleRecord(samples[0])
+            : null,
+      });
+    }
+    return visibleShares;
   }
 }

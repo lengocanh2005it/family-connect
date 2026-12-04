@@ -5,7 +5,7 @@ export class MemberLocationDto {
   @ApiProperty({ description: "Sharing member user ID." })
   userId!: string;
 
-  @ApiProperty({ description: "Active share ID." })
+  @ApiProperty({ description: "Share ID associated with this status." })
   shareId!: string;
 
   @ApiPropertyOptional({
@@ -82,7 +82,7 @@ export class FamilyLocationsResponseDto {
   familyId!: string;
 
   @ApiProperty({
-    description: "Members actively sharing with the caller.",
+    description: "Member location and sharing status visible to the caller.",
     type: [MemberLocationDto],
   })
   members!: MemberLocationDto[];

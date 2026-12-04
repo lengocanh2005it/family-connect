@@ -24,6 +24,7 @@ import {
 } from "../../../shared/domain-error.js";
 import { PublishLocationUseCase } from "./publish-location.use-case.js";
 import {
+  buildFakeAccessPolicy,
   FakeClock,
   FakeIdGenerator,
   FakeLocationShareRepository,
@@ -60,7 +61,14 @@ function buildUseCase(
   shareRepo: FakeLocationShareRepository,
   clock: FakeClock
 ): PublishLocationUseCase {
-  return new PublishLocationUseCase(clock, new FakeIdGenerator(), shareRepo);
+  const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+  familyRepo.addMember(FAMILY_ID, CALLER_ID);
+  return new PublishLocationUseCase(
+    clock,
+    new FakeIdGenerator(),
+    shareRepo,
+    familyAccess
+  );
 }
 
 function capturedAtIso(offsetMs: number = -5000): string {

@@ -171,7 +171,8 @@ export class LocationSharesController {
   })
   @ApiResponse({
     status: 404,
-    description: "NOT_FOUND – the share is missing or belongs to someone else.",
+    description:
+      "NOT_FOUND – the share is missing, belongs to someone else, or the caller is no longer an active family member.",
     type: ErrorResponseDto,
   })
   @ApiResponse({
