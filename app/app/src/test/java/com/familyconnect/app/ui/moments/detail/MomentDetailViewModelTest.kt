@@ -30,7 +30,7 @@ class MomentDetailViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private val service = FakeMomentsService(
-        pages = mapOf(null to MomentPageDto(listOf(momentDto("m1", commentCount = 2), momentDto("m2", authorId = OTHER)))),
+        pages = mapOf(null to MomentPageDto(listOf(momentDto("m1", commentCount = 2), momentDto("m2", authorId = OTHER)), nextCursor = null)),
         commentPages = mapOf(
             null to CommentPageDto(listOf(commentDto("c1", momentId = "m1"), commentDto("c2", momentId = "m1", authorId = OTHER)), nextCursor = "k1"),
             "k1" to CommentPageDto(listOf(commentDto("c3", momentId = "m1"))),
@@ -59,6 +59,19 @@ class MomentDetailViewModelTest {
 
         assertNull(vm.moment.value)
         vm.eventFlow.test { assertEquals(MomentDetailEvent.Close(MomentMessage(MOMENT_GONE_MESSAGE)), awaitItem()) }
+    }
+
+    @Test
+    fun openingDeletedPostClosesDetailAndRemovesItFromTheFeed() = runTest {
+        val repository = loadedRepository()
+        service.commentsStatus = 404
+        val vm = vm(repository)
+
+        vm.eventFlow.test {
+            assertEquals(MomentDetailEvent.Close(MomentMessage(MOMENT_GONE_MESSAGE)), awaitItem())
+            expectNoEvents()
+        }
+        assertEquals(listOf("m2"), repository.moments.value.map { it.id })
     }
 
     @Test

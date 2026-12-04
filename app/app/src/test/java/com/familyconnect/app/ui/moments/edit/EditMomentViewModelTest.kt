@@ -28,7 +28,7 @@ class EditMomentViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private val service = FakeMomentsService(
-        mapOf(null to MomentPageDto(listOf(momentDto("m1", placeName = "Da Lat", lat = 11.9, lon = 108.4), momentDto("m2")))),
+        mapOf(null to MomentPageDto(listOf(momentDto("m1", placeName = "Da Lat", lat = 11.9, lon = 108.4), momentDto("m2")), nextCursor = null)),
     )
 
     private suspend fun repository(): MomentsRepositoryImpl = momentsRepository(service).also { it.refresh("family-1") }

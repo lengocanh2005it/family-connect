@@ -27,6 +27,7 @@ class MomentsRepositoryImplTest {
                         momentDto("b", lat = 10.0, lon = 106.0),
                         momentDto("c"),
                     ),
+                    nextCursor = null,
                 ),
             ),
         )
@@ -115,7 +116,7 @@ class MomentsRepositoryImplTest {
 
     @Test
     fun updateSendsCaptionAndClearsPlaceWithExplicitNulls() = runTest {
-        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("a", placeName = "Da Lat", lat = 11.9, lon = 108.4)))))
+        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("a", placeName = "Da Lat", lat = 11.9, lon = 108.4)), nextCursor = null)))
         val repository = momentsRepository(service)
         repository.refresh("family-1")
         repository.toggleLike("a")
@@ -150,7 +151,7 @@ class MomentsRepositoryImplTest {
 
     @Test
     fun deleteRemovesTheMoment() = runTest {
-        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("a"), momentDto("b")))))
+        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("a"), momentDto("b")), nextCursor = null)))
         val repository = momentsRepository(service)
         repository.refresh("family-1")
 
@@ -206,7 +207,7 @@ class MomentsRepositoryImplTest {
 
     @Test
     fun addAndDeleteCommentKeepTheCountInStep() = runTest {
-        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("moment-1", commentCount = 1)))))
+        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("moment-1", commentCount = 1)), nextCursor = null)))
         val repository = momentsRepository(service)
         repository.refresh("family-1")
 
@@ -223,7 +224,7 @@ class MomentsRepositoryImplTest {
 
     @Test
     fun failedCommentWriteLeavesTheCount() = runTest {
-        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("moment-1", commentCount = 1)))))
+        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("moment-1", commentCount = 1)), nextCursor = null)))
         val repository = momentsRepository(service)
         repository.refresh("family-1")
         service.addStatus = 500
@@ -267,7 +268,7 @@ class MomentsRepositoryImplTest {
     fun restoreFindsAnOlderMomentWithoutReplacingTheFeedOrCursor() = runTest {
         val service = FakeMomentsService(mapOf(
             null to MomentPageDto(listOf(momentDto("new")), "next"),
-            "next" to MomentPageDto(listOf(momentDto("old"))),
+            "next" to MomentPageDto(listOf(momentDto("old")), nextCursor = null),
         ))
         val repository = momentsRepository(service)
         repository.refresh("family-1")

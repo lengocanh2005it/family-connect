@@ -12,31 +12,37 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 @Serializable
-internal data class MomentAuthorDto(val id: String, val displayName: String, val avatarPath: String? = null)
+internal data class MomentAuthorDto(val id: String, val displayName: String, val avatarPath: String?)
 
 @Serializable
-internal data class MomentMediaDto(val id: String, val mimeType: String? = null, val sortOrder: Int = 0)
+internal data class MomentMediaDto(
+    val id: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sortOrder: Int,
+)
 
 @Serializable
 internal data class MomentDto(
     val id: String,
     val familyId: String,
     val authorId: String,
+    val requestId: String,
     val author: MomentAuthorDto,
-    val caption: String? = null,
-    val placeName: String? = null,
-    val lat: Double? = null,
-    val lon: Double? = null,
+    val caption: String?,
+    val placeName: String?,
+    val lat: Double?,
+    val lon: Double?,
     val momentAt: String,
     val createdAt: String,
     val updatedAt: String,
-    val media: List<MomentMediaDto> = emptyList(),
-    val commentCount: Int = 0,
-    val reactionCounts: Map<String, Int> = emptyMap(),
+    val media: List<MomentMediaDto>,
+    val commentCount: Int,
+    val reactionCounts: Map<String, Int>,
 )
 
 @Serializable
-internal data class MomentPageDto(val items: List<MomentDto>, val nextCursor: String? = null)
+internal data class MomentPageDto(val items: List<MomentDto>, val nextCursor: String?)
 
 @Serializable
 internal data class CommentDto(
@@ -57,7 +63,11 @@ internal data class CommentBodyDto(val body: String)
 
 internal interface MomentsService {
     @GET("v1/families/{id}/moments")
-    suspend fun list(@Path("id") familyId: String, @Query("cursor") cursor: String? = null): Response<MomentPageDto>
+    suspend fun list(
+        @Path("id") familyId: String,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): Response<MomentPageDto>
 
     @PATCH("v1/moments/{id}")
     suspend fun update(@Path("id") momentId: String, @Body body: JsonObject): Response<MomentDto>

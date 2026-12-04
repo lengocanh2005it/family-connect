@@ -24,27 +24,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.repository.momentsrepository.FakeMomentsRepository
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import java.time.Instant
 
 @Composable
 internal fun MomentCard(
     moment: Moment,
+    onOpen: () -> Unit,
     onLike: () -> Unit,
     onComments: () -> Unit,
     onPlace: (MomentPlace) -> Unit,
     modifier: Modifier = Modifier,
     owner: MomentOwnerActions? = null,
 ) {
-    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).clickable(onClickLabel = "Open post", onClick = onOpen)) {
         MomentHeader(moment, owner)
         MomentPhoto(moment, onPlace)
         MomentActions(moment, onLike, onComments)
@@ -257,6 +261,20 @@ private fun CountAction(icon: ImageVector, label: String, count: Int, onClick: (
 
 internal fun relativeTime(at: Instant): String =
     DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+@Preview
+@Composable
+private fun MomentCardPreview() {
+    FamilyConnectTheme {
+        MomentCard(
+            moment = FakeMomentsRepository.sampleMoments().single(),
+            onOpen = {},
+            onLike = {},
+            onComments = {},
+            onPlace = {},
+        )
+    }
+}
 
 private const val PHOTO_ASPECT_RATIO = 4f / 5f
 private const val CAROUSEL_ITEM_FRACTION = .9f

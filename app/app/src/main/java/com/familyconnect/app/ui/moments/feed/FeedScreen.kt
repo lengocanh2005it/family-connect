@@ -8,11 +8,14 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.model.Moment
+import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -30,12 +33,12 @@ internal fun FeedScreen(
     vm: FeedViewModel,
     onBack: () -> Unit,
     onCamera: () -> Unit,
-    onOpenMoment: (String) -> Unit,
-    onEditMoment: (String) -> Unit,
+    onOpenMoment: (Moment) -> Unit,
+    onEditMoment: (Moment) -> Unit,
     onPlace: (MomentPlace) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val moments = state.moments
+    val content = state as? FeedUiState.Content
     val toast = LocalAppToastState.current
     var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(vm) { vm.messages.collect { toast.show(it) } }
@@ -45,7 +48,7 @@ internal fun FeedScreen(
             AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, "Create post") }
         })
         PullToRefreshBox(
-            isRefreshing = state.loading && moments.isNotEmpty(),
+            isRefreshing = content?.refreshing == true,
             onRefresh = vm::refresh,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -54,38 +57,55 @@ internal fun FeedScreen(
                 contentPadding = PaddingValues(bottom = AppSpacing.large),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
             ) {
-                if (moments.isEmpty()) item {
-                    when {
-                        state.loading -> Box(Modifier.fillMaxWidth().padding(AppSpacing.large), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            CircularProgressIndicator()
+                when (val current = state) {
+                    is FeedUiState.Loading -> Unit
+                    is FeedUiState.Empty -> item {
+                        if (current.noFamily) {
+                            FeedNotice("No family yet", "Create or join a family to share moments.")
+                        } else {
+                            FeedNotice("Start your group’s story", "No moments yet. Tap the camera to post the first one.")
                         }
-                        state.error != null -> FeedNotice("Couldn’t load moments", state.error!!, action = "Try again", onAction = vm::refresh)
-                        state.noFamily -> FeedNotice("No family yet", "Create or join a family to share moments.")
-                        else -> FeedNotice("Start your group’s story", "No moments yet. Tap the camera to post the first one.")
                     }
-                } else state.error?.let { error ->
-                    item { Text(error, Modifier.padding(AppSpacing.regular), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                }
-                items(moments, key = { it.id }) { moment ->
-                    MomentCard(
-                        moment = moment,
-                        onLike = { vm.toggleLike(moment.id) },
-                        onComments = { onOpenMoment(moment.id) },
-                        onPlace = onPlace,
-                        owner = if (moment.isOwnedBy(state.myProfileId)) {
-                            MomentOwnerActions(onEdit = { onEditMoment(moment.id) }, onDelete = { confirmDeleteId = moment.id })
-                        } else null,
-                    )
-                }
-                if (state.canLoadMore && moments.isNotEmpty()) item(key = "load-more") {
-                    LaunchedEffect(moments.size) { vm.loadMore() }
-                    Box(Modifier.fillMaxWidth().padding(AppSpacing.regular), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        if (state.loadingMore) CircularProgressIndicator() else TextButton(onClick = vm::loadMore) { Text("Load more") }
+                    is FeedUiState.Error -> item {
+                        FeedNotice("Couldn’t load moments", current.message, action = "Try again", onAction = vm::retry)
+                    }
+                    is FeedUiState.Content -> {
+                        items(current.moments, key = { it.id }) { moment ->
+                            MomentCard(
+                                moment = moment,
+                                onOpen = { onOpenMoment(moment) },
+                                onLike = { vm.toggleLike(moment.id) },
+                                onComments = { onOpenMoment(moment) },
+                                onPlace = onPlace,
+                                owner = if (moment.isOwnedBy(current.myProfileId)) {
+                                    MomentOwnerActions(
+                                        onEdit = { onEditMoment(moment) },
+                                        onDelete = { confirmDeleteId = moment.id },
+                                    )
+                                } else null,
+                            )
+                        }
+                        if (current.canLoadMore || current.error != null) item(key = "load-more") {
+                            val error = current.error
+                            val canAutoLoad = current.canLoadMore && !current.refreshing && !current.loadingMore && error == null
+                            LaunchedEffect(current.moments.size, canAutoLoad) {
+                                if (canAutoLoad) vm.loadMore()
+                            }
+                            if (error != null) {
+                                FeedNotice("Couldn’t load moments", error, action = "Try again", onAction = vm::retry)
+                            } else if (current.loadingMore) {
+                                Box(Modifier.fillMaxWidth().padding(AppSpacing.regular), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    AppLoadingOverlay(isLoading = state is FeedUiState.Loading)
 
     confirmDeleteId?.let { id ->
         AppDialog(
