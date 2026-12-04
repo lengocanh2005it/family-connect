@@ -193,6 +193,37 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     ]);
   });
 
+  it("returns one latest visible ended share per owner without sample fields", async () => {
+    const older = await startShare(tokenA, [memberBId]);
+    await app.prisma.locationShare.update({
+      where: { id: older.id },
+      data: { started_at: new Date(Date.now() - 60_000) },
+    });
+    await publishSample(tokenA, older.id);
+    expect((await stopShare(tokenA, older.id)).status).toBe(204);
+
+    const latestVisible = await startShare(tokenA, [memberBId]);
+    await publishSample(tokenA, latestVisible.id);
+    expect((await stopShare(tokenA, latestVisible.id)).status).toBe(204);
+
+    const hidden = await startShare(tokenA, [memberCId]);
+    await publishSample(tokenA, hidden.id);
+
+    const { members } = await getFamilyLocations(tokenB);
+    expect(members.filter(({ userId }) => userId === memberAId)).toEqual([
+      expect.objectContaining({
+        shareId: latestVisible.id,
+        freshness: "SHARING_OFF",
+        lat: null,
+        receivedAt: null,
+      }),
+    ]);
+    expect(await a1Location(tokenC)).toMatchObject({
+      shareId: hidden.id,
+      freshness: "FRESH",
+    });
+  });
+
   it("T03: immediately hides A1 from A3 after PATCH removes A3", async () => {
     const share = await startShare(tokenA, [memberBId, memberCId]);
     const fix = await publishSample(tokenA, share.id);

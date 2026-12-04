@@ -368,49 +368,85 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     familyId: string,
     callerId: string
   ): Promise<ShareWithSample[]> {
-    // Apply the same visibility rules to active and ended shares.
-    const rows = await this.prisma.locationShare.findMany({
-      where: {
-        family_id: familyId,
-        OR: [
-          { visibility_mode: "FAMILY" },
-          {
-            visibility_mode: "RECIPIENTS",
-            recipients: { some: { recipient_user_id: callerId } },
+    // Read both sets from the same snapshot so a concurrent stop cannot appear
+    // as both an active and an ended share in one response.
+    const [active, ended] = await this.prisma.$transaction(
+      [
+        this.prisma.locationShare.findMany({
+          where: {
+            family_id: familyId,
+            state: "ACTIVE",
+            OR: [
+              { visibility_mode: "FAMILY" },
+              {
+                visibility_mode: "RECIPIENTS",
+                recipients: { some: { recipient_user_id: callerId } },
+              },
+            ],
           },
-        ],
-      },
-      orderBy: [{ started_at: "desc" }, { id: "desc" }],
-      select: {
-        ...SHARE_SELECT,
-        // Fetch the most recent sample for this share using the `samples` relation name
-        samples: {
-          orderBy: { seq: "desc" },
-          take: 1,
-          select: SAMPLE_SELECT,
-        },
-      },
-    });
-
-    const ownersWithStatus = new Set(
-      rows
-        .filter((row) => row.state === "ACTIVE")
-        .map((row) => row.owner_user_id)
+          select: {
+            ...SHARE_SELECT,
+            samples: {
+              orderBy: { seq: "desc" },
+              take: 1,
+              select: SAMPLE_SELECT,
+            },
+          },
+        }),
+        this.prisma.$queryRaw<
+          (Omit<
+            Prisma.LocationShareGetPayload<{ select: typeof SHARE_SELECT }>,
+            "recipients"
+          > & {
+            recipient_ids: string[];
+          })[]
+        >`
+          WITH preferred_share AS (
+            SELECT DISTINCT ON (s.owner_user_id) s.id, s.state
+            FROM location_shares s
+            WHERE s.family_id = ${familyId}::uuid
+              AND (
+                s.visibility_mode = 'FAMILY'
+                OR (s.visibility_mode = 'RECIPIENTS' AND EXISTS (
+                  SELECT 1
+                  FROM location_share_recipients r
+                  WHERE r.share_id = s.id AND r.recipient_user_id = ${callerId}::uuid
+                ))
+              )
+            ORDER BY s.owner_user_id, (s.state = 'ACTIVE') DESC,
+                     s.started_at DESC, s.id DESC
+          )
+          SELECT s.*, ARRAY(
+            SELECT r.recipient_user_id
+            FROM location_share_recipients r
+            WHERE r.share_id = s.id
+          ) AS recipient_ids
+          FROM preferred_share p
+          JOIN location_shares s ON s.id = p.id
+          WHERE p.state <> 'ACTIVE'
+        `,
+      ],
+      { isolationLevel: "RepeatableRead" }
     );
-    const visibleShares: ShareWithSample[] = [];
-    for (const { samples, ...share } of rows) {
-      if (share.state !== "ACTIVE") {
-        if (ownersWithStatus.has(share.owner_user_id)) continue;
-        ownersWithStatus.add(share.owner_user_id);
-      }
-      visibleShares.push({
+
+    return [
+      ...active.map(({ samples, ...share }) => ({
         share: mapRecord(share),
-        latestSample:
-          share.state === "ACTIVE" && samples[0]
-            ? mapSampleRecord(samples[0])
-            : null,
-      });
-    }
-    return visibleShares;
+        latestSample: samples[0] ? mapSampleRecord(samples[0]) : null,
+      })),
+      ...ended.map(({ recipient_ids, ...share }) => ({
+        share: mapRecord({
+          ...share,
+          recipients: recipient_ids.map((recipient_user_id) => ({
+            recipient_user_id,
+          })),
+        }),
+        latestSample: null,
+      })),
+    ].sort(
+      (a, b) =>
+        b.share.startedAt.getTime() - a.share.startedAt.getTime() ||
+        b.share.id.localeCompare(a.share.id)
+    );
   }
 }
