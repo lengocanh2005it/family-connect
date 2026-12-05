@@ -23,16 +23,16 @@ For the internal demo, a Profile can sign in as soon as registration succeeds. E
 
 **Purpose:** create a private space for the family.
 
-**Main flow:** (1) The user chooses Create Family; (2) enters a name; (3) the backend creates the family and the OWNER transactionally; (4) view/add/remove members according to permissions; (5) any member can leave on their own, while the OWNER must transfer ownership or dissolve the group.
+**Main flow:** (1) The user chooses Create Family; (2) enters a name; (3) the backend creates the family and the OWNER transactionally; (4) view/add/remove members according to permissions; (5) any member can leave on their own, while the OWNER must transfer ownership or dissolve the group. A Profile can have only one active Family Membership.
 
-**Exceptions:** a creation request ID reused with a different name, an Owner leaving without transferring ownership, a member removed while chatting.
+**Exceptions:** a creation request ID reused with a different name, a Profile already in a Family, an Owner leaving without transferring ownership, a member removed while chatting.
 
-**Done when:** Repeated taps or network retries for the same creation request produce one Family and one active OWNER membership. Cross-family access is rejected by the use case (403/404). A removed member loses access to new data as soon as the server processes the removal.
+**Done when:** Repeated taps or network retries for the same creation request produce one Family and one active OWNER membership. A Profile never has more than one active Family Membership, including under concurrent requests. A new create request from a Profile already in a Family returns `409 ALREADY_IN_FAMILY` and creates nothing. Cross-family access is rejected by the use case (403/404). A removed member loses access to new data as soon as the server processes the removal.
 
 ### W2-N3 — Create and view a Family on Android (#18)
 
-- List the signed-in Profile's Families and roles. Family details use the selected Family ID and show the active members and their roles. After creation or a successful retry, open the Family returned by the API.
-- The creation form takes a name. Keep the submitted name and its `requestId` across screen recreation, and disable submission while the request is in flight. After an uncertain result such as a timeout, let the Profile retry the same request. If they choose to start a new creation, explain that the previous Family may already exist and let them check their Family list. A new confirmed creation uses a new ID.
+- Read the signed-in Profile's active Family and role from the Family list. The response contains zero or one Family. Family details use that Family ID and show the active members and their roles. After creation or a successful retry, open the Family returned by the API.
+- The creation form takes a name. Keep the submitted name and its `requestId` across screen recreation, and disable submission while the request is in flight. After an uncertain result such as a timeout, let the Profile retry the same request. Hide Create Family when the refreshed list contains a Family. If the server returns `409 ALREADY_IN_FAMILY`, refresh the list and show the Family state instead of creating anything.
 - If refreshing Family details returns `404`, clear the displayed members, show that the Family is unavailable, and offer to return to and refresh the Family list. Allow a retry after a network failure.
 
 ## F03 — Secure Family Invitation / Join (P0)
@@ -41,15 +41,15 @@ For the internal demo, a Profile can sign in as soon as registration succeeds. E
 
 **Main flow:** A Family Owner creates a Family Invite from that Family's details. The recipient scans its QR in the app or enters the displayed code, then taps **Join family** to submit the claim. The server validates the invite and creates the Family Membership. In Week 3, the owner can also share a link (`https://<host>/join#<code>`), and the app previews the Family name before confirmation for scanned, typed and linked invites. Link recipients sign in if needed.
 
-**Exceptions:** expired token, reused token, scanning the wrong group, entering a code when already a member, two concurrent requests, a link opened while logged out, a link opened on a device without the app (the landing page shows the code), a chat app that fetches the link to build a preview.
+**Exceptions:** expired token, reused token, scanning the wrong group, entering a code when already a member, entering a code for another Family while already a member, two concurrent requests, a link opened while logged out, a link opened on a device without the app (the landing page shows the code), a chat app that fetches the link to build a preview.
 
-**Done when:** The server owns Family Membership and handles idempotent claims. Every join requires an explicit tap. The raw token stays out of logs. In Week 3, the recipient confirms the Family name before joining. The link carries its token in the fragment to keep it out of the landing page request, access logs and chat link previews.
+**Done when:** The server owns Family Membership and handles idempotent claims. A Profile has at most one active Family Membership, even when two claims race. A claim for another Family returns `409 ALREADY_IN_FAMILY`, leaves the invite unused and changes no membership. A Profile with only an inactive membership may rejoin through an invite as a `MEMBER`, with temporary status cleared. Every join requires an explicit tap. The raw token stays out of logs. In Week 3, the recipient confirms the Family name before joining. The link carries its token in the fragment to keep it out of the landing page request, access logs and chat link previews.
 
 ### W2-N3 — Create and accept a Family Invite on Android (#19)
 
 - Offer invite creation only to the Owner of the open Family and target that Family's ID. The Owner taps to create an invite. Keep the displayed invite while its screen remains active, including across configuration changes. When it expires, offer **New code**. A replacement leaves the previous invite usable until it expires or is consumed.
 - The in-app QR contains the canonical Family Invite Token, and the screen also shows it in four groups of four characters for manual entry. Scanning fills the same form used for manual entry. Keep manual entry available if scanning is canceled or unavailable.
-- In Week 2, the explicit **Join family** action submits the token. Keep it in memory while the screen is open and disable submission while a request is in flight. After a timeout, allow retry with the same token even if it has since expired. Open the Family returned by the API on either `201` or `200`. After app restart, the Profile can check their Family list or scan again. Week 3 adds the server-provided Family name before confirmation.
+- In Week 2, the explicit **Join family** action submits the token. Hide Join when the refreshed Family list contains a Family. Keep the token in memory while the screen is open and disable submission while a request is in flight. After a timeout, allow retry with the same token even if it has since expired. Open the Family returned by the API on either `201` or `200`. On `409 ALREADY_IN_FAMILY`, refresh the Family list and leave the invite unused. After app restart, the Profile can check their Family list or scan again. Week 3 adds the server-provided Family name before confirmation.
 
 ### W1-N8 — Create a Family Invite
 

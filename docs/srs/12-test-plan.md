@@ -19,6 +19,11 @@
 | T13 | Send the same `client_message_id` twice | Exactly one message on the server |
 | T14 | Obtain a fix with very low accuracy | The UI shows it as approximate and does not conclude that the user arrived |
 | T15 | App A is force-stopped / uninstalled during a share | No signal is promised; the session expires server-side, and B has clear freshness data |
+| T16 | A Profile with an active Family tries to create another Family | `409 ALREADY_IN_FAMILY`; no Family, membership or request record is added |
+| T17 | Two create requests with different request IDs race for one Profile | One succeeds; the other returns `409 ALREADY_IN_FAMILY`; exactly one active membership remains |
+| T18 | A Profile with an active Family claims an invite from another Family | `409 ALREADY_IN_FAMILY`; the invite remains unused and all memberships remain unchanged |
+| T19 | A Profile with only an inactive membership creates a Family or rejoins the old Family | Creation succeeds with a new request ID; rejoin succeeds as `MEMBER`, clears temporary status and consumes the invite |
+| T20 | Two claims for different Families race for one Profile | One succeeds; the other returns `409 ALREADY_IN_FAMILY`; no partial Family or invite mutation is left by the loser |
 
 ## 12.2. Security tests
 
@@ -33,12 +38,15 @@
 - A Member cannot forge the `sender_id` or the `owner_user_id` of a location share.
 - A different Profile receives `409 INVITE_ALREADY_USED` when claiming a used token. An expired unused token returns `410 INVITE_UNAVAILABLE`. Both rejections leave Family Memberships unchanged.
 - The original claimant with an active Family Membership receives `200` on retry with the same token, including after expiry, and the roster still contains one membership for that Profile.
+- A Profile with an active Family receives `409 ALREADY_IN_FAMILY` when claiming an invite from another Family. The invite remains unused and the existing membership remains unchanged. The reviewer removes the active-membership guard and confirms this test fails.
+- A Profile with an inactive membership can rejoin that Family through a new invite as `MEMBER`; the same transaction clears temporary status fields and marks the invite used. A Profile cannot reactivate that row while an active membership in another Family exists.
 - A revoked member cannot read new locations through the endpoint, even while still holding the old `share_id`.
 - Private media storage: photos cannot be accessed through a public URL that is not authorized.
 - Retrying with the same `client_message_id`, `client_sample_id` or `requestId` creates no duplicate record.
 - W1-N6 on real PostgreSQL: two concurrent creates with the same Profile and request ID produce `201` and `200` for one Family with one active OWNER membership. Different Profiles can use the same key independently. Changed names on an accessible retry return `409`. Retrying after dissolution or loss of membership returns `404` and creates no Family or membership.
-- W1-N6 reads include only active memberships. The member list returns identical `404` responses for absent Families and outsiders. With the same access JWT, a caller sees `200` before their membership is deactivated and `404` afterwards. Swagger generated from the mounted controllers matches the three route contracts.
-- W2-N3 Android ViewModel tests cover retrying creation with the same name and request ID after timeout and recreation, clearing the roster when a refresh returns `404`, and targeting the open Family when creating an invite. Cover scan and manual entry using the same confirmation action, retry after a lost claim response, and opening the Family returned on `201` or `200`.
+- W1-N6 on real PostgreSQL: two concurrent creates with the same Profile and request ID produce `201` and `200` for one Family with one active OWNER membership. Two different request IDs for the same Profile produce one success and one `409 ALREADY_IN_FAMILY`. Different Profiles can use the same key independently. Changed names on an accessible retry return `409`. Retrying after dissolution or loss of membership returns `404` and creates no Family or membership.
+- W1-N6 reads include only active memberships and return zero or one Family for the caller. The member list returns identical `404` responses for absent Families and outsiders. With the same access JWT, a caller sees `200` before their membership is deactivated and `404` afterwards. Swagger generated from the mounted controllers matches the updated family and invite contracts.
+- W2-N3 Android ViewModel tests cover retrying creation with the same name and request ID after timeout and recreation, hiding Create and Join when the Family list is non-empty, refreshing after `409 ALREADY_IN_FAMILY`, clearing the roster when a refresh returns `404`, and targeting the open Family when creating an invite. Cover scan and manual entry using the same confirmation action, retry after a lost claim response, and opening the Family returned on `201` or `200`.
 - Backward compatibility: `oasdiff breaking` against the previous release spec reports no breaking change on `/v1`; golden requests from the previous release are still accepted, and golden responses still decode in the Kotlin DTOs (Section 6.7).
 - An app build below `MIN_SUPPORTED_APP_VERSION` receives `426` with `APP_UPDATE_REQUIRED`, and cached data stays readable.
 

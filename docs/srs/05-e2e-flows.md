@@ -33,6 +33,8 @@ sequenceDiagram
     end
 ```
 
+The create step returns `409 ALREADY_IN_FAMILY` when the Profile already has an active Family, and the server creates neither a Family nor a membership. A claim for another Family returns the same conflict and leaves the invite unused. If the Profile has only an inactive membership in the invited Family, the claim reactivates that membership as `MEMBER` and clears temporary status fields. Concurrent create or claim requests are serialized by the Profile membership invariant, so at most one request succeeds.
+
 ## Flow B — Start location sharing, view the map, stop sharing
 
 ```mermaid

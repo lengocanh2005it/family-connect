@@ -6,7 +6,7 @@
 
 ```mermaid
 erDiagram
-    profiles ||--o{ family_members : belongs_to
+    profiles ||--o{ family_members : membership_history
     profiles ||--o{ auth_sessions : starts
     auth_sessions ||--o{ refresh_tokens : issues
     families ||--o{ family_members : has
@@ -43,7 +43,7 @@ erDiagram
 | `refresh_tokens` | `id PK`, Auth Session FK, `token_hash UNIQUE`, rotation and creation timestamps | Store only hashes. A rotated token can still identify its session for logout. |
 | `families` | `id PK`, `name`, `created_at` | Owner is the family member with the `OWNER` role |
 | `family_create_requests` | Profile ID + request ID (composite key), original normalized name, nullable Family FK | Records one creation per Profile and request. The Family reference clears on deletion. The used key survives until its Profile is deleted. |
-| `family_members` | `family_id + user_id PK`, `role (OWNER / MEMBER)`, `joined_at`, `status (ACTIVE / INACTIVE)`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
+| `family_members` | `family_id + user_id PK`, `role (OWNER / MEMBER)`, `joined_at`, `status (ACTIVE / INACTIVE)`, `status_text?`, `status_emoji?`, `status_expires_at?` | Authoritative membership, checked by the use case (`FamilyAccessPolicy`). A Profile has at most one row with `status = ACTIVE`, enforced by a partial unique index on `user_id`; inactive rows preserve history and support rejoin. `status` is the membership state; `status_*` is the F27 quick status, set only by the member, never returned after `status_expires_at` |
 | `family_invites` | `id PK`, `family_id`, `token_hash UNIQUE`, `expires_at`, `used_at`, `revoked_at`, `created_by?`, `claimed_by?`, `created_at` | Single-use Family Invite. Stores the canonical token hash. Profile deletion clears the corresponding Profile reference. |
 | `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
 | `location_share_recipients` | `share_id + recipient_user_id PK` | Needed when sharing with a subset of the family |
@@ -87,12 +87,12 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `POST /auth/logout` | Refresh token holder | `refreshToken` | Ends that Auth Session and returns `204` with an empty body. A well-formed request also returns `204` if the token matches no session or the session has already ended. |
 | `GET /me` | Profile with an active Auth Session | — | Returns `200` with the caller's `{ id, email, displayName }`. |
 | `PATCH /me` | Profile with an active Auth Session | `displayName` | Updates the caller's display name and returns `200` with the updated `{ id, email, displayName }`. |
-| `POST /families` | Profile with an active Auth Session | `name`, `requestId` (UUID) | Returns `201 { id, name }` for creation or `200 { id, name }` for a valid retry. Creates the Family, active `OWNER` membership and request record in one transaction. |
-| `GET /families` | Profile with an active Auth Session | — | Returns `200` with an array of `{ id, name, role }` for the caller's active memberships, newest joined first. An empty result is `[]`. |
+| `POST /families` | Profile with an active Auth Session | `name`, `requestId` (UUID) | Returns `201 { id, name }` for creation or `200 { id, name }` for a valid retry. Creates the Family, active `OWNER` membership and request record in one transaction. A new request from a Profile with an active Family returns `409 ALREADY_IN_FAMILY` and creates nothing. |
+| `GET /families` | Profile with an active Auth Session | — | Returns `200` with an array of zero or one `{ id, name, role }` item for the caller's active Family. An empty result is `[]`. |
 | `GET /families/:id` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with `{ id, name }`. Missing or invalid credentials return `401`. A malformed UUID from an authenticated caller returns `400`. |
 | `GET /families/:id/members` | Active Family Member (`OWNER` or `MEMBER`) | Family `id` (UUID) | Returns `200` with an array of active members as `{ userId, displayName, role }`. Missing Family or absent/inactive membership returns `404 NOT_FOUND`. |
 | `POST /families/:id/invites` | Owner | ttl | Random token, short lifetime, permission verified |
-| `POST /invites/claim` | Authenticated Profile | `{ token }` | Atomically creates a Family Membership and marks the Family Invite used. Returns `201` on join and `200` on a matching retry with an active membership, both as `{ id, name, role }`. |
+| `POST /invites/claim` | Authenticated Profile | `{ token }` | Atomically creates or reactivates a Family Membership and marks the Family Invite used. Returns `201` on join and `200` on a matching retry with an active membership, both as `{ id, name, role }`. A Profile with another active Family receives `409 ALREADY_IN_FAMILY`, and the invite remains unused. |
 | `POST /invites/preview` | Auth user | token | Returns family name, inviter and expiry only for a valid invite; token in the body, never logged; rate limited |
 | `POST /shares` | User | familyId, recipients, expiry, commandId | Only shares the caller's own location. A new share requires a valid future expiry, and the server stores the requested time. |
 | `PUT /shares/:id/location` | Share owner | sampleId, lat/lon, accuracy, capturedAt, seq, `batteryPct?` | Reject revoked/expired, dedup + monotonic update; `batteryPct` outside 0–100 is rejected |
@@ -123,9 +123,11 @@ For `GET /families/:id` (`W1-N5`), the use case calls the Family module's `Famil
 
 For W1-N6, Android generates a new `requestId` for each confirmed create action and reuses it on retry. The server trims the name and requires 1–60 characters after trimming. Invalid input returns `400 VALIDATION_FAILED`. Different create requests may use the same Family name. The creation key is scoped to the authenticated Profile, independent of its Auth Session.
 
-For a retry, the original creator must still have an active membership in the Family. A transferred Owner who remains an active Member can still retry. If the Family has been deleted or the caller's membership is absent or inactive, return `404 NOT_FOUND` before comparing the name. With an active membership, a name different from the original normalized name returns `409 REQUEST_ID_CONFLICT`. A valid retry performs no write. See [ADR 0005](../adr/0005-keep-family-creation-keys-after-dissolution.md).
+For a retry, the original creator must still have an active membership in the Family. A transferred Owner who remains an active Member can still retry. If the Family has been deleted or the caller's membership is absent or inactive, return `404 NOT_FOUND` before comparing the name. With an active membership, a name different from the original normalized name returns `409 REQUEST_ID_CONFLICT`. A new request from a Profile with another active Family returns `409 ALREADY_IN_FAMILY`. A valid retry performs no write. See [ADR 0005](../adr/0005-keep-family-creation-keys-after-dissolution.md) and [ADR 0007](../adr/0007-one-active-family-membership-per-profile.md).
 
-The Family list reports the caller's role in each Family. The member list reports each active member's role and puts the Family Owner first, then other active members by join time. The member response's `userId` is the member's Profile ID.
+The Family list reports the caller's role in its one active Family, when present. The member list reports each active member's role and puts the Family Owner first, then other active members by join time. The member response's `userId` is the member's Profile ID.
+
+Family create, invite claim and future leave/remove writes lock the Profile row before reading or changing active membership. The partial unique index is the final race guard. A migration checks for duplicate ACTIVE memberships and stops before creating the index if any exist. It never chooses a Family or deactivates existing rows automatically. Rejoining an inactive row clears `status_text`, `status_emoji` and `status_expires_at`, assigns the `MEMBER` role and consumes the invite in the same transaction.
 
 The W1-N6 routes use the standard error envelope and Android minimum-version check. Missing, invalid or revoked credentials return `401 UNAUTHORIZED`. An authenticated caller supplying a malformed Family ID to the member endpoint receives `400 VALIDATION_FAILED`.
 

@@ -29,6 +29,10 @@ _Avoid_: admin, creator
 The authoritative relationship between a profile and a family. An active membership grants access as a family member within the scope of that role, and an inactive membership grants no such access.
 _Avoid_: access, permission, linkage
 
+A Profile may have at most one active Family Membership at a time. Inactive memberships preserve membership history and do not grant access. After a membership becomes inactive, the Profile may create or join a Family, including rejoining the Family whose membership became inactive.
+
+Rejoining through a Family Invite creates or reactivates membership with the `MEMBER` role.
+
 **Family Invite**:
 A time-limited, single-use offer issued by a **Family Owner** that lets a **Profile** join a **Family**.
 _Avoid_: invite, invitation
