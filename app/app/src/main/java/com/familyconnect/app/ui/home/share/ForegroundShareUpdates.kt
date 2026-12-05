@@ -2,23 +2,49 @@ package com.familyconnect.app.ui.home.share
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.X
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.PublishResult
 import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.theme.AppShapes
+import com.familyconnect.app.ui.common.theme.AppSpacing
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,6 +52,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,16 +63,33 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 internal class ForegroundShareUpdatesViewModel @Inject constructor(
     private val sharing: LocationSharingController,
+    private val clock: Clock,
 ) : ViewModel() {
     val liveShareId: StateFlow<String?> = sharing.state
-        .map { state -> (state as? LocationSharingState.Active)?.takeUnless { it.stopPending }?.shareId }
+        .map { state -> state.liveShareId() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
     fun clearMessage() { _message.value = null }
 
+    private var backgroundedAt: Instant? = null
+
+    private val missedShareId = MutableStateFlow<String?>(null)
+
+    val backgroundGapNotice: StateFlow<Boolean> =
+        combine(missedShareId, liveShareId) { missed, live -> missed != null && missed == live }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private var updateJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val first = sharing.state.filterIsInstance<LocationSharingState.Active>().first { !it.stopPending }
+            val lastSent = first.lastSentAt ?: return@launch
+            if (Duration.between(lastSent, clock.instant()) >= sharing.updateDecision().interval) missedShareId.value = first.shareId
+        }
+    }
 
     fun publishIfDue(hasPermission: Boolean, precise: Boolean) {
         if (updateJob?.isActive == true) return
@@ -53,20 +99,51 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
             }
         }
     }
+
+    fun onBackgrounded() {
+        backgroundedAt = if (sharing.state.value.liveShareId() != null) clock.instant() else null
+    }
+
+    fun onForegrounded() {
+        val since = backgroundedAt ?: return
+        backgroundedAt = null
+        val shareId = sharing.state.value.liveShareId() ?: return
+        if (Duration.between(since, clock.instant()) >= sharing.updateDecision().interval) missedShareId.value = shareId
+    }
+
+    fun dismissBackgroundGapNotice() { missedShareId.value = null }
+
+    private fun LocationSharingState.liveShareId(): String? =
+        (this as? LocationSharingState.Active)?.takeUnless { it.stopPending }?.shareId
 }
 
 @Composable
-internal fun ForegroundShareUpdates(vm: ForegroundShareUpdatesViewModel = hiltViewModel()) {
+internal fun ForegroundShareUpdates(
+    modifier: Modifier = Modifier,
+    vm: ForegroundShareUpdatesViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val toast = LocalAppToastState.current
     val liveShareId by vm.liveShareId.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val gapNotice by vm.backgroundGapNotice.collectAsStateWithLifecycle()
     LaunchedEffect(message) {
         message?.let {
             toast.show(it)
             vm.clearMessage()
         }
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> vm.onBackgrounded()
+                Lifecycle.Event.ON_START -> vm.onForegrounded()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(liveShareId, lifecycleOwner) {
         if (liveShareId == null) return@LaunchedEffect
@@ -83,6 +160,49 @@ internal fun ForegroundShareUpdates(vm: ForegroundShareUpdatesViewModel = hiltVi
             }
         }
     }
+    if (gapNotice) {
+        LaunchedEffect(Unit) {
+            delay(GAP_NOTICE_MS)
+            vm.dismissBackgroundGapNotice()
+        }
+        BackgroundGapBanner(onDismiss = vm::dismissBackgroundGapNotice, modifier = modifier)
+    }
 }
 
+@Composable
+private fun BackgroundGapBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(horizontal = AppSpacing.regular, vertical = AppSpacing.small)
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = AppShapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        border = BorderStroke((0.5).dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = AppSpacing.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                BACKGROUND_GAP_TEXT,
+                modifier = Modifier.weight(1f).padding(vertical = AppSpacing.small),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(Lucide.X, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+internal const val FOREGROUND_ONLY_NOTICE =
+    "Updates are sent only while Family Connect is open. They may stop when the app is in the background."
+internal const val PILL_FOREGROUND_HINT = "Updates pause when the app is closed"
+internal const val BACKGROUND_GAP_TEXT =
+    "Location updates paused while Family Connect was in the background. They resume while the app is open."
 private const val POLL_MS = 5_000L
+private const val GAP_NOTICE_MS = 10_000L

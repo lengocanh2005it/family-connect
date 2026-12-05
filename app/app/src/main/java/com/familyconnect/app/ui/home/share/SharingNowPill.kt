@@ -76,7 +76,7 @@ internal fun SharingNowPill(
         modifier = modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label until $until.$accuracyDescription Change who can see you."
+                contentDescription = "$label until $until.$accuracyDescription $PILL_FOREGROUND_HINT. Change who can see you."
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -109,6 +109,13 @@ internal fun SharingNowPill(
                 Text(
                     details,
                     style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    PILL_FOREGROUND_HINT,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
