@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home.share
 
+import app.cash.turbine.test
 import com.familyconnect.app.core.location.FAKE_SHARE_EXPIRES
 import com.familyconnect.app.core.location.FakeActiveShareStore
 import com.familyconnect.app.core.location.FakeLocationFixSource
@@ -52,32 +53,38 @@ class ForegroundShareUpdatesViewModelTest {
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
     )
 
-    @Test fun liveShareIdFollowsTheActiveShare() = runTest(dispatcher) {
+    @Test fun liveShareIdFollowsTheShareFromStartToStop() = runTest(dispatcher) {
         val sharing = controller()
         val vm = ForegroundShareUpdatesViewModel(sharing)
-        runCurrent()
-        assertNull(vm.liveShareId.value)
-
-        sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
-        runCurrent()
-        assertEquals("share-1", vm.liveShareId.value)
+        vm.liveShareId.test {
+            assertNull(awaitItem())
+            sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
+            assertEquals("share-1", awaitItem())
+            sharing.stopSharing()
+            assertNull(awaitItem())
+        }
     }
 
     @Test fun dueUpdatePublishesAndAnEndedShareRaisesAMessage() = runTest(dispatcher) {
         val sharing = controller()
         sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
         val vm = ForegroundShareUpdatesViewModel(sharing)
+        vm.message.test {
+            assertNull(awaitItem())
 
-        now = now.plusSeconds(30)
-        vm.publishIfDue(hasPermission = true, precise = true)
-        runCurrent()
-        assertEquals(2, shares.publishes.size)
-        assertNull(vm.message.value)
+            now = now.plusSeconds(30)
+            vm.publishIfDue(hasPermission = true, precise = true)
+            runCurrent()
+            assertEquals(2, shares.publishes.size)
+            expectNoEvents()
 
-        now = now.plusSeconds(30)
-        shares.publishResult = { ApiResult.Failure(ApiError.Unexpected(410, null)) }
-        vm.publishIfDue(hasPermission = true, precise = true)
-        runCurrent()
-        assertEquals("Location sharing has ended.", vm.message.value)
+            now = now.plusSeconds(30)
+            shares.publishResult = { ApiResult.Failure(ApiError.Unexpected(410, null)) }
+            vm.publishIfDue(hasPermission = true, precise = true)
+            assertEquals("Location sharing has ended.", awaitItem())
+
+            vm.clearMessage()
+            assertNull(awaitItem())
+        }
     }
 }
