@@ -49,12 +49,6 @@ import com.familyconnect.app.ui.home.familymap.MemberRouteUiState
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationButton
 import org.maplibre.android.geometry.LatLng
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -94,24 +88,6 @@ internal fun HomeScreen(
     }
     val activeShare = sharingState as? LocationSharingState.Active
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.retryPendingStopIfNeeded() }
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val liveShareId = activeShare?.takeUnless { it.stopPending }?.shareId
-    LaunchedEffect(liveShareId, lifecycleOwner) {
-        if (liveShareId == null) return@LaunchedEffect
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                fun granted(permission: String) =
-                    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-                val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
-                vm.publishShareUpdateIfDue(
-                    hasPermission = precise || granted(Manifest.permission.ACCESS_COARSE_LOCATION),
-                    precise = precise,
-                )
-                delay(5_000L)
-            }
-        }
-    }
     val familyState by familyVm.state.collectAsStateWithLifecycle()
     val selectedUserId by familyVm.selectedUserId.collectAsStateWithLifecycle()
     LaunchedEffect(place, shouldCenterPlace) {

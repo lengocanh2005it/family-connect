@@ -35,6 +35,7 @@ import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
+import com.familyconnect.app.ui.home.share.ForegroundShareUpdates
 import com.familyconnect.app.ui.home.share.ShareLocationScreen
 import com.familyconnect.app.ui.home.share.ShareLocationViewModel
 import com.familyconnect.app.ui.common.components.LocalAppToastState
@@ -67,6 +68,8 @@ internal fun ConnectNavHost() {
             launchSingleTop = true
         }
     }
+
+    ForegroundShareUpdates()
 
     NavHost(
         navController = nav,

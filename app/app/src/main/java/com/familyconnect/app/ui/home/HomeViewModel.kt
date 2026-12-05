@@ -20,8 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.time.Duration
-import java.time.Instant
 
 @HiltViewModel
 internal class HomeViewModel @Inject constructor(
@@ -75,22 +73,6 @@ internal class HomeViewModel @Inject constructor(
         }
     }
 
-    fun publishShareUpdateIfDue(hasPermission: Boolean, precise: Boolean) {
-        if (!_isLocationEnabled.value) return
-        val active = sharing.state.value as? LocationSharingState.Active ?: return
-        if (active.stopPending || shareUpdateJob?.isActive == true) return
-        val now = Instant.now()
-        val last = listOfNotNull(active.lastSentAt, lastShareAttempt).maxOrNull()
-        if (last != null && Duration.between(last, now) < SHARE_REFRESH) return
-        lastShareAttempt = now
-        shareUpdateJob = viewModelScope.launch {
-            if (sharing.publishUpdate(hasPermission, precise) == PublishResult.ShareEnded) {
-                _shareMessage.value = "Location sharing has ended."
-            }
-        }
-    }
-    private var shareUpdateJob: Job? = null
-    private var lastShareAttempt: Instant? = null
 
     private val _is3D = MutableStateFlow(true)
     val is3D = _is3D.asStateFlow()
@@ -164,8 +146,4 @@ internal class HomeViewModel @Inject constructor(
     }
 
     fun setLocationStatus(message: String?) { _locationStatus.value = message }
-
-    private companion object {
-        val SHARE_REFRESH: Duration = Duration.ofSeconds(30)
-    }
 }

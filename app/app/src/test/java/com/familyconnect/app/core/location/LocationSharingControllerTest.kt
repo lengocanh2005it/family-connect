@@ -397,6 +397,37 @@ class LocationSharingControllerTest {
         assertEquals(LocationSharingState.Inactive, controller.state.value)
     }
 
+    @Test fun stopWhileAnUpdateWaitsForItsFixDropsTheUnsentSample() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        val fix = CompletableDeferred<LocationFix>()
+        fixes.fix = { fix.await() }
+        now = now.plusSeconds(60)
+        val update = async { controller.publishUpdate(hasPermission = true, precise = true) }
+        runCurrent()
+        val stop = async { controller.stopSharing() }
+        runCurrent()
+
+        fix.complete(LocationFix(10.0, 106.0, 12.5f))
+
+        assertEquals(PublishResult.Busy, update.await())
+        assertEquals(StopShareResult.Stopped, stop.await())
+        assertEquals(1, repository.publishes.size)
+        assertEquals(listOf("share-1"), repository.stops)
+        assertEquals(LocationSharingState.Inactive, controller.state.value)
+    }
+
+    @Test fun foregroundUpdatesAreThrottledToTheRefreshInterval() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+
+        now = now.plusSeconds(30)
+        assertEquals(PublishResult.Sent, controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        assertEquals(2, repository.publishes.size)
+    }
+
     @Test fun editedExpiryAfterUncertainCreateStopsTheOldShareAndUsesTheNewExpiry() = runTest {
         repository.createResult = { ApiResult.Failure(ApiError.Network) }
         val controller = controller()

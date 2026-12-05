@@ -14,6 +14,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -106,6 +107,9 @@ internal class LocationSharingController(
     private val stateLock = Mutex()
     @Volatile private var owner: String? = null
     @Volatile private var startCancelled = false
+    @Volatile private var lastPublishAttempt: Instant? = null
+    /** Stops waiting for [publishLock]: an update that holds it must not upload a sample it has not sent yet. */
+    private val pendingStops = AtomicInteger(0)
     private var stopRetries = 0
 
     init {
@@ -202,10 +206,29 @@ internal class LocationSharingController(
         }
     }.await()
 
+    /**
+     * Sends a fresh sample when the last send (or attempt) is at least [SHARE_REFRESH] old. Called on a timer by
+     * whatever owns the app's foreground, so updates keep flowing on every screen, not only on the map.
+     */
+    suspend fun publishUpdateIfDue(hasPermission: Boolean, precise: Boolean): PublishResult? {
+        val active = _state.value as? LocationSharingState.Active ?: return null
+        if (active.stopPending) return null
+        val now = clock.instant()
+        val last = listOfNotNull(active.lastSentAt, lastPublishAttempt).maxOrNull()
+        if (last != null && Duration.between(last, now) < SHARE_REFRESH) return null
+        lastPublishAttempt = now
+        return publishUpdate(hasPermission, precise)
+    }
+
     suspend fun stopSharing(): StopShareResult = scope.async {
         val userId = syncAccount() ?: return@async StopShareResult.Failed(ApiError.Storage)
         if (_state.value is LocationSharingState.Stopping) return@async StopShareResult.Busy
-        publishLock.withLock { stop(userId) }
+        pendingStops.incrementAndGet()
+        try {
+            publishLock.withLock { stop(userId) }
+        } finally {
+            pendingStops.decrementAndGet()
+        }
     }.await()
 
     private suspend fun start(request: ShareRequest, commandId: String, precise: Boolean, userId: String): StartShareResult {
@@ -410,6 +433,8 @@ internal class LocationSharingController(
                 return PublishResult.Failed(error.message ?: "Unable to get your location.")
             }
         }
+        // A stop arrived while this update waited for its fix: drop the sample instead of uploading it.
+        if (pendingStops.get() > 0) return PublishResult.Busy
         return send(
             userId,
             active,
@@ -579,5 +604,6 @@ internal class LocationSharingController(
         const val STOP_RETRY_BASE_MS = 30_000L
         const val MAX_STOP_RETRIES = 5
         const val EXPIRY_CHECK_MS = 30_000L
+        val SHARE_REFRESH: Duration = Duration.ofSeconds(30)
     }
 }
