@@ -356,6 +356,15 @@ describe("Family API with PostgreSQL", () => {
   }
 
   it("joins with a Family Invite Token and returns the same Family on retry", async () => {
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.otherFamilyId,
+          user_id: fixture.outsiderId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
     const owner = await signFor(fixture.ownerId);
     const guest = await signFor(fixture.outsiderId);
     const { token } = await (
@@ -402,6 +411,13 @@ describe("Family API with PostgreSQL", () => {
   });
 
   it("lets only one Profile join when they claim the same Family Invite concurrently", async () => {
+    await prisma.familyMember.updateMany({
+      where: {
+        user_id: { in: [fixture.ownerId, fixture.memberId] },
+        status: "ACTIVE",
+      },
+      data: { status: "INACTIVE" },
+    });
     const owner = await signFor(fixture.outsiderId);
     const { token } = await (
       await createInvite(fixture.otherFamilyId, owner)
