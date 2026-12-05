@@ -28,14 +28,17 @@ internal class FamilyMapRepositoryImpl @Inject constructor(
             is ApiResult.Success -> result.value.members
             is ApiResult.Failure -> throw IOException("Couldn't load family locations: ${result.error}")
         }
-        val byUser = locations.groupBy { it.userId }.mapValues { (_, entries) ->
-            entries.firstOrNull { it.freshness != Freshness.SHARING_OFF.name } ?: entries.first()
-        }
+        val byUser = locations.groupBy { it.userId }
         return family.members.map { member ->
-            byUser[member.id]?.toPin(member.name)
+            byUser[member.id]?.let { entries -> pickPin(entries.map { it.toPin(member.name) }) }
                 ?: MemberPin(userId = member.id, displayName = member.name, freshness = Freshness.NOT_SHARING)
         }
     }
+
+    private fun pickPin(pins: List<MemberPin>): MemberPin =
+        pins.filter { it.showsOnMap }.maxByOrNull { it.receivedAt ?: Instant.MIN }
+            ?: pins.firstOrNull { it.freshness != Freshness.SHARING_OFF }
+            ?: pins.first()
 
     private fun MemberLocationDto.toPin(displayName: String) = MemberPin(
         userId = userId,
