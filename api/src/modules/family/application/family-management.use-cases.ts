@@ -8,7 +8,7 @@ import {
 } from "./family-management.repository.js";
 import {
   AlreadyInFamilyError,
-  isUniqueConstraintError,
+  isActiveFamilyMembershipUniqueError,
 } from "./family-membership-conflict.js";
 
 class RequestIdConflictError extends ConflictError {
@@ -56,7 +56,9 @@ export class CreateFamilyUseCase {
         { isolationLevel: "ReadCommitted" }
       );
     } catch (error) {
-      if (isUniqueConstraintError(error)) throw new AlreadyInFamilyError();
+      if (isActiveFamilyMembershipUniqueError(error)) {
+        throw new AlreadyInFamilyError();
+      }
       throw error;
     }
   }

@@ -109,7 +109,10 @@ class FamilyInviteViewModelTest {
             vm.join()
             assertEquals(JoinFamilyState.Joining, awaitItem())
             assertEquals(
-                JoinFamilyState.Error("You already belong to a Family. Open it from your Family list."),
+                JoinFamilyState.Error(
+                    "You already belong to a Family. Open it from your Family list.",
+                    returnToFamily = true,
+                ),
                 awaitItem(),
             )
         }

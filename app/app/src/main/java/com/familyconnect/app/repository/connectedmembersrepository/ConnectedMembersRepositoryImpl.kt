@@ -17,7 +17,7 @@ internal class ConnectedMembersRepositoryImpl @Inject constructor(
     private val json: Json,
 ) : ConnectedMembersRepository {
     override suspend fun connectedFamily(): ConnectedFamily = coroutineScope {
-        val familyId = families.list().orThrow().firstOrNull()?.id ?: return@coroutineScope ConnectedFamily(null, emptyList())
+        val familyId = families.list().orThrow().singleOrNull()?.id ?: return@coroutineScope ConnectedFamily(null, emptyList())
         val members = async { families.members(familyId).orThrow() }
         val me = async { json.apiCall { profiles.me() }.orThrow() }
         val myId = me.await().id

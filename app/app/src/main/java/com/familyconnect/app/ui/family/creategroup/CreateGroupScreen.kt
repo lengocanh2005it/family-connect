@@ -22,6 +22,9 @@ internal fun CreateGroupScreen(
     val name by vm.name.collectAsStateWithLifecycle()
     val created = state as? CreateFamilyState.Created
     LaunchedEffect(created) { created?.let { onCreated(it.familyId) } }
+    LaunchedEffect(state) {
+        if ((state as? CreateFamilyState.Rejected)?.returnToFamily == true) onBack()
+    }
 
     val pending = state == CreateFamilyState.Uncertain
     val submitting = state == CreateFamilyState.Submitting

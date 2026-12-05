@@ -218,7 +218,7 @@ internal class CaptureViewModel @Inject constructor(
     private suspend fun submit(photos: List<CapturedPhoto>, request: CreateMomentRequest): PostState {
         val familyId = savedState.get<String>(FAMILY_ID) ?: when (val result = families.list()) {
             is ApiResult.Failure -> return PostState.Failed(failureMessage(result.error))
-            is ApiResult.Success -> result.value.firstOrNull()?.id?.also { savedState[FAMILY_ID] = it }
+            is ApiResult.Success -> result.value.singleOrNull()?.id?.also { savedState[FAMILY_ID] = it }
                 ?: return PostState.Failed("Join or create a family before posting a moment.")
         }
         val mediaIds = photos.mapIndexed { index, photo ->

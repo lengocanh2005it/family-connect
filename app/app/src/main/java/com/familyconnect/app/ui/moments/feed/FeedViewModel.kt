@@ -109,7 +109,7 @@ internal class FeedViewModel @Inject constructor(
         job = viewModelScope.launch {
             val family = familyId ?: when (val result = families.list()) {
                 is ApiResult.Failure -> return@launch fail(result.error)
-                is ApiResult.Success -> result.value.firstOrNull()?.id?.also { familyId = it }
+                is ApiResult.Success -> result.value.singleOrNull()?.id?.also { familyId = it }
                     ?: run {
                         repository.clear()
                         return@launch status.update { FeedLoadStatus(noFamily = true) }

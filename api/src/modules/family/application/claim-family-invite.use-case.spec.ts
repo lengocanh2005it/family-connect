@@ -1,0 +1,66 @@
+import type { Clock } from "../../../shared/clock.js";
+import type { TransactionRunner } from "../../../shared/transaction-runner.js";
+import { ClaimFamilyInviteUseCase } from "./claim-family-invite.use-case.js";
+import type {
+  FamilyInviteForClaim,
+  FamilyInviteRepository,
+} from "./family-invite.repository.js";
+
+const invite: FamilyInviteForClaim = {
+  id: "invite",
+  familyId: "family-b",
+  createdBy: "owner-b",
+  claimedBy: null,
+  expiresAt: new Date("2099-01-01T00:00:00Z"),
+  revokedAt: null,
+  usedAt: null,
+};
+
+it("refuses another Family before inserting membership or consuming the invite", async () => {
+  let inserted = false;
+  let markedUsed = false;
+  const repository: FamilyInviteRepository = {
+    async lockProfile() {},
+    async findActiveMembershipFamilyId() {
+      return "family-a";
+    },
+    async lockActiveMemberRole() {
+      return "OWNER";
+    },
+    async insertInvite() {},
+    async lockInviteForClaim() {
+      return invite;
+    },
+    async readClaimFamily() {
+      return { id: invite.familyId, name: "Family B" };
+    },
+    async readClaimMembership() {
+      return null;
+    },
+    async insertClaimMembership() {
+      inserted = true;
+      return true;
+    },
+    async markInviteUsed() {
+      markedUsed = true;
+    },
+  };
+  const transactions: TransactionRunner = {
+    async run(work) {
+      return work({});
+    },
+  };
+  const clock: Clock = {
+    now: () => new Date("2026-12-05T00:00:00Z"),
+  };
+  const useCase = new ClaimFamilyInviteUseCase(repository, transactions, clock);
+
+  await expect(
+    useCase.execute("profile-a", "0123456789ABCDEF")
+  ).rejects.toMatchObject({
+    code: "ALREADY_IN_FAMILY",
+    message: "Already belongs to a Family",
+  });
+  expect(inserted).toBe(false);
+  expect(markedUsed).toBe(false);
+});

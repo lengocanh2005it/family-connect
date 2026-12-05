@@ -80,7 +80,10 @@ class CreateGroupViewModelTest {
             vm.submit()
             assertEquals(CreateFamilyState.Submitting, awaitItem())
             assertEquals(
-                CreateFamilyState.Rejected("You already belong to a Family. Open it from your Family list."),
+                CreateFamilyState.Rejected(
+                    "You already belong to a Family. Open it from your Family list.",
+                    returnToFamily = true,
+                ),
                 awaitItem(),
             )
         }

@@ -33,6 +33,9 @@ internal fun JoinFamilyScreen(
     var scanning by remember { mutableStateOf(false) }
     val joined = state as? JoinFamilyState.Joined
     LaunchedEffect(joined) { joined?.let { onJoined(it.familyId) } }
+    LaunchedEffect(state) {
+        if ((state as? JoinFamilyState.Error)?.returnToFamily == true) onBack()
+    }
 
     val joining = state == JoinFamilyState.Joining
     val canEdit = !joining && !scanning && joined == null

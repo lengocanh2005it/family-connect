@@ -14,7 +14,7 @@ import { FamilyInviteRepository } from "./family-invite.repository.js";
 import type { MyFamily } from "./family-management.repository.js";
 import {
   AlreadyInFamilyError,
-  isUniqueConstraintError,
+  isActiveFamilyMembershipUniqueError,
 } from "./family-membership-conflict.js";
 
 class InviteUnavailableError extends GoneError {
@@ -24,7 +24,6 @@ class InviteUnavailableError extends GoneError {
 const claimConflicts = {
   INVITE_ALREADY_USED: "Family Invite already used",
   ALREADY_FAMILY_MEMBER: "Already a Family Member",
-  FAMILY_MEMBERSHIP_INACTIVE: "Family Membership is inactive",
 };
 
 class InviteClaimConflict extends ConflictError {
@@ -107,7 +106,9 @@ export class ClaimFamilyInviteUseCase {
         { isolationLevel: "ReadCommitted" }
       );
     } catch (error) {
-      if (isUniqueConstraintError(error)) throw new AlreadyInFamilyError();
+      if (isActiveFamilyMembershipUniqueError(error)) {
+        throw new AlreadyInFamilyError();
+      }
       throw error;
     }
   }

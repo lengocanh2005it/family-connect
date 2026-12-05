@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 internal sealed interface JoinFamilyState {
     data object Editing : JoinFamilyState
     data object Joining : JoinFamilyState
-    data class Error(val message: String) : JoinFamilyState
+    data class Error(val message: String, val returnToFamily: Boolean = false) : JoinFamilyState
     data class Joined(val familyId: String) : JoinFamilyState
 }
 
@@ -64,7 +64,10 @@ internal class JoinFamilyViewModel @Inject constructor(
                     _token.value = ""
                     JoinFamilyState.Joined(result.value.id)
                 }
-                is ApiResult.Failure -> JoinFamilyState.Error(result.error.joinMessage())
+                is ApiResult.Failure -> JoinFamilyState.Error(
+                    result.error.joinMessage(),
+                    returnToFamily = (result.error as? ApiError.Unexpected)?.code == "ALREADY_IN_FAMILY",
+                )
             }
         }
     }
@@ -75,7 +78,6 @@ internal class JoinFamilyViewModel @Inject constructor(
         "INVITE_ALREADY_USED" -> "This code was already used. Ask the Family Owner for a new one."
         "ALREADY_IN_FAMILY" -> "You already belong to a Family. Open it from your Family list."
         "ALREADY_FAMILY_MEMBER" -> "You already belong to this Family. Open it from your Family list."
-        "FAMILY_MEMBERSHIP_INACTIVE" -> "Your membership in this Family is inactive."
         "INVITE_UNAVAILABLE" -> "This code is no longer available. Ask the Family Owner for a new one."
         "NOT_FOUND" -> "This code was not found. Check it and try again."
         else -> when (this) {

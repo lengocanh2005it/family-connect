@@ -17,7 +17,7 @@ internal sealed interface CreateFamilyState {
     data object Editing : CreateFamilyState
     data object Submitting : CreateFamilyState
     data object Uncertain : CreateFamilyState
-    data class Rejected(val message: String) : CreateFamilyState
+    data class Rejected(val message: String, val returnToFamily: Boolean = false) : CreateFamilyState
     data class Created(val familyId: String) : CreateFamilyState
 }
 
@@ -70,7 +70,10 @@ internal class CreateGroupViewModel @Inject constructor(
                     is ApiError.Validation -> reject("Enter a valid Family name.")
                     is ApiError.Unexpected -> when (error.code) {
                         "REQUEST_ID_CONFLICT" -> reject("This request was used already. Check your Families and try again.")
-                        "ALREADY_IN_FAMILY" -> reject("You already belong to a Family. Open it from your Family list.")
+                        "ALREADY_IN_FAMILY" -> reject(
+                            "You already belong to a Family. Open it from your Family list.",
+                            returnToFamily = true,
+                        )
                         "NOT_FOUND" -> reject("This Family is no longer available.")
                         else -> CreateFamilyState.Uncertain
                     }
@@ -80,8 +83,8 @@ internal class CreateGroupViewModel @Inject constructor(
         }
     }
 
-    private fun reject(message: String): CreateFamilyState.Rejected {
+    private fun reject(message: String, returnToFamily: Boolean = false): CreateFamilyState.Rejected {
         savedState["requestId"] = null
-        return CreateFamilyState.Rejected(message)
+        return CreateFamilyState.Rejected(message, returnToFamily)
     }
 }
