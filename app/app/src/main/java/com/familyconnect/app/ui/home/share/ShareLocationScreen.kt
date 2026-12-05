@@ -1,5 +1,7 @@
 package com.familyconnect.app.ui.home.share
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,8 +45,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,11 +62,9 @@ import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppSegmentedControl
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
-import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
@@ -73,9 +74,12 @@ import kotlinx.coroutines.isActive
 internal fun ShareLocationScreen(
     vm: ShareLocationViewModel,
     onBack: () -> Unit,
-    onStart: (ShareRequest) -> Unit,
+    onStarted: (toast: String?) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val started by vm.started.collectAsStateWithLifecycle()
+    LaunchedEffect(started) { started?.let { onStarted(it.toast) } }
+    val context = LocalContext.current
     ShareLocationContent(
         state = state,
         onBack = onBack,
@@ -86,7 +90,12 @@ internal fun ShareLocationScreen(
         onToggleMember = vm::toggleMember,
         onToggleEveryone = vm::toggleEveryone,
         onRetry = vm::retry,
-        onStart = { vm.confirm()?.let(onStart) },
+        onStart = {
+            fun granted(permission: String) =
+                ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+            val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+            vm.start(hasPermission = precise || granted(Manifest.permission.ACCESS_COARSE_LOCATION), precise = precise)
+        },
     )
 }
 
@@ -133,7 +142,20 @@ internal fun ShareLocationContent(
                 }
             }
         }
-        StartBar(label = startLabel(editing), enabled = editing?.canStart == true, onStart = onStart)
+        editing?.startError?.let {
+            Text(
+                it,
+                modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+        }
+        StartBar(
+            label = if (editing?.isStarting == true) "Starting…" else startLabel(editing),
+            enabled = editing?.canStart == true,
+            onStart = onStart,
+        )
     }
 }
 
@@ -460,42 +482,3 @@ private fun StartBar(label: String, enabled: Boolean, onStart: () -> Unit) {
         enabled = enabled,
     )
 }
-
-private val previewMembers = listOf(
-    ShareMember("member-1", "Mom"),
-    ShareMember("member-2", "Dad"),
-    ShareMember("member-3", "Emily Johnson"),
-    ShareMember("member-4", "Grandma"),
-    ShareMember("member-5", "Uncle Ben"),
-    ShareMember("member-6", "Aunt Mary"),
-    ShareMember("member-7", "Cousin Tom"),
-)
-
-@Composable
-private fun ScreenPreview(state: ShareLocationUiState) {
-    FamilyConnectTheme {
-        ShareLocationContent(state, {}, {}, {}, {}, {}, {}, {}, {}, {})
-    }
-}
-
-@Preview(name = "Quick duration, some picked", showSystemUi = true)
-@Composable
-private fun ShareLocationPartialPreview() = ScreenPreview(
-    ShareLocationUiState.Editing(previewMembers, setOf("member-1", "member-3"), ShareExpiry.After(ShareDuration.M30)),
-)
-
-@Preview(name = "Custom time", showSystemUi = true)
-@Composable
-private fun ShareLocationExactPreview() = ScreenPreview(
-    ShareLocationUiState.Editing(
-        previewMembers,
-        previewMembers.map { it.id }.toSet(),
-        ShareExpiry.At(LocalDateTime.of(2026, 11, 28, 18, 45, 30)),
-    ),
-)
-
-@Preview(name = "No members, large font", showSystemUi = true, fontScale = 1.5f)
-@Composable
-private fun ShareLocationEmptyPreview() = ScreenPreview(
-    ShareLocationUiState.Editing(emptyList(), emptySet(), ShareExpiry.After(ShareDuration.M15)),
-)

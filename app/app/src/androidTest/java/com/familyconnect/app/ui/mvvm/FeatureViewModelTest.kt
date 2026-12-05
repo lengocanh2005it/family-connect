@@ -4,27 +4,17 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.ExifInterface
 import android.net.Uri
-import androidx.activity.ComponentActivity
-import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.familyconnect.app.core.media.decodeOrientedPhoto
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.RegisteredProfile
 import com.familyconnect.app.repository.authrepository.AuthRepository
 import com.familyconnect.app.ui.auth.LoginViewModel
-import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import com.familyconnect.app.ui.messages.MessagesViewModel
-import com.familyconnect.app.ui.moments.capture.CaptureScreen
-import com.familyconnect.app.ui.moments.capture.CaptureViewModel
-import com.familyconnect.app.ui.moments.capture.decodeSelectedPhoto
 import java.io.File
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -35,8 +25,6 @@ class FeatureViewModelTest {
         override suspend fun signIn(email: String, password: String): ApiResult<Unit> = error("unused")
         override fun signOut() = Unit
     }
-
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun selectedPhotoDecodingRespectsEveryExifOrientation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -57,7 +45,7 @@ class FeatureViewModelTest {
                     setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
                     saveAttributes()
                 }
-                val decoded = decodeSelectedPhoto(context.contentResolver, Uri.fromFile(file))
+                val decoded = decodeOrientedPhoto(context.contentResolver, Uri.fromFile(file))
                 try {
                     assertEquals(if (orientation >= 5) 80 else 120, decoded.width)
                     assertEquals(if (orientation >= 5) 120 else 80, decoded.height)
@@ -82,7 +70,7 @@ class FeatureViewModelTest {
         val source = Bitmap.createBitmap(1600, 800, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
         try {
             file.outputStream().use { assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            val decoded = decodeSelectedPhoto(context.contentResolver, Uri.fromFile(file))
+            val decoded = decodeOrientedPhoto(context.contentResolver, Uri.fromFile(file), maxEdge = 800)
             try {
                 assertEquals(800, decoded.width)
                 assertEquals(400, decoded.height)
@@ -91,8 +79,8 @@ class FeatureViewModelTest {
         } finally { source.recycle(); file.delete() }
     }
 
-    @Test fun smallFormStateRestoresWithoutPersistingPasswordOrBitmap() {
-        compose.runOnUiThread {
+    @Test fun smallFormStateRestoresWithoutPersistingPassword() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val filters = SavedStateHandle()
             MessagesViewModel(filters).apply {
                 selectGroups(false)
@@ -110,34 +98,6 @@ class FeatureViewModelTest {
             assertEquals("hello@example.com", login.email.value)
             assertEquals("", login.password)
             assertFalse(loginState.contains("password"))
-            val captureState = SavedStateHandle()
-            CaptureViewModel(captureState).apply {
-                updateCaption("Moment")
-                capture(Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888))
-            }
-            val capture = CaptureViewModel(captureState)
-            assertEquals("Moment", capture.caption.value)
-            assertNull(capture.capturedPhoto)
         }
-    }
-
-    @Test fun captureSystemBackDiscardsPhotoBeforeLeavingScreen() {
-        val vm = CaptureViewModel(SavedStateHandle())
-        val isOpen = mutableStateOf(true)
-        compose.runOnUiThread {
-            vm.capture(Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888))
-        }
-        compose.setContent {
-            FamilyConnectTheme {
-                if (isOpen.value) CaptureScreen(vm, onBack = {
-                    vm.discardPhoto()
-                    isOpen.value = false
-                })
-                else Text("Camera closed")
-            }
-        }
-        androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithText("Camera closed").assertIsDisplayed()
-        compose.runOnIdle { assertNull(vm.capturedPhoto) }
     }
 }

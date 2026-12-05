@@ -2,6 +2,18 @@ package com.familyconnect.app.ui.home.share
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.api.location.ActiveShare
+import com.familyconnect.app.core.location.FakeActiveShareStore
+import com.familyconnect.app.core.location.FAKE_SHARE_EXPIRES
+import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
+import com.familyconnect.app.core.location.FakeLocationFixSource
+import com.familyconnect.app.core.location.FakeLocationShareRepository
+import com.familyconnect.app.core.location.LocationFix
+import com.familyconnect.app.core.location.LocationSharingController
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.session.SessionState
+import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
 import java.io.IOException
 import java.time.Clock
@@ -11,9 +23,13 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,6 +38,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,23 +64,39 @@ class ShareLocationViewModelTest {
         ShareMember("c", "Emily Johnson"),
     )
 
-    private class FakeRepository(var result: () -> List<ShareMember>) : ConnectedMembersRepository {
+    private class FakeRepository(
+        val familyId: String? = "family-1",
+        var result: () -> List<ShareMember>,
+    ) : ConnectedMembersRepository {
         var calls = 0
-        override suspend fun connectedMembers(): List<ShareMember> {
+        override suspend fun connectedFamily(): ConnectedFamily {
             calls++
             delay(10)
-            return result()
+            return ConnectedFamily(familyId, result())
         }
     }
 
     private fun repo(list: List<ShareMember> = members) = FakeRepository { list }
+
+    private val shares = FakeLocationShareRepository()
+    private val fixes = FakeLocationFixSource()
+
+    private fun TestScope.newVm(
+        savedState: SavedStateHandle = SavedStateHandle(),
+        repository: FakeRepository = repo(),
+        clock: Clock = this@ShareLocationViewModelTest.clock,
+    ): ShareLocationViewModel {
+        val controllerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val controller = LocationSharingController(shares, fixes, clock, MutableStateFlow(SessionState.SignedIn), controllerScope, FakeActiveShareStore(), { "me" })
+        return ShareLocationViewModel(savedState, repository, clock, controller)
+    }
 
     private fun TestScope.loadedVm(
         repository: FakeRepository = repo(),
         savedState: SavedStateHandle = SavedStateHandle(),
         clock: Clock = this@ShareLocationViewModelTest.clock,
     ): ShareLocationViewModel {
-        val vm = ShareLocationViewModel(savedState, repository, clock)
+        val vm = newVm(savedState, repository, clock)
         advanceUntilIdle()
         return vm
     }
@@ -73,7 +106,7 @@ class ShareLocationViewModelTest {
 
     @Test fun startsLoadingThenEveryoneSelectedWithDefaultDuration() = runTest(dispatcher) {
         val repository = repo()
-        val vm = ShareLocationViewModel(SavedStateHandle(), repository, clock)
+        val vm = newVm(repository = repository)
         vm.state.test {
             assertEquals(ShareLocationUiState.Loading, awaitItem())
             advanceUntilIdle()
@@ -120,7 +153,7 @@ class ShareLocationViewModelTest {
     }
 
     @Test fun editsBeforeLoadingFinishesAreIgnored() = runTest(dispatcher) {
-        val vm = ShareLocationViewModel(SavedStateHandle(), repo(), clock)
+        val vm = newVm()
         vm.toggleMember("a")
         vm.selectDuration(ShareDuration.H1)
         vm.selectExactTime()
@@ -290,5 +323,120 @@ class ShareLocationViewModelTest {
 
         val restored = loadedVm(repo(members.filter { it.id != "c" }), savedState)
         assertEquals(setOf("a"), restored.editing.selectedIds)
+    }
+
+    @Test fun withoutFamilyExplainsWhySharingIsUnavailable() = runTest(dispatcher) {
+        val vm = loadedVm(FakeRepository(familyId = null) { members })
+        assertEquals(
+            ShareLocationUiState.Error("Join or create a family to share your location."),
+            vm.state.value,
+        )
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertTrue(shares.creates.isEmpty())
+    }
+
+    @Test fun startCreatesShareForTheFamilyAndReportsStarted() = runTest(dispatcher) {
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        assertTrue(vm.editing.isStarting)
+        advanceUntilIdle()
+        assertEquals("family-1", shares.creates.single().familyId)
+        assertNull(shares.creates.single().recipients)
+        assertEquals(1, shares.publishes.size)
+        assertEquals("Sharing your location.", vm.started.value?.toast)
+        assertFalse(vm.editing.isStarting)
+        assertNull(vm.editing.startError)
+    }
+
+    @Test fun publishErrorStartsWithoutToastSoHomeWarningIsTheOnlyOne() = runTest(dispatcher) {
+        shares.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals(ShareStarted(toast = null), vm.started.value)
+        assertNull(vm.editing.startError)
+    }
+
+    @Test fun doubleTapStartsOnlyOnce() = runTest(dispatcher) {
+        fixes.fix = { delay(100); LocationFix(10.0, 106.0, 5f) }
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals(1, fixes.calls)
+        assertEquals(1, shares.creates.size)
+    }
+
+    @Test fun retryAfterNetworkFailureReusesCommandId() = runTest(dispatcher) {
+        shares.createResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertNotNull(vm.editing.startError)
+        assertFalse(vm.editing.isStarting)
+        assertNull(vm.started.value)
+
+        shares.createResult = { ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)) }
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals(2, shares.creates.size)
+        assertEquals(shares.creates[0].commandId, shares.creates[1].commandId)
+        assertNotNull(vm.started.value)
+    }
+
+    @Test fun editingAfterFailureUsesNewCommandId() = runTest(dispatcher) {
+        shares.createResult = { ApiResult.Failure(ApiError.Validation("Invalid expiry")) }
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        vm.toggleMember("b")
+        assertNull(vm.editing.startError)
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals(listOf("a", "c"), shares.creates[1].recipients)
+        assertNotEquals(shares.creates[0].commandId, shares.creates[1].commandId)
+    }
+
+    @Test fun editingAfterUncertainNetworkFailureReconcilesOldCommandBeforeNewOne() = runTest(dispatcher) {
+        shares.createResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        vm.toggleMember("b")
+        assertNull(vm.editing.startError)
+
+        var call = 0
+        shares.createResult = {
+            call++
+            if (call == 1) ApiResult.Success(ActiveShare("share-old", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES))
+            else ApiResult.Success(ActiveShare("share-new", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES))
+        }
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals(3, shares.creates.size)
+        assertEquals(shares.creates[0].commandId, shares.creates[1].commandId)
+        assertEquals("share-old", shares.stops.first())
+        assertEquals(listOf("a", "c"), shares.creates[2].recipients)
+        assertNotEquals(shares.creates[0].commandId, shares.creates[2].commandId)
+    }
+
+    @Test fun permissionDeniedShowsErrorWithoutGpsOrApi() = runTest(dispatcher) {
+        val vm = loadedVm()
+        vm.start(hasPermission = false, precise = false)
+        advanceUntilIdle()
+        assertNotNull(vm.editing.startError)
+        assertEquals(0, fixes.calls)
+        assertTrue(shares.creates.isEmpty())
+    }
+
+    @Test fun gpsTimeoutShowsErrorAndCreatesNoShare() = runTest(dispatcher) {
+        fixes.fix = { awaitCancellation() }
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals("Couldn't get your location in time. Try again outdoors.", vm.editing.startError)
+        assertTrue(shares.creates.isEmpty())
+        assertNull(vm.started.value)
     }
 }

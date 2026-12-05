@@ -76,12 +76,21 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshPermission() }
 
+    LaunchedEffect(Unit) {
+        val precise = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val approximate = precise || hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (approximate && !vm.isLocationEnabled.value && !preferences.getBoolean(TURNED_OFF_KEY, false)) {
+            vm.getCurrentLocation(precise)
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         requestPending = false
         refreshPermission()
         val precise = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val approximate = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (precise || approximate) {
+            preferences.edit().remove(TURNED_OFF_KEY).apply()
             vm.getCurrentLocation(precise)
         } else {
             val blocked = activity != null &&
@@ -99,7 +108,7 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
             selected = isLocationEnabled
             contentDescription = if (isLocationEnabled) "Turn off location" else "Turn on location"
         },
-        style = AppButtonStyle.Text,
+        style = AppButtonStyle.Elevated,
         size = AppButtonSize.Medium,
         leadingIcon = {
             if (isLocating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -113,6 +122,7 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
             }
             refreshPermission()
             if (hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) || hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                preferences.edit().remove(TURNED_OFF_KEY).apply()
                 vm.getCurrentLocation(hasPermission(Manifest.permission.ACCESS_FINE_LOCATION))
             } else {
                 val canAskAgain = activity != null &&
@@ -127,12 +137,14 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
     if (showTurnOff) {
         AppConfirmationDialog(
             title = "Turn off location?",
-            text = "Your position will no longer show on the map and distances to family members will stop updating. " +
+            text = "Your position will no longer show on the map, distances to family members will stop updating " +
+                "and location sharing will stop. " +
                 "You can turn it back on anytime.",
             confirmText = "Turn off",
             destructive = true,
             onConfirm = {
                 showTurnOff = false
+                preferences.edit().putBoolean(TURNED_OFF_KEY, true).apply()
                 vm.turnOffLocation()
             },
             onDismissRequest = { showTurnOff = false },
@@ -141,7 +153,7 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
     if (showDisclosure) {
         AppConfirmationDialog(
             title = "Use your location?",
-            text = "FamilyConnect uses your location to show where you are on the map when you ask. " +
+            text = "FamilyConnect uses your location to show where you are on the map while you use the app. " +
                 "Precise and approximate location both work. Granting access does not start sharing. " +
                 "You can skip this and still use Chat and Moments. Background location is not requested.",
             confirmText = "Continue",
@@ -175,6 +187,8 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
         )
     }
 }
+
+private const val TURNED_OFF_KEY = "turned_off"
 
 private fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

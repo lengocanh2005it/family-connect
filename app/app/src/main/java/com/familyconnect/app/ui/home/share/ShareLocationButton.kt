@@ -5,8 +5,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -23,6 +28,7 @@ internal fun ShareLocationButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isSharing: Boolean = false,
+    isBusy: Boolean = false,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -33,11 +39,27 @@ internal fun ShareLocationButton(
         AppIconButton(
             onClick = onClick,
             modifier = Modifier.semantics {
-                contentDescription = if (isSharing) "Sharing location. Edit or stop" else "Share my location"
+                contentDescription = when {
+                    isBusy && isSharing -> "Stopping location sharing"
+                    isBusy -> "Starting location sharing"
+                    isSharing -> "Stop sharing location"
+                    else -> "Share my location"
+                }
             },
-            style = if (isSharing) AppButtonStyle.Primary else AppButtonStyle.Elevated,
+            style = AppButtonStyle.Elevated,
+            enabled = !isBusy,
+            isLoading = isBusy,
         ) {
-            Icon(Lucide.Navigation, contentDescription = null, modifier = Modifier.size(22.dp))
+            if (isSharing) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .padding(3.dp)
+                        .background(MaterialTheme.colorScheme.error, RoundedCornerShape(3.dp)),
+                )
+            } else {
+                Icon(Lucide.Navigation, contentDescription = null, modifier = Modifier.size(22.dp))
+            }
         }
     }
 }
