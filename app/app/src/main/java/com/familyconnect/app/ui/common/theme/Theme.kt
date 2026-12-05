@@ -15,7 +15,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.em
 import com.familyconnect.app.R
 
 private val SFProFontFamily = FontFamily(
@@ -24,24 +27,33 @@ private val SFProFontFamily = FontFamily(
     Font(R.font.sf_pro_bold, FontWeight.SemiBold),
     Font(R.font.sf_pro_bold, FontWeight.Bold),
 )
+private const val LINE_HEIGHT_RATIO = 1.2f
+
+private fun TextStyle.tight(): TextStyle = copy(
+    lineHeight = LINE_HEIGHT_RATIO.em,
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.None,
+    ),
+)
 
 private val SFProTypography = Typography().run {
     copy(
-        displayLarge = displayLarge.copy(fontFamily = SFProFontFamily),
-        displayMedium = displayMedium.copy(fontFamily = SFProFontFamily),
-        displaySmall = displaySmall.copy(fontFamily = SFProFontFamily),
-        headlineLarge = headlineLarge.copy(fontFamily = SFProFontFamily),
-        headlineMedium = headlineMedium.copy(fontFamily = SFProFontFamily),
-        headlineSmall = headlineSmall.copy(fontFamily = SFProFontFamily),
-        titleLarge = titleLarge.copy(fontFamily = SFProFontFamily),
-        titleMedium = titleMedium.copy(fontFamily = SFProFontFamily),
-        titleSmall = titleSmall.copy(fontFamily = SFProFontFamily),
-        bodyLarge = bodyLarge.copy(fontFamily = SFProFontFamily),
-        bodyMedium = bodyMedium.copy(fontFamily = SFProFontFamily),
-        bodySmall = bodySmall.copy(fontFamily = SFProFontFamily),
-        labelLarge = labelLarge.copy(fontFamily = SFProFontFamily),
-        labelMedium = labelMedium.copy(fontFamily = SFProFontFamily),
-        labelSmall = labelSmall.copy(fontFamily = SFProFontFamily),
+        displayLarge = displayLarge.copy(fontFamily = SFProFontFamily).tight(),
+        displayMedium = displayMedium.copy(fontFamily = SFProFontFamily).tight(),
+        displaySmall = displaySmall.copy(fontFamily = SFProFontFamily).tight(),
+        headlineLarge = headlineLarge.copy(fontFamily = SFProFontFamily).tight(),
+        headlineMedium = headlineMedium.copy(fontFamily = SFProFontFamily).tight(),
+        headlineSmall = headlineSmall.copy(fontFamily = SFProFontFamily).tight(),
+        titleLarge = titleLarge.copy(fontFamily = SFProFontFamily).tight(),
+        titleMedium = titleMedium.copy(fontFamily = SFProFontFamily).tight(),
+        titleSmall = titleSmall.copy(fontFamily = SFProFontFamily).tight(),
+        bodyLarge = bodyLarge.copy(fontFamily = SFProFontFamily).tight(),
+        bodyMedium = bodyMedium.copy(fontFamily = SFProFontFamily).tight(),
+        bodySmall = bodySmall.copy(fontFamily = SFProFontFamily).tight(),
+        labelLarge = labelLarge.copy(fontFamily = SFProFontFamily).tight(),
+        labelMedium = labelMedium.copy(fontFamily = SFProFontFamily).tight(),
+        labelSmall = labelSmall.copy(fontFamily = SFProFontFamily).tight(),
     )
 }
 

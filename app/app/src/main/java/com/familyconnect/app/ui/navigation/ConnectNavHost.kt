@@ -37,6 +37,8 @@ import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.home.share.ForegroundShareUpdates
 import com.familyconnect.app.ui.home.share.ShareLocationScreen
+import com.familyconnect.app.ui.home.share.ShareRecipientsScreen
+import com.familyconnect.app.ui.home.share.ShareRecipientsViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationViewModel
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.model.Conversation
@@ -68,8 +70,6 @@ internal fun ConnectNavHost() {
             launchSingleTop = true
         }
     }
-
-    ForegroundShareUpdates()
 
     NavHost(
         navController = nav,
@@ -126,6 +126,18 @@ internal fun ConnectNavHost() {
         composable("create-group") {
             val vm: CreateGroupViewModel = hiltViewModel()
             CreateGroupScreen(vm, onBack = ::back, onCreated = ::openFamily)
+        }
+        composable("share-recipients") {
+            val vm: ShareRecipientsViewModel = hiltViewModel()
+            val toast = LocalAppToastState.current
+            ShareRecipientsScreen(
+                vm = vm,
+                onBack = ::back,
+                onClosed = { message ->
+                    toast.show(message)
+                    back()
+                },
+            )
         }
         composable("share-location") {
             val vm: ShareLocationViewModel = hiltViewModel()
@@ -207,6 +219,8 @@ internal fun ConnectNavHost() {
             SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") })
         }
     }
+
+    ForegroundShareUpdates()
 }
 
 @Composable
@@ -232,6 +246,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onFeed = { nav.navigate("feed") },
         onCamera = { nav.navigate("capture") },
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
+        onShareRecipients = { nav.navigate("share-recipients") { launchSingleTop = true } },
     )
 }
 

@@ -68,7 +68,7 @@ fun AppButton(
             style = when (size) {
                 AppButtonSize.Small -> MaterialTheme.typography.labelMedium
                 AppButtonSize.Medium -> MaterialTheme.typography.labelLarge
-                AppButtonSize.Large -> MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 24.sp)
+                AppButtonSize.Large -> MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
             },
             modifier = Modifier.weight(1f, fill = false),
         )

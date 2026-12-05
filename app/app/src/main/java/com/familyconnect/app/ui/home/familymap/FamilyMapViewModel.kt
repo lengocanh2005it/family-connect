@@ -9,6 +9,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,9 +39,9 @@ internal class FamilyMapViewModel @Inject constructor(
         load()
     }
 
-    fun load() {
+    fun load(showLoading: Boolean = true) {
         if (loadJob?.isActive == true) return
-        _state.value = FamilyMapUiState.Loading
+        if (showLoading) _state.value = FamilyMapUiState.Loading
         loadJob = viewModelScope.launch {
             _state.value = try {
                 FamilyMapUiState.Content(repository.loadMembers())
@@ -50,11 +53,25 @@ internal class FamilyMapViewModel @Inject constructor(
         }
     }
 
+    suspend fun refreshWhileVisible() {
+        try {
+            while (currentCoroutineContext().isActive) {
+                load(showLoading = false)
+                loadJob?.join()
+                delay(REFRESH_INTERVAL_MS)
+            }
+        } finally {
+            loadJob?.cancel()
+            _state.value = FamilyMapUiState.Loading
+        }
+    }
+
     fun select(userId: String?) {
         savedState[KEY_SELECTED_USER] = userId
     }
 
     private companion object {
+        const val REFRESH_INTERVAL_MS = 15_000L
         const val KEY_SELECTED_USER = "selectedUserId"
     }
 }

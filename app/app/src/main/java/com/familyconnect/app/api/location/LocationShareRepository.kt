@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -21,6 +22,12 @@ internal data class CreateShareRequestDto(
     val familyId: String,
     val expiry: String,
     val commandId: String,
+    val recipients: List<String>? = null,
+)
+
+@Serializable
+internal data class UpdateShareRequestDto(
+    val visibilityMode: String,
     val recipients: List<String>? = null,
 )
 
@@ -54,6 +61,8 @@ internal data class ActiveShare(
     val state: String,
     val startedAt: Instant,
     val expiresAt: Instant,
+    val visibilityMode: String? = null,
+    val recipientIds: List<String> = emptyList(),
 )
 
 @Serializable
@@ -71,6 +80,7 @@ internal interface LocationShareRepository {
     suspend fun createShare(familyId: String, expiry: Instant, commandId: String, recipients: List<String>?): ApiResult<ActiveShare>
     suspend fun publishLocation(shareId: String, sample: LocationSample): ApiResult<Unit>
     suspend fun stopShare(shareId: String): ApiResult<Unit>
+    suspend fun updateRecipients(shareId: String, recipients: List<String>?): ApiResult<ActiveShare>
 }
 
 internal interface LocationShareService {
@@ -79,6 +89,9 @@ internal interface LocationShareService {
 
     @PUT("v1/shares/{id}/location")
     suspend fun publish(@Path("id") shareId: String, @Body request: PublishLocationRequestDto): Response<Unit>
+
+    @PATCH("v1/shares/{id}")
+    suspend fun update(@Path("id") shareId: String, @Body request: UpdateShareRequestDto): Response<ShareResponseDto>
 
     @POST("v1/shares/{id}/stop")
     suspend fun stop(@Path("id") shareId: String): Response<Unit>
@@ -97,15 +110,38 @@ internal class RetrofitLocationShareRepository @Inject constructor(
         recipients: List<String>?,
     ): ApiResult<ActiveShare> {
         val request = CreateShareRequestDto(familyId, expiry.toString(), commandId, recipients)
-        return when (val result = json.apiCall { service.create(request) }) {
-            is ApiResult.Failure -> result
-            is ApiResult.Success -> {
-                val dto = result.value
-                val startedAt = runCatching { Instant.parse(dto.startedAt) }.getOrNull()
-                    ?: return ApiResult.Failure(ApiError.Unexpected(null, null))
-                val expiresAt = runCatching { Instant.parse(dto.expiresAt) }.getOrNull()
-                    ?: return ApiResult.Failure(ApiError.Unexpected(null, null))
-                ApiResult.Success(ActiveShare(dto.id, dto.familyId, dto.state, startedAt, expiresAt))
+        return json.apiCall { service.create(request) }.toActiveShare()
+    }
+
+    override suspend fun updateRecipients(shareId: String, recipients: List<String>?): ApiResult<ActiveShare> {
+        val request = if (recipients == null) {
+            UpdateShareRequestDto(visibilityMode = VISIBILITY_FAMILY)
+        } else {
+            UpdateShareRequestDto(visibilityMode = VISIBILITY_RECIPIENTS, recipients = recipients)
+        }
+        return json.apiCall { service.update(shareId, request) }.toActiveShare()
+    }
+
+    private fun ApiResult<ShareResponseDto>.toActiveShare(): ApiResult<ActiveShare> = when (this) {
+        is ApiResult.Failure -> this
+        is ApiResult.Success -> {
+            val dto = value
+            val startedAt = runCatching { Instant.parse(dto.startedAt) }.getOrNull()
+            val expiresAt = runCatching { Instant.parse(dto.expiresAt) }.getOrNull()
+            if (startedAt == null || expiresAt == null) {
+                ApiResult.Failure(ApiError.Unexpected(null, null))
+            } else {
+                ApiResult.Success(
+                    ActiveShare(
+                        id = dto.id,
+                        familyId = dto.familyId,
+                        state = dto.state,
+                        startedAt = startedAt,
+                        expiresAt = expiresAt,
+                        visibilityMode = dto.visibilityMode,
+                        recipientIds = dto.recipients.orEmpty(),
+                    ),
+                )
             }
         }
     }
@@ -127,3 +163,6 @@ internal class RetrofitLocationShareRepository @Inject constructor(
 
     override suspend fun stopShare(shareId: String) = json.apiCall(empty = Unit) { service.stop(shareId) }
 }
+
+internal const val VISIBILITY_FAMILY = "FAMILY"
+internal const val VISIBILITY_RECIPIENTS = "RECIPIENTS"

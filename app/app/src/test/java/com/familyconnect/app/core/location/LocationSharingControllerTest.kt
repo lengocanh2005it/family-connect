@@ -7,6 +7,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.ui.home.share.ShareRequest
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -443,6 +444,30 @@ class LocationSharingControllerTest {
         assertEquals(2, repository.publishes.size)
     }
 
+    @Test fun foregroundUpdatesFollowTheIntervalChosenByTheUpdatePolicy() = runTest {
+        val policy = UpdatePolicy { UpdateDecision(Duration.ofSeconds(90), "stationary") }
+        val controller = LocationSharingController(
+            repository, fixes, clock, session, backgroundScope, store, { userId },
+            newId = { "sample-${++ids}" }, updatePolicy = policy,
+        )
+        controller.startEveryone()
+
+        now = now.plusSeconds(30)
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        now = now.plusSeconds(59)
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        now = now.plusSeconds(1)
+        assertEquals(PublishResult.Sent, controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        assertEquals(2, repository.publishes.size)
+        assertEquals("stationary", controller.updateDecision().reason)
+    }
+
+    @Test fun defaultUpdatePolicyIsAFixedThirtySeconds() {
+        val decision = FixedUpdatePolicy().next(UpdateContext(speedMps = 12f, batteryPct = 5, accuracyM = 200f))
+        assertEquals(Duration.ofSeconds(30), decision.interval)
+        assertEquals(FixedUpdatePolicy.DEFAULT, FixedUpdatePolicy().next(UpdateContext()))
+    }
+
     @Test fun editedExpiryAfterUncertainCreateStopsTheOldShareAndUsesTheNewExpiry() = runTest {
         repository.createResult = { ApiResult.Failure(ApiError.Network) }
         val controller = controller()
@@ -511,5 +536,164 @@ class LocationSharingControllerTest {
         assertEquals(PublishErrorKind.UpdateRequired, controller.active.publishError)
         assertNull(controller.active.pendingSample)
         assertTrue(controller.active.warningMessage!!.contains("Update", ignoreCase = true))
+    }
+
+    @Test fun createStoresWhoCanSeeTheShare() = runTest {
+        repository.createResult = {
+            ApiResult.Success(
+                ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES, "RECIPIENTS", listOf("u2", "u3")),
+            )
+        }
+        val controller = controller()
+        controller.startSharing(some, "cmd-1", hasPermission = true, precise = false)
+        assertEquals("RECIPIENTS", controller.active.visibilityMode)
+        assertEquals(listOf("u2", "u3"), controller.active.recipientIds)
+        assertEquals(listOf("u2", "u3"), store.read(userId)?.recipientIds)
+    }
+
+    @Test fun updateRecipientsPatchesTheActiveShareAndKeepsTheNewList() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        assertEquals(UpdateRecipientsResult.Updated, controller.updateRecipients(everyone = false, recipientIds = listOf("u2")))
+        assertEquals(UpdateCall("share-1", listOf("u2")), repository.updates.single())
+        assertEquals("RECIPIENTS", controller.active.visibilityMode)
+        assertEquals(listOf("u2"), controller.active.recipientIds)
+        assertEquals(listOf("u2"), store.read(userId)?.recipientIds)
+    }
+
+    @Test fun updateToEveryoneSendsNoRecipientList() = runTest {
+        val controller = controller()
+        controller.startSharing(some, "cmd-1", hasPermission = true, precise = false)
+        assertEquals(UpdateRecipientsResult.Updated, controller.updateRecipients(everyone = true, recipientIds = listOf("u2", "u3")))
+        assertEquals(UpdateCall("share-1", null), repository.updates.single())
+        assertTrue(controller.active.visibleToEveryone)
+    }
+
+    @Test fun updateWithoutActiveShareCallsNothing() = runTest {
+        val controller = controller()
+        assertEquals(UpdateRecipientsResult.ShareEnded, controller.updateRecipients(everyone = true, recipientIds = emptyList()))
+        assertTrue(repository.updates.isEmpty())
+    }
+
+    @Test fun goneOnUpdateEndsTheShareLocally() = runTest {
+        repository.updateResult = { ApiResult.Failure(ApiError.Unexpected(410, "GONE")) }
+        val controller = controller()
+        controller.startEveryone()
+        assertEquals(UpdateRecipientsResult.ShareEnded, controller.updateRecipients(everyone = false, recipientIds = listOf("u2")))
+        assertEquals(LocationSharingState.Inactive, controller.state.value)
+        assertNull(store.read(userId))
+    }
+
+    @Test fun networkErrorOnUpdateKeepsTheOldRecipientsAndMarksAudienceUncertain() = runTest {
+        repository.updateResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        controller.startSharing(some, "cmd-1", hasPermission = true, precise = false)
+        val before = controller.active
+        assertEquals(UpdateRecipientsResult.Failed(ApiError.Network), controller.updateRecipients(everyone = false, recipientIds = listOf("u2")))
+        assertEquals(before.copy(recipientsUncertain = true), controller.active)
+        assertTrue(store.read(userId)?.recipientsUncertain == true)
+    }
+
+    @Test fun recipientNotInFamilyIsAFailureNotAnEnd() = runTest {
+        repository.updateResult = { ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
+        val controller = controller()
+        controller.startEveryone()
+        assertEquals(
+            UpdateRecipientsResult.Failed(ApiError.Unexpected(404, "NOT_FOUND")),
+            controller.updateRecipients(everyone = false, recipientIds = listOf("stranger")),
+        )
+        assertEquals("share-1", controller.active.shareId)
+    }
+
+    @Test fun updateRecipientsWaitsForInFlightPublishWithoutLosingSequence() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        assertEquals(1, controller.active.lastSeq)
+
+        val publishStarted = CompletableDeferred<Unit>()
+        val finishPublish = CompletableDeferred<Unit>()
+        repository.publishResult = {
+            publishStarted.complete(Unit)
+            finishPublish.await()
+            ApiResult.Success(Unit)
+        }
+
+        val publishJob = async { controller.publishUpdate(hasPermission = true, precise = true) }
+        publishStarted.await()
+
+        val updateJob = async { controller.updateRecipients(everyone = false, recipientIds = listOf("u2")) }
+        runCurrent()
+        assertTrue(repository.updates.isEmpty())
+
+        finishPublish.complete(Unit)
+        assertEquals(PublishResult.Sent, publishJob.await())
+        assertEquals(UpdateRecipientsResult.Updated, updateJob.await())
+        assertEquals(2, controller.active.lastSeq)
+        assertEquals("RECIPIENTS", controller.active.visibilityMode)
+        assertEquals(listOf("u2"), controller.active.recipientIds)
+        assertEquals(2, store.read(userId)?.lastSeq)
+        assertEquals(listOf("u2"), store.read(userId)?.recipientIds)
+    }
+
+    @Test fun queuedUpdateRecipientsAbortsIfAccountSwitchesBeforeLock() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+
+        val otherShare = LocationSharingState.Active(
+            shareId = "share-other",
+            familyId = "family-other",
+            expiresAt = FAKE_SHARE_EXPIRES,
+            lastSeq = 1,
+            lastSentAt = now,
+            visibilityMode = "RECIPIENTS",
+            recipientIds = listOf("other-member"),
+        )
+        store.write("user-2", otherShare)
+
+        val publishStarted = CompletableDeferred<Unit>()
+        val finishPublish = CompletableDeferred<Unit>()
+        repository.publishResult = {
+            publishStarted.complete(Unit)
+            finishPublish.await()
+            ApiResult.Success(Unit)
+        }
+
+        val publishJob = async { controller.publishUpdate(hasPermission = true, precise = true) }
+        publishStarted.await()
+
+        val updateJob = async { controller.updateRecipients(everyone = true, recipientIds = emptyList()) }
+        runCurrent()
+
+        userId = "user-2"
+        session.value = SessionState.SignedOut
+        runCurrent()
+        session.value = SessionState.SignedIn
+        runCurrent()
+
+        finishPublish.complete(Unit)
+        assertEquals(PublishResult.ShareEnded, publishJob.await())
+        assertEquals(UpdateRecipientsResult.ShareEnded, updateJob.await())
+        assertTrue(repository.updates.isEmpty())
+        assertEquals(otherShare, controller.state.value)
+    }
+
+    @Test fun updateRecipientsPersistsUncertaintyBeforeSendingRequest() = runTest {
+        val controller = controller()
+        controller.startSharing(some, "cmd-1", hasPermission = true, precise = false)
+
+        val requestStarted = CompletableDeferred<Unit>()
+        val finishRequest = CompletableDeferred<ApiResult<ActiveShare>>()
+        repository.updateResult = {
+            requestStarted.complete(Unit)
+            finishRequest.await()
+        }
+
+        val job = async { controller.updateRecipients(everyone = true, recipientIds = emptyList()) }
+        requestStarted.await()
+        assertTrue(store.read(userId)?.recipientsUncertain == true)
+
+        finishRequest.complete(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")))
+        assertEquals(UpdateRecipientsResult.Failed(ApiError.Unexpected(404, "NOT_FOUND")), job.await())
+        assertTrue(store.read(userId)?.recipientsUncertain == false)
     }
 }

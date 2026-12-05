@@ -30,4 +30,17 @@ class LocationShareRepositoryTest {
             body,
         )
     }
+
+    @Test fun updateToFamilySendsOnlyTheMode() {
+        val body = json.encodeToString(UpdateShareRequestDto.serializer(), UpdateShareRequestDto(VISIBILITY_FAMILY))
+        assertEquals("""{"visibilityMode":"FAMILY"}""", body)
+    }
+
+    @Test fun updateToRecipientsListsThem() {
+        val body = json.encodeToString(
+            UpdateShareRequestDto.serializer(),
+            UpdateShareRequestDto(VISIBILITY_RECIPIENTS, listOf("u2", "u3")),
+        )
+        assertEquals("""{"visibilityMode":"RECIPIENTS","recipients":["u2","u3"]}""", body)
+    }
 }
