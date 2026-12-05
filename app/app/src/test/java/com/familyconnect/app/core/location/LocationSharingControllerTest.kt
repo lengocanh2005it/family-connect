@@ -7,6 +7,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.ui.home.share.ShareRequest
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -441,6 +442,30 @@ class LocationSharingControllerTest {
         assertEquals(PublishResult.Sent, controller.publishUpdateIfDue(hasPermission = true, precise = true))
         assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
         assertEquals(2, repository.publishes.size)
+    }
+
+    @Test fun foregroundUpdatesFollowTheIntervalChosenByTheUpdatePolicy() = runTest {
+        val policy = UpdatePolicy { UpdateDecision(Duration.ofSeconds(90), "stationary") }
+        val controller = LocationSharingController(
+            repository, fixes, clock, session, backgroundScope, store, { userId },
+            newId = { "sample-${++ids}" }, updatePolicy = policy,
+        )
+        controller.startEveryone()
+
+        now = now.plusSeconds(30)
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        now = now.plusSeconds(59)
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        now = now.plusSeconds(1)
+        assertEquals(PublishResult.Sent, controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        assertEquals(2, repository.publishes.size)
+        assertEquals("stationary", controller.updateDecision().reason)
+    }
+
+    @Test fun defaultUpdatePolicyIsAFixedThirtySeconds() {
+        val decision = FixedUpdatePolicy().next(UpdateContext(speedMps = 12f, batteryPct = 5, accuracyM = 200f))
+        assertEquals(Duration.ofSeconds(30), decision.interval)
+        assertEquals(FixedUpdatePolicy.DEFAULT, FixedUpdatePolicy().next(UpdateContext()))
     }
 
     @Test fun editedExpiryAfterUncertainCreateStopsTheOldShareAndUsesTheNewExpiry() = runTest {

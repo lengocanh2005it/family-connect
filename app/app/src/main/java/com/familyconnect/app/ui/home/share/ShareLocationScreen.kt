@@ -100,7 +100,8 @@ internal fun ShareLocationContent(
                     SectionLabel("Stop sharing")
                     StopCard(state, onSelectDuration, onSelectExact, onExactDate, onExactTime)
                     Text(
-                        "Only the people you pick below can see where you are. You can stop sharing at any time.",
+                        "Only the people you pick below can see where you are. You can stop sharing at any time. " +
+                            FOREGROUND_ONLY_NOTICE,
                         modifier = Modifier.padding(start = AppSpacing.tiny, top = AppSpacing.medium, end = AppSpacing.tiny),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

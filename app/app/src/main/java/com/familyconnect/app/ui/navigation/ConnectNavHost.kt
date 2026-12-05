@@ -71,8 +71,6 @@ internal fun ConnectNavHost() {
         }
     }
 
-    ForegroundShareUpdates()
-
     NavHost(
         navController = nav,
         startDestination = "map",
@@ -221,6 +219,8 @@ internal fun ConnectNavHost() {
             SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") })
         }
     }
+
+    ForegroundShareUpdates()
 }
 
 @Composable

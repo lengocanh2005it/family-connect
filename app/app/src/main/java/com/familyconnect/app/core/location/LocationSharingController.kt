@@ -103,6 +103,7 @@ internal class LocationSharingController(
     private val currentUserId: () -> String?,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val fixTimeoutMs: Long = 15_000L,
+    private val updatePolicy: UpdatePolicy = FixedUpdatePolicy(),
 ) {
     @Inject constructor(
         repository: LocationShareRepository,
@@ -111,7 +112,11 @@ internal class LocationSharingController(
         session: AuthSession,
         @SessionScope scope: CoroutineScope,
         store: LocalActiveShareStore,
-    ) : this(repository, fixSource, clock, session.state, scope, store, { session.current()?.userId() })
+        updatePolicy: UpdatePolicy,
+    ) : this(
+        repository, fixSource, clock, session.state, scope, store, { session.current()?.userId() },
+        updatePolicy = updatePolicy,
+    )
 
     private val _state = MutableStateFlow<LocationSharingState>(LocationSharingState.Inactive)
     val state: StateFlow<LocationSharingState> = _state.asStateFlow()
@@ -218,12 +223,14 @@ internal class LocationSharingController(
         }
     }.await()
 
+    fun updateDecision(): UpdateDecision = updatePolicy.next(UpdateContext())
+
     suspend fun publishUpdateIfDue(hasPermission: Boolean, precise: Boolean): PublishResult? {
         val active = _state.value as? LocationSharingState.Active ?: return null
         if (active.stopPending) return null
         val now = clock.instant()
         val last = listOfNotNull(active.lastSentAt, lastPublishAttempt).maxOrNull()
-        if (last != null && Duration.between(last, now) < SHARE_REFRESH) return null
+        if (last != null && Duration.between(last, now) < updateDecision().interval) return null
         lastPublishAttempt = now
         return publishUpdate(hasPermission, precise)
     }
@@ -720,6 +727,5 @@ internal class LocationSharingController(
         const val STOP_RETRY_BASE_MS = 30_000L
         const val MAX_STOP_RETRIES = 5
         const val EXPIRY_CHECK_MS = 30_000L
-        val SHARE_REFRESH: Duration = Duration.ofSeconds(30)
     }
 }
