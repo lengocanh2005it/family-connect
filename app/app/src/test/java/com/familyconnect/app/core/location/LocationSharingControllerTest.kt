@@ -305,6 +305,21 @@ class LocationSharingControllerTest {
         assertEquals(1, controller.active.lastSeq)
     }
 
+    @Test fun periodicFixFailureWarnsTheSenderUntilTheNextSend() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        fixes.fix = { awaitCancellation() }
+        assertTrue(controller.publishUpdate(hasPermission = true, precise = true) is PublishResult.Failed)
+        assertEquals(PublishErrorKind.LocationUnavailable, controller.active.publishError)
+        assertEquals("Location request timed out. Try again outdoors.", controller.active.warningMessage)
+        assertEquals(controller.active, store.read(userId))
+
+        fixes.fix = { LocationFix(10.0, 106.0, 8f) }
+        assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
+        assertNull(controller.active.publishError)
+        assertNull(controller.active.warningMessage)
+    }
+
     @Test fun failedStopPersistsPendingRevokeSuppressesUploadsAndRetriesOnReopen() = runTest {
         repository.publishResult = { ApiResult.Failure(ApiError.Network) }
         val first = controller()

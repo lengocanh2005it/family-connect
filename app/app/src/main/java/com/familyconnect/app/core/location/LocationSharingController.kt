@@ -35,7 +35,7 @@ import kotlinx.serialization.Serializable
 internal enum class StartStep { AcquiringFix, CreatingShare, PublishingSample }
 
 @Serializable
-internal enum class PublishErrorKind { Uncertain, UpdateRequired, Unauthorized, Validation }
+internal enum class PublishErrorKind { Uncertain, UpdateRequired, Unauthorized, Validation, LocationUnavailable }
 
 internal sealed interface LocationSharingState {
     data object Inactive : LocationSharingState
@@ -420,17 +420,17 @@ internal class LocationSharingController(
             }
         }
         val sample = active.pendingSample ?: run {
-            if (!hasPermission) return PublishResult.Failed("Allow location access to send your location.")
+            if (!hasPermission) return fixFailed(userId, active, "Allow location access to send your location.")
             try {
                 currentSample(precise, active.lastSeq + 1)
             } catch (_: TimeoutCancellationException) {
-                return PublishResult.Failed("Location request timed out. Try again outdoors.")
+                return fixFailed(userId, active, "Location request timed out. Try again outdoors.")
             } catch (error: CancellationException) {
                 throw error
             } catch (_: SecurityException) {
-                return PublishResult.Failed("Allow location access to send your location.")
+                return fixFailed(userId, active, "Allow location access to send your location.")
             } catch (error: Exception) {
-                return PublishResult.Failed(error.message ?: "Unable to get your location.")
+                return fixFailed(userId, active, error.message ?: "Unable to get your location.")
             }
         }
         // A stop arrived while this update waited for its fix: drop the sample instead of uploading it.
@@ -445,6 +445,18 @@ internal class LocationSharingController(
             ),
             sample,
         )
+    }
+
+    /** No fix for a periodic update: keep a warning on the share so the sender knows updates have stopped. */
+    private suspend fun fixFailed(userId: String, active: LocationSharingState.Active, message: String): PublishResult {
+        stateLock.withLock {
+            if (owns(userId, active)) {
+                val warned = active.copy(warningMessage = message, publishError = PublishErrorKind.LocationUnavailable)
+                save(userId, warned)
+                _state.value = warned
+            }
+        }
+        return PublishResult.Failed(message)
     }
 
     private suspend fun send(
