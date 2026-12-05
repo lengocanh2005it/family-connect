@@ -97,7 +97,6 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
                     "Your people,\nalways close.",
                     style = MaterialTheme.typography.headlineLarge,
                     fontSize = 34.sp,
-                    lineHeight = 39.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(

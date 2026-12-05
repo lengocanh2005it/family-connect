@@ -11,6 +11,8 @@ internal val FAKE_SHARE_EXPIRES: Instant = Instant.parse("2026-11-28T10:30:00Z")
 
 internal data class CreateCall(val familyId: String, val expiry: Instant, val commandId: String, val recipients: List<String>?)
 
+internal data class UpdateCall(val shareId: String, val recipients: List<String>?)
+
 internal class FakeLocationShareRepository : LocationShareRepository {
     val creates = mutableListOf<CreateCall>()
     val publishes = mutableListOf<Pair<String, LocationSample>>()
@@ -19,6 +21,20 @@ internal class FakeLocationShareRepository : LocationShareRepository {
         { ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)) }
     var publishResult: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
     var stopResult: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
+    val updates = mutableListOf<UpdateCall>()
+    var updateResult: suspend (UpdateCall) -> ApiResult<ActiveShare> = { call ->
+        ApiResult.Success(
+            ActiveShare(
+                id = call.shareId,
+                familyId = "family-1",
+                state = "ACTIVE",
+                startedAt = FAKE_SHARE_STARTED,
+                expiresAt = FAKE_SHARE_EXPIRES,
+                visibilityMode = if (call.recipients == null) "FAMILY" else "RECIPIENTS",
+                recipientIds = call.recipients.orEmpty(),
+            ),
+        )
+    }
 
     override suspend fun createShare(familyId: String, expiry: Instant, commandId: String, recipients: List<String>?): ApiResult<ActiveShare> {
         creates += CreateCall(familyId, expiry, commandId, recipients)
@@ -33,6 +49,12 @@ internal class FakeLocationShareRepository : LocationShareRepository {
     override suspend fun stopShare(shareId: String): ApiResult<Unit> {
         stops += shareId
         return stopResult()
+    }
+
+    override suspend fun updateRecipients(shareId: String, recipients: List<String>?): ApiResult<ActiveShare> {
+        val call = UpdateCall(shareId, recipients)
+        updates += call
+        return updateResult(call)
     }
 }
 
@@ -50,8 +72,10 @@ internal class FakeActiveShareStore : ActiveShareStore {
     private val records = mutableMapOf<String, LocationSharingState.Active>()
     private val pendingCreates = mutableMapOf<String, PendingCreateShare>()
     var failRead: Boolean = false
+    var onRead: suspend () -> Unit = {}
 
     override suspend fun read(userId: String): LocationSharingState.Active? {
+        onRead()
         if (failRead) throw java.io.IOException("disk error")
         return records[userId]
     }

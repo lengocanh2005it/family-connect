@@ -39,7 +39,6 @@ import com.composables.icons.lucide.MessageCircle
 import com.composables.icons.lucide.RulerDimensionLine
 import com.composables.icons.lucide.X
 import com.familyconnect.app.model.MemberPin
-import com.familyconnect.app.repository.familymaprepository.FamilyMapRepositoryImpl
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -120,7 +119,6 @@ internal fun MemberCard(
             ) {
                 AppButton(
                     text = "Chat now",
-                    // TODO: Open this member's chat screen later; the enabled no-op is intentional for this UI scope.
                     onClick = {},
                     modifier = Modifier.weight(1f),
                     leadingIcon = { Icon(Lucide.MessageCircle, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -240,7 +238,7 @@ private fun MemberCardPreview() {
             modifier = Modifier.verticalScroll(rememberScrollState()).padding(AppSpacing.regular),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
         ) {
-            FamilyMapRepositoryImpl.SAMPLE_MEMBERS.forEach { MemberCard(it) }
+            PreviewMembers.forEach { MemberCard(it) }
         }
     }
 }

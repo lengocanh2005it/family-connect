@@ -74,6 +74,8 @@ class ShareLocationViewModelTest {
             delay(10)
             return ConnectedFamily(familyId, result())
         }
+
+        override suspend fun membersOf(familyId: String): List<ShareMember> = connectedFamily().members
     }
 
     private fun repo(list: List<ShareMember> = members) = FakeRepository { list }

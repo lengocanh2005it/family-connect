@@ -2,9 +2,7 @@ package com.familyconnect.app.ui.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -26,6 +24,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
@@ -48,10 +48,9 @@ import com.familyconnect.app.ui.home.familymap.MemberCard
 import com.familyconnect.app.ui.home.familymap.MemberRouteUiState
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.home.share.ShareLocationButton
+import com.familyconnect.app.ui.home.share.SharingAudience
+import com.familyconnect.app.ui.home.share.SharingNowPill
 import org.maplibre.android.geometry.LatLng
-import java.time.Duration
-import java.time.Instant
-import kotlinx.coroutines.delay
 import com.familyconnect.app.model.MomentPlace
 
 @Composable
@@ -68,6 +67,7 @@ internal fun HomeScreen(
     onFeed: () -> Unit,
     onCamera: () -> Unit,
     onShareLocation: () -> Unit,
+    onShareRecipients: () -> Unit,
 ) {
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
@@ -88,6 +88,12 @@ internal fun HomeScreen(
     }
     val activeShare = sharingState as? LocationSharingState.Active
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.retryPendingStopIfNeeded() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(familyVm, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            familyVm.refreshWhileVisible()
+        }
+    }
     val familyState by familyVm.state.collectAsStateWithLifecycle()
     val selectedUserId by familyVm.selectedUserId.collectAsStateWithLifecycle()
     LaunchedEffect(place, shouldCenterPlace) {
@@ -97,6 +103,15 @@ internal fun HomeScreen(
     val members = (familyState as? FamilyMapUiState.Content)?.members.orEmpty()
     val selectedMember = members.firstOrNull { it.userId == selectedUserId }
     val liveCount = members.count { it.freshness == Freshness.FRESH }
+    val audience = activeShare?.let { share ->
+        val names = members.associate { it.userId to it.displayName }
+        SharingAudience(
+            everyone = share.visibleToEveryone,
+            names = share.recipientIds.mapNotNull { names[it] },
+            recipientCount = share.recipientIds.size,
+            known = share.visibilityMode != null && !share.recipientsUncertain,
+        )
+    }
     var showFamily by rememberSaveable { mutableStateOf(false) }
     var mapRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
     var measuringUserId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -174,6 +189,23 @@ internal fun HomeScreen(
                     }
                 }
             }
+            val accuracyMeters = location?.takeIf { it.hasAccuracy() }?.accuracy?.toInt()
+            val showsSharingPill = activeShare != null && !activeShare.stopPending && audience != null
+            AnimatedVisibility(
+                visible = showsSharingPill,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                if (activeShare != null && audience != null) {
+                    SharingNowPill(
+                        audience = audience,
+                        expiresAt = activeShare.expiresAt,
+                        accuracyMeters = accuracyMeters,
+                        onClick = onShareRecipients,
+                        modifier = Modifier.padding(top = AppSpacing.small),
+                    )
+                }
+            }
             when {
                 sharingState is LocationSharingState.RestoreFailed -> SharingStatusNotice(
                     message = "Couldn't check your sharing status.",
@@ -190,10 +222,8 @@ internal fun HomeScreen(
                     } else null,
                 )
             }
-            val accuracyMeters = location?.takeIf { it.hasAccuracy() }?.accuracy?.toInt()
-            Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(
-                visible = accuracyMeters != null,
+                visible = accuracyMeters != null && !showsSharingPill,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -212,17 +242,6 @@ internal fun HomeScreen(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-            }
-            val shareExpiresAt = (sharingState as? LocationSharingState.Active)?.takeUnless { it.stopPending }?.expiresAt
-            AnimatedVisibility(
-                visible = shareExpiresAt != null,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally(),
-            ) {
-                var lastExpiresAt by remember { mutableStateOf(shareExpiresAt) }
-                if (shareExpiresAt != null) lastExpiresAt = shareExpiresAt
-                lastExpiresAt?.let { ShareCountdown(it, Modifier.padding(start = AppSpacing.small, top = AppSpacing.small)) }
-            }
             }
             locationStatus?.takeUnless { isLocating }?.let {
                 Surface(
@@ -307,41 +326,6 @@ internal fun HomeScreen(
                     onManageFamilies()
                 },
                 onDismiss = { showFamily = false },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShareCountdown(expiresAt: Instant, modifier: Modifier = Modifier) {
-    val remaining by produceState(Duration.between(Instant.now(), expiresAt), expiresAt) {
-        while (true) {
-            value = Duration.between(Instant.now(), expiresAt).coerceAtLeast(Duration.ZERO)
-            if (value.isZero) break
-            delay(1_000L - Instant.now().toEpochMilli() % 1_000L)
-        }
-    }
-    val seconds = remaining.coerceAtLeast(Duration.ZERO).seconds
-    val text = "%02d:%02d:%02d".format(seconds / 3600, seconds % 3600 / 60, seconds % 60)
-    Surface(
-        modifier = modifier,
-        shape = AppShapes.pill,
-        color = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.error,
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-                .clearAndSetSemantics {
-                    contentDescription = "Sharing ends in ${seconds / 3600} hours ${seconds % 3600 / 60} minutes"
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(Lucide.Timer, contentDescription = null, modifier = Modifier.size(12.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             )
         }
     }
