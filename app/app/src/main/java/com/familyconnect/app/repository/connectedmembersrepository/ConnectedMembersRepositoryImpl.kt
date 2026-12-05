@@ -16,17 +16,12 @@ internal class ConnectedMembersRepositoryImpl @Inject constructor(
     private val profiles: ProfileService,
     private val json: Json,
 ) : ConnectedMembersRepository {
-<<<<<<< HEAD
-    override suspend fun connectedFamily(): ConnectedFamily = coroutineScope {
-        val familyId = families.list().orThrow().singleOrNull()?.id ?: return@coroutineScope ConnectedFamily(null, emptyList())
-=======
     override suspend fun connectedFamily(): ConnectedFamily {
         val familyId = families.list().orThrow().singleOrNull()?.id ?: return ConnectedFamily(null, emptyList())
         return ConnectedFamily(familyId = familyId, members = membersOf(familyId))
     }
 
     override suspend fun membersOf(familyId: String): List<ShareMember> = coroutineScope {
->>>>>>> origin/main
         val members = async { families.members(familyId).orThrow() }
         val me = async { json.apiCall { profiles.me() }.orThrow() }
         val myId = me.await().id
