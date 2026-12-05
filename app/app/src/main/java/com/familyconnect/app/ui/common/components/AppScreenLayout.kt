@@ -57,7 +57,6 @@ fun AppHeader(
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp,
-                    lineHeight = 22.sp,
                     letterSpacing = 0.sp,
                 ),
                 fontWeight = FontWeight.SemiBold,

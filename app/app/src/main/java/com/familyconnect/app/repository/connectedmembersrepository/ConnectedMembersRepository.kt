@@ -6,4 +6,5 @@ internal data class ConnectedFamily(val familyId: String?, val members: List<Sha
 
 internal interface ConnectedMembersRepository {
     suspend fun connectedFamily(): ConnectedFamily
+    suspend fun membersOf(familyId: String): List<ShareMember>
 }

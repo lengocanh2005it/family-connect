@@ -2,6 +2,7 @@ package com.familyconnect.app.core.location
 
 import com.familyconnect.app.api.location.LocationSample
 import com.familyconnect.app.api.location.LocationShareRepository
+import com.familyconnect.app.api.location.VISIBILITY_FAMILY
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.userId
@@ -52,7 +53,12 @@ internal sealed interface LocationSharingState {
         val warningMessage: String? = null,
         val stopPending: Boolean = false,
         val publishError: PublishErrorKind? = null,
-    ) : LocationSharingState
+        val visibilityMode: String? = null,
+        val recipientIds: List<String> = emptyList(),
+        val recipientsUncertain: Boolean = false,
+    ) : LocationSharingState {
+        val visibleToEveryone: Boolean get() = visibilityMode == VISIBILITY_FAMILY
+    }
     data class Stopping(val shareId: String, val expiresAt: Instant) : LocationSharingState
 }
 
@@ -71,6 +77,12 @@ internal sealed interface StopShareResult {
     data object Stopped : StopShareResult
     data object Busy : StopShareResult
     data class Failed(val error: ApiError) : StopShareResult
+}
+
+internal sealed interface UpdateRecipientsResult {
+    data object Updated : UpdateRecipientsResult
+    data object ShareEnded : UpdateRecipientsResult
+    data class Failed(val error: ApiError) : UpdateRecipientsResult
 }
 
 internal sealed interface PublishResult {
@@ -108,7 +120,6 @@ internal class LocationSharingController(
     @Volatile private var owner: String? = null
     @Volatile private var startCancelled = false
     @Volatile private var lastPublishAttempt: Instant? = null
-    /** Stops waiting for [publishLock]: an update that holds it must not upload a sample it has not sent yet. */
     private val pendingStops = AtomicInteger(0)
     private var stopRetries = 0
 
@@ -142,10 +153,6 @@ internal class LocationSharingController(
 
     fun hasExpired(active: LocationSharingState.Active): Boolean = clock.instant() >= active.expiresAt
 
-    /**
-     * Asks an in-flight [startSharing] to give up. Before the share is created nothing reaches the server;
-     * once it is created, the start stops it instead of publishing (or right after an already-sent first sample).
-     */
     fun cancelStart() {
         if (_state.value is LocationSharingState.Starting) startCancelled = true
     }
@@ -153,6 +160,11 @@ internal class LocationSharingController(
     suspend fun retryRestore() {
         scope.async { syncAccount() }.await()
     }
+
+    suspend fun restoredState(): LocationSharingState = scope.async {
+        syncAccount()
+        _state.value
+    }.await()
 
     private suspend fun syncAccount(): String? {
         var shouldRetryStop = false
@@ -206,10 +218,6 @@ internal class LocationSharingController(
         }
     }.await()
 
-    /**
-     * Sends a fresh sample when the last send (or attempt) is at least [SHARE_REFRESH] old. Called on a timer by
-     * whatever owns the app's foreground, so updates keep flowing on every screen, not only on the map.
-     */
     suspend fun publishUpdateIfDue(hasPermission: Boolean, precise: Boolean): PublishResult? {
         val active = _state.value as? LocationSharingState.Active ?: return null
         if (active.stopPending) return null
@@ -230,6 +238,100 @@ internal class LocationSharingController(
             pendingStops.decrementAndGet()
         }
     }.await()
+
+    suspend fun updateRecipients(
+        everyone: Boolean,
+        recipientIds: List<String>,
+        expectedShareId: String? = null,
+    ): UpdateRecipientsResult = scope.async {
+        val userId = syncAccount() ?: return@async UpdateRecipientsResult.Failed(ApiError.Storage)
+        val targetShareId = expectedShareId ?: stateLock.withLock {
+            if (owner != userId || signedInUserId() != userId) return@withLock null
+            (_state.value as? LocationSharingState.Active)?.shareId
+        } ?: return@async UpdateRecipientsResult.ShareEnded
+        publishLock.withLock {
+            val active = stateLock.withLock {
+                val current = _state.value as? LocationSharingState.Active ?: return@withLock null
+                if (owner != userId || signedInUserId() != userId) return@withLock null
+                if (current.shareId != targetShareId || current.stopPending) return@withLock null
+                current
+            } ?: return@withLock UpdateRecipientsResult.ShareEnded
+            if (clock.instant() >= active.expiresAt) return@withLock UpdateRecipientsResult.ShareEnded
+            val wasUncertain = active.recipientsUncertain
+            if (!wasUncertain) {
+                val persisted = stateLock.withLock {
+                    val current = _state.value as? LocationSharingState.Active ?: return@withLock null
+                    if (owner != userId || signedInUserId() != userId) return@withLock null
+                    if (current.shareId != targetShareId || current.stopPending) return@withLock null
+                    save(userId, current.copy(recipientsUncertain = true))
+                }
+                when (persisted) {
+                    null -> return@withLock UpdateRecipientsResult.ShareEnded
+                    false -> return@withLock UpdateRecipientsResult.Failed(ApiError.Storage)
+                    true -> Unit
+                }
+            }
+            val recipients = if (everyone) null else recipientIds
+            when (val result = repository.updateRecipients(active.shareId, recipients)) {
+                is ApiResult.Success -> {
+                    val share = result.value
+                    if (share.state != "ACTIVE") {
+                        endShare(userId, active.shareId)
+                        return@withLock UpdateRecipientsResult.ShareEnded
+                    }
+                    stateLock.withLock {
+                        val current = _state.value as? LocationSharingState.Active
+                        if (owner != userId || signedInUserId() != userId || current?.shareId != share.id || current.stopPending) {
+                            return@withLock UpdateRecipientsResult.ShareEnded
+                        }
+                        val updated = current.copy(
+                            visibilityMode = share.visibilityMode,
+                            recipientIds = share.recipientIds,
+                            recipientsUncertain = false,
+                        )
+                        save(userId, updated)
+                        _state.value = updated
+                        UpdateRecipientsResult.Updated
+                    }
+                }
+                is ApiResult.Failure -> if (result.error.isGone) {
+                    endShare(userId, active.shareId)
+                    UpdateRecipientsResult.ShareEnded
+                } else {
+                    if (result.error.isDefinitiveCreateFailure) {
+                        if (!wasUncertain) restoreConfirmedRecipientsOnDisk(userId, active.shareId)
+                    } else {
+                        markRecipientsUncertain(userId, active.shareId)
+                    }
+                    UpdateRecipientsResult.Failed(result.error)
+                }
+            }
+        }
+    }.await()
+
+    private suspend fun restoreConfirmedRecipientsOnDisk(userId: String, shareId: String) = stateLock.withLock {
+        val current = _state.value as? LocationSharingState.Active ?: return@withLock
+        if (owner == userId && signedInUserId() == userId && current.shareId == shareId && !current.stopPending && !current.recipientsUncertain) {
+            save(userId, current)
+        }
+    }
+
+    private suspend fun markRecipientsUncertain(userId: String, shareId: String) = stateLock.withLock {
+        val current = _state.value as? LocationSharingState.Active ?: return@withLock
+        if (owner == userId && signedInUserId() == userId && current.shareId == shareId && !current.stopPending && !current.recipientsUncertain) {
+            val updated = current.copy(recipientsUncertain = true)
+            save(userId, updated)
+            _state.value = updated
+        }
+    }
+
+    private suspend fun endShare(userId: String, shareId: String) = stateLock.withLock {
+        val current = _state.value as? LocationSharingState.Active ?: return@withLock
+        if (owner == userId && signedInUserId() == userId && current.shareId == shareId) {
+            save(userId, null)
+            _state.value = LocationSharingState.Inactive
+        }
+    }
 
     private suspend fun start(request: ShareRequest, commandId: String, precise: Boolean, userId: String): StartShareResult {
         val acquiring = LocationSharingState.Starting(StartStep.AcquiringFix)
@@ -297,8 +399,6 @@ internal class LocationSharingController(
             savePendingCreate(userId, null)
             return abortStart(creating, StartShareResult.ShareEnded)
         }
-        // An idempotent replay returns the original share, so its full duration may have partly elapsed:
-        // never count past the expiry we asked for (client clock).
         val localExpiresAt = minOf(clock.instant().plus(serverDuration), effectiveExpiry)
         val active = LocationSharingState.Active(
             shareId = share.id,
@@ -307,6 +407,8 @@ internal class LocationSharingController(
             lastSeq = 0,
             lastSentAt = null,
             pendingSample = sample,
+            visibilityMode = share.visibilityMode,
+            recipientIds = share.recipientIds,
             warningMessage = UNCERTAIN_PUBLISH_WARNING,
             publishError = PublishErrorKind.Uncertain,
         )
@@ -328,7 +430,6 @@ internal class LocationSharingController(
         }
     }
 
-    /** The start was cancelled after the server created the share: adopt it without publishing, then stop it. */
     private suspend fun stopCreatedShare(
         userId: String,
         from: LocationSharingState.Starting,
@@ -383,6 +484,8 @@ internal class LocationSharingController(
                                 lastSentAt = null,
                                 stopPending = true,
                                 warningMessage = stopErrorMessage(stopped.error),
+                                visibilityMode = old.visibilityMode,
+                                recipientIds = old.recipientIds,
                             )
                             stateLock.withLock {
                                 if (owns(userId, from)) {
@@ -433,7 +536,6 @@ internal class LocationSharingController(
                 return fixFailed(userId, active, error.message ?: "Unable to get your location.")
             }
         }
-        // A stop arrived while this update waited for its fix: drop the sample instead of uploading it.
         if (pendingStops.get() > 0) return PublishResult.Busy
         return send(
             userId,
@@ -447,7 +549,6 @@ internal class LocationSharingController(
         )
     }
 
-    /** No fix for a periodic update: keep a warning on the share so the sender knows updates have stopped. */
     private suspend fun fixFailed(userId: String, active: LocationSharingState.Active, message: String): PublishResult {
         stateLock.withLock {
             if (owns(userId, active)) {
@@ -602,6 +703,9 @@ internal class LocationSharingController(
 
     private val ApiError.endsShare: Boolean
         get() = this is ApiError.Unexpected && (status == 404 || status == 410)
+
+    private val ApiError.isGone: Boolean
+        get() = this is ApiError.Unexpected && status == 410
 
     private val ApiError.isDefinitiveCreateFailure: Boolean
         get() = when (this) {

@@ -26,7 +26,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPinOff
-import com.familyconnect.app.repository.familymaprepository.FamilyMapRepositoryImpl
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -97,8 +96,8 @@ internal fun MapFallbackPanel(
 private fun MapFallbackPanelPreview() {
     FamilyConnectTheme {
         MapFallbackPanel(
-            state = FamilyMapUiState.Content(FamilyMapRepositoryImpl.SAMPLE_MEMBERS),
-            selectedUserId = FamilyMapRepositoryImpl.SAMPLE_MEMBERS.first().userId,
+            state = FamilyMapUiState.Content(PreviewMembers),
+            selectedUserId = PreviewMembers.first().userId,
             onSelect = {},
             onRetryMap = {},
             onRetryLoad = {},
