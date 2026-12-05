@@ -16,6 +16,14 @@ export type CreateFamilyCommand = {
 };
 
 export abstract class FamilyManagementRepository {
+  abstract lockProfile(
+    tx: TransactionContext,
+    profileId: string
+  ): Promise<void>;
+  abstract findActiveMembershipFamilyId(
+    tx: TransactionContext,
+    profileId: string
+  ): Promise<string | null>;
   abstract reserveCreation(
     tx: TransactionContext,
     command: CreateFamilyCommand

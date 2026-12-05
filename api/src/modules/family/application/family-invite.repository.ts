@@ -20,6 +20,14 @@ export type FamilyInviteForClaim = {
 };
 
 export abstract class FamilyInviteRepository {
+  abstract lockProfile(
+    tx: TransactionContext,
+    profileId: string
+  ): Promise<void>;
+  abstract findActiveMembershipFamilyId(
+    tx: TransactionContext,
+    profileId: string
+  ): Promise<string | null>;
   abstract lockActiveMemberRole(
     tx: TransactionContext,
     familyId: string,
@@ -33,8 +41,7 @@ export abstract class FamilyInviteRepository {
 
   abstract lockInviteForClaim(
     tx: TransactionContext,
-    tokenHash: string,
-    profileId: string
+    tokenHash: string
   ): Promise<FamilyInviteForClaim | null>;
 
   abstract readClaimFamily(

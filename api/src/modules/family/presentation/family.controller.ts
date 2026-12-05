@@ -107,9 +107,11 @@ export class FamilyController {
   @ApiNotFoundResponse(notFound)
   @ApiConflictResponse({
     type: ErrorResponseDto,
+    description:
+      "REQUEST_ID_CONFLICT for a changed retry name or ALREADY_IN_FAMILY when the Profile already has an active Family.",
     example: {
-      code: "REQUEST_ID_CONFLICT",
-      message: "Request ID was used with a different name",
+      code: "ALREADY_IN_FAMILY",
+      message: "Already belongs to a Family",
     },
   })
   async create(
@@ -165,7 +167,7 @@ export class FamilyController {
   @ApiOperation({
     summary: "List the caller's active Family memberships",
     description:
-      "Newest joined first. An empty list is returned when the caller has no active memberships.",
+      "Returns zero or one active Family. An empty list is returned when the caller has no active Family.",
   })
   @ApiOkResponse({ type: [MyFamilyDto] })
   list(@Req() request: AuthenticatedRequest) {

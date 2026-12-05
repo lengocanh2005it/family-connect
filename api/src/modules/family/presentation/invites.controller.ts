@@ -51,7 +51,7 @@ export class InvitesController {
     400: "VALIDATION_FAILED",
     401: "UNAUTHORIZED",
     404: "NOT_FOUND",
-    409: "INVITE_ALREADY_USED, ALREADY_FAMILY_MEMBER, or FAMILY_MEMBERSHIP_INACTIVE. A membership conflict leaves an unused invite available.",
+    409: "ALREADY_IN_FAMILY, INVITE_ALREADY_USED, or ALREADY_FAMILY_MEMBER. A membership conflict leaves an unused invite available.",
     410: "INVITE_UNAVAILABLE",
   })
   async claim(

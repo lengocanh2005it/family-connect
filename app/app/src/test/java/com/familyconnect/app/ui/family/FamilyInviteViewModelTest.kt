@@ -98,6 +98,23 @@ class FamilyInviteViewModelTest {
         assertEquals(listOf(TOKEN), repository.claimed)
     }
 
+    @Test fun alreadyInFamilyExplainsThatTheExistingFamilyMustBeOpened() = runTest {
+        val repository = FakeInvites().apply {
+            claimResult = ApiResult.Failure(ApiError.Unexpected(409, "ALREADY_IN_FAMILY"))
+        }
+        val vm = JoinFamilyViewModel(repository)
+        vm.updateToken(TOKEN)
+        vm.state.test {
+            assertEquals(JoinFamilyState.Editing, awaitItem())
+            vm.join()
+            assertEquals(JoinFamilyState.Joining, awaitItem())
+            assertEquals(
+                JoinFamilyState.Error("You already belong to a Family. Open it from your Family list."),
+                awaitItem(),
+            )
+        }
+    }
+
     @Test fun firstClaimAndHttpRetryBothOpenTheReturnedFamily() = runTest {
         MockWebServer().use { server ->
             val retrofit = Retrofit.Builder()

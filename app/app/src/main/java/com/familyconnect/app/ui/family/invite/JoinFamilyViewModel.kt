@@ -73,6 +73,7 @@ internal class JoinFamilyViewModel @Inject constructor(
 
     private fun ApiError.joinMessage(): String = when ((this as? ApiError.Unexpected)?.code) {
         "INVITE_ALREADY_USED" -> "This code was already used. Ask the Family Owner for a new one."
+        "ALREADY_IN_FAMILY" -> "You already belong to a Family. Open it from your Family list."
         "ALREADY_FAMILY_MEMBER" -> "You already belong to this Family. Open it from your Family list."
         "FAMILY_MEMBERSHIP_INACTIVE" -> "Your membership in this Family is inactive."
         "INVITE_UNAVAILABLE" -> "This code is no longer available. Ask the Family Owner for a new one."

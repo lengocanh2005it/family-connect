@@ -6,6 +6,10 @@ import {
   FamilyManagementRepository,
   type CreateFamilyCommand,
 } from "./family-management.repository.js";
+import {
+  AlreadyInFamilyError,
+  isUniqueConstraintError,
+} from "./family-membership-conflict.js";
 
 class RequestIdConflictError extends ConflictError {
   override readonly code = "REQUEST_ID_CONFLICT";
@@ -19,28 +23,42 @@ export class CreateFamilyUseCase {
     private readonly access: FamilyAccessPolicy
   ) {}
 
-  execute(command: CreateFamilyCommand) {
-    return this.transactions.run(
-      async (tx) => {
-        if (await this.families.reserveCreation(tx, command)) {
-          return {
-            family: await this.families.createFamily(tx, command),
-            created: true,
-          };
-        }
+  async execute(command: CreateFamilyCommand) {
+    try {
+      return await this.transactions.run(
+        async (tx) => {
+          await this.families.lockProfile(tx, command.profileId);
+          if (await this.families.reserveCreation(tx, command)) {
+            if (
+              await this.families.findActiveMembershipFamilyId(
+                tx,
+                command.profileId
+              )
+            ) {
+              throw new AlreadyInFamilyError();
+            }
+            return {
+              family: await this.families.createFamily(tx, command),
+              created: true,
+            };
+          }
 
-        const existing = await this.access.requireAccessible(
-          this.families.findAccessibleCreation(tx, command)
-        );
-        if (existing.originalName !== command.name) {
-          throw new RequestIdConflictError(
-            "Request ID was used with a different name"
+          const existing = await this.access.requireAccessible(
+            this.families.findAccessibleCreation(tx, command)
           );
-        }
-        return { family: existing.family, created: false };
-      },
-      { isolationLevel: "ReadCommitted" }
-    );
+          if (existing.originalName !== command.name) {
+            throw new RequestIdConflictError(
+              "Request ID was used with a different name"
+            );
+          }
+          return { family: existing.family, created: false };
+        },
+        { isolationLevel: "ReadCommitted" }
+      );
+    } catch (error) {
+      if (isUniqueConstraintError(error)) throw new AlreadyInFamilyError();
+      throw error;
+    }
   }
 }
 

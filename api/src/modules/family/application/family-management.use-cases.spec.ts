@@ -15,16 +15,22 @@ const command = { profileId: "owner", requestId: "request", name: "Family" };
 
 function setup() {
   const families = new Map<string, { id: string; name: string }>();
+  let activeFamilyId: string | null = null;
   const key = ({ profileId, requestId }: CreateFamilyCommand) =>
     `${profileId}/${requestId}`;
   const members: FamilyRosterMember[] = [];
   const repository: FamilyManagementRepository = {
+    async lockProfile() {},
+    async findActiveMembershipFamilyId() {
+      return activeFamilyId;
+    },
     async reserveCreation(_tx, input) {
       return !families.has(key(input));
     },
     async createFamily(_tx, input) {
       const family = { id: input.requestId, name: input.name };
       families.set(key(input), family);
+      activeFamilyId = family.id;
       return family;
     },
     async findAccessibleCreation(_tx, input) {
@@ -57,6 +63,9 @@ function setup() {
     create: new CreateFamilyUseCase(repository, transactions, access),
     list: new ListMyFamiliesUseCase(repository),
     roster: new ListFamilyMembersUseCase(repository, access),
+    clearMembership() {
+      activeFamilyId = null;
+    },
   };
 }
 
@@ -78,6 +87,31 @@ it("creates once, replays the Family, and rejects different input for the same r
     { ...family, role: "OWNER" },
   ]);
   await expect(list.execute("outsider")).resolves.toEqual([]);
+});
+
+it("rejects a new Family while the Profile has an active Family", async () => {
+  const context = setup();
+  await context.create.execute(command);
+
+  await expect(
+    context.create.execute({
+      ...command,
+      requestId: "another-request",
+      name: "Another Family",
+    })
+  ).rejects.toMatchObject({
+    code: "ALREADY_IN_FAMILY",
+    message: "Already belongs to a Family",
+  });
+
+  context.clearMembership();
+  await expect(
+    context.create.execute({
+      ...command,
+      requestId: "another-request",
+      name: "Another Family",
+    })
+  ).resolves.toMatchObject({ created: true });
 });
 
 it("returns a roster to an active member and gives the standard error to an outsider", async () => {

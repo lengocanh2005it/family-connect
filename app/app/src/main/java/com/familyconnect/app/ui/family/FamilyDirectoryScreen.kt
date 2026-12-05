@@ -34,11 +34,13 @@ internal fun FamilyDirectoryScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     DirectoryLayout("Families", vm, state, onBack, "Couldn’t load your Families.") {
-        item { AppButton("Create Family", onCreate, Modifier.fillMaxWidth()) }
-        item { AppButton("Join family", onJoin, Modifier.fillMaxWidth()) }
         val families = (state.content as? FamilyDirectoryState.Families)?.families
         if (families != null) {
-            if (families.isEmpty()) item { Text("You don’t belong to a Family yet.") }
+            if (families.isEmpty()) {
+                item { AppButton("Create Family", onCreate, Modifier.fillMaxWidth()) }
+                item { AppButton("Join family", onJoin, Modifier.fillMaxWidth()) }
+                item { Text("You don’t belong to a Family yet.") }
+            }
             items(families, key = { it.id }) { family ->
                 AppActionCard(onClick = { onFamily(family.id) }, modifier = Modifier.fillMaxWidth()) {
                     ListItem(

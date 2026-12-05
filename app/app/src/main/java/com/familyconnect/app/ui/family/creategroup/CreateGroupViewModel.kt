@@ -70,6 +70,7 @@ internal class CreateGroupViewModel @Inject constructor(
                     is ApiError.Validation -> reject("Enter a valid Family name.")
                     is ApiError.Unexpected -> when (error.code) {
                         "REQUEST_ID_CONFLICT" -> reject("This request was used already. Check your Families and try again.")
+                        "ALREADY_IN_FAMILY" -> reject("You already belong to a Family. Open it from your Family list.")
                         "NOT_FOUND" -> reject("This Family is no longer available.")
                         else -> CreateFamilyState.Uncertain
                     }

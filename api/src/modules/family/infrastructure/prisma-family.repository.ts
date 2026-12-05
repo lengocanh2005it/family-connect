@@ -35,6 +35,28 @@ export class PrismaFamilyRepository
 {
   constructor(private readonly prisma: PrismaService) {}
 
+  async lockProfile(context: TransactionContext, profileId: string) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.$queryRaw`
+      SELECT id
+      FROM profiles
+      WHERE id = ${profileId}::uuid
+      FOR UPDATE
+    `;
+  }
+
+  async findActiveMembershipFamilyId(
+    context: TransactionContext,
+    profileId: string
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    const membership = await tx.familyMember.findFirst({
+      where: { user_id: profileId, status: "ACTIVE" },
+      select: { family_id: true },
+    });
+    return membership?.family_id ?? null;
+  }
+
   async lockActiveMemberRole(
     context: TransactionContext,
     familyId: string,
@@ -70,18 +92,15 @@ export class PrismaFamilyRepository
 
   async lockInviteForClaim(
     context: TransactionContext,
-    tokenHash: string,
-    profileId: string
+    tokenHash: string
   ): Promise<FamilyInviteForClaim | null> {
     const tx = context as unknown as Prisma.TransactionClient;
-    // Lock the FK parents before the invite so cascades acquire locks in the same order.
     const [family] = await tx.$queryRaw<{ id: string }[]>`
       SELECT f.id
       FROM families AS f
       JOIN family_invites AS i ON i.family_id = f.id
-      JOIN profiles AS p ON p.id = ${profileId}::uuid
       WHERE i.token_hash = ${tokenHash}
-      FOR KEY SHARE OF f, p
+      FOR KEY SHARE OF f
     `;
     if (!family) return null;
     const [invite] = await tx.$queryRaw<FamilyInviteForClaim[]>`
@@ -125,6 +144,28 @@ export class PrismaFamilyRepository
     profileId: string
   ) {
     const tx = context as unknown as Prisma.TransactionClient;
+    const existing = await tx.familyMember.findUnique({
+      where: {
+        family_id_user_id: { family_id: familyId, user_id: profileId },
+      },
+      select: { status: true },
+    });
+    if (existing?.status === "ACTIVE") return false;
+    if (existing) {
+      await tx.familyMember.update({
+        where: {
+          family_id_user_id: { family_id: familyId, user_id: profileId },
+        },
+        data: {
+          role: "MEMBER",
+          status: "ACTIVE",
+          status_text: null,
+          status_emoji: null,
+          status_expires_at: null,
+        },
+      });
+      return true;
+    }
     const result = await tx.familyMember.createMany({
       data: { family_id: familyId, user_id: profileId, role: "MEMBER" },
       skipDuplicates: true,

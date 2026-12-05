@@ -12,6 +12,10 @@ import {
 } from "./family-invite-token.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
 import type { MyFamily } from "./family-management.repository.js";
+import {
+  AlreadyInFamilyError,
+  isUniqueConstraintError,
+} from "./family-membership-conflict.js";
 
 class InviteUnavailableError extends GoneError {
   override readonly code = "INVITE_UNAVAILABLE";
@@ -37,68 +41,74 @@ export class ClaimFamilyInviteUseCase {
     private readonly clock: Clock
   ) {}
 
-  execute(profileId: string, token: string) {
+  async execute(profileId: string, token: string) {
     const tokenHash = hashFamilyInviteToken(normalizeFamilyInviteToken(token));
-    return this.transactions.run<{ joined: boolean; family: MyFamily }>(
-      async (tx) => {
-        const invite = await this.invites.lockInviteForClaim(
-          tx,
-          tokenHash,
-          profileId
-        );
-        if (!invite) throw new NotFoundError("Not found");
-        const { familyId } = invite;
+    try {
+      return await this.transactions.run<{ joined: boolean; family: MyFamily }>(
+        async (tx) => {
+          await this.invites.lockProfile(tx, profileId);
+          const invite = await this.invites.lockInviteForClaim(tx, tokenHash);
+          if (!invite) throw new NotFoundError("Not found");
+          const { familyId } = invite;
 
-        if (invite.usedAt) {
-          if (invite.claimedBy !== profileId)
-            throw new InviteClaimConflict("INVITE_ALREADY_USED");
-          const membership = await this.invites.readClaimMembership(
+          if (invite.usedAt) {
+            if (invite.claimedBy !== profileId)
+              throw new InviteClaimConflict("INVITE_ALREADY_USED");
+            const membership = await this.invites.readClaimMembership(
+              tx,
+              familyId,
+              profileId
+            );
+            if (membership?.status !== "ACTIVE")
+              throw new InviteClaimConflict("INVITE_ALREADY_USED");
+            const family = await this.invites.readClaimFamily(tx, familyId);
+            return {
+              joined: false,
+              family: { ...family, role: membership.role },
+            };
+          }
+
+          if (
+            !invite.createdBy ||
+            invite.revokedAt ||
+            invite.expiresAt <= this.clock.now()
+          ) {
+            throw new InviteUnavailableError("Family Invite is unavailable");
+          }
+
+          const activeFamilyId =
+            await this.invites.findActiveMembershipFamilyId(tx, profileId);
+          if (activeFamilyId && activeFamilyId !== familyId) {
+            throw new AlreadyInFamilyError();
+          }
+
+          const joined = await this.invites.insertClaimMembership(
             tx,
             familyId,
             profileId
           );
-          if (membership?.status !== "ACTIVE")
-            throw new InviteClaimConflict("INVITE_ALREADY_USED");
-          const family = await this.invites.readClaimFamily(tx, familyId);
-          return {
-            joined: false,
-            family: { ...family, role: membership.role },
-          };
-        }
+          const checkedAt = this.clock.now();
+          if (invite.expiresAt <= checkedAt) {
+            throw new InviteUnavailableError("Family Invite is unavailable");
+          }
+          if (!joined) {
+            throw new InviteClaimConflict("ALREADY_FAMILY_MEMBER");
+          }
 
-        if (
-          !invite.createdBy ||
-          invite.revokedAt ||
-          invite.expiresAt <= this.clock.now()
-        ) {
-          throw new InviteUnavailableError("Family Invite is unavailable");
-        }
-
-        const joined = await this.invites.insertClaimMembership(
-          tx,
-          familyId,
-          profileId
-        );
-        const membership = joined
-          ? null
-          : await this.invites.readClaimMembership(tx, familyId, profileId);
-        const checkedAt = this.clock.now();
-        if (invite.expiresAt <= checkedAt) {
-          throw new InviteUnavailableError("Family Invite is unavailable");
-        }
-        if (!joined) {
-          throw new InviteClaimConflict(
-            membership?.status === "INACTIVE"
-              ? "FAMILY_MEMBERSHIP_INACTIVE"
-              : "ALREADY_FAMILY_MEMBER"
+          await this.invites.markInviteUsed(
+            tx,
+            invite.id,
+            profileId,
+            checkedAt
           );
-        }
-
-        await this.invites.markInviteUsed(tx, invite.id, profileId, checkedAt);
-        const family = await this.invites.readClaimFamily(tx, familyId);
-        return { joined: true, family: { ...family, role: "MEMBER" } };
-      },
-      { isolationLevel: "ReadCommitted" }
-    );
+          const family = await this.invites.readClaimFamily(tx, familyId);
+          return { joined: true, family: { ...family, role: "MEMBER" } };
+        },
+        { isolationLevel: "ReadCommitted" }
+      );
+    } catch (error) {
+      if (isUniqueConstraintError(error)) throw new AlreadyInFamilyError();
+      throw error;
+    }
   }
 }

@@ -423,6 +423,129 @@ describe("Family API with PostgreSQL", () => {
     expect(await roster.json()).toHaveLength(2);
   });
 
+  it("refuses an invite from another Family and leaves it unused", async () => {
+    const currentMember = await signFor(fixture.memberId);
+    const otherOwner = await signFor(fixture.outsiderId);
+    const { token } = await (
+      await createInvite(fixture.otherFamilyId, otherOwner)
+    ).json();
+
+    const response = await claimInvite(currentMember, token);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      code: "ALREADY_IN_FAMILY",
+      message: "Already belongs to a Family",
+    });
+    expect(
+      await prisma.familyInvite.findFirst({
+        where: { family_id: fixture.otherFamilyId },
+        select: { used_at: true, claimed_by: true },
+      })
+    ).toEqual({ used_at: null, claimed_by: null });
+    expect(
+      await prisma.familyMember.count({
+        where: { user_id: fixture.memberId, status: "ACTIVE" },
+      })
+    ).toBe(1);
+  });
+
+  it("reactivates an inactive membership as a Member when rejoining", async () => {
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+        },
+      },
+      data: {
+        status: "INACTIVE",
+        status_text: "Away",
+        status_emoji: "🏖️",
+        status_expires_at: new Date(Date.now() + 60_000),
+      },
+    });
+    const owner = await signFor(fixture.ownerId);
+    const member = await signFor(fixture.memberId);
+    const { token } = await (
+      await createInvite(fixture.familyId, owner)
+    ).json();
+
+    const response = await claimInvite(member, token);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      id: fixture.familyId,
+      role: "MEMBER",
+    });
+    expect(
+      await prisma.familyMember.findUnique({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.memberId,
+          },
+        },
+        select: {
+          role: true,
+          status: true,
+          status_text: true,
+          status_emoji: true,
+          status_expires_at: true,
+        },
+      })
+    ).toEqual({
+      role: "MEMBER",
+      status: "ACTIVE",
+      status_text: null,
+      status_emoji: null,
+      status_expires_at: null,
+    });
+  });
+
+  it("allows only one of two Family claims to win for the same Profile", async () => {
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
+    const familyAOwner = await signFor(fixture.ownerId);
+    const familyBOwner = await signFor(fixture.outsiderId);
+    const member = await signFor(fixture.memberId);
+    const [{ token: tokenA }, { token: tokenB }] = await Promise.all([
+      (async () =>
+        (await createInvite(fixture.familyId, familyAOwner)).json())(),
+      (async () =>
+        (await createInvite(fixture.otherFamilyId, familyBOwner)).json())(),
+    ]);
+
+    const results = await Promise.all([
+      claimInvite(member, tokenA),
+      claimInvite(member, tokenB),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const conflict = results.find(({ status }) => status === 409);
+    expect(await conflict?.json()).toEqual({
+      code: "ALREADY_IN_FAMILY",
+      message: "Already belongs to a Family",
+    });
+    expect(
+      await prisma.familyMember.count({
+        where: { user_id: fixture.memberId, status: "ACTIVE" },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.familyInvite.count({
+        where: {
+          claimed_by: fixture.memberId,
+          used_at: { not: null },
+        },
+      })
+    ).toBe(1);
+  });
+
   it("returns 410 when an unused Family Invite expires while a concurrent membership wins", async () => {
     const owner = await signFor(fixture.ownerId);
     const guest = await signFor(fixture.outsiderId);
@@ -436,6 +559,15 @@ describe("Family API with PostgreSQL", () => {
       .mockReturnValue(new Date(expiry.getTime() - 1));
     let claim!: Promise<Response>;
     try {
+      await prisma.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.otherFamilyId,
+            user_id: fixture.outsiderId,
+          },
+        },
+        data: { status: "INACTIVE" },
+      });
       await prisma.$transaction(async (tx) => {
         await tx.familyMember.create({
           data: {
@@ -685,7 +817,46 @@ describe("Family API with PostgreSQL", () => {
     }
   });
 
-  it("creates one Family and one active Owner for concurrent requests", async () => {
+  it("refuses concurrent new Family requests when the Profile is already a member", async () => {
+    const token = await signFor(fixture.ownerId);
+    const responses = await Promise.all([
+      createFamily(token, crypto.randomUUID(), "Retry Family A"),
+      createFamily(token, crypto.randomUUID(), "Retry Family B"),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([409, 409]);
+    for (const response of responses) {
+      expect(await response.json()).toEqual({
+        code: "ALREADY_IN_FAMILY",
+        message: "Already belongs to a Family",
+      });
+    }
+    expect(
+      await prisma.family.count({
+        where: { name: { in: ["Retry Family A", "Retry Family B"] } },
+      })
+    ).toBe(0);
+    expect(
+      await prisma.familyMember.count({
+        where: { user_id: fixture.ownerId, role: "OWNER", status: "ACTIVE" },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.familyCreateRequest.count({
+        where: { profile_id: fixture.ownerId },
+      })
+    ).toBe(0);
+  });
+
+  it("creates one Family and one active Owner for a concurrent retry", async () => {
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.ownerId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
     const token = await signFor(fixture.ownerId);
     const requestId = crypto.randomUUID();
     const responses = await Promise.all([
@@ -705,23 +876,24 @@ describe("Family API with PostgreSQL", () => {
       await prisma.familyMember.count({
         where: { user_id: fixture.ownerId, role: "OWNER", status: "ACTIVE" },
       })
-    ).toBe(2); // The fixture Family and the one created by these requests.
-    expect(
-      await prisma.familyMember.findMany({
-        where: { family_id: first.id },
-        select: { user_id: true, role: true, status: true },
-      })
-    ).toEqual([{ user_id: fixture.ownerId, role: "OWNER", status: "ACTIVE" }]);
+    ).toBe(1);
   });
 
   it("scopes retry keys to the original Profile and rejects a changed name", async () => {
+    await prisma.familyMember.updateMany({
+      where: {
+        user_id: { in: [fixture.ownerId, fixture.memberId] },
+        status: "ACTIVE",
+      },
+      data: { status: "INACTIVE" },
+    });
     const owner = await signFor(fixture.ownerId);
     const sameProfile = await signFor(fixture.ownerId);
-    const outsider = await signFor(fixture.outsiderId);
+    const otherProfile = await signFor(fixture.memberId);
     const key = crypto.randomUUID();
     const [first, second] = await Promise.all([
       createFamily(owner, key, "Common name"),
-      createFamily(outsider, key, "Common name"),
+      createFamily(otherProfile, key, "Common name"),
     ]);
     expect([first.status, second.status]).toEqual([201, 201]);
     const original = await first.json();
@@ -736,10 +908,19 @@ describe("Family API with PostgreSQL", () => {
     });
     expect(
       (await createFamily(owner, crypto.randomUUID(), "Common name")).status
-    ).toBe(201);
+    ).toBe(409);
   });
 
   it("replays after transfer and refuses after access loss or dissolution", async () => {
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.ownerId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
     const token = await signFor(fixture.ownerId);
     const key = crypto.randomUUID();
     const created = await createFamily(token, key, "Transferred Family");
@@ -747,6 +928,15 @@ describe("Family API with PostgreSQL", () => {
     const family = await created.json();
     const formerOwner = { family_id: family.id, user_id: fixture.ownerId };
     await prisma.$transaction([
+      prisma.familyMember.update({
+        where: {
+          family_id_user_id: {
+            family_id: fixture.familyId,
+            user_id: fixture.memberId,
+          },
+        },
+        data: { status: "INACTIVE" },
+      }),
       prisma.familyMember.update({
         where: { family_id_user_id: formerOwner },
         data: { role: "MEMBER" },
@@ -792,7 +982,7 @@ describe("Family API with PostgreSQL", () => {
     ).toBe(1);
   });
 
-  it("lists only the caller's active Family memberships, newest first", async () => {
+  it("lists the caller's only active Family membership", async () => {
     const token = await signFor(fixture.memberId);
     await prisma.familyMember.update({
       where: {
@@ -809,10 +999,12 @@ describe("Family API with PostgreSQL", () => {
       { id: fixture.familyId, name: "Test family", role: "MEMBER" },
     ]);
     const created = await createFamily(token, crypto.randomUUID(), "My Family");
-    expect(created.status).toBe(201);
-    const family = await created.json();
+    expect(created.status).toBe(409);
+    expect(await created.json()).toEqual({
+      code: "ALREADY_IN_FAMILY",
+      message: "Already belongs to a Family",
+    });
     expect(await (await getFamilies("", token)).json()).toEqual([
-      { ...family, role: "OWNER" },
       { id: fixture.familyId, name: "Test family", role: "MEMBER" },
     ]);
     await prisma.familyMember.updateMany({
@@ -834,6 +1026,15 @@ describe("Family API with PostgreSQL", () => {
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual(notFound);
     }
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.otherFamilyId,
+          user_id: fixture.outsiderId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
     await prisma.$transaction([
       prisma.familyMember.update({
         where: {

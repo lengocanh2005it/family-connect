@@ -69,6 +69,23 @@ class CreateGroupViewModelTest {
         assertNotEquals(repository.requests.first().second, repository.requests.last().second)
     }
 
+    @Test fun alreadyInFamilyExplainsThatTheExistingFamilyMustBeOpened() = runTest {
+        val repository = FakeFamilyRepository().apply {
+            result = ApiResult.Failure(ApiError.Unexpected(409, "ALREADY_IN_FAMILY"))
+        }
+        val vm = CreateGroupViewModel(SavedStateHandle(), repository)
+        vm.updateName("Home")
+        vm.state.test {
+            assertEquals(CreateFamilyState.Editing, awaitItem())
+            vm.submit()
+            assertEquals(CreateFamilyState.Submitting, awaitItem())
+            assertEquals(
+                CreateFamilyState.Rejected("You already belong to a Family. Open it from your Family list."),
+                awaitItem(),
+            )
+        }
+    }
+
     private class FakeFamilyRepository : FamilyRepository {
         val requests = mutableListOf<Pair<String, String>>()
         var result: ApiResult<Family> = ApiResult.Failure(ApiError.Network)
