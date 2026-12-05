@@ -352,6 +352,51 @@ class LocationSharingControllerTest {
         assertNull(store.readPendingCreate(userId))
     }
 
+    @Test fun replayedCreateKeepsTheOriginalExpiryInsteadOfRestartingTheCountdown() = runTest {
+        repository.createResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        controller.startEveryone()
+
+        now = now.plusSeconds(10 * 60)
+        repository.createResult = { ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)) }
+        assertEquals(StartShareResult.Started, controller.startEveryone())
+        assertEquals(FAKE_SHARE_EXPIRES, controller.active.expiresAt)
+    }
+
+    @Test fun cancelWhileCreatingStopsTheCreatedShareWithoutPublishing() = runTest {
+        val created = CompletableDeferred<ApiResult<ActiveShare>>()
+        repository.createResult = { created.await() }
+        val controller = controller()
+        val start = async { controller.startEveryone() }
+        runCurrent()
+        assertTrue(controller.state.value is LocationSharingState.Starting)
+
+        controller.cancelStart()
+        created.complete(ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)))
+
+        assertEquals(StartShareResult.ShareEnded, start.await())
+        assertTrue(repository.publishes.isEmpty())
+        assertEquals(listOf("share-1"), repository.stops)
+        assertEquals(LocationSharingState.Inactive, controller.state.value)
+        assertNull(store.read(userId))
+        assertNull(store.readPendingCreate(userId))
+    }
+
+    @Test fun cancelWhileAcquiringFixCreatesNoShare() = runTest {
+        val fix = CompletableDeferred<LocationFix>()
+        fixes.fix = { fix.await() }
+        val controller = controller()
+        val start = async { controller.startEveryone() }
+        runCurrent()
+
+        controller.cancelStart()
+        fix.complete(LocationFix(10.0, 106.0, 12.5f))
+
+        assertEquals(StartShareResult.ShareEnded, start.await())
+        assertTrue(repository.creates.isEmpty())
+        assertEquals(LocationSharingState.Inactive, controller.state.value)
+    }
+
     @Test fun editedExpiryAfterUncertainCreateStopsTheOldShareAndUsesTheNewExpiry() = runTest {
         repository.createResult = { ApiResult.Failure(ApiError.Network) }
         val controller = controller()

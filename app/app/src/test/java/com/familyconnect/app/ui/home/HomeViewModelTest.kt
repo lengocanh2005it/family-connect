@@ -12,11 +12,15 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.ui.home.share.ShareRequest
+import com.familyconnect.app.api.location.ActiveShare
+import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
 import io.mockk.mockk
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +71,24 @@ class HomeViewModelTest {
             runCurrent()
             assertEquals("Stopped sharing your location.", awaitItem())
         }
+        assertEquals(listOf("share-1"), shares.stops)
+        assertEquals(LocationSharingState.Inactive, sharing.state.value)
+    }
+
+    @Test fun turnOffLocationWhileStartingStopsTheShareInsteadOfPublishing() = runTest(dispatcher) {
+        val created = CompletableDeferred<ApiResult<ActiveShare>>()
+        shares.createResult = { created.await() }
+        val sharing = controller()
+        val vm = vm(sharing)
+        val start = async { sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true) }
+        runCurrent()
+        assertTrue(sharing.state.value is LocationSharingState.Starting)
+
+        vm.turnOffLocation()
+        created.complete(ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)))
+
+        assertEquals(StartShareResult.ShareEnded, start.await())
+        assertTrue(shares.publishes.isEmpty())
         assertEquals(listOf("share-1"), shares.stops)
         assertEquals(LocationSharingState.Inactive, sharing.state.value)
     }

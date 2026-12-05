@@ -76,6 +76,7 @@ internal class HomeViewModel @Inject constructor(
     }
 
     fun publishShareUpdateIfDue(hasPermission: Boolean, precise: Boolean) {
+        if (!_isLocationEnabled.value) return
         val active = sharing.state.value as? LocationSharingState.Active ?: return
         if (active.stopPending || shareUpdateJob?.isActive == true) return
         val now = Instant.now()
@@ -141,8 +142,11 @@ internal class HomeViewModel @Inject constructor(
     }
 
     fun turnOffLocation() {
-        val active = sharing.state.value as? LocationSharingState.Active
-        if (active != null && !active.stopPending) stopSharing()
+        when (val current = sharing.state.value) {
+            is LocationSharingState.Active -> if (!current.stopPending) stopSharing()
+            is LocationSharingState.Starting -> sharing.cancelStart()
+            else -> Unit
+        }
         cancelLocationRequest()
         _isLocationEnabled.value = false
         _location.value = null

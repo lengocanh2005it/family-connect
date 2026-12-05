@@ -105,6 +105,7 @@ internal class LocationSharingController(
     private val publishLock = Mutex()
     private val stateLock = Mutex()
     @Volatile private var owner: String? = null
+    @Volatile private var startCancelled = false
     private var stopRetries = 0
 
     init {
@@ -136,6 +137,14 @@ internal class LocationSharingController(
     }
 
     fun hasExpired(active: LocationSharingState.Active): Boolean = clock.instant() >= active.expiresAt
+
+    /**
+     * Asks an in-flight [startSharing] to give up. Before the share is created nothing reaches the server;
+     * once it is created, the start stops it instead of publishing (or right after an already-sent first sample).
+     */
+    fun cancelStart() {
+        if (_state.value is LocationSharingState.Starting) startCancelled = true
+    }
 
     suspend fun retryRestore() {
         scope.async { syncAccount() }.await()
@@ -202,6 +211,7 @@ internal class LocationSharingController(
     private suspend fun start(request: ShareRequest, commandId: String, precise: Boolean, userId: String): StartShareResult {
         val acquiring = LocationSharingState.Starting(StartStep.AcquiringFix)
         if (!transition(userId, LocationSharingState.Inactive, acquiring)) return StartShareResult.AlreadyInProgress
+        startCancelled = false
 
         val sample = try {
             currentSample(precise, seq = 1)
@@ -216,6 +226,7 @@ internal class LocationSharingController(
             return abortStart(acquiring, StartShareResult.LocationUnavailable(error.message))
         }
 
+        if (startCancelled) return abortStart(acquiring, StartShareResult.ShareEnded)
         val creating = LocationSharingState.Starting(StartStep.CreatingShare)
         if (!transition(userId, acquiring, creating)) return StartShareResult.ShareEnded
 
@@ -263,7 +274,9 @@ internal class LocationSharingController(
             savePendingCreate(userId, null)
             return abortStart(creating, StartShareResult.ShareEnded)
         }
-        val localExpiresAt = clock.instant().plus(serverDuration)
+        // An idempotent replay returns the original share, so its full duration may have partly elapsed:
+        // never count past the expiry we asked for (client clock).
+        val localExpiresAt = minOf(clock.instant().plus(serverDuration), effectiveExpiry)
         val active = LocationSharingState.Active(
             shareId = share.id,
             familyId = share.familyId,
@@ -275,9 +288,14 @@ internal class LocationSharingController(
             publishError = PublishErrorKind.Uncertain,
         )
         return publishLock.withLock {
+            if (startCancelled) return@withLock stopCreatedShare(userId, creating, active)
             val publishing = LocationSharingState.Starting(StartStep.PublishingSample)
             if (!transition(userId, creating, publishing)) return@withLock StartShareResult.ShareEnded
             val result = send(userId, publishing, active, sample, clearPendingCreate = true)
+            if (startCancelled && _state.value is LocationSharingState.Active) {
+                stop(userId)
+                return@withLock StartShareResult.ShareEnded
+            }
             when (result) {
                 PublishResult.Sent -> StartShareResult.Started
                 PublishResult.ShareEnded -> StartShareResult.ShareEnded
@@ -285,6 +303,24 @@ internal class LocationSharingController(
                 PublishResult.Busy -> StartShareResult.AlreadyInProgress
             }
         }
+    }
+
+    /** The start was cancelled after the server created the share: adopt it without publishing, then stop it. */
+    private suspend fun stopCreatedShare(
+        userId: String,
+        from: LocationSharingState.Starting,
+        active: LocationSharingState.Active,
+    ): StartShareResult {
+        val created = active.copy(pendingSample = null, warningMessage = null, publishError = null)
+        val adopted = stateLock.withLock {
+            if (!owns(userId, from)) return@withLock false
+            save(userId, created)
+            savePendingCreate(userId, null)
+            _state.value = created
+            true
+        }
+        if (adopted) stop(userId)
+        return StartShareResult.ShareEnded
     }
 
     private suspend fun reconcileDifferentPending(
@@ -319,7 +355,7 @@ internal class LocationSharingController(
                             val pendingStopActive = LocationSharingState.Active(
                                 shareId = old.id,
                                 familyId = old.familyId,
-                                expiresAt = clock.instant().plus(serverDuration),
+                                expiresAt = minOf(clock.instant().plus(serverDuration), pending.expiresAt),
                                 lastSeq = 0,
                                 lastSentAt = null,
                                 stopPending = true,
