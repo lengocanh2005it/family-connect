@@ -14,9 +14,12 @@
  *       1. an active Member of Family A is not refused (a control, so a wrong
  *          path or body cannot make the outsider test pass by accident),
  *       2. a user from Family B gets the outsider 404 (`expectOutsider404`),
- *       3. a random id that does not exist gets that same 404.
+ *       3. Family A's own Member gets that 404 once they leave Family A,
+ *          so the owner or author check alone cannot pass the test,
+ *       4. a random id that does not exist gets that same 404.
+ *     Add `leaverAllowed: "reason"` only when step 3 must not apply.
  *   - `{ exempt: "reason" }` for a route with no Family resource in it.
- * Need a new kind of id? Add it to `Ids`, build it in `arrangeFamilyA` and
+ * Need a new kind of id? Add it to `Ids`, build it in `arrangeTwoFamilies` and
  * give it a random value in `guessedIds`.
  */
 import { mkdtemp, rm } from "node:fs/promises";
@@ -50,13 +53,21 @@ interface Ids {
 
 interface ClientRequest {
   path: string;
-  /** JSON-encoded unless it is `FormData`, which is sent as multipart. */
+  /** Sent as JSON. */
   body?: unknown;
+  /** Sent as multipart instead of `body`; built per request. */
+  form?: () => Promise<FormData>;
 }
 
-type RouteEntry = { exempt: string } | { request: (ids: Ids) => ClientRequest };
+type RouteEntry =
+  | { exempt: string }
+  | {
+      request: (ids: Ids) => ClientRequest;
+      /** Why a Member who left Family A may still call it (checked as 2xx). */
+      leaverAllowed?: string;
+    };
 
-const IN_ONE_HOUR = () => new Date(Date.now() + 3_600_000).toISOString();
+const inOneHour = () => new Date(Date.now() + 3_600_000);
 
 /** A tiny real JPEG, so the upload control passes image validation. */
 const photo = sharp({
@@ -105,7 +116,11 @@ const ROUTES: Record<string, RouteEntry> = {
   "POST /v1/shares": {
     request: ({ familyId }) => ({
       path: "/v1/shares",
-      body: { familyId, expiry: IN_ONE_HOUR(), commandId: crypto.randomUUID() },
+      body: {
+        familyId,
+        expiry: inOneHour().toISOString(),
+        commandId: crypto.randomUUID(),
+      },
     }),
   },
   "PATCH /v1/shares/:id": {
@@ -129,6 +144,8 @@ const ROUTES: Record<string, RouteEntry> = {
   },
   "POST /v1/shares/:id/stop": {
     request: ({ shareId }) => ({ path: `/v1/shares/${shareId}/stop` }),
+    leaverAllowed:
+      "Only revokes access, so it leaks nothing; the share owner can always stop. Leaving also stops the leaver's shares (W2-N5).",
   },
   "GET /v1/families/:id/conversations/group": {
     request: ({ familyId }) => ({
@@ -149,7 +166,7 @@ const ROUTES: Record<string, RouteEntry> = {
   "POST /v1/families/:id/media": {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/media`,
-      body: photoForm,
+      form: photoForm,
     }),
   },
   "GET /v1/media/:id": {
@@ -194,6 +211,12 @@ const ROUTES: Record<string, RouteEntry> = {
 };
 
 /** Every `METHOD url` Fastify mounts, recorded as the routes are added. */
+/** Splits a `ROUTES` key into its HTTP method and registered path. */
+function parseRoute(route: string): { method: string; pattern: string } {
+  const [method, pattern] = route.split(" ");
+  return { method, pattern };
+}
+
 function recordRoutes(adapter: FastifyAdapter): string[] {
   const routes: string[] = [];
   adapter.getInstance().addHook("onRoute", ({ method, url }) => {
@@ -207,8 +230,8 @@ function withoutHeadTwins(routes: string[]): string[] {
   const all = new Set(routes);
   return [...all]
     .filter((route) => {
-      const [verb, url] = route.split(" ");
-      return !(verb === "HEAD" && all.has(`GET ${url}`));
+      const { method, pattern } = parseRoute(route);
+      return !(method === "HEAD" && all.has(`GET ${pattern}`));
     })
     .sort();
 }
@@ -263,37 +286,34 @@ describe("Route security table (T12)", () => {
     }).toEqual({ missingFromTable: [], stale: [] });
   });
 
-  function send(route: string, token: string, { path, body }: ClientRequest) {
-    const [method] = route.split(" ");
-    const isForm = body instanceof FormData;
+  async function send(
+    method: string,
+    token: string,
+    { path, body, form }: ClientRequest
+  ): Promise<Response> {
+    const headers: Record<string, string> = {
+      ...clientHeaders,
+      Authorization: `Bearer ${token}`,
+    };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
     return fetch(`${api.url}${path}`, {
       method,
-      headers: {
-        ...clientHeaders,
-        Authorization: `Bearer ${token}`,
-        ...(body === undefined || isForm
-          ? {}
-          : { "Content-Type": "application/json" }),
-      },
-      body: isForm || body === undefined ? body : JSON.stringify(body),
+      headers,
+      body: form
+        ? await form()
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
     });
   }
 
-  /** Resolves a request whose body is built lazily (a multipart form). */
-  async function resolve(request: ClientRequest): Promise<ClientRequest> {
-    return typeof request.body === "function"
-      ? { ...request, body: await (request.body as () => Promise<unknown>)() }
-      : request;
-  }
-
   /**
-   * Family A with an Owner holding an active share, a group chat, a photo, a
-   * Moment and a comment, plus a second Member; Family B outside it.
+   * Family A, whose Owner holds an active share, a group chat, a photo, a
+   * Moment and a comment; and Family B, whose Owner is the outsider.
    */
-  async function arrangeFamilyA() {
+  async function arrangeTwoFamilies() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
-    const peer = await createUser(api.prisma, { displayName: "Member A" });
-    const family = await createFamily(api.prisma, { owner, members: [peer] });
+    const family = await createFamily(api.prisma, { owner });
     const outsider = await createUser(api.prisma, { displayName: "Owner B" });
     await createFamily(api.prisma, { owner: outsider });
     const memberToken = await loginAs(api.url, owner);
@@ -303,7 +323,7 @@ describe("Route security table (T12)", () => {
         family_id: family.id,
         owner_user_id: owner.id,
         command_id: crypto.randomUUID(),
-        expires_at: new Date(Date.now() + 3_600_000),
+        expires_at: inOneHour(),
       },
     });
     const conversation = await api.prisma.conversation.create({
@@ -311,7 +331,7 @@ describe("Route security table (T12)", () => {
     });
     const upload = await send("POST", memberToken, {
       path: `/v1/families/${family.id}/media`,
-      body: await photoForm(),
+      form: photoForm,
     });
     expect(upload.status).toBe(201);
     const media = (await upload.json()) as { id: string };
@@ -338,43 +358,67 @@ describe("Route security table (T12)", () => {
       } satisfies Ids,
       memberToken,
       outsiderToken: await loginAs(api.url, outsider),
+      /** Ends the Owner's membership; their token and resources stay. */
+      leaveFamily: () =>
+        api.prisma.familyMember.update({
+          where: {
+            family_id_user_id: { family_id: family.id, user_id: owner.id },
+          },
+          data: { status: "INACTIVE" },
+        }),
     };
   }
 
   const sensitive = Object.entries(ROUTES).flatMap(([route, entry]) =>
-    "request" in entry ? [{ route, request: entry.request }] : []
+    "request" in entry ? [{ route, ...parseRoute(route), ...entry }] : []
   );
 
-  describe.each(sensitive)("$route", ({ route, request }) => {
-    it("builds a request for this route", () => {
-      const { path } = request(guessedIds());
-      expect(matchesPattern(route.split(" ")[1], path)).toBe(true);
-    });
+  describe.each(sensitive)(
+    "$route",
+    ({ method, pattern, request, leaverAllowed }) => {
+      it("builds a request for this route", () => {
+        const { path } = request(guessedIds());
+        expect(matchesPattern(pattern, path)).toBe(true);
+      });
 
-    it("lets an active Member of Family A through (control)", async () => {
-      const { ids, memberToken } = await arrangeFamilyA();
-      const response = await send(
-        route,
-        memberToken,
-        await resolve(request(ids))
-      );
-      expect(response.status).toBeLessThan(300);
-    });
+      it("lets an active Member of Family A through (control)", async () => {
+        const { ids, memberToken } = await arrangeTwoFamilies();
+        const response = await send(method, memberToken, request(ids));
+        expect(response.status).toBeLessThan(300);
+      });
 
-    it("hides Family A from a user of Family B", async () => {
-      const { ids, outsiderToken } = await arrangeFamilyA();
-      const response = await send(
-        route,
-        outsiderToken,
-        await resolve(request(ids))
-      );
-      await expectOutsider404(response);
-    });
+      it("hides Family A from a user of Family B", async () => {
+        const { ids, outsiderToken } = await arrangeTwoFamilies();
+        await expectOutsider404(
+          await send(method, outsiderToken, request(ids))
+        );
+      });
 
-    it("answers a guessed id with the same 404", async () => {
-      const { memberToken } = await arrangeFamilyA();
-      const guessed = await resolve(request(guessedIds()));
-      await expectOutsider404(await send(route, memberToken, guessed));
-    });
-  });
+      // The same caller, owner and author as the control, minus membership:
+      // only the Family check can turn this into a 404.
+      if (leaverAllowed) {
+        it(`still serves a Member who left Family A: ${leaverAllowed}`, async () => {
+          const { ids, memberToken, leaveFamily } = await arrangeTwoFamilies();
+          await leaveFamily();
+          const response = await send(method, memberToken, request(ids));
+          expect(response.status).toBeLessThan(300);
+        });
+      } else {
+        it("hides Family A from a Member who left it", async () => {
+          const { ids, memberToken, leaveFamily } = await arrangeTwoFamilies();
+          await leaveFamily();
+          await expectOutsider404(
+            await send(method, memberToken, request(ids))
+          );
+        });
+      }
+
+      it("answers a guessed id with the same 404", async () => {
+        const { memberToken } = await arrangeTwoFamilies();
+        await expectOutsider404(
+          await send(method, memberToken, request(guessedIds()))
+        );
+      });
+    }
+  );
 });
