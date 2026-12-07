@@ -19,8 +19,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onAdd: () -> Unit, onChat: (Conversation) -> Unit) {
-    val groups by vm.groups.collectAsStateWithLifecycle()
+internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onCreateOrJoin: () -> Unit, onChat: (Conversation) -> Unit) {
     val query by vm.query.collectAsStateWithLifecycle()
     val conversations by vm.conversations.collectAsStateWithLifecycle()
     val load by vm.load.collectAsStateWithLifecycle()
@@ -56,11 +55,10 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onAdd:
         Box {
             MessageList(
                 conversations = conversations,
-                groups = groups,
+                noFamily = load == MessagesLoad.NoFamily,
                 query = query,
-                onGroupsChange = vm::selectGroups,
                 onQueryChange = vm::updateQuery,
-                onAdd = { closeAndContinue(onAdd) },
+                onCreateOrJoin = { closeAndContinue(onCreateOrJoin) },
                 onChat = { conversation -> closeAndContinue { onChat(conversation) } },
             )
             AppToastHost(toast, Modifier.align(Alignment.TopCenter))

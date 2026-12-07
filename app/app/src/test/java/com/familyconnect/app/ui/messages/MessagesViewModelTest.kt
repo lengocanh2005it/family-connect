@@ -19,7 +19,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -37,7 +36,7 @@ private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyReposi
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessagesViewModelTest {
     private val families = FakeFamilies(
-        ApiResult.Success(listOf(MyFamily("family-1", "Nguyễn Home", FamilyRole.OWNER), MyFamily("family-2", "Grandparents", FamilyRole.MEMBER))),
+        ApiResult.Success(listOf(MyFamily("family-1", "Nguyễn Home", FamilyRole.OWNER))),
     )
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -45,20 +44,21 @@ class MessagesViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun groupsTabListsOneGroupChatPerFamilyKeyedByFamilyId() {
+    fun listsTheGroupChatOfTheCallersOneFamilyKeyedByFamilyId() {
         val vm = MessagesViewModel(SavedStateHandle(), families)
 
-        assertEquals(listOf("family-1", "family-2"), vm.conversations.value.map { it.id })
-        assertEquals(listOf("Nguyễn Home", "Grandparents"), vm.conversations.value.map { it.name })
-        assertTrue(vm.conversations.value.all { it.isGroup })
+        assertEquals(MessagesLoad.Loaded, vm.load.value)
+        val group = vm.conversations.value.single()
+        assertEquals("family-1", group.id)
+        assertEquals("Nguyễn Home", group.name)
+        assertTrue(group.isGroup)
     }
 
     @Test
-    fun directTabIsEmptyUntilDirectMessagesExist() {
-        val vm = MessagesViewModel(SavedStateHandle(), families)
+    fun withoutAFamilyThereIsNothingToListAndTheScreenOffersCreateOrJoin() {
+        val vm = MessagesViewModel(SavedStateHandle(), FakeFamilies(ApiResult.Success(emptyList())))
 
-        vm.selectGroups(false)
-
+        assertEquals(MessagesLoad.NoFamily, vm.load.value)
         assertTrue(vm.conversations.value.isEmpty())
     }
 
@@ -66,12 +66,12 @@ class MessagesViewModelTest {
     fun queryFiltersCaseInsensitivelyAndClearingRestores() {
         val vm = MessagesViewModel(SavedStateHandle(), families)
 
-        vm.updateQuery("GRAND")
-        assertEquals(listOf("family-2"), vm.conversations.value.map { it.id })
+        vm.updateQuery("HOME")
+        assertEquals(listOf("family-1"), vm.conversations.value.map { it.id })
         vm.updateQuery("nobody")
         assertTrue(vm.conversations.value.isEmpty())
         vm.updateQuery("")
-        assertEquals(2, vm.conversations.value.size)
+        assertEquals(1, vm.conversations.value.size)
     }
 
     @Test
@@ -89,22 +89,15 @@ class MessagesViewModelTest {
             flaky.gate?.complete(Unit)
             assertEquals(MessagesLoad.Loaded, awaitItem())
         }
-        assertEquals(2, vm.conversations.value.size)
+        assertEquals(1, vm.conversations.value.size)
     }
 
     @Test
-    fun recreationKeepsFiltersAndFreshInstanceStartsWithDefaults() {
+    fun recreationKeepsTheQueryAndAFreshInstanceStartsEmpty() {
         val state = SavedStateHandle()
-        MessagesViewModel(state, families).apply {
-            selectGroups(false)
-            updateQuery("Home")
-        }
+        MessagesViewModel(state, families).updateQuery("Home")
 
-        val restored = MessagesViewModel(state, families)
-        assertFalse(restored.groups.value)
-        assertEquals("Home", restored.query.value)
-        val fresh = MessagesViewModel(SavedStateHandle(), families)
-        assertTrue(fresh.groups.value)
-        assertEquals("", fresh.query.value)
+        assertEquals("Home", MessagesViewModel(state, families).query.value)
+        assertEquals("", MessagesViewModel(SavedStateHandle(), families).query.value)
     }
 }

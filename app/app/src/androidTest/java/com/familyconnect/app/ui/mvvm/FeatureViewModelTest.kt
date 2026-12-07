@@ -91,10 +91,7 @@ class FeatureViewModelTest {
     @Test fun smallFormStateRestoresWithoutPersistingPassword() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val filters = SavedStateHandle()
-            MessagesViewModel(filters, noFamilies).apply {
-                selectGroups(false)
-                updateQuery("LOREM IPSUM 03")
-            }
+            MessagesViewModel(filters, noFamilies).updateQuery("LOREM IPSUM 03")
             assertEquals("LOREM IPSUM 03", MessagesViewModel(filters, noFamilies).query.value)
             assertEquals("", MessagesViewModel(SavedStateHandle(), noFamilies).query.value)
             val loginState = SavedStateHandle()

@@ -7,11 +7,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChatTimelineTest {
-    private fun sent(id: String, at: String, clientId: String = "c-$id") =
-        ChatMessage(id, clientId, "body $id", isMine = false, createdAt = Instant.parse(at), status = MessageStatus.SENT)
+    private fun sent(id: String, at: String, clientId: String = "c-$id", sender: String = "user-other") =
+        ChatMessage(id, clientId, "body $id", isMine = false, createdAt = Instant.parse(at), status = MessageStatus.SENT, senderId = sender)
 
     private fun pending(clientId: String, status: MessageStatus = MessageStatus.PENDING) =
-        ChatMessage(null, clientId, "draft", isMine = true, createdAt = null, status = status)
+        ChatMessage(null, clientId, "draft", isMine = true, createdAt = null, status = status, senderId = "user-me")
+
+    @Test
+    fun theSenderIsShownOnTheFirstMessageOfEachRunFromSomeoneElse() {
+        val messages = listOf(
+            sent("1", "2026-12-01T10:00:00Z", sender = "an"),
+            sent("2", "2026-12-01T10:01:00Z", sender = "an"),
+            sent("3", "2026-12-01T10:02:00Z", sender = "binh"),
+            pending("mine"),
+            sent("4", "2026-12-01T10:03:00Z", sender = "binh"),
+        )
+
+        assertEquals(listOf(true, false, true, false, true), messages.indices.map { startsSenderRun(messages, it) })
+    }
 
     @Test
     fun ordersByServerTimeThenIdWhateverTheArrivalOrder() {

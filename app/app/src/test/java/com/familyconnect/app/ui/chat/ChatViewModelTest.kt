@@ -6,6 +6,11 @@ import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.ConversationDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
+import com.familyconnect.app.api.family.Family
+import com.familyconnect.app.api.family.FamilyMember
+import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.api.family.FamilyRole
+import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.MessageStatus
@@ -56,16 +61,31 @@ private class FakeChatRepository : ChatRepository {
     }
 }
 
+private class FakeMembers : FamilyRepository {
+    var members: ApiResult<List<FamilyMember>> = ApiResult.Success(
+        listOf(FamilyMember(ME, "Văn Bảo", FamilyRole.OWNER), FamilyMember(OTHER, "Ngọc Anh", FamilyRole.MEMBER)),
+    )
+    val requested = mutableListOf<String>()
+
+    override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
+    override suspend fun list(): ApiResult<List<MyFamily>> = error("unused")
+    override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> {
+        requested += familyId
+        return members
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repo = FakeChatRepository()
+    private val family = FakeMembers()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo)
+    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family)
 
     private fun ChatViewModel.content() = state.value as ChatUiState.Content
 
@@ -85,6 +105,7 @@ class ChatViewModelTest {
             assertEquals(listOf("1", "2"), content.messages.map { it.id })
             assertEquals(listOf(false, true), content.messages.map { it.isMine })
             assertTrue(content.canLoadMore)
+            cancelAndIgnoreRemainingEvents() // the member names follow; other tests cover them
         }
         assertEquals(listOf("family-1"), repo.requestedFamilies)
         assertEquals("Home", vm.title)
@@ -270,5 +291,105 @@ class ChatViewModelTest {
         assertEquals(listOf("2"), vm.content().messages.map { it.id })
         assertTrue(vm.content().canLoadMore)
         assertFalse(vm.content().loadingOlder)
+    }
+
+    @Test
+    fun theFirstMessageOfARunNamesItsSenderOnceTheMemberListArrives() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(
+                listOf(message("2", OTHER, "2026-12-01T10:01:00Z"), message("1", OTHER, "2026-12-01T10:00:00Z")),
+                nextCursor = null,
+            ),
+        )
+        val vm = viewModel()
+
+        vm.state.test {
+            assertEquals(ChatUiState.Loading, awaitItem())
+            assertEquals(Sender("Family member", known = false), (awaitItem() as ChatUiState.Content).senderAt(0))
+            val content = awaitItem() as ChatUiState.Content
+            assertEquals(Sender("Ngọc Anh", known = true), content.senderAt(0))
+            assertEquals(null, content.senderAt(1))
+        }
+        assertEquals(listOf("family-1"), family.requested)
+    }
+
+    @Test
+    fun openingAndResumingFetchesTheMemberListOnce() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.refresh()
+        advanceUntilIdle()
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("family-1"), family.requested)
+    }
+
+    @Test
+    fun aSenderMissingFromTheListIsRefetchedOnRefreshAndThenAFormerMember() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", "user-new", "2026-12-01T10:00:00Z")), null))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(Sender("Former member", known = false), vm.content().senderAt(0))
+
+        family.members = ApiResult.Success(listOf(FamilyMember("user-new", "Tuấn Anh", FamilyRole.MEMBER)))
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(Sender("Tuấn Anh", known = true), vm.content().senderAt(0))
+    }
+
+    @Test
+    fun aMemberWhoJoinedWhileAwayIsNamedAfterRefreshMergesTheirMessage() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(Sender("Ngọc Anh", known = true), vm.content().senderAt(0))
+
+        family.members = ApiResult.Success(
+            listOf(
+                FamilyMember(ME, "Văn Bảo", FamilyRole.OWNER),
+                FamilyMember(OTHER, "Ngọc Anh", FamilyRole.MEMBER),
+                FamilyMember("user-new", "Tuấn Anh", FamilyRole.MEMBER),
+            ),
+        )
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(
+                listOf(message("2", "user-new", "2026-12-01T10:05:00Z"), message("1", OTHER, "2026-12-01T10:00:00Z")),
+                null,
+            ),
+        )
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(Sender("Tuấn Anh", known = true), vm.content().senderAt(1))
+    }
+
+    @Test
+    fun aFailedMemberListKeepsTheChatUsableAndRetryOrRefreshTriesAgain() = runTest(dispatcher) {
+        family.members = ApiResult.Failure(ApiError.Network)
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(Sender("Family member", known = false), vm.content().senderAt(0))
+
+        family.members = ApiResult.Success(listOf(FamilyMember(OTHER, "Ngọc Anh", FamilyRole.MEMBER)))
+        vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(Sender("Ngọc Anh", known = true), vm.content().senderAt(0))
+        assertEquals(2, family.requested.size)
+    }
+
+    @Test
+    fun aPendingMessageIsSentAsMe() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.updateDraft("Hi")
+        vm.send()
+        advanceUntilIdle()
+
+        assertEquals(ME, vm.content().messages.single().senderId)
     }
 }

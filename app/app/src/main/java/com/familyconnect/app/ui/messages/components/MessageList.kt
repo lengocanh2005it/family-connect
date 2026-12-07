@@ -14,35 +14,47 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import com.familyconnect.app.ui.common.components.AppActionCard
 import com.familyconnect.app.ui.common.components.AppAvatar
-import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppSearchField
-import com.familyconnect.app.ui.common.components.AppChoiceChip
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.model.Conversation
 
+/**
+ * The caller's conversations: their Family's group chat (direct messages join it with F17).
+ * Without a Family ([noFamily]) there is nothing to chat in yet, so it offers create or join.
+ */
 @Composable
 internal fun MessageList(
     conversations: List<Conversation>,
-    groups: Boolean,
+    noFamily: Boolean,
     query: String,
-    onGroupsChange: (Boolean) -> Unit,
     onQueryChange: (String) -> Unit,
-    onAdd: () -> Unit,
+    onCreateOrJoin: () -> Unit,
     onChat: (Conversation) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
         Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Chat with your family.", style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            AppChoiceChip(text = "Groups", selected = groups, onClick = { onGroupsChange(true) })
-            AppChoiceChip(text = "Direct", selected = !groups, onClick = { onGroupsChange(false) })
+        if (noFamily) {
+            Column(
+                Modifier.fillMaxWidth().testTag("no-family").padding(vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+            ) {
+                Text("You are not in a family yet. Create one or join with an invite to start chatting.")
+                AppButton("Create or join a family", onClick = onCreateOrJoin, modifier = Modifier.fillMaxWidth())
+            }
+            return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppSearchField(query, onQueryChange, "Search conversations", Modifier.weight(1f), leadingIcon = { Icon(Lucide.Search, null) })
-            AppIconButton(onClick = onAdd) { Icon(Lucide.Plus, "Add contact") }
-        }
+        AppSearchField(
+            query,
+            onQueryChange,
+            "Search conversations",
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            leadingIcon = { Icon(Lucide.Search, null) },
+        )
         LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").heightIn(min = 220.dp, max = 420.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            if (conversations.isEmpty()) item { Text("No matching conversations yet.") }
+            // While loading or after an error the list is just empty; the overlay or toast says why.
+            if (conversations.isEmpty() && query.isNotBlank()) item { Text("No conversations match \"$query\".") }
             items(conversations, key = { it.id }) { conversation ->
                 AppActionCard(onClick = { onChat(conversation) }) {
                     Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {

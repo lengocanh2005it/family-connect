@@ -3,7 +3,7 @@ package com.familyconnect.app.ui.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,7 +70,11 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun MessageTimeline(content: ChatUiState.Content, onLoadOlder: () -> Unit, onRetry: (String) -> Unit) {
+private fun MessageTimeline(
+    content: ChatUiState.Content,
+    onLoadOlder: () -> Unit,
+    onRetry: (String) -> Unit,
+) {
     val listState = rememberLazyListState()
     val newest = content.messages.lastOrNull()?.clientMessageId
     LaunchedEffect(newest) { if (content.messages.isNotEmpty()) listState.animateScrollToItem(content.messages.lastIndex + 1) }
@@ -87,8 +91,8 @@ private fun MessageTimeline(content: ChatUiState.Content, onLoadOlder: () -> Uni
                 content.messages.isEmpty() -> Text("No messages yet. Say hello to your family.")
             }
         }
-        items(content.messages, key = { it.clientMessageId }) { message ->
-            ChatMessageBubble(message, onRetry = { onRetry(message.clientMessageId) })
+        itemsIndexed(content.messages, key = { _, message -> message.clientMessageId }) { index, message ->
+            ChatMessageBubble(message, content.senderAt(index), onRetry = { onRetry(message.clientMessageId) })
         }
     }
 }

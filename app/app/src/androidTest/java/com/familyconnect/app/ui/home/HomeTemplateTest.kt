@@ -33,7 +33,6 @@ class HomeTemplateTest {
         compose.onNodeWithText("© OpenMapTiles · © OpenStreetMap contributors").assertIsDisplayed()
         compose.onNodeWithContentDescription("Messages").performClick()
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
-        compose.onNodeWithText("Lorem ipsum 01").assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
         compose.runOnIdle {
@@ -41,12 +40,6 @@ class HomeTemplateTest {
         }
         compose.onNodeWithContentDescription("Messages").performClick()
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
-    }
-
-    @Test fun addingAConnectionOpensTheFamilyDirectory() {
-        compose.onNodeWithContentDescription("Messages").performClick()
-        compose.onNodeWithContentDescription("Add contact").performClick()
-        compose.onNodeWithText("Families").assertExists()
     }
 
     @Test fun cameraBackReturnsToFeed() {
