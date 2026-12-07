@@ -8,12 +8,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
+import com.familyconnect.app.ui.chat.Sender
+import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
+private val AvatarSize = 32.dp
+
+/**
+ * One message. Someone else's message sits beside an avatar column; [sender] names them on the
+ * first message of a run and is null on the ones after it, which keep the column empty to stay aligned.
+ */
 @Composable
-internal fun ChatMessageBubble(message: ChatMessage, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.isMine) Alignment.End else Alignment.Start) {
+internal fun ChatMessageBubble(message: ChatMessage, sender: Sender?, onRetry: () -> Unit) {
+    if (message.isMine) {
+        MessageBody(message, onRetry, Modifier.fillMaxWidth(), Alignment.End)
+        return
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        // A placeholder name ("Former member") has no real initials, so its avatar shows "?".
+        if (sender != null) AppAvatar(if (sender.known) sender.name else "?", Modifier.size(AvatarSize)) else Spacer(Modifier.width(AvatarSize))
+        Column {
+            sender?.let {
+                Text(it.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            MessageBody(message, onRetry, Modifier, Alignment.Start)
+        }
+    }
+}
+
+@Composable
+private fun MessageBody(message: ChatMessage, onRetry: () -> Unit, modifier: Modifier, alignment: Alignment.Horizontal) {
+    Column(modifier, horizontalAlignment = alignment) {
         Surface(
             Modifier.widthIn(max = 290.dp),
             shape = AppShapes.card,

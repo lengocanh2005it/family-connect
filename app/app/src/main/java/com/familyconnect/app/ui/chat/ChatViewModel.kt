@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.MessageDto
+import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.ChatMessage
@@ -13,6 +14,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +34,12 @@ internal sealed interface ChatUiState {
         val messages: List<ChatMessage>,
         val canLoadMore: Boolean,
         val loadingOlder: Boolean = false,
-    ) : ChatUiState
+        val members: MemberNames = MemberNames.Unavailable,
+    ) : ChatUiState {
+        /** The sender to show above [messages][index]: only on the first message of someone else's run. */
+        fun senderAt(index: Int): Sender? =
+            if (startsSenderRun(messages, index)) members.senderOf(messages[index].senderId) else null
+    }
 }
 
 /** A one-off message for a toast; [retry] repeats the request that failed. */
@@ -45,6 +52,7 @@ private data class OpenConversation(val id: String, val myUserId: String)
 internal class ChatViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: ChatRepository,
+    private val families: FamilyRepository,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     val title: String = savedState["name"] ?: "Family chat"
@@ -57,10 +65,30 @@ internal class ChatViewModel @Inject constructor(
     val notices: Flow<ChatNotice> = events.receiveAsFlow()
 
     private var openConversation: OpenConversation? = null
+    private var members: MemberNames = MemberNames.Unavailable
+    private var membersJob: Job? = null
     private var olderCursor: String? = null
 
     init {
         load()
+        loadMembersIfNeeded()
+    }
+
+    /**
+     * Names are a nicety: a failure keeps the chat usable, and [retry] or [refresh] fetch again
+     * while the list is missing or a shown sender is not in it (someone who joined since).
+     */
+    private fun loadMembersIfNeeded() {
+        if (membersJob?.isActive == true) return
+        val known = members
+        val shown = (_state.value as? ChatUiState.Content)?.messages.orEmpty()
+        if (known is MemberNames.Loaded && shown.all { it.isMine || it.senderId in known.byUserId }) return
+        membersJob = viewModelScope.launch {
+            val result = families.members(familyId)
+            if (result !is ApiResult.Success) return@launch
+            members = MemberNames.Loaded(result.value.associate { it.userId to it.displayName })
+            _state.update { if (it is ChatUiState.Content) it.copy(members = members) else it }
+        }
     }
 
     fun updateDraft(value: String) {
@@ -70,6 +98,7 @@ internal class ChatViewModel @Inject constructor(
     fun retry() {
         _state.value = ChatUiState.Loading
         load()
+        loadMembersIfNeeded()
     }
 
     private fun load() = viewModelScope.launch {
@@ -80,7 +109,7 @@ internal class ChatViewModel @Inject constructor(
         }
         val page = repository.messages(conversation.id, cursor = null).valueOr { return@launch fail(it) }
         olderCursor = page.nextCursor
-        _state.value = ChatUiState.Content(page.items.toModels(conversation), page.nextCursor != null)
+        _state.value = ChatUiState.Content(page.items.toModels(conversation), page.nextCursor != null, members = members)
     }
 
     /**
@@ -89,6 +118,7 @@ internal class ChatViewModel @Inject constructor(
      * restarts from this page instead of keeping a hole that "load older" would never fill.
      */
     fun refresh() {
+        loadMembersIfNeeded()
         val conversation = openConversation ?: return
         viewModelScope.launch {
             val page = repository.messages(conversation.id, cursor = null)
@@ -144,12 +174,12 @@ internal class ChatViewModel @Inject constructor(
 
     private fun deliver(clientMessageId: String, text: String) {
         val conversation = openConversation ?: return
-        mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.PENDING)))
+        mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.PENDING, conversation.myUserId)))
         viewModelScope.launch {
             when (val result = repository.send(conversation.id, clientMessageId, text)) {
                 is ApiResult.Success -> mergeIntoContent(listOf(result.value.toModel(conversation.myUserId)))
                 is ApiResult.Failure -> if (result.error.isRetryable) {
-                    mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.FAILED)))
+                    mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.FAILED, conversation.myUserId)))
                 } else {
                     // The server will never accept this message (removed from the family, invalid body,
                     // id reused), so retrying is pointless: drop the bubble and say why.
@@ -177,8 +207,8 @@ internal class ChatViewModel @Inject constructor(
     }
 }
 
-private fun unsent(clientMessageId: String, text: String, status: MessageStatus) =
-    ChatMessage(id = null, clientMessageId = clientMessageId, text = text, isMine = true, createdAt = null, status = status)
+private fun unsent(clientMessageId: String, text: String, status: MessageStatus, myUserId: String) =
+    ChatMessage(id = null, clientMessageId = clientMessageId, text = text, isMine = true, createdAt = null, status = status, senderId = myUserId)
 
 private inline fun <T> ApiResult<T>.valueOr(onFailure: (ApiError) -> Nothing): T = when (this) {
     is ApiResult.Success -> value
@@ -195,6 +225,7 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     isMine = senderId == myUserId,
     createdAt = Instant.parse(createdAt),
     status = MessageStatus.SENT,
+    senderId = senderId,
 )
 
 /** Only a lost connection or a server fault can succeed on retry; 4xx answers will not change. */

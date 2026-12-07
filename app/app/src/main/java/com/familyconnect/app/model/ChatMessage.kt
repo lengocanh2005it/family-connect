@@ -7,6 +7,7 @@ internal enum class MessageStatus { PENDING, FAILED, SENT }
 /**
  * One chat message. [id] and [createdAt] are null until the server stores it;
  * [clientMessageId] is the idempotency key and links a pending copy to the stored one.
+ * [senderId] always comes from the server, never from what the client claimed.
  */
 internal data class ChatMessage(
     val id: String?,
@@ -15,4 +16,5 @@ internal data class ChatMessage(
     val isMine: Boolean,
     val createdAt: Instant?,
     val status: MessageStatus,
+    val senderId: String,
 )

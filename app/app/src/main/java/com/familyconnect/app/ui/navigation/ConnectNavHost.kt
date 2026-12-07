@@ -84,7 +84,7 @@ internal fun ConnectNavHost() {
             MapDestination(nav, entry, onMessages = { showMessages = true })
             if (showMessages) {
                 val vm: MessagesViewModel = hiltViewModel()
-                MessagesScreen(vm, onDismiss = { showMessages = false }, onAdd = {
+                MessagesScreen(vm, onDismiss = { showMessages = false }, onCreateOrJoin = {
                     showMessages = false
                     nav.navigate("families")
                 }, onChat = {
