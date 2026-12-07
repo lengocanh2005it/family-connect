@@ -1,4 +1,13 @@
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import type {
+  LocationSnapshot,
+  MessageContent,
+  MessageType,
+} from "../domain/message-content.js";
+
+// Re-exported so the presentation layer, which may not reach into domain/,
+// can name what a message carries.
+export type { LocationSnapshot, MessageContent, MessageType };
 
 export type ConversationType = "GROUP" | "DIRECT";
 
@@ -14,16 +23,19 @@ export type MessageRecord = {
   conversationId: string;
   senderId: string;
   clientMessageId: string;
-  type: "TEXT";
+  type: MessageType;
+  /** Text of a TEXT message; null for other types. */
   body: string | null;
+  /** Snapshot of a LOCATION message; null for other types. */
+  location: LocationSnapshot | null;
   createdAt: Date;
 };
 
-export type NewTextMessage = {
+export type NewMessage = {
   conversationId: string;
   senderId: string;
   clientMessageId: string;
-  body: string;
+  content: MessageContent;
 };
 
 /** A point in history ordered by (createdAt, id), both descending. */
@@ -78,7 +90,7 @@ export abstract class ChatRepository {
    * Stores the message unless (senderId, clientMessageId) already exists, and
    * returns the stored row either way. Concurrent duplicates store one row.
    */
-  abstract insertMessageOnce(message: NewTextMessage): Promise<MessageRecord>;
+  abstract insertMessageOnce(message: NewMessage): Promise<MessageRecord>;
 
   /** Messages strictly older than `before`, newest first. */
   abstract listMessages(

@@ -50,6 +50,60 @@ describe("SendMessageDto", () => {
   });
 });
 
+describe("SendMessageDto with a LOCATION snapshot", () => {
+  const location = {
+    lat: 10.762622,
+    lon: 106.660172,
+    accuracy: 12.5,
+    capturedAt: "2026-12-01T08:59:00.000Z",
+  };
+
+  it("accepts a snapshot without a body", async () => {
+    await expect(
+      validateBody({ clientMessageId, type: "LOCATION", location })
+    ).resolves.toMatchObject({ type: "LOCATION", location });
+  });
+
+  it("accepts a capture time with an explicit offset", async () => {
+    const withOffset = { ...location, capturedAt: "2026-12-01T15:59:00+07:00" };
+    await expect(
+      validateBody({ clientMessageId, type: "LOCATION", location: withOffset })
+    ).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["no snapshot", {}],
+    ["a latitude out of range", { location: { ...location, lat: 91 } }],
+    ["a longitude out of range", { location: { ...location, lon: -181 } }],
+    ["a negative accuracy", { location: { ...location, accuracy: -1 } }],
+    ["a missing coordinate", { location: { ...location, lon: undefined } }],
+    [
+      "a capture time without a zone, which the server would read in its own",
+      { location: { ...location, capturedAt: "2026-12-01T08:59:00" } },
+    ],
+    [
+      "a capture time that is not a date",
+      { location: { ...location, capturedAt: "yesterday" } },
+    ],
+  ])("rejects %s", async (_case, fields) => {
+    await expect(
+      validateBody({ clientMessageId, type: "LOCATION", ...fields })
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("rejects a type it does not support yet", async () => {
+    await expect(
+      validateBody({ clientMessageId, type: "PHOTO", body: "hi" })
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("still treats a message without a type as text", async () => {
+    await expect(
+      validateBody({ clientMessageId, body: "hi" })
+    ).resolves.toEqual({ clientMessageId, body: "hi" });
+  });
+});
+
 describe("ListMessagesQueryDto", () => {
   it("allows the first page without a cursor or limit", async () => {
     await expect(validateQuery({})).resolves.toEqual({});

@@ -70,6 +70,8 @@ describe("chat contract in Swagger", () => {
     expect(Object.keys(schema.properties).sort()).toEqual([
       "body",
       "clientMessageId",
+      "location",
+      "type",
     ]);
   });
 

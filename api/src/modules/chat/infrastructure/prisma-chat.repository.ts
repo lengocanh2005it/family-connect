@@ -13,8 +13,12 @@ import {
   ConversationRecord,
   MessagePosition,
   MessageRecord,
-  NewTextMessage,
+  NewMessage,
 } from "../application/chat.repository.js";
+import type {
+  LocationSnapshot,
+  MessageType,
+} from "../domain/message-content.js";
 
 const conversationFields = {
   id: true,
@@ -28,7 +32,9 @@ const messageFields = {
   conversation_id: true,
   sender_id: true,
   client_message_id: true,
+  type: true,
   body: true,
+  location_snapshot: true,
   created_at: true,
 } as const;
 
@@ -44,7 +50,9 @@ type MessageRow = {
   conversation_id: string;
   sender_id: string;
   client_message_id: string;
+  type: string;
   body: string | null;
+  location_snapshot: unknown;
   created_at: Date;
 };
 
@@ -55,13 +63,35 @@ const toConversation = (row: ConversationRow): ConversationRecord => ({
   createdAt: row.created_at,
 });
 
+/** `messages.location_snapshot` as JSON: the capture time as an ISO string. */
+type StoredSnapshot = Omit<LocationSnapshot, "capturedAt"> & {
+  capturedAt: string;
+};
+
+const toStoredSnapshot = (snapshot: LocationSnapshot): StoredSnapshot => ({
+  lat: snapshot.lat,
+  lon: snapshot.lon,
+  accuracy: snapshot.accuracy,
+  capturedAt: snapshot.capturedAt.toISOString(),
+});
+
+const fromStoredSnapshot = (stored: StoredSnapshot): LocationSnapshot => ({
+  lat: stored.lat,
+  lon: stored.lon,
+  accuracy: stored.accuracy,
+  capturedAt: new Date(stored.capturedAt),
+});
+
 const toMessage = (row: MessageRow): MessageRecord => ({
   id: row.id,
   conversationId: row.conversation_id,
   senderId: row.sender_id,
   clientMessageId: row.client_message_id,
-  type: "TEXT",
+  type: row.type as MessageType,
   body: row.body,
+  location: row.location_snapshot
+    ? fromStoredSnapshot(row.location_snapshot as StoredSnapshot)
+    : null,
   createdAt: row.created_at,
 });
 
@@ -281,15 +311,20 @@ export class PrismaChatRepository extends ChatRepository {
     return departed > 0;
   }
 
-  async insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
-    // Same pattern as the group: UNIQUE(sender_id, client_message_id) decides.
+  async insertMessageOnce(message: NewMessage): Promise<MessageRecord> {
+    const { content } = message;
+    // Same pattern as the group: UNIQUE(sender_id, client_message_id) decides,
+    // so a stored message, and its snapshot, is never overwritten (T09).
     await this.prisma.message.createMany({
       data: {
         conversation_id: message.conversationId,
         sender_id: message.senderId,
         client_message_id: message.clientMessageId,
-        type: "TEXT",
-        body: message.body,
+        type: content.type,
+        body: content.type === "TEXT" ? content.body : null,
+        ...(content.type === "LOCATION" && {
+          location_snapshot: toStoredSnapshot(content.location),
+        }),
       },
       skipDuplicates: true,
     });

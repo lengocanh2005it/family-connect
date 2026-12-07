@@ -22,6 +22,7 @@ import {
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   ConversationRecord,
+  MessageContent,
   MessageRecord,
 } from "../application/chat.repository.js";
 import {
@@ -79,8 +80,24 @@ const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
   clientMessageId: message.clientMessageId,
   type: message.type,
   body: message.body,
+  location: message.location && {
+    ...message.location,
+    capturedAt: message.location.capturedAt.toISOString(),
+  },
   createdAt: message.createdAt.toISOString(),
 });
+
+/** The validated request as the use case's content; `type` defaults to TEXT. */
+const toContent = (dto: SendMessageDto): MessageContent =>
+  dto.type === "LOCATION"
+    ? {
+        type: "LOCATION",
+        location: {
+          ...dto.location!,
+          capturedAt: new Date(dto.location!.capturedAt),
+        },
+      }
+    : { type: "TEXT", body: dto.body! };
 
 @ApiTags("chat")
 @ApiBearerAuth()
@@ -159,7 +176,7 @@ export class ChatController {
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
     404: `${NOT_FOUND} A direct conversation archived by a leave or remove also returns it: open a new one.`,
-    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different body.",
+    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or for a different message, such as another body or another location snapshot.",
   })
   async sendMessage(
     @Req() req: AuthenticatedRequest,
@@ -170,7 +187,7 @@ export class ChatController {
       callerId: req.userId,
       conversationId,
       clientMessageId: dto.clientMessageId,
-      body: dto.body,
+      content: toContent(dto),
     });
     return toMessageDto(message);
   }
