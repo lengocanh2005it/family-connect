@@ -2,90 +2,108 @@ package com.familyconnect.app.ui.messages
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
-import com.familyconnect.app.testing.nextTestText
-import kotlin.random.Random
+import com.familyconnect.app.api.family.Family
+import com.familyconnect.app.api.family.FamilyMember
+import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.api.family.FamilyRole
+import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.chat.chatErrorMessage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
+private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
+    override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
+    var gate: CompletableDeferred<Unit>? = null
+    override suspend fun list(): ApiResult<List<MyFamily>> {
+        gate?.await()
+        return result
+    }
+    override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class MessagesViewModelTest {
+    private val families = FakeFamilies(
+        ApiResult.Success(listOf(MyFamily("family-1", "Nguyễn Home", FamilyRole.OWNER), MyFamily("family-2", "Grandparents", FamilyRole.MEMBER))),
+    )
+
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
     @Test
-    fun categoryEmitsChangesAndKeepsGroupsSeparateFromPeople() = runTest {
-        val vm = MessagesViewModel(SavedStateHandle())
-        val groupIds = vm.conversations.map { it.id }.toSet()
-        assertTrue(groupIds.isNotEmpty())
-        assertTrue(vm.conversations.all { it.isGroup })
-        vm.groups.test {
-            assertTrue(awaitItem())
-            vm.selectGroups(false)
-            assertFalse(awaitItem())
-            assertTrue(vm.conversations.isNotEmpty())
-            assertTrue(vm.conversations.none { it.isGroup || it.id in groupIds })
-            vm.selectGroups(false)
-            expectNoEvents()
-            vm.selectGroups(true)
-            assertTrue(awaitItem())
-            assertEquals(groupIds, vm.conversations.map { it.id }.toSet())
-        }
+    fun groupsTabListsOneGroupChatPerFamilyKeyedByFamilyId() {
+        val vm = MessagesViewModel(SavedStateHandle(), families)
+
+        assertEquals(listOf("family-1", "family-2"), vm.conversations.value.map { it.id })
+        assertEquals(listOf("Nguyễn Home", "Grandparents"), vm.conversations.value.map { it.name })
+        assertTrue(vm.conversations.value.all { it.isGroup })
     }
 
     @Test
-    fun randomCaseInsensitiveSubstringsKeepTheMatchingConversation() {
-        val random = Random(1203)
-        val vm = MessagesViewModel(SavedStateHandle())
-        for (groups in listOf(true, false)) {
-            vm.selectGroups(groups)
-            vm.updateQuery("")
-            val candidates = vm.conversations
-            assertTrue(candidates.isNotEmpty())
-            repeat(40) { iteration ->
-                val target = candidates[random.nextInt(candidates.size)]
-                val start = random.nextInt(target.name.length)
-                val end = random.nextInt(start + 1, target.name.length + 1)
-                val query = target.name.substring(start, end).map {
-                    if (random.nextBoolean()) it.uppercaseChar() else it.lowercaseChar()
-                }.joinToString("")
-                vm.updateQuery(query)
-                assertTrue("seed=1203 iteration=$iteration query=$query", vm.conversations.any { it.id == target.id })
-                assertTrue(vm.conversations.all { it.isGroup == groups })
-            }
-        }
+    fun directTabIsEmptyUntilDirectMessagesExist() {
+        val vm = MessagesViewModel(SavedStateHandle(), families)
+
+        vm.selectGroups(false)
+
+        assertTrue(vm.conversations.value.isEmpty())
     }
 
     @Test
-    fun unmatchedQueryEmitsEmptyResultsAndClearingRestoresThem() = runTest {
-        val vm = MessagesViewModel(SavedStateHandle())
-        val originalIds = vm.conversations.map { it.id }
-        val random = Random(1204)
-        vm.query.test {
-            assertEquals("", awaitItem())
-            repeat(20) { index ->
-                val query = "unmatched-$index-${random.nextTestText(20)}"
-                vm.updateQuery(query)
-                assertEquals(query, awaitItem())
-                assertTrue(vm.conversations.isEmpty())
-            }
-            vm.updateQuery("")
-            assertEquals("", awaitItem())
-            assertEquals(originalIds, vm.conversations.map { it.id })
+    fun queryFiltersCaseInsensitivelyAndClearingRestores() {
+        val vm = MessagesViewModel(SavedStateHandle(), families)
+
+        vm.updateQuery("GRAND")
+        assertEquals(listOf("family-2"), vm.conversations.value.map { it.id })
+        vm.updateQuery("nobody")
+        assertTrue(vm.conversations.value.isEmpty())
+        vm.updateQuery("")
+        assertEquals(2, vm.conversations.value.size)
+    }
+
+    @Test
+    fun aFailedFamilyLoadReportsAnErrorAndRetryRecovers() = runTest {
+        val flaky = FakeFamilies(ApiResult.Failure(ApiError.Network))
+        val vm = MessagesViewModel(SavedStateHandle(), flaky)
+        assertTrue(vm.conversations.value.isEmpty())
+
+        vm.load.test {
+            assertEquals(MessagesLoad.Error(chatErrorMessage(ApiError.Network)), awaitItem())
+            flaky.result = families.result
+            flaky.gate = CompletableDeferred()
+            vm.retry()
+            assertEquals(MessagesLoad.Loading, awaitItem())
+            flaky.gate?.complete(Unit)
+            assertEquals(MessagesLoad.Loaded, awaitItem())
         }
+        assertEquals(2, vm.conversations.value.size)
     }
 
     @Test
     fun recreationKeepsFiltersAndFreshInstanceStartsWithDefaults() {
         val state = SavedStateHandle()
-        val vm = MessagesViewModel(state)
-        vm.selectGroups(false)
-        val target = vm.conversations.last()
-        vm.updateQuery(target.name)
+        MessagesViewModel(state, families).apply {
+            selectGroups(false)
+            updateQuery("Home")
+        }
 
-        val restored = MessagesViewModel(state)
+        val restored = MessagesViewModel(state, families)
         assertFalse(restored.groups.value)
-        assertEquals(target.name, restored.query.value)
-        assertEquals(listOf(target.id), restored.conversations.map { it.id })
-        val fresh = MessagesViewModel(SavedStateHandle())
+        assertEquals("Home", restored.query.value)
+        val fresh = MessagesViewModel(SavedStateHandle(), families)
         assertTrue(fresh.groups.value)
         assertEquals("", fresh.query.value)
     }

@@ -7,6 +7,10 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.familyconnect.app.api.family.Family
+import com.familyconnect.app.api.family.FamilyMember
+import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.media.decodeOrientedPhoto
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.RegisteredProfile
@@ -20,6 +24,11 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class FeatureViewModelTest {
+    private val noFamilies = object : FamilyRepository {
+        override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
+        override suspend fun list(): ApiResult<List<MyFamily>> = ApiResult.Success(emptyList())
+        override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+    }
     private val repository = object : AuthRepository {
         override suspend fun register(email: String, password: String, displayName: String): ApiResult<RegisteredProfile> = error("unused")
         override suspend fun signIn(email: String, password: String): ApiResult<Unit> = error("unused")
@@ -82,13 +91,12 @@ class FeatureViewModelTest {
     @Test fun smallFormStateRestoresWithoutPersistingPassword() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val filters = SavedStateHandle()
-            MessagesViewModel(filters).apply {
+            MessagesViewModel(filters, noFamilies).apply {
                 selectGroups(false)
                 updateQuery("LOREM IPSUM 03")
-                assertEquals(listOf("contact-1"), conversations.map { it.id })
             }
-            assertEquals("LOREM IPSUM 03", MessagesViewModel(filters).query.value)
-            assertEquals("", MessagesViewModel(SavedStateHandle()).query.value)
+            assertEquals("LOREM IPSUM 03", MessagesViewModel(filters, noFamilies).query.value)
+            assertEquals("", MessagesViewModel(SavedStateHandle(), noFamilies).query.value)
             val loginState = SavedStateHandle()
             LoginViewModel(loginState, repository).apply {
                 updateEmail("hello@example.com")

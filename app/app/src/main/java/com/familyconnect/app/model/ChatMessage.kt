@@ -1,3 +1,18 @@
 package com.familyconnect.app.model
 
-internal data class ChatMessage(val conversationId: String, val text: String, val isMine: Boolean)
+import java.time.Instant
+
+internal enum class MessageStatus { PENDING, FAILED, SENT }
+
+/**
+ * One chat message. [id] and [createdAt] are null until the server stores it;
+ * [clientMessageId] is the idempotency key and links a pending copy to the stored one.
+ */
+internal data class ChatMessage(
+    val id: String?,
+    val clientMessageId: String,
+    val text: String,
+    val isMine: Boolean,
+    val createdAt: Instant?,
+    val status: MessageStatus,
+)
