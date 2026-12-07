@@ -133,6 +133,8 @@ internal class ChatViewModel @Inject constructor(
                 val unsent = current.messages.filter { it.id == null }
                 current.copy(messages = mergeMessages(unsent, incoming), canLoadMore = true)
             }
+            // A sender seen for the first time in this page may have joined since the last fetch.
+            loadMembersIfNeeded()
         }
     }
 

@@ -339,6 +339,32 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun aMemberWhoJoinedWhileAwayIsNamedAfterRefreshMergesTheirMessage() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(Sender("Ngọc Anh", known = true), vm.content().senderAt(0))
+
+        family.members = ApiResult.Success(
+            listOf(
+                FamilyMember(ME, "Văn Bảo", FamilyRole.OWNER),
+                FamilyMember(OTHER, "Ngọc Anh", FamilyRole.MEMBER),
+                FamilyMember("user-new", "Tuấn Anh", FamilyRole.MEMBER),
+            ),
+        )
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(
+                listOf(message("2", "user-new", "2026-12-01T10:05:00Z"), message("1", OTHER, "2026-12-01T10:00:00Z")),
+                null,
+            ),
+        )
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(Sender("Tuấn Anh", known = true), vm.content().senderAt(1))
+    }
+
+    @Test
     fun aFailedMemberListKeepsTheChatUsableAndRetryOrRefreshTriesAgain() = runTest(dispatcher) {
         family.members = ApiResult.Failure(ApiError.Network)
         repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
