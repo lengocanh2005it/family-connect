@@ -13,7 +13,7 @@ The deployed VM uses Ubuntu 24.04 LTS with 2 vCPU, 4 GB RAM, a 30 GB OS disk, an
 
 Install Docker Engine and the Compose plugin using the official Ubuntu installation instructions. Configure a non-root SSH user with key authentication, disable password and root login, allow 80/443 publicly, and restrict port 22 to the operator's public IP.
 
-The networks use 172.28.10.0/24 and 172.28.20.0/24. Caddy has address .2 on each network and is the trusted proxy for the corresponding API. Check for overlap with existing host networks.
+The networks use 172.28.10.0/24 and 172.28.20.0/24. Docker assigns dynamic addresses from each subnet's upper /25, leaving .2 available for Caddy, the trusted proxy for the corresponding API. Check for overlap with existing host networks.
 
 ## GHCR images
 
