@@ -65,7 +65,7 @@ internal fun ConnectNavHost() {
         }
     }
     fun openChat(conversation: Conversation) {
-        nav.navigate("chat/${Uri.encode(conversation.id)}") {
+        nav.navigate("chat/${Uri.encode(conversation.id)}?name=${Uri.encode(conversation.name)}") {
             popUpTo("map")
             launchSingleTop = true
         }
@@ -152,12 +152,14 @@ internal fun ConnectNavHost() {
             )
         }
         composable(
-            "chat/{conversationId}",
-            arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
-        ) { entry ->
+            "chat/{familyId}?name={name}",
+            arguments = listOf(
+                navArgument("familyId") { type = NavType.StringType },
+                navArgument("name") { type = NavType.StringType; nullable = true },
+            ),
+        ) {
             val vm: ChatViewModel = hiltViewModel()
-            if (vm.conversation != null) ChatScreen(vm, onBack = ::back)
-            else LaunchedEffect(entry) { back() }
+            ChatScreen(vm, onBack = ::back)
         }
         composable("feed") {
             val vm: FeedViewModel = hiltViewModel()

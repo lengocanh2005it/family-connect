@@ -32,7 +32,7 @@ internal fun MessageList(
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
         Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", style = MaterialTheme.typography.bodyMedium)
+        Text("Chat with your family.", style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
             AppChoiceChip(text = "Groups", selected = groups, onClick = { onGroupsChange(true) })
             AppChoiceChip(text = "Direct", selected = !groups, onClick = { onGroupsChange(false) })
@@ -50,7 +50,6 @@ internal fun MessageList(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
                             Text(conversation.name, fontWeight = FontWeight.SemiBold)
                             Text(conversation.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (groups) Text("Lorem ipsum.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                         Icon(Lucide.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
                     }

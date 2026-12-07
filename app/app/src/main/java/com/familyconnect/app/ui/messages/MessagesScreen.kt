@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onAdd: () -> Unit, onChat: (Conversation) -> Unit) {
     val groups by vm.groups.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
+    val conversations by vm.conversations.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var isClosing by remember { mutableStateOf(false) }
@@ -36,7 +37,7 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onAdd:
         sheetState = sheetState,
     ) {
         MessageList(
-            conversations = vm.conversations,
+            conversations = conversations,
             groups = groups,
             query = query,
             onGroupsChange = vm::selectGroups,

@@ -10,41 +10,75 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
 import com.familyconnect.app.ui.common.components.AppAvatar
+import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
 @Composable
 internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
-    val chat = vm.conversation ?: return
+    val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
-    val messages = vm.messages
-    val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
+    // No realtime yet (W3-B3): fetch the newest page whenever the screen comes back.
+    LifecycleResumeEffect(vm) {
+        vm.refresh()
+        onPauseOrDispose { }
+    }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
             AppIconButton(onClick = onBack) { Icon(Lucide.ArrowLeft, "Back") }
-            AppAvatar(chat.name)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(chat.name, style = MaterialTheme.typography.titleMedium)
-                Text("Lorem ipsum dolor sit amet.", style = MaterialTheme.typography.bodySmall)
-            }
+            AppAvatar(vm.title)
+            Text(vm.title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider()
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-            if (messages.isEmpty()) item { Text("Lorem ipsum dolor sit amet.") }
-            items(messages) { message ->
-                ChatMessageBubble(message)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (val current = state) {
+                ChatUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                is ChatUiState.Error -> Column(
+                    Modifier.align(Alignment.Center).padding(AppSpacing.regular),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+                ) {
+                    Text(current.message)
+                    AppButton("Try again", onClick = vm::retry)
+                }
+                is ChatUiState.Content -> MessageTimeline(current, onLoadOlder = vm::loadOlder, onRetry = vm::retrySend)
             }
         }
-        Text("Lorem ipsum dolor sit amet.", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelSmall)
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
             AppTextField(draft, vm::updateDraft, "Say hello…", Modifier.weight(1f), singleLine = false, maxLines = 4)
-            AppIconButton(onClick = {}, enabled = false) { Icon(Lucide.Send, "Send message") }
+            AppIconButton(onClick = vm::send, enabled = draft.isNotBlank() && state is ChatUiState.Content) {
+                Icon(Lucide.Send, "Send message")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageTimeline(content: ChatUiState.Content, onLoadOlder: () -> Unit, onRetry: (String) -> Unit) {
+    val listState = rememberLazyListState()
+    val newest = content.messages.lastOrNull()?.clientMessageId
+    LaunchedEffect(newest) { if (content.messages.isNotEmpty()) listState.animateScrollToItem(content.messages.lastIndex + 1) }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(AppSpacing.regular),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+    ) {
+        item(key = "older") {
+            when {
+                content.loadingOlder -> Box(Modifier.fillMaxWidth()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
+                content.canLoadMore -> TextButton(onClick = onLoadOlder, modifier = Modifier.fillMaxWidth()) { Text("Load older messages") }
+                content.messages.isEmpty() -> Text("No messages yet. Say hello to your family.")
+            }
+        }
+        items(content.messages, key = { it.clientMessageId }) { message ->
+            ChatMessageBubble(message, onRetry = { onRetry(message.clientMessageId) })
         }
     }
 }
