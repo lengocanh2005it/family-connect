@@ -15,15 +15,35 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
 import com.familyconnect.app.ui.common.components.AppAvatar
-import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppTextField
+import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.model.AppToastAction
+import com.familyconnect.app.ui.common.model.AppToastDuration
+import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
 @Composable
 internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
+    val toast = LocalAppToastState.current
+    LaunchedEffect(vm) {
+        vm.notices.collect { notice ->
+            toast.show(notice.text, type = AppToastType.Error, action = notice.retry?.let { AppToastAction("Retry", it) })
+        }
+    }
+    // An initial-load failure keeps the empty background and offers Retry in a toast.
+    val loadError = (state as? ChatUiState.Error)?.message
+    DisposableEffect(loadError) {
+        val shown = loadError?.let {
+            toast.show(it, AppToastType.Error, duration = AppToastDuration.Indefinite, action = AppToastAction("Retry", vm::retry))
+            toast.currentToast
+        }
+        // Retry (Loading) or leaving the screen removes this toast, never another screen's.
+        onDispose { shown?.let(toast::dismiss) }
+    }
     // No realtime yet (W3-B3): fetch the newest page whenever the screen comes back.
     LifecycleResumeEffect(vm) {
         vm.refresh()
@@ -37,18 +57,7 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
         }
         HorizontalDivider()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (val current = state) {
-                ChatUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                is ChatUiState.Error -> Column(
-                    Modifier.align(Alignment.Center).padding(AppSpacing.regular),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
-                ) {
-                    Text(current.message)
-                    AppButton("Try again", onClick = vm::retry)
-                }
-                is ChatUiState.Content -> MessageTimeline(current, onLoadOlder = vm::loadOlder, onRetry = vm::retrySend)
-            }
+            (state as? ChatUiState.Content)?.let { MessageTimeline(it, onLoadOlder = vm::loadOlder, onRetry = vm::retrySend) }
         }
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
             AppTextField(draft, vm::updateDraft, "Say hello…", Modifier.weight(1f), singleLine = false, maxLines = 4)
@@ -57,6 +66,7 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
             }
         }
     }
+    AppLoadingOverlay(isLoading = state is ChatUiState.Loading)
 }
 
 @Composable

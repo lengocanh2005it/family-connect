@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.Conversation
+import com.familyconnect.app.ui.chat.chatErrorMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,13 +30,23 @@ internal class MessagesViewModel @Inject constructor(
         if (!showGroups) emptyList() else chats.filter { it.name.contains(text, ignoreCase = true) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val _loadError = MutableStateFlow<String?>(null)
+    /** Set when the family list could not load; the screen offers Retry. */
+    val loadError: StateFlow<String?> = _loadError
+
     init {
+        retry()
+    }
+
+    fun retry() {
+        _loadError.value = null
         viewModelScope.launch {
-            val result = families.list()
-            if (result is ApiResult.Success) {
-                familyChats.value = result.value.map { family ->
+            when (val result = families.list()) {
+                // A group chat is opened by its family id: Conversation.id holds the family id here.
+                is ApiResult.Success -> familyChats.value = result.value.map { family ->
                     Conversation(id = family.id, name = family.name, isGroup = true, detail = "Family group chat")
                 }
+                is ApiResult.Failure -> _loadError.value = chatErrorMessage(result.error)
             }
         }
     }

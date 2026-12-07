@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.messages
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
 import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
@@ -8,19 +9,22 @@ import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.chat.chatErrorMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-private class FakeFamilies(private val result: ApiResult<List<MyFamily>>) : FamilyRepository {
+private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
     override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
     override suspend fun list() = result
     override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
@@ -67,10 +71,18 @@ class MessagesViewModelTest {
     }
 
     @Test
-    fun aFailedFamilyLoadShowsNoGroups() {
-        val vm = MessagesViewModel(SavedStateHandle(), FakeFamilies(ApiResult.Failure(ApiError.Network)))
-
+    fun aFailedFamilyLoadReportsAnErrorAndRetryRecovers() = runTest {
+        val flaky = FakeFamilies(ApiResult.Failure(ApiError.Network))
+        val vm = MessagesViewModel(SavedStateHandle(), flaky)
         assertTrue(vm.conversations.value.isEmpty())
+
+        vm.loadError.test {
+            assertEquals(chatErrorMessage(ApiError.Network), awaitItem())
+            flaky.result = families.result
+            vm.retry()
+            assertNull(awaitItem())
+        }
+        assertEquals(2, vm.conversations.value.size)
     }
 
     @Test

@@ -7,6 +7,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.ui.messages.components.MessageList
 import com.familyconnect.app.model.Conversation
+import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.model.AppToastAction
+import com.familyconnect.app.ui.common.model.AppToastType
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -15,6 +18,11 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onAdd:
     val groups by vm.groups.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val conversations by vm.conversations.collectAsStateWithLifecycle()
+    val loadError by vm.loadError.collectAsStateWithLifecycle()
+    val toast = LocalAppToastState.current
+    LaunchedEffect(loadError) {
+        loadError?.let { toast.show(it, AppToastType.Error, action = AppToastAction("Retry", vm::retry)) }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var isClosing by remember { mutableStateOf(false) }

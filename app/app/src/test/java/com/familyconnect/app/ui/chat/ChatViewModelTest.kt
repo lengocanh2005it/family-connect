@@ -191,4 +191,70 @@ class ChatViewModelTest {
 
         assertEquals(listOf("1", "2"), vm.content().messages.map { it.id })
     }
+
+    @Test
+    fun refreshWithNoOverlapReplacesTheHistorySoNoGapIsLeft() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        // More than a page arrived while the screen was away: the newest page shares no id with what is shown.
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("90", OTHER, "2026-12-01T11:00:00Z")), "gap"))
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("90"), vm.content().messages.map { it.id })
+        assertTrue(vm.content().canLoadMore)
+    }
+
+    @Test
+    fun aSendTheServerRejectsIsDroppedWithANoticeInsteadOfAnEndlessRetry() = runTest(dispatcher) {
+        repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))) }
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.notices.test {
+            vm.updateDraft("hello")
+            vm.send()
+            advanceUntilIdle()
+
+            assertEquals(chatErrorMessage(ApiError.Unexpected(404, "NOT_FOUND")), awaitItem().text)
+        }
+        assertTrue(vm.content().messages.isEmpty())
+    }
+
+    @Test
+    fun aMessageOverTheServerLimitIsNotSentAndTheDraftIsKept() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val tooLong = "a".repeat(MESSAGE_MAX_LENGTH + 1)
+
+        vm.notices.test {
+            vm.updateDraft(tooLong)
+            vm.send()
+            advanceUntilIdle()
+
+            assertEquals(null, awaitItem().retry)
+        }
+        assertTrue(repo.sends.isEmpty())
+        assertEquals(tooLong, vm.draft.value)
+    }
+
+    @Test
+    fun aFailedOlderPageKeepsTheMessagesAndOffersRetry() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("2", OTHER, "2026-12-01T10:01:00Z")), "older"))
+        repo.pages["older"] = ApiResult.Failure(ApiError.Network)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.notices.test {
+            vm.loadOlder()
+            advanceUntilIdle()
+
+            assertTrue(awaitItem().retry != null)
+        }
+        assertEquals(listOf("2"), vm.content().messages.map { it.id })
+        assertTrue(vm.content().canLoadMore)
+        assertFalse(vm.content().loadingOlder)
+    }
 }
