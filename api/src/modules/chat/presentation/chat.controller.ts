@@ -22,6 +22,7 @@ import {
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   ConversationRecord,
+  DirectConversationRecord,
   MessageRecord,
 } from "../application/chat.repository.js";
 import {
@@ -29,13 +30,18 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
+import { OpenDirectConversationUseCase } from "../application/direct-conversation.use-cases.js";
 import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
-import { ConversationResponseDto } from "./dto/conversation-response.dto.js";
+import {
+  ConversationResponseDto,
+  DirectConversationResponseDto,
+} from "./dto/conversation-response.dto.js";
 import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {
   MessagePageResponseDto,
   MessageResponseDto,
 } from "./dto/message-response.dto.js";
+import { OpenDirectConversationDto } from "./dto/open-direct-conversation.dto.js";
 import { SendMessageDto } from "./dto/send-message.dto.js";
 
 const AUTH_AND_VALIDATION = {
@@ -57,6 +63,13 @@ const toConversationDto = (
   createdAt: conversation.createdAt.toISOString(),
 });
 
+const toDirectDto = (
+  conversation: DirectConversationRecord
+): DirectConversationResponseDto => ({
+  ...toConversationDto(conversation),
+  peerUserId: conversation.peerUserId,
+});
+
 const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
   id: message.id,
   conversationId: message.conversationId,
@@ -75,7 +88,8 @@ export class ChatController {
   constructor(
     private readonly getGroup: GetGroupConversationUseCase,
     private readonly sendMessages: SendMessageUseCase,
-    private readonly listMessagesUseCase: ListMessagesUseCase
+    private readonly listMessagesUseCase: ListMessagesUseCase,
+    private readonly openDirect: OpenDirectConversationUseCase
   ) {}
 
   /* GET /v1/families/:id/conversations/group */
@@ -96,6 +110,34 @@ export class ChatController {
     @Param("id", ParseUUIDPipe) familyId: string
   ): Promise<ConversationResponseDto> {
     return toConversationDto(await this.getGroup.execute(req.userId, familyId));
+  }
+
+  /* POST /v1/families/:id/conversations/direct */
+  @Post("families/:id/conversations/direct")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Open a direct conversation with another member (F17)",
+    description:
+      "Get-or-create: one DIRECT conversation per pair of Family Members, so two members opening it at once get the same conversation. Both must be active members. A member who left and rejoined the family gets the same conversation, with its history, back.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiOkResponse({ type: DirectConversationResponseDto })
+  @ApiErrorResponses({
+    ...AUTH_AND_VALIDATION,
+    400: "VALIDATION_FAILED, also when userId is the caller.",
+    404: "NOT_FOUND. Also returned when the caller or the other user is not an active member.",
+  })
+  async openDirectConversation(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Body() dto: OpenDirectConversationDto
+  ): Promise<DirectConversationResponseDto> {
+    const conversation = await this.openDirect.execute(
+      req.userId,
+      familyId,
+      dto.userId
+    );
+    return toDirectDto(conversation);
   }
 
   /* POST /v1/conversations/:id/messages */

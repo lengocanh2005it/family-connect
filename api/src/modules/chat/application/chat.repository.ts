@@ -9,6 +9,10 @@ export type ConversationRecord = {
   createdAt: Date;
 };
 
+export type DirectConversationRecord = ConversationRecord & {
+  peerUserId: string;
+};
+
 export type MessageRecord = {
   id: string;
   conversationId: string;
@@ -64,6 +68,12 @@ export abstract class ChatRepository {
   ): Promise<void>;
 
   abstract findConversation(id: string): Promise<ConversationRecord | null>;
+
+  /** True when the user is a conversation member who has not left. */
+  abstract isActiveConversationMember(
+    conversationId: string,
+    userId: string
+  ): Promise<boolean>;
 
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and

@@ -59,6 +59,8 @@ class FakeFamilies extends FamilyRepository {
 
 class FakeChat extends ChatRepository {
   readonly conversations: ConversationRecord[] = [];
+  /** `conversationId:userId` of DIRECT conversation members who have not left. */
+  readonly conversationMembers = new Set<string>();
   readonly messages: MessageRecord[] = [];
   private tick = 0;
 
@@ -113,6 +115,12 @@ class FakeChat extends ChatRepository {
 
   restoreGroupMembership(_tx: never, _familyId: string, _profileId: string) {
     return Promise.resolve();
+  }
+
+  isActiveConversationMember(conversationId: string, userId: string) {
+    return Promise.resolve(
+      this.conversationMembers.has(`${conversationId}:${userId}`)
+    );
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {
@@ -361,6 +369,57 @@ describe("ListMessagesUseCase", () => {
     const { list, group } = await withMessages(1);
 
     await expect(list.execute(OUTSIDER, group.id, {})).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+  });
+});
+
+describe("ConversationAccessPolicy on a DIRECT conversation", () => {
+  const BOB = "bob";
+  const CAROL = "carol";
+
+  function withDm() {
+    const ctx = setup();
+    for (const user of [BOB, CAROL])
+      ctx.families.active.add(`${FAMILY}:${user}`);
+    const dm: ConversationRecord = {
+      id: "dm-1",
+      familyId: FAMILY,
+      type: "DIRECT",
+      createdAt: new Date(0),
+    };
+    ctx.chat.conversations.push(dm);
+    ctx.chat.conversationMembers.add(`${dm.id}:${ALICE}`);
+    ctx.chat.conversationMembers.add(`${dm.id}:${BOB}`);
+    return {
+      ...ctx,
+      dm,
+      access: new ConversationAccessPolicy(
+        ctx.chat,
+        new FamilyAccessPolicy(ctx.families)
+      ),
+    };
+  }
+
+  it("admits an active conversation member", async () => {
+    const { access, dm } = withDm();
+
+    await expect(access.requireMember(BOB, dm.id)).resolves.toEqual(dm);
+  });
+
+  it("hides the DM from an active member of the family who is not in it", async () => {
+    const { access, dm } = withDm();
+
+    await expect(access.requireMember(CAROL, dm.id)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+  });
+
+  it("hides the DM from a conversation member whose membership became inactive", async () => {
+    const { access, dm, families } = withDm();
+    families.active.delete(`${FAMILY}:${BOB}`);
+
+    await expect(access.requireMember(BOB, dm.id)).rejects.toBeInstanceOf(
       NotFoundError
     );
   });

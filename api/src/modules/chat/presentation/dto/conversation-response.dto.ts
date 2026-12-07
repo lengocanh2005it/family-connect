@@ -26,3 +26,12 @@ export class ConversationResponseDto {
   })
   createdAt!: string;
 }
+
+/** A DIRECT conversation, with the other Family Member in it. */
+export class DirectConversationResponseDto extends ConversationResponseDto {
+  @ApiProperty({
+    description: "Profile ID of the other Family Member in the conversation.",
+    format: "uuid",
+  })
+  peerUserId!: string;
+}
