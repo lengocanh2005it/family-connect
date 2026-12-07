@@ -10,6 +10,7 @@ import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.ui.chat.chatErrorMessage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -19,14 +20,17 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
     override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
-    override suspend fun list() = result
+    var gate: CompletableDeferred<Unit>? = null
+    override suspend fun list(): ApiResult<List<MyFamily>> {
+        gate?.await()
+        return result
+    }
     override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
 }
 
@@ -76,11 +80,14 @@ class MessagesViewModelTest {
         val vm = MessagesViewModel(SavedStateHandle(), flaky)
         assertTrue(vm.conversations.value.isEmpty())
 
-        vm.loadError.test {
-            assertEquals(chatErrorMessage(ApiError.Network), awaitItem())
+        vm.load.test {
+            assertEquals(MessagesLoad.Error(chatErrorMessage(ApiError.Network)), awaitItem())
             flaky.result = families.result
+            flaky.gate = CompletableDeferred()
             vm.retry()
-            assertNull(awaitItem())
+            assertEquals(MessagesLoad.Loading, awaitItem())
+            flaky.gate?.complete(Unit)
+            assertEquals(MessagesLoad.Loaded, awaitItem())
         }
         assertEquals(2, vm.conversations.value.size)
     }

@@ -199,7 +199,7 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
 
 /** Only a lost connection or a server fault can succeed on retry; 4xx answers will not change. */
 private val ApiError.isRetryable: Boolean
-    get() = this == ApiError.Network || (this is ApiError.Unexpected && (status == null || status >= 500))
+    get() = this == ApiError.Network || (this is ApiError.Unexpected && status != null && status >= 500)
 
 internal fun chatErrorMessage(error: ApiError): String = when {
     error == ApiError.Network -> "Couldn't reach the server. Check your connection and try again."

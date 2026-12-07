@@ -224,6 +224,20 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun anUnreadableSendResponseIsNotOfferedForRetry() = runTest(dispatcher) {
+        repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Unexpected(null, null))) }
+        val vm = viewModel()
+        advanceUntilIdle()
+        val before = vm.content().messages
+
+        vm.updateDraft("Hello")
+        vm.send()
+        advanceUntilIdle()
+
+        assertEquals(before, vm.content().messages)
+    }
+
+    @Test
     fun aMessageOverTheServerLimitIsNotSentAndTheDraftIsKept() = runTest(dispatcher) {
         val vm = viewModel()
         advanceUntilIdle()

@@ -16,6 +16,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+internal sealed interface MessagesLoad {
+    data object Loading : MessagesLoad
+    data object Loaded : MessagesLoad
+    data class Error(val message: String) : MessagesLoad
+}
+
 /** Each family has one group chat, so the Groups tab lists the caller's families. DMs come with F17 (#29). */
 @HiltViewModel
 internal class MessagesViewModel @Inject constructor(
@@ -30,23 +36,26 @@ internal class MessagesViewModel @Inject constructor(
         if (!showGroups) emptyList() else chats.filter { it.name.contains(text, ignoreCase = true) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val _loadError = MutableStateFlow<String?>(null)
-    /** Set when the family list could not load; the screen offers Retry. */
-    val loadError: StateFlow<String?> = _loadError
+    private val _load = MutableStateFlow<MessagesLoad>(MessagesLoad.Loading)
+    /** The family request; the chats from the last success stay listed while it runs or fails. */
+    val load: StateFlow<MessagesLoad> = _load
 
     init {
         retry()
     }
 
     fun retry() {
-        _loadError.value = null
+        _load.value = MessagesLoad.Loading
         viewModelScope.launch {
             when (val result = families.list()) {
                 // A group chat is opened by its family id: Conversation.id holds the family id here.
-                is ApiResult.Success -> familyChats.value = result.value.map { family ->
-                    Conversation(id = family.id, name = family.name, isGroup = true, detail = "Family group chat")
+                is ApiResult.Success -> {
+                    familyChats.value = result.value.map { family ->
+                        Conversation(id = family.id, name = family.name, isGroup = true, detail = "Family group chat")
+                    }
+                    _load.value = MessagesLoad.Loaded
                 }
-                is ApiResult.Failure -> _loadError.value = chatErrorMessage(result.error)
+                is ApiResult.Failure -> _load.value = MessagesLoad.Error(chatErrorMessage(result.error))
             }
         }
     }
