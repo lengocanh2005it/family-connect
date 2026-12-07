@@ -1,0 +1,95 @@
+# Deploy
+
+The Ubuntu VM runs two APIs, two PostgreSQL 16 databases, and one Caddy proxy. Each environment has separate database and media volumes, credentials, and a Docker network.
+
+| Environment | HTTPS host | Purpose |
+|---|---|---|
+| prod | api.ngocanh2005it.site | Instructor and class demo |
+| sandbox | sandbox-api.ngocanh2005it.site | Team testing with synthetic data |
+
+## Server setup
+
+The deployed VM uses Ubuntu 24.04 LTS with 2 vCPU, 4 GB RAM, a 30 GB OS disk, and static public IP 104.208.74.125. Azure East Asia supports the selected Standard_B2als_v2 subscription SKU. Its quoted compute price is $0.0526/hour. Disk, public IP, and transfer are billed separately.
+
+Install Docker Engine and the Compose plugin using the official Ubuntu installation instructions. Configure a non-root SSH user with key authentication, disable password and root login, allow 80/443 publicly, and restrict port 22 to the operator's public IP.
+
+The networks use 172.28.10.0/24 and 172.28.20.0/24. Caddy has address .2 on each network and is the trusted proxy for the corresponding API. Check for overlap with existing host networks.
+
+## GHCR images
+
+The api-image workflow builds runtime and migration images on pushes to main, version tags, and manual dispatch. Keep the packages private. Authenticate on the VM with a classic PAT granting read:packages and an account with package access. Pass the token through stdin.
+
+```bash
+printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u lengocanh2005it --password-stdin
+unset GHCR_READ_TOKEN
+```
+
+Docker stores the login in the deploy user's Docker configuration. Protect the home directory and rotate the PAT when access changes.
+
+## Configure
+
+```bash
+cd family-connect/deploy
+umask 077
+cp .env.example .env
+cp .env.example .env.sandbox
+chmod 600 .env .env.sandbox
+```
+
+Set PROD_HOST, SANDBOX_HOST, and ACME_EMAIL in .env. Point both hostname A records at the VM IP. Set different POSTGRES_PASSWORD and JWT_SECRET values in the two environment files. Generate URL-safe values with openssl rand -hex 32, because the password is embedded in the database connection URL. PostgreSQL initialization variables apply to an empty database volume.
+
+Set API_IMAGE to ghcr.io/lengocanh2005it/family-connect-api:sha-<full-commit-sha>. The deployment automatically pulls the corresponding tag with -migrate appended. Sandbox and prod can use different commits.
+
+Generate a Swagger password hash interactively, then set DOCS_USER and DOCS_HASH in .env. Enclose the hash in single quotes to preserve dollar signs.
+
+```bash
+docker run --rm -it caddy:2-alpine caddy hash-password
+```
+
+## Start and update
+
+```bash
+cd family-connect/deploy
+bash deploy.sh sandbox
+bash deploy.sh prod
+docker compose --env-file .env -f docker-compose.shared.yml up -d
+curl --fail https://api.ngocanh2005it.site/health
+curl --fail https://sandbox-api.ngocanh2005it.site/health
+```
+
+Each deployment waits for the database, applies migrations, and waits for API health. Caddy handles HTTPS and WebSocket upgrades. Routes matching /docs* require Basic Auth.
+
+For updates, retrieve the latest deploy files, take a backup, change the environment's API_IMAGE, and run deploy.sh for that environment. Review migration compatibility with the running API. Rolling back an image does not undo migrations.
+
+## Backup and restore
+
+Run bash backup.sh to back up both databases and both media volumes. BACKUP_DIR defaults to /home/deploy/backups. Completed archives retain 14 days. Copy archives off the VM to recover from a VM failure.
+
+Example user crontab with the actual checkout and home paths.
+
+```cron
+15 2 * * * BACKUP_DIR=/home/azureuser/backups /bin/bash /home/azureuser/family-connect/deploy/backup.sh >> /home/azureuser/backup.log 2>&1
+```
+
+Test restoration into an empty isolated database. Restore matching media while writes are stopped, then verify register, login, and media access. The database and media archives are sequential snapshots. Stop writes for an exact cross-storage recovery point.
+
+```bash
+gunzip -c /path/to/fc-prod-TIMESTAMP.sql.gz | docker compose --env-file .env -f docker-compose.prod.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+## Sandbox reset
+
+This removes sandbox database and media data. Stop Caddy first to release its network attachment.
+
+```bash
+docker compose --env-file .env -f docker-compose.shared.yml down
+docker compose --env-file .env.sandbox -f docker-compose.sandbox.yml down -v
+bash deploy.sh sandbox
+docker compose --env-file .env -f docker-compose.shared.yml up -d
+```
+
+## Android and shutdown
+
+Build the debug APK with API_BASE_URL set to the sandbox HTTPS URL. Set the release URL in app/app/build.gradle.kts to prod before distributing a release APK.
+
+After the defense, take a final off-VM backup, revoke deployment credentials, remove API DNS records, and delete the Azure resource group to stop resource charges.

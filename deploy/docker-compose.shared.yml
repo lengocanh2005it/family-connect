@@ -1,0 +1,43 @@
+# Caddy is shared by both stacks (prod and sandbox) and owns ports 80/443.
+# Start it from deploy/: docker compose -f docker-compose.shared.yml up -d
+name: family-connect-shared
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PROD_HOST: ${PROD_HOST:?set PROD_HOST in deploy/.env}
+      SANDBOX_HOST: ${SANDBOX_HOST:?set SANDBOX_HOST in deploy/.env}
+      DOCS_USER: ${DOCS_USER:?set DOCS_USER in deploy/.env}
+      DOCS_HASH: ${DOCS_HASH:?set DOCS_HASH in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      prod:
+        ipv4_address: 172.28.10.2
+      sandbox:
+        ipv4_address: 172.28.20.2
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  # Created by the prod and sandbox stacks; the shared proxy joins them.
+  prod:
+    name: family-connect-prod
+    external: true
+  sandbox:
+    name: family-connect-sandbox
+    external: true
+
+volumes:
+  caddy-data:
+  caddy-config:

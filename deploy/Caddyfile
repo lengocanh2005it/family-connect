@@ -1,0 +1,36 @@
+# Sandbox and prod are the same app on two hostnames, one file, one certificate each.
+# {$SANDBOX_HOST} and {$PROD_HOST} come from deploy/.env (compose substitutes them).
+{
+	email {$ACME_EMAIL}
+}
+
+{$PROD_HOST} {
+	handle /docs* {
+		basic_auth {
+			{$DOCS_USER} {$DOCS_HASH}
+		}
+		reverse_proxy api-prod:3000
+	}
+	handle /v1/realtime* {
+		reverse_proxy api-prod:3000
+	}
+	handle {
+		reverse_proxy api-prod:3000
+	}
+}
+
+{$SANDBOX_HOST} {
+	# Testers use the sandbox freely; /docs asks for the same credentials as prod.
+	handle /docs* {
+		basic_auth {
+			{$DOCS_USER} {$DOCS_HASH}
+		}
+		reverse_proxy api-sandbox:3000
+	}
+	handle /v1/realtime* {
+		reverse_proxy api-sandbox:3000
+	}
+	handle {
+		reverse_proxy api-sandbox:3000
+	}
+}

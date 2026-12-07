@@ -1,0 +1,70 @@
+# Sandbox: team testers use it; it never holds real data. Run from deploy/:
+#   docker compose --env-file .env.sandbox -f docker-compose.sandbox.yml pull
+#   docker compose --env-file .env.sandbox -f docker-compose.sandbox.yml up -d
+name: family-connect-sandbox
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env.sandbox}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env.sandbox}
+      POSTGRES_DB: ${POSTGRES_DB:-familyconnect}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [app]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  api:
+    image: ${API_IMAGE:?set API_IMAGE in deploy/.env.sandbox}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-familyconnect}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env.sandbox}
+      MEDIA_STORAGE_DIR: /app/var/media
+      TRUST_PROXY: 172.28.20.2
+    volumes:
+      - media:/app/var/media
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      app:
+        aliases: [api-sandbox]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(response => { if (!response.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  migrate:
+    image: ${API_IMAGE:?set API_IMAGE in deploy/.env.sandbox}-migrate
+    profiles: [tools]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-familyconnect}
+    networks: [app]
+
+networks:
+  app:
+    name: family-connect-sandbox
+    ipam:
+      config:
+        - subnet: 172.28.20.0/24
+
+volumes:
+  pgdata:
+  media:

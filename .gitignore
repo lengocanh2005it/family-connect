@@ -2,6 +2,8 @@
 node_modules/
 dist/
 .env
+deploy/.env*
+!deploy/.env.example
 
 # android / app
 .gradle/
@@ -21,3 +23,5 @@ captures/
 # os
 .DS_Store
 Thumbs.db
+
+token.txt

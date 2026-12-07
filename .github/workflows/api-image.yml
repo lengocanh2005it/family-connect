@@ -1,0 +1,53 @@
+name: api-image
+
+# Builds the API image in CI (never on the VM) and pushes it to GHCR.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - target: runtime
+            suffix: ""
+          - target: migrate
+            suffix: -migrate
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check deployment configuration
+        run: |
+          bash -n deploy/deploy.sh deploy/backup.sh
+          for stack in prod sandbox shared; do
+            docker compose --env-file deploy/.env.example -f deploy/docker-compose."$stack".yml --profile tools config --quiet
+          done
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/family-connect-api
+          tags: |
+            type=raw,value=latest${{ matrix.suffix }},enable={{is_default_branch}}
+            type=ref,event=tag,suffix=${{ matrix.suffix }}
+            type=sha,format=long,suffix=${{ matrix.suffix }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: api
+          target: ${{ matrix.target }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
