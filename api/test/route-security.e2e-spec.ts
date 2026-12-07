@@ -210,30 +210,40 @@ const ROUTES: Record<string, RouteEntry> = {
   },
 };
 
-/** Every `METHOD url` Fastify mounts, recorded as the routes are added. */
 /** Splits a `ROUTES` key into its HTTP method and registered path. */
 function parseRoute(route: string): { method: string; pattern: string } {
   const [method, pattern] = route.split(" ");
   return { method, pattern };
 }
 
-function recordRoutes(adapter: FastifyAdapter): string[] {
-  const routes: string[] = [];
-  adapter.getInstance().addHook("onRoute", ({ method, url }) => {
-    for (const verb of [method].flat()) routes.push(`${verb} ${url}`);
+type RouteRecord = { method: string; url: string; handler: unknown };
+
+/** Every route Fastify mounts, recorded as the routes are added. */
+function recordRoutes(adapter: FastifyAdapter): RouteRecord[] {
+  const routes: RouteRecord[] = [];
+  adapter.getInstance().addHook("onRoute", ({ method, url, handler }) => {
+    for (const verb of [method].flat())
+      routes.push({ method: verb, url, handler });
   });
   return routes;
 }
 
-/** Drops the HEAD route Fastify adds next to each GET; the GET entry covers it. */
-function withoutHeadTwins(routes: string[]): string[] {
-  const all = new Set(routes);
-  return [...all]
-    .filter((route) => {
-      const { method, pattern } = parseRoute(route);
-      return !(method === "HEAD" && all.has(`GET ${pattern}`));
-    })
-    .sort();
+/**
+ * `METHOD url` keys, without the HEAD route Fastify adds next to each GET (the
+ * GET entry covers it). Fastify 5 passes no flag for that twin to `onRoute`,
+ * but builds it from a copy of the GET's options, so it shares the GET's
+ * handler. A HEAD registered on purpose has its own handler and stays listed.
+ */
+function routeKeys(routes: RouteRecord[]): string[] {
+  const getHandlers = new Map(
+    routes.filter((r) => r.method === "GET").map((r) => [r.url, r.handler])
+  );
+  const keys = routes
+    .filter(
+      (r) => !(r.method === "HEAD" && getHandlers.get(r.url) === r.handler)
+    )
+    .map((r) => `${r.method} ${r.url}`);
+  return [...new Set(keys)].sort();
 }
 
 /** Ids nobody created, as a client guessing them would send. */
@@ -268,7 +278,7 @@ describe("Route security table (T12)", () => {
       // Each case logs in twice; keep the login limit out of the way.
       env: { MEDIA_STORAGE_DIR: mediaDir, RATE_LIMIT_LOGIN_IP: "1000/60" },
     });
-    registered = withoutHeadTwins(routes);
+    registered = routeKeys(routes);
   });
 
   afterAll(async () => {
