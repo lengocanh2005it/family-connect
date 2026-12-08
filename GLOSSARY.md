@@ -43,7 +43,7 @@ _Avoid_: code, QR
 
 ## ShareSession
 
-A time-limited, revocable commitment by an **owner** to share their location with selected recipients (or the whole family).
+A time-limited, revocable commitment by a **Profile** to share their location with selected recipients (or the whole **Family**). Its lifetime is independent of the Profile's **Auth Sessions**.
 
 A session is **active** iff:
 - it has not been revoked (`revokedAt === null`), AND
@@ -88,3 +88,15 @@ A text reply by an active **Family Member** on a non-deleted **Moment** in their
 ## Media Object
 
 A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage, and access is restricted to active members of the owning family.
+
+**Location Viewer**
+
+A current **Family Member** who has permission to view a **Profile**'s location through at least one active **ShareSession**. Permission is independent of whether the member has viewed the location.
+
+**Data Deletion Request**
+
+A **Profile**'s request for manual deletion of the Profile and its associated personal data.
+
+**Family-wide Audience**
+
+The audience rule that grants every current and future active **Family Member** permission to view a **ShareSession** while it remains active.

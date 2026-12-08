@@ -141,3 +141,13 @@ The W1-N6 routes use the standard error envelope and Android minimum-version che
 - Location-tagged posts are **published on purpose by the user** and are separate from the GPS-sharing history.
 - Turning sharing off or leaving the group cannot withdraw screenshots or data already read earlier on other devices.
 - Before a public release: add account/family deletion policy, consent handling, children's data rights, Google Play Data Safety and photo/location protection.
+
+### Issue #49 privacy contract additions
+
+- `GET /me/privacy` returns active ShareSessions with `id`, `familyId`, state, audience, `startedAt`, `expiresAt`, current viewers (`userId`, `displayName`) and `updatedAt`. It returns no email, coordinates or view history.
+- `POST /me/sharing/stop-all` accepts `commandId` and atomically revokes all sessions owned by the Profile at first execution. It returns `204` for first execution and valid retries, including when there are no active sessions.
+- `POST /me/deletion-requests` accepts `requestId` scoped to the Profile, stores one pending request per Profile and returns the existing request on a valid retry. The MVP payload has no mutable request content and the endpoint does not delete data.
+- These routes require an active Auth Session and use the Profile ID from the verified JWT. Revoke routes remain available to supported clients when the minimum app version guard rejects ordinary business routes.
+- Data Deletion Requests use `PENDING` and `RESOLVED`. Manual processing resolves them. Each Profile has at most one pending request. A retry of an existing request ID returns the original request even after resolution. A new request ID may create a request after resolution.
+- Keep Stop All Sharing command IDs, their results and Data Deletion Request records until their Profile is deleted. Concurrent submissions that receive an existing pending request must retain the mapping needed for later retries of their request IDs.
+- Stop All Sharing immediately blocks reads of revoked samples. Stored samples follow the existing retention policy. Viewer display names come from current Profile records at read time.
