@@ -91,6 +91,16 @@ const ROUTES: Record<string, RouteEntry> = {
   "POST /v1/auth/logout": { exempt: "Acts on the caller's own token." },
   "GET /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
   "PATCH /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
+  "GET /v1/me/privacy": {
+    exempt:
+      "Own Profile only, derived from JWT; isolation tested in privacy.e2e-spec.ts.",
+  },
+  "POST /v1/me/sharing/stop-all": {
+    exempt: "Own Profile only; isolation tested in privacy.e2e-spec.ts.",
+  },
+  "POST /v1/me/deletion-requests": {
+    exempt: "Own Profile only; isolation tested in privacy.e2e-spec.ts.",
+  },
   "POST /v1/families": { exempt: "Creates a new Family owned by the caller." },
   "GET /v1/families": { exempt: "Lists only the caller's own Families." },
   "POST /v1/invites/claim": {

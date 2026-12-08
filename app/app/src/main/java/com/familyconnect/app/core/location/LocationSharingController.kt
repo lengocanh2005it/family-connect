@@ -20,6 +20,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -104,7 +105,7 @@ internal class LocationSharingController(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val fixTimeoutMs: Long = 15_000L,
     private val updatePolicy: UpdatePolicy = FixedUpdatePolicy(),
-) {
+) : ProfileSharingControls {
     @Inject constructor(
         repository: LocationShareRepository,
         fixSource: LocationFixSource,
@@ -122,6 +123,12 @@ internal class LocationSharingController(
     val state: StateFlow<LocationSharingState> = _state.asStateFlow()
     private val publishLock = Mutex()
     private val stateLock = Mutex()
+    private val consentLock = Mutex()
+    private val stopAllLock = Mutex()
+    private val _pendingStopAll = MutableStateFlow<PendingStopAll?>(null)
+    override val pendingStopAll = _pendingStopAll.asStateFlow()
+    @Volatile private var revokeRequested = false
+    @Volatile private var capture: Deferred<LocationFix>? = null
     @Volatile private var owner: String? = null
     @Volatile private var startCancelled = false
     @Volatile private var lastPublishAttempt: Instant? = null
@@ -178,10 +185,15 @@ internal class LocationSharingController(
             if (owner == userId && _state.value !is LocationSharingState.RestoreFailed) return@withLock owner
             owner = null
             _state.value = LocationSharingState.Inactive
+            _pendingStopAll.value = null
+            revokeRequested = false
             if (userId == null) return@withLock null
 
             val saved = try {
-                store.read(userId)
+                val pending = store.readPendingStopAll(userId)
+                _pendingStopAll.value = pending
+                revokeRequested = pending != null
+                if (pending == null) store.read(userId) else null
             } catch (_: IOException) {
                 if (signedInUserId() == userId) _state.value = LocationSharingState.RestoreFailed
                 return@withLock null
@@ -202,6 +214,53 @@ internal class LocationSharingController(
 
     private fun signedInUserId() = if (sessionState.value == SessionState.SignedIn) currentUserId() ?: owner else null
 
+    override suspend fun restorePrivacyControl() {
+        syncAccount()
+    }
+
+    override suspend fun stopAllSharing(signOutAfter: Boolean): ApiResult<Unit> = scope.async {
+        stopAllLock.withLock {
+            val userId = syncAccount() ?: return@withLock ApiResult.Failure(ApiError.Storage)
+            revokeRequested = true
+            startCancelled = true
+            capture?.cancel()
+            val pending = _pendingStopAll.value ?: PendingStopAll(newId(), signOutAfter)
+            _pendingStopAll.value = pending
+            try {
+                store.writePendingStopAll(userId, pending)
+                consentLock.withLock {
+                    publishLock.withLock stopExecution@{
+                        if (signedInUserId() != userId) return@stopExecution ApiResult.Failure(ApiError.Unauthorized)
+                        val create = store.readPendingCreate(userId)
+                        if (create != null) {
+                            val recipients = if (create.everyone) null else create.recipientIds
+                            val result = repository.createShare(create.familyId, create.expiresAt, create.commandId, recipients)
+                            if (result is ApiResult.Failure && !result.error.isDefinitiveCreateFailure) return@stopExecution result
+                            store.writePendingCreate(userId, null)
+                        }
+                        when (val result = repository.stopAllSharing(pending.commandId)) {
+                            is ApiResult.Failure -> result
+                            is ApiResult.Success -> {
+                                store.write(userId, null)
+                                store.writePendingStopAll(userId, null)
+                                stateLock.withLock {
+                                    if (owner == userId && signedInUserId() == userId) {
+                                        _state.value = LocationSharingState.Inactive
+                                        _pendingStopAll.value = null
+                                        revokeRequested = false
+                                    }
+                                }
+                                result
+                            }
+                        }
+                    }
+                }
+            } catch (_: IOException) {
+                ApiResult.Failure(ApiError.Storage)
+            }
+        }
+    }.await()
+
     suspend fun startSharing(
         request: ShareRequest,
         commandId: String,
@@ -210,7 +269,10 @@ internal class LocationSharingController(
     ): StartShareResult = scope.async {
         if (!hasPermission) return@async StartShareResult.PermissionDenied
         val userId = syncAccount() ?: return@async StartShareResult.Failed(ApiError.Storage)
-        start(request, commandId, precise, userId)
+        consentLock.withLock {
+            if (revokeRequested) StartShareResult.AlreadyInProgress
+            else start(request, commandId, precise, userId)
+        }
     }.await()
 
     suspend fun publishUpdate(hasPermission: Boolean, precise: Boolean): PublishResult = scope.async {
@@ -513,13 +575,23 @@ internal class LocationSharingController(
         if (_state.compareAndSet(from, LocationSharingState.Inactive)) result else StartShareResult.ShareEnded
 
     private suspend fun currentSample(precise: Boolean, seq: Int): LocationSample {
-        val fix = withTimeout(fixTimeoutMs) { fixSource.current(precise) }
+        if (revokeRequested) throw CancellationException("Sharing revoked")
+        val request = scope.async { withTimeout(fixTimeoutMs) { fixSource.current(precise) } }
+        capture = request
+        val fix = try {
+            if (revokeRequested) request.cancel()
+            request.await()
+        } finally {
+            request.cancel()
+            if (capture === request) capture = null
+        }
         val accuracy = fix.accuracyMeters?.takeIf { it.isFinite() && it >= 0f }
             ?: throw IllegalStateException("Location accuracy is unavailable. Try getting a new fix.")
         return LocationSample(newId(), seq, fix.latitude, fix.longitude, accuracy.toDouble(), clock.instant())
     }
 
     private suspend fun publish(userId: String, hasPermission: Boolean, precise: Boolean): PublishResult {
+        if (revokeRequested) return PublishResult.ShareEnded
         val active = _state.value as? LocationSharingState.Active ?: return PublishResult.ShareEnded
         if (active.stopPending) return PublishResult.ShareEnded
         if (clock.instant() >= active.expiresAt) {
@@ -575,6 +647,7 @@ internal class LocationSharingController(
         clearPendingCreate: Boolean = false,
     ): PublishResult {
         stateLock.withLock {
+            if (revokeRequested) return PublishResult.ShareEnded
             if (!owns(userId, from)) return PublishResult.ShareEnded
             val saved = save(userId, pending)
             if (saved && clearPendingCreate) savePendingCreate(userId, null)
@@ -583,7 +656,7 @@ internal class LocationSharingController(
                 return PublishResult.Failed(UNCERTAIN_PUBLISH_WARNING, ApiError.Storage)
             }
         }
-        if (signedInUserId() != userId || _state.value !== from) return PublishResult.ShareEnded
+        if (revokeRequested || signedInUserId() != userId || _state.value !== from) return PublishResult.ShareEnded
         val result = repository.publishLocation(pending.shareId, sample)
         return stateLock.withLock {
             if (!owns(userId, from)) return@withLock PublishResult.ShareEnded

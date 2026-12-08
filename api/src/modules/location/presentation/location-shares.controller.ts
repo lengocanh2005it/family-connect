@@ -33,6 +33,7 @@ import {
 } from "../application/update-share.use-case.js";
 import { PublishLocationUseCase } from "../application/publish-location.use-case.js";
 import type { ShareRecord } from "../application/location-share.repository.js";
+import { SkipMinimumAppVersion } from "../../../presentation/min-app-version.guard.js";
 
 type AuthenticatedRequest = { userId: string };
 
@@ -201,6 +202,7 @@ export class LocationSharesController {
 
   /* POST /v1/shares/:id/stop */
   @Post(":id/stop")
+  @SkipMinimumAppVersion
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Stop sharing your location (idempotent)",
@@ -225,7 +227,7 @@ export class LocationSharesController {
   })
   async stopShareHandler(
     @Req() req: AuthenticatedRequest,
-    @Param("id") id: string
+    @Param("id", ParseUUIDPipe) id: string
   ): Promise<void> {
     await this.stopShare.execute({
       callerId: req.userId,

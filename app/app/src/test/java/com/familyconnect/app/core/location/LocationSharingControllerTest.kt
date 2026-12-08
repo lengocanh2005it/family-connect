@@ -52,6 +52,52 @@ class LocationSharingControllerTest {
 
     private val LocationSharingController.active get() = state.value as LocationSharingState.Active
 
+    @Test fun stopAllPersistsAcrossRestartBlocksNewSharingAndReusesCommandId() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        repository.stopAllResult = { ApiResult.Failure(ApiError.Network) }
+        assertEquals(ApiResult.Failure(ApiError.Network), controller.stopAllSharing(true))
+        val pending = store.readPendingStopAll(userId)!!
+        val restarted = controller()
+        restarted.restorePrivacyControl()
+        assertEquals(pending, restarted.pendingStopAll.value)
+        assertEquals(StartShareResult.AlreadyInProgress, restarted.startEveryone())
+        assertEquals(PublishResult.ShareEnded, restarted.publishUpdate(true, true))
+        repository.stopAllResult = { ApiResult.Success(Unit) }
+        assertEquals(ApiResult.Success(Unit), restarted.stopAllSharing(false))
+        assertEquals(listOf(pending.commandId, pending.commandId), repository.stopAllCommands)
+        assertTrue(pending.signOutAfter)
+        assertNull(store.readPendingStopAll(userId))
+        assertNull(store.read(userId))
+    }
+
+    @Test fun stopAllCancelsInFlightCaptureBeforeCreatingOrUploading() = runTest {
+        var captureCancelled = false
+        fixes.fix = { try { awaitCancellation() } finally { captureCancelled = true } }
+        val controller = controller()
+        val starting = async { controller.startEveryone() }
+        runCurrent()
+        controller.stopAllSharing(false)
+        assertTrue(captureCancelled)
+        assertTrue(starting.isCancelled)
+        assertTrue(repository.creates.isEmpty())
+        assertTrue(repository.publishes.isEmpty())
+        assertEquals(1, repository.stopAllCommands.size)
+    }
+
+    @Test fun stopAllReconcilesUncertainCreateBeforeRevokingAndRetainsCommandOnFailure() = runTest {
+        store.writePendingCreate(userId, PendingCreateShare("create-id", "family-1", FAKE_SHARE_EXPIRES, emptyList(), true))
+        repository.createResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        assertEquals(ApiResult.Failure(ApiError.Network), controller.stopAllSharing(false))
+        assertTrue(repository.stopAllCommands.isEmpty())
+        val command = store.readPendingStopAll(userId)!!
+        repository.createResult = { ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)) }
+        assertEquals(ApiResult.Success(Unit), controller.stopAllSharing(false))
+        assertEquals(listOf("create-id", "create-id"), repository.creates.map { it.commandId })
+        assertEquals(listOf(command.commandId), repository.stopAllCommands)
+    }
+
     @Test fun happyPathCreatesShareAndPublishesFirstSample() = runTest {
         val controller = controller()
         controller.state.test {

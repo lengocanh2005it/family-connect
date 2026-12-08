@@ -11,6 +11,9 @@ import { PublishLocationUseCase } from "./application/publish-location.use-case.
 import { GetFamilyLocationsUseCase } from "./application/get-family-locations.use-case.js";
 import { LocationShareRepository } from "./application/location-share.repository.js";
 import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-share.repository.js";
+import { PrivacyController } from "./presentation/privacy.controller.js";
+import { PrivacyRepository } from "./application/privacy.repository.js";
+import { PrismaPrivacyRepository } from "./infrastructure/prisma-privacy.repository.js";
 
 /**
  * Location module – composition root.
@@ -27,8 +30,13 @@ import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-
  */
 @Module({
   imports: [FamilyModule, PrismaModule, AuthModule],
-  controllers: [LocationSharesController, FamilyLocationsController],
+  controllers: [
+    LocationSharesController,
+    FamilyLocationsController,
+    PrivacyController,
+  ],
   providers: [
+    { provide: PrivacyRepository, useClass: PrismaPrivacyRepository },
     StartShareUseCase,
     StopShareUseCase,
     UpdateShareUseCase,
