@@ -55,6 +55,8 @@ interface Ids {
   commentId: string;
   /** A photo uploaded to Family A by its Owner. */
   mediaId: string;
+  /** A notification in Family A for its Owner. */
+  notificationId: string;
 }
 
 interface ClientRequest {
@@ -319,6 +321,21 @@ const ROUTES: Record<string, RouteEntry> = {
     actor: "owner",
     request: ({ commentId }) => ({ path: `/v1/comments/${commentId}` }),
   },
+  "GET /v1/notifications": {
+    exempt:
+      "The caller's own inbox, id from the JWT; other users' rows and left Families are covered in notifications.e2e-spec.ts.",
+  },
+  "GET /v1/notifications/unread-count": {
+    exempt: "Counts the caller's own inbox, id from the JWT.",
+  },
+  "POST /v1/notifications/read-all": {
+    exempt: "Marks only the caller's own inbox, id from the JWT.",
+  },
+  "POST /v1/notifications/:id/read": {
+    request: ({ notificationId }) => ({
+      path: `/v1/notifications/${notificationId}/read`,
+    }),
+  },
 };
 
 /** Splits a `ROUTES` key into its HTTP method and registered path. */
@@ -368,6 +385,7 @@ function guessedIds(): Ids {
     momentId: crypto.randomUUID(),
     commentId: crypto.randomUUID(),
     mediaId: crypto.randomUUID(),
+    notificationId: crypto.randomUUID(),
   };
 }
 
@@ -432,7 +450,7 @@ describe("Route security table (T12)", () => {
 
   /**
    * Family A, whose Owner holds an active share, a group chat, a photo, a
-   * Moment and a comment; and Family B, whose Owner is the outsider.
+   * Moment, a comment and a notification; and Family B, whose Owner is the outsider.
    */
   async function arrangeTwoFamilies() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
@@ -482,6 +500,17 @@ describe("Route security table (T12)", () => {
     const comment = await api.prisma.momentComment.create({
       data: { moment_id: moment.id, author_id: owner.id, body: "Hello" },
     });
+    const notification = await api.prisma.notification.create({
+      data: {
+        recipient_id: owner.id,
+        family_id: family.id,
+        event_type: "GROUP_MESSAGES",
+        entity_type: "CONVERSATION",
+        entity_id: conversation.id,
+        latest_at: new Date(),
+        dedup_key: `GROUP_MESSAGES:${conversation.id}`,
+      },
+    });
 
     return {
       ids: {
@@ -493,6 +522,7 @@ describe("Route security table (T12)", () => {
         momentId: moment.id,
         commentId: comment.id,
         mediaId: media.id,
+        notificationId: notification.id,
       } satisfies Ids,
       ownerToken,
       memberToken,

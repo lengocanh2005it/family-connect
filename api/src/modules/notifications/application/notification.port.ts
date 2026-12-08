@@ -9,8 +9,14 @@ export const NOTIFICATION_EVENT_TYPES = [
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
 
-export type NotificationEntityType =
-  "PROFILE" | "COMMENT" | "CHECKIN" | "MESSAGE" | "CONVERSATION";
+export const NOTIFICATION_ENTITY_TYPES = [
+  "PROFILE",
+  "COMMENT",
+  "CHECKIN",
+  "MESSAGE",
+  "CONVERSATION",
+] as const;
+export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 
 // The entity an event is about is fixed by its type, so callers cannot mix them up.
 export const ENTITY_TYPE_BY_EVENT: Record<
@@ -52,6 +58,18 @@ export abstract class NotificationPort {
    */
   abstract notify(
     command: NotifyCommand,
+    transaction?: TransactionContext
+  ): Promise<void>;
+
+  /**
+   * The recipient opened a conversation (group chat or DM): marks their unread
+   * rows about it read. A read GROUP_MESSAGES row is closed, so the next
+   * message starts a new row. Chat calls this; it never fails for a
+   * conversation without notifications.
+   */
+  abstract conversationRead(
+    recipientId: string,
+    conversationId: string,
     transaction?: TransactionContext
   ): Promise<void>;
 
