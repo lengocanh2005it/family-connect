@@ -233,7 +233,7 @@ describe("Golden contract responses (#158)", () => {
       200
     );
     const messages = `/conversations/${String(group.id)}/messages`;
-    await golden(
+    const first = await golden(
       "message-send",
       await call(aliceToken, messages, "POST", {
         clientMessageId: crypto.randomUUID(),
@@ -241,6 +241,11 @@ describe("Golden contract responses (#158)", () => {
       }),
       201
     );
+    // An hour older, so the newest-first page has one fixed order.
+    await api.prisma.message.update({
+      where: { id: String(first.id) },
+      data: { created_at: new Date(Date.now() - 3_600_000) },
+    });
     await call(aliceToken, messages, "POST", {
       clientMessageId: crypto.randomUUID(),
       body: "Second message",
@@ -254,7 +259,12 @@ describe("Golden contract responses (#158)", () => {
   });
 
   it("moments: upload, create, feed, edit, comments", async () => {
-    const { family, aliceToken, bobToken } = await seed();
+    const { alice, family, aliceToken, bobToken } = await seed();
+    // A non-null avatar, so the golden file carries its JSON type.
+    await api.prisma.profile.update({
+      where: { id: alice.id },
+      data: { avatar_path: "avatars/alice.jpg" },
+    });
     const jpeg = await sharp({
       create: { width: 64, height: 48, channels: 3, background: "#78b4dc" },
     })
@@ -375,7 +385,8 @@ describe("Golden contract responses (#158)", () => {
   });
 
   // Runs last: a golden file that no test produces would make the Android
-  // test decode a response the API no longer sends.
+  // test decode a response the API no longer sends. It needs the whole spec,
+  // so it fails when the run is filtered with -t.
   it("has no stale golden file", () => {
     expect(uncheckedGoldenFiles()).toEqual([]);
   });

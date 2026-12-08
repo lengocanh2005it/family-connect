@@ -18,10 +18,10 @@ export const GOLDEN_DIR = fileURLToPath(
 );
 
 /** `UPDATE_GOLDEN=1 bun run test:e2e -- golden` rewrites the files. */
-export const updatingGolden = process.env.UPDATE_GOLDEN === "1";
+const updatingGolden = process.env.UPDATE_GOLDEN === "1";
 
 /** Every volatile timestamp becomes this value. */
-export const GOLDEN_TIME = "2026-01-01T00:00:00.000Z";
+const GOLDEN_TIME = "2026-01-01T00:00:00.000Z";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
@@ -34,7 +34,7 @@ const OPAQUE_KEYS = new Set([
 ]);
 /** Byte counts that depend on the image encoder build, not on the contract. */
 const SIZE_KEYS = new Set(["sizeBytes"]);
-export const GOLDEN_SIZE = 1024;
+const GOLDEN_SIZE = 1024;
 
 /**
  * Replaces volatile values so the same scenario always produces the same

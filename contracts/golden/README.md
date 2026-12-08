@@ -9,7 +9,8 @@ file here is a real API response body, written by `api/test/golden.e2e-spec.ts`.
 - **Android side:** `GoldenContractTest` (in `app/app/src/test/.../contract/`)
   decodes every file with the production DTO and the app's `Json` settings.
   It fails when a field the DTO reads is missing, renamed, or has another JSON
-  type, and when a file has no DTO mapping (or a mapping has no file).
+  type, and when a file has no DTO mapping (or a mapping has no file). Fields
+  the DTO does not read are ignored, as in the app (`ignoreUnknownKeys`).
 
 ## Regenerate after a deliberate API change
 
@@ -23,6 +24,8 @@ Then review the diff of `contracts/golden/` and commit it with the API change.
 If a file changed, update the matching Kotlin DTO in the same PR (or open an
 issue for the app owner) so the Android test stays green. Delete files for
 endpoints that no longer exist by hand: the update run does not remove them.
+Run the whole spec: the stale-file check fails when the run is filtered with
+`-t`.
 
 ## What is normalized
 

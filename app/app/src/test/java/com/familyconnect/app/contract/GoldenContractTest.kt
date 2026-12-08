@@ -46,6 +46,7 @@ import org.junit.Test
 class GoldenContractTest {
     /** The same configuration Retrofit uses in the app. */
     private val json = NetworkModule.json()
+    private val withDefaults = Json(from = json) { encodeDefaults = true }
 
     /** Every golden file, by name, and the DTO the app decodes it with. */
     private val dtoByFile: Map<String, KSerializer<*>> = mapOf(
@@ -79,13 +80,15 @@ class GoldenContractTest {
         "error-426" to ErrorBody.serializer(),
     )
 
-    /** How [apiError] must read each error golden file: its status and expected result. */
-    private val errorByFile: Map<String, Pair<Int, (ApiError) -> Boolean>> = mapOf(
-        "error-400-validation" to (400 to { it is ApiError.Validation }),
-        "error-401" to (401 to { it == ApiError.Unauthorized }),
-        "error-404" to (404 to { it == ApiError.Unexpected(404, "NOT_FOUND") }),
-        "error-409-email-exists" to (409 to { it == ApiError.EmailAlreadyExists }),
-        "error-426" to (426 to { it == ApiError.AppUpdateRequired }),
+    /** An error golden file's HTTP status and the [ApiError] the app must read from it. */
+    private class ErrorCase(val status: Int, val matches: (ApiError) -> Boolean)
+
+    private val errorByFile: Map<String, ErrorCase> = mapOf(
+        "error-400-validation" to ErrorCase(400) { it is ApiError.Validation },
+        "error-401" to ErrorCase(401) { it == ApiError.Unauthorized },
+        "error-404" to ErrorCase(404) { it == ApiError.Unexpected(404, "NOT_FOUND") },
+        "error-409-email-exists" to ErrorCase(409) { it == ApiError.EmailAlreadyExists },
+        "error-426" to ErrorCase(426) { it == ApiError.AppUpdateRequired },
     )
 
     private val goldenFiles: Map<String, File> by lazy {
@@ -97,19 +100,19 @@ class GoldenContractTest {
     }
 
     @Test
-    fun `every golden file has a DTO mapping`() {
+    fun everyGoldenFileHasADtoMapping() {
         val unmapped = goldenFiles.keys - dtoByFile.keys
         assertEquals("Golden files without a DTO mapping", emptySet<String>(), unmapped)
     }
 
     @Test
-    fun `every DTO mapping has a golden file`() {
+    fun everyDtoMappingHasAGoldenFile() {
         val missing = dtoByFile.keys - goldenFiles.keys
         assertEquals("DTO mappings without a golden file", emptySet<String>(), missing)
     }
 
     @Test
-    fun `every golden file decodes with its production DTO`() {
+    fun everyGoldenFileDecodesWithItsProductionDto() {
         val failures = goldenFiles.filterKeys { it in dtoByFile }.mapNotNull { (name, file) ->
             runCatching { assertDecodes(name, file.readText(), dtoByFile.getValue(name)) }
                 .exceptionOrNull()
@@ -119,11 +122,10 @@ class GoldenContractTest {
     }
 
     @Test
-    fun `error golden files map to the expected ApiError`() {
-        errorByFile.forEach { (name, expected) ->
-            val (status, matches) = expected
-            val error = json.apiError(status, goldenFiles.getValue(name).readText())
-            assertTrue("$name.json read as $error", matches(error))
+    fun errorGoldenFilesMapToTheExpectedApiError() {
+        errorByFile.forEach { (name, case) ->
+            val error = json.apiError(case.status, goldenFiles.getValue(name).readText())
+            assertTrue("$name.json read as $error", case.matches(error))
         }
     }
 
@@ -140,8 +142,6 @@ class GoldenContractTest {
         val roundTrip = withDefaults.encodeToJsonElement(serializer as KSerializer<Any?>, value)
         assertKeysPresent(name, roundTrip, json.parseToJsonElement(body))
     }
-
-    private val withDefaults = Json(from = json) { encodeDefaults = true }
 
     private fun assertKeysPresent(path: String, dto: JsonElement, golden: JsonElement) {
         when (dto) {
