@@ -1,6 +1,6 @@
 # Deploy
 
-The Ubuntu VM runs two APIs, two PostgreSQL 16 databases, and one Caddy proxy. Each environment has separate database and media volumes, credentials, and a Docker network.
+The Ubuntu VM runs two APIs, two PostgreSQL 16 databases, and one Caddy proxy. Each environment has a separate database volume, Blob container, credential set, and Docker network.
 
 | Environment | HTTPS host | Purpose |
 |---|---|---|
@@ -14,6 +14,8 @@ The deployed VM uses Ubuntu 24.04 LTS with 2 vCPU, 4 GB RAM, a 30 GB OS disk, an
 Install Docker Engine and the Compose plugin using the official Ubuntu installation instructions. Configure a non-root SSH user with key authentication, disable password and root login, allow 80/443 publicly, and restrict port 22 to the operator's public IP.
 
 The networks use 172.28.10.0/24 and 172.28.20.0/24. Docker assigns dynamic addresses from each subnet's upper /25, leaving .2 available for Caddy, the trusted proxy for the corresponding API. Check for overlap with existing host networks.
+
+Media is stored in private Azure Blob containers. The VM's system-assigned managed identity must have `Storage Blob Data Contributor` on the storage account. Set `AZURE_STORAGE_ACCOUNT_NAME` and the environment-specific `AZURE_STORAGE_CONTAINER_NAME` in each env file. The API uses `DefaultAzureCredential`, so no storage key or SAS token belongs in the env files.
 
 ## GHCR images
 
@@ -61,9 +63,18 @@ Each deployment waits for the database, applies migrations, and waits for API he
 
 For updates, retrieve the latest deploy files, take a backup, change the environment's API_IMAGE, and run deploy.sh for that environment. Review migration compatibility with the running API. Rolling back an image does not undo migrations.
 
+### One-time migration from the old media volume
+
+Stop the environment's API while running this migration, then deploy the Blob-enabled image. The script mounts the old `media` volume read-only, uploads each database-referenced file, and downloads it again to verify its size and SHA-256 checksum. Existing blobs are verified before reuse. The old volume stays intact for recovery.
+
+```bash
+bash migrate-media-to-blob.sh sandbox
+bash migrate-media-to-blob.sh prod
+```
+
 ## Backup and restore
 
-Run bash backup.sh to back up both databases and both media volumes. BACKUP_DIR defaults to /home/deploy/backups. Completed archives retain 14 days. Copy archives off the VM to recover from a VM failure.
+Run bash backup.sh to back up both databases and both private Blob containers. BACKUP_DIR defaults to /home/deploy/backups. Completed archives retain 14 days. Copy archives off the VM to recover from a VM failure.
 
 Example user crontab with the actual checkout and home paths.
 
@@ -79,7 +90,7 @@ gunzip -c /path/to/fc-prod-TIMESTAMP.sql.gz | docker compose --env-file .env -f 
 
 ## Sandbox reset
 
-This removes sandbox database and media data. Stop Caddy first to release its network attachment.
+This removes sandbox database data. Blob media is isolated in the sandbox container and is removed separately only when you explicitly delete that container. Stop Caddy first to release its network attachment.
 
 ```bash
 docker compose --env-file .env -f docker-compose.shared.yml down

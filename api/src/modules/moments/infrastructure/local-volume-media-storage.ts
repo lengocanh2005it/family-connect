@@ -30,7 +30,7 @@ export class LocalVolumeMediaStorage extends MediaStoragePort {
     return filename;
   }
 
-  openReadStream(storagePath: string): Readable {
+  async openReadStream(storagePath: string): Promise<Readable> {
     const targetPath = this.resolveSafePath(storagePath);
     return createReadStream(targetPath);
   }
