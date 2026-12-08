@@ -1,0 +1,147 @@
+package com.familyconnect.app.core.realtime
+
+import com.familyconnect.app.core.network.AccessTokenProvider
+import com.familyconnect.app.core.session.SessionState
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/** Hints from the realtime socket, for any screen that shows server data. Subscribe while the screen is open. */
+interface RealtimeHints {
+    val events: SharedFlow<RealtimeEvent>
+}
+
+/** One WebSocket to `/v1/realtime`. Callbacks may arrive on any thread. */
+internal interface RealtimeConnector {
+    fun open(accessToken: String, listener: RealtimeSocketListener): RealtimeSocket
+}
+
+internal interface RealtimeSocket {
+    fun close()
+}
+
+internal interface RealtimeSocketListener {
+    fun onOpen()
+    fun onText(text: String)
+
+    /** The server closed the socket with [code] (for example `1001` on restart, `4001` when the token expired). */
+    fun onClosed(code: Int)
+
+    /** The handshake was refused with [httpStatus], or the connection dropped (`null`). */
+    fun onFailure(httpStatus: Int?)
+}
+
+private sealed interface SocketSignal {
+    data object Opened : SocketSignal
+    data class Text(val text: String) : SocketSignal
+    data class Ended(val unauthorized: Boolean) : SocketSignal
+}
+
+/**
+ * Keeps one realtime socket open while the user is signed in and the app is in the foreground
+ * (docs/contracts/realtime-hints.md). It only listens: what changed is always fetched over REST.
+ */
+internal class RealtimeClient(
+    session: StateFlow<SessionState>,
+    private val tokens: AccessTokenProvider,
+    private val connector: RealtimeConnector,
+    scope: CoroutineScope,
+    private val now: () -> Long,
+    private val jitter: () -> Double,
+) : RealtimeHints {
+    private val _events = MutableSharedFlow<RealtimeEvent>(extraBufferCapacity = 64)
+    override val events: SharedFlow<RealtimeEvent> = _events.asSharedFlow()
+
+    private val foreground = MutableStateFlow(false)
+
+    init {
+        scope.launch {
+            combine(session, foreground) { state, visible -> state == SessionState.SignedIn && visible }
+                .distinctUntilChanged()
+                .collectLatest { wanted -> if (wanted) stayConnected() }
+        }
+    }
+
+    fun setForeground(foreground: Boolean) {
+        this.foreground.value = foreground
+    }
+
+    private suspend fun stayConnected() {
+        val backoff = ReconnectBackoff(jitter)
+        // One refresh per refusal streak: a token the server still refuses after a refresh waits for the backoff.
+        var mayRefresh = true
+        while (true) {
+            val token = tokens.current() ?: return
+            var openedAt: Long? = null
+            var unauthorized = false
+            connection(token.value).collect { signal ->
+                when (signal) {
+                    SocketSignal.Opened -> {
+                        openedAt = now()
+                        mayRefresh = true
+                    }
+                    is SocketSignal.Text -> parseRealtimeFrame(signal.text)?.let { _events.tryEmit(it) }
+                    is SocketSignal.Ended -> unauthorized = signal.unauthorized
+                }
+            }
+            if (openedAt?.let { now() - it >= STABLE_AFTER_MS } == true) backoff.reset()
+            if (unauthorized && mayRefresh) {
+                mayRefresh = false
+                // Null means the session ended: signing out stops this loop through the session state.
+                val fresh = try {
+                    tokens.refresh(token) ?: return
+                } catch (_: IOException) {
+                    null
+                }
+                if (fresh != null) continue
+            }
+            delay(backoff.next())
+        }
+    }
+
+    private fun connection(accessToken: String): Flow<SocketSignal> = callbackFlow {
+        val socket = connector.open(
+            accessToken,
+            object : RealtimeSocketListener {
+                override fun onOpen() {
+                    trySend(SocketSignal.Opened)
+                }
+
+                override fun onText(text: String) {
+                    trySend(SocketSignal.Text(text))
+                }
+
+                override fun onClosed(code: Int) {
+                    trySend(SocketSignal.Ended(unauthorized = code == CLOSE_TOKEN_EXPIRED))
+                    channel.close()
+                }
+
+                override fun onFailure(httpStatus: Int?) {
+                    trySend(SocketSignal.Ended(unauthorized = httpStatus == HTTP_UNAUTHORIZED))
+                    channel.close()
+                }
+            },
+        )
+        awaitClose { socket.close() }
+    }.buffer(Channel.UNLIMITED)
+
+    private companion object {
+        const val STABLE_AFTER_MS = 60_000L
+        const val CLOSE_TOKEN_EXPIRED = 4001
+        const val HTTP_UNAUTHORIZED = 401
+    }
+}

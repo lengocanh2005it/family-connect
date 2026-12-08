@@ -14,6 +14,8 @@ import com.familyconnect.app.core.outbox.OutboxMessage
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.core.outbox.SendOutcome
 import com.familyconnect.app.core.network.valueOr
+import com.familyconnect.app.core.realtime.RealtimeEvent
+import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -72,6 +74,7 @@ internal class ChatViewModel @Inject constructor(
     private val repository: ChatRepository,
     private val families: FamilyRepository,
     private val outbox: MessageOutbox,
+    private val hints: RealtimeHints,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     private val peerUserId: String? = savedState["peer"]
@@ -98,6 +101,15 @@ internal class ChatViewModel @Inject constructor(
     init {
         load()
         loadMembersIfNeeded()
+        refetchOnHints()
+    }
+
+    /** A hint says only that something changed; the newest page is fetched over REST (realtime contract). */
+    private fun refetchOnHints() = viewModelScope.launch {
+        hints.events.collect { event ->
+            val forThisChat = event is RealtimeEvent.MessageCreated && event.conversationId == openConversation?.id
+            if (forThisChat || event == RealtimeEvent.Resync) refresh()
+        }
     }
 
     /**

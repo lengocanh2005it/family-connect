@@ -20,11 +20,14 @@ import com.familyconnect.app.core.outbox.OutboxMessage
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.core.outbox.SendOutcome
 import com.familyconnect.app.core.outbox.isRetryable
+import com.familyconnect.app.core.realtime.RealtimeEvent
+import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.model.MessageStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -79,8 +82,12 @@ private class FakeChatRepository : ChatRepository {
     val pagesOf = mutableMapOf<String, ApiResult<MessagePageDto>>()
     val sentTo = mutableListOf<String>()
 
-    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean) =
-        if (refresh && refreshResult != null) refreshResult!!.invoke() else pagesOf[conversationId] ?: pages.getValue(cursor)
+    var newestPageFetches = 0
+
+    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> {
+        if (cursor == null) newestPageFetches += 1
+        return if (refresh && refreshResult != null) refreshResult!!.invoke() else pagesOf[conversationId] ?: pages.getValue(cursor)
+    }
 
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
         sentTo += conversationId
@@ -119,6 +126,10 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
         items.map { all -> all.filter { (conversationOf[it.clientMessageId] ?: conversationId) == conversationId } }
 }
 
+private class FakeHints : RealtimeHints {
+    override val events = MutableSharedFlow<RealtimeEvent>()
+}
+
 private class FakeMembers : FamilyRepository {
     var members: ApiResult<List<FamilyMember>> = ApiResult.Success(
         listOf(FamilyMember(ME, "Văn Bảo", FamilyRole.OWNER), FamilyMember(OTHER, "Ngọc Anh", FamilyRole.MEMBER)),
@@ -142,12 +153,13 @@ class ChatViewModelTest {
     private val repo = FakeChatRepository()
     private val family = FakeMembers()
     private val outbox = FakeOutbox(repo)
+    private val hints = FakeHints()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox)
+    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox, hints)
 
     private fun ChatViewModel.content() = state.value as ChatUiState.Content
 
@@ -826,6 +838,7 @@ class ChatViewModelTest {
         repo,
         family,
         outbox,
+        hints,
     )
 
     @Test
@@ -846,5 +859,42 @@ class ChatViewModelTest {
             listOf("📍 Shared a location", "This message needs a newer version of the app."),
             vm.content().messages.map { it.text },
         )
+    }
+
+    @Test
+    fun aHintForThisChatFetchesTheNewMessageWithoutARefresh() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "1"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun hintsForOtherConversationsAndOtherKindsAreIgnored() = runTest(dispatcher) {
+        viewModel()
+        advanceUntilIdle()
+        val fetches = repo.newestPageFetches
+
+        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-other", "9"))
+        hints.events.emit(RealtimeEvent.MomentCreated("family-1", "moment-1"))
+        advanceUntilIdle()
+
+        assertEquals(fetches, repo.newestPageFetches)
+    }
+
+    @Test
+    fun aReconnectRefetchesBecauseHintsMayHaveBeenMissed() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        hints.events.emit(RealtimeEvent.Resync)
+        advanceUntilIdle()
+
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
     }
 }
