@@ -67,9 +67,14 @@ describe("POST /v1/shares commandId replay (#125)", () => {
     const { member, token, command, share } = await memberWithShare();
 
     const retry = await post(token, "/shares", command);
+    const upperCaseRetry = await post(token, "/shares", {
+      ...command,
+      familyId: command.familyId.toUpperCase(),
+    });
 
-    expect(retry.status).toBe(201);
+    expect([retry.status, upperCaseRetry.status]).toEqual([201, 201]);
     expect(await retry.json()).toMatchObject({ id: share.id });
+    expect(await upperCaseRetry.json()).toMatchObject({ id: share.id });
     expect(await sharesOf(member.id)).toHaveLength(1);
   });
 

@@ -122,9 +122,7 @@ export class StartShareUseCase {
     } catch (err: unknown) {
       // Race condition: another concurrent request already inserted the same
       // commandId between our findByCommandId and the create call.
-      // Apply the SAME ownership check as the non-race path: if the winning
-      // insert belongs to a different user (two users racing the same commandId),
-      // return 404 rather than leaking the other user's share.
+      // Answer it exactly like a sequential retry (see replay).
       if (err instanceof Error && err.message === "COMMAND_ID_CONFLICT") {
         const raced = await this.shares.findByCommandId(cmd.commandId);
         if (raced) {
@@ -150,7 +148,8 @@ export class StartShareUseCase {
       share.familyId
     );
     if (
-      share.familyId !== cmd.familyId ||
+      // Postgres returns UUIDs in lowercase; the DTO accepts either case.
+      share.familyId !== cmd.familyId.toLowerCase() ||
       share.expiresAt.getTime() !== new Date(cmd.expiresAt).getTime()
     ) {
       throw new CommandIdConflictError(
