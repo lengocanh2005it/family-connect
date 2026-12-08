@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy existing media-volume files to the configured private Blob container.
-# Files are kept on the volume until each blob's size and SHA-256 metadata verify.
+# Verify downloaded bytes while preserving the source volume.
 set -euo pipefail
 
 STACK="${1:-}"
@@ -12,5 +12,6 @@ esac
 
 cd "$(dirname "$0")"
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+docker volume inspect "$VOLUME" >/dev/null
 "${COMPOSE[@]}" run --rm --no-deps -v "$VOLUME:/media:ro" -e MEDIA_ROOT=/media api \
   node scripts/migrate-local-media-to-blob.mjs

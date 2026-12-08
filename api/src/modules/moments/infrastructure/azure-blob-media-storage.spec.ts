@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { Readable } from "node:stream";
 import {
   AzureBlobMediaStorage,
@@ -24,8 +25,9 @@ class FakeBlobClient {
     });
   }
 
-  async download(): Promise<{ readableStreamBody: NodeJS.ReadableStream }> {
-    if (!this.downloadBody) throw new Error("missing body");
+  async download(): Promise<{
+    readableStreamBody: NodeJS.ReadableStream | null;
+  }> {
     return { readableStreamBody: this.downloadBody };
   }
 
@@ -45,6 +47,33 @@ class FakeContainerClient implements AzureBlobContainerClient {
 }
 
 describe("AzureBlobMediaStorage", () => {
+  it("propagates storage failures for upload, download, and delete", async () => {
+    const container = new FakeContainerClient();
+    const blob = container.getBlockBlobClient("photo.jpg");
+    jest.spyOn(container, "getBlockBlobClient").mockReturnValue(blob);
+    const failure = new Error("Storage unavailable");
+    jest.spyOn(blob, "uploadData").mockRejectedValue(failure);
+    jest.spyOn(blob, "download").mockRejectedValue(failure);
+    jest.spyOn(blob, "deleteIfExists").mockRejectedValue(failure);
+    const storage = new AzureBlobMediaStorage(container);
+
+    await expect(storage.save(Buffer.from("image"), "jpg")).rejects.toBe(
+      failure
+    );
+    await expect(storage.openReadStream("photo.jpg")).rejects.toBe(failure);
+    await expect(storage.delete("photo.jpg")).rejects.toBe(failure);
+  });
+
+  it("rejects a download without a body", async () => {
+    const container = new FakeContainerClient();
+    container.getBlockBlobClient("photo.jpg").downloadBody = null;
+    const storage = new AzureBlobMediaStorage(container);
+
+    await expect(storage.openReadStream("photo.jpg")).rejects.toThrow(
+      "Blob download did not return a readable stream"
+    );
+  });
+
   it("uploads with the image content type and streams a blob", async () => {
     const container = new FakeContainerClient();
     const storage = new AzureBlobMediaStorage(container);
