@@ -118,7 +118,7 @@ export class ChatController {
   @ApiOperation({
     summary: "Open a direct conversation with another member (F17)",
     description:
-      "Get-or-create: one DIRECT conversation per pair of Family Members, so two members opening it at once get the same conversation. Both must be active members. A member who left and rejoined the family gets the same conversation, with its history, back.",
+      "Get-or-create: one open DIRECT conversation per pair of Family Members, so two members opening it at once get the same conversation. Both must be active members. When either of them leaves or is removed, their conversation is archived and stays closed: after a rejoin this returns a new, empty conversation with a different id.",
   })
   @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
   @ApiOkResponse({ type: DirectConversationResponseDto })

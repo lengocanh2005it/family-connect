@@ -10,6 +10,8 @@ const PAIRS = 60;
 describe("Direct conversation get-or-create under concurrency", () => {
   const prisma = new PrismaService();
   const chat = new PrismaChatRepository(prisma);
+  const findOrCreate = ([a, b]: [string, string]) =>
+    chat.findOrCreateDirect(familyId, a, b);
   const run = crypto.randomUUID();
   let familyId: string;
   const profileIds: string[] = [];
@@ -27,6 +29,14 @@ describe("Direct conversation get-or-create under concurrency", () => {
       });
       profileIds.push(profile.id);
     }
+    // The repository only opens a DM between ACTIVE members (#30).
+    await prisma.familyMember.createMany({
+      data: profileIds.map((user_id) => ({
+        family_id: familyId,
+        user_id,
+        role: "MEMBER" as const,
+      })),
+    });
   });
 
   afterAll(async () => {
@@ -47,10 +57,7 @@ describe("Direct conversation get-or-create under concurrency", () => {
     );
 
     const results = await Promise.allSettled(
-      pairs.flatMap(([a, b]) => [
-        chat.findOrCreateDirect(familyId, [a, b]),
-        chat.findOrCreateDirect(familyId, [b, a]),
-      ])
+      pairs.flatMap(([a, b]) => [findOrCreate([a, b]), findOrCreate([b, a])])
     );
 
     expect(results.filter((r) => r.status === "rejected")).toEqual([]);

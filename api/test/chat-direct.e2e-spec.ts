@@ -20,9 +20,14 @@ describe("Direct messages (F17)", () => {
     await api?.close();
   });
 
-  const call = (token: string, path: string, body?: unknown) =>
+  const call = (
+    token: string,
+    path: string,
+    body?: unknown,
+    method = body === undefined ? "GET" : "POST"
+  ) =>
     fetch(`${api.url}/v1${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers: {
         ...clientHeaders,
         Authorization: `Bearer ${token}`,
@@ -180,6 +185,52 @@ describe("Direct messages (F17)", () => {
 
     await expectOutsider404(
       await call(bobToken, `/conversations/${dm.id}/messages`)
+    );
+  });
+
+  it("opens a new DM after a rejoin and keeps the archived one closed", async () => {
+    const { alice, bob, home, open, aliceToken, bobToken } = await family();
+    const archived = (await (await open(aliceToken, bob.id)).json()) as {
+      id: string;
+    };
+    const oldMessages = `/conversations/${archived.id}/messages`;
+    await call(aliceToken, oldMessages, {
+      clientMessageId: crypto.randomUUID(),
+      body: "before you left",
+    });
+    // The Owner removes Bob, which archives the DM (#30), and Bob rejoins.
+    const removed = await call(
+      aliceToken,
+      `/families/${home.id}/members/${bob.id}`,
+      { requestId: crypto.randomUUID() },
+      "DELETE"
+    );
+    expect(removed.status).toBe(204);
+    const invite = await call(aliceToken, `/families/${home.id}/invites`, {});
+    const { token } = (await invite.json()) as { token: string };
+    expect((await call(bobToken, "/invites/claim", { token })).status).toBe(
+      201
+    );
+
+    const reopened = await open(bobToken, alice.id);
+
+    expect(reopened.status).toBe(200);
+    const fresh = (await reopened.json()) as { id: string };
+    expect(fresh).toMatchObject({ type: "DIRECT", peerUserId: alice.id });
+    expect(fresh.id).not.toBe(archived.id);
+    // Both sides land in the same new conversation, and it starts empty.
+    expect(await (await open(aliceToken, bob.id)).json()).toMatchObject({
+      id: fresh.id,
+    });
+    const history = await call(bobToken, `/conversations/${fresh.id}/messages`);
+    expect(await history.json()).toMatchObject({ items: [] });
+    // The archived conversation stays closed to the member who left.
+    await expectOutsider404(await call(bobToken, oldMessages));
+    await expectOutsider404(
+      await call(bobToken, oldMessages, {
+        clientMessageId: crypto.randomUUID(),
+        body: "am I back?",
+      })
     );
   });
 

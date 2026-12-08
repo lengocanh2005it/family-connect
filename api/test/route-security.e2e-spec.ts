@@ -48,8 +48,6 @@ interface Ids {
   shareId: string;
   /** Family A's group conversation. */
   conversationId: string;
-  /** Another active Member of Family A, for a direct conversation. */
-  memberId: string;
   /** A Moment posted by Family A's Owner. */
   momentId: string;
   /** A comment by Family A's Owner on that Moment. */
@@ -201,6 +199,9 @@ const ROUTES: Record<string, RouteEntry> = {
     }),
   },
   "POST /v1/families/:id/conversations/direct": {
+    // The Owner opens the DM: `memberId` is the default caller, and a DM with
+    // yourself is a 400.
+    actor: "owner",
     request: ({ familyId, memberId }) => ({
       path: `/v1/families/${familyId}/conversations/direct`,
       body: { userId: memberId },
@@ -311,7 +312,6 @@ function guessedIds(): Ids {
     memberId: crypto.randomUUID(),
     shareId: crypto.randomUUID(),
     conversationId: crypto.randomUUID(),
-    memberId: crypto.randomUUID(),
     momentId: crypto.randomUUID(),
     commentId: crypto.randomUUID(),
     mediaId: crypto.randomUUID(),
@@ -425,7 +425,6 @@ describe("Route security table (T12)", () => {
         memberId: member.id,
         shareId: share.id,
         conversationId: conversation.id,
-        memberId: member.id,
         momentId: moment.id,
         commentId: comment.id,
         mediaId: media.id,
