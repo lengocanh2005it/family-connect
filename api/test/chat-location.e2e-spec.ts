@@ -167,7 +167,23 @@ describe("Location messages (F18, T09)", () => {
         location: snapshot,
       })
     );
-    // Membership is checked first: a bad capture time must not answer 400.
+    // A malformed snapshot is rejected from the request alone, before any
+    // lookup: the 400 is the same for a real conversation and a made-up one,
+    // so it tells an outsider nothing.
+    const malformed = {
+      clientMessageId: crypto.randomUUID(),
+      type: "LOCATION",
+      location: { ...snapshot, lat: 91 },
+    };
+    const onReal = await call(malloryToken, messages, malformed);
+    const onMadeUp = await call(
+      malloryToken,
+      `/conversations/${crypto.randomUUID()}/messages`,
+      malformed
+    );
+    expect([onReal.status, onMadeUp.status]).toEqual([400, 400]);
+    expect(await onReal.json()).toEqual(await onMadeUp.json());
+    // The capture time is checked after membership: an outsider gets 404, not 400.
     const inTenMinutes = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     await expectOutsider404(
       await call(malloryToken, messages, {
