@@ -8,6 +8,7 @@ import {
   clientHeaders,
   createFamily,
   createUser,
+  expectOutsider404,
   loginAs,
   startTestApp,
   type TestApp,
@@ -36,7 +37,7 @@ describe("Idempotency audit (W3-B5)", () => {
     });
   }
 
-  async function memberOfFamily() {
+  async function ownerWithFamily() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
     const family = await createFamily(api.prisma, { owner });
     return { owner, family, token: await loginAs(api.url, owner) };
@@ -52,7 +53,7 @@ describe("Idempotency audit (W3-B5)", () => {
 
   describe("POST /v1/shares (commandId)", () => {
     it("stores one share for the same commandId sent twice", async () => {
-      const { owner, family, token } = await memberOfFamily();
+      const { owner, family, token } = await ownerWithFamily();
       const command = shareCommand(family.id);
 
       const first = await post(token, "/shares", command);
@@ -71,7 +72,7 @@ describe("Idempotency audit (W3-B5)", () => {
     });
 
     it("stores one share when the same commandId races", async () => {
-      const { owner, family, token } = await memberOfFamily();
+      const { owner, family, token } = await ownerWithFamily();
       const command = shareCommand(family.id);
 
       const responses = await Promise.all(
@@ -89,11 +90,30 @@ describe("Idempotency audit (W3-B5)", () => {
         })
       ).toBe(1);
     });
+
+    it("hides another user's commandId behind the outsider 404", async () => {
+      const a = await ownerWithFamily();
+      const b = await ownerWithFamily();
+      const command = shareCommand(a.family.id);
+      expect((await post(a.token, "/shares", command)).status).toBe(201);
+
+      const reused = await post(b.token, "/shares", {
+        ...shareCommand(b.family.id),
+        commandId: command.commandId,
+      });
+
+      await expectOutsider404(reused);
+      expect(
+        await api.prisma.locationShare.count({
+          where: { owner_user_id: b.owner.id },
+        })
+      ).toBe(0);
+    });
   });
 
   describe("POST /v1/families/:id/moments (requestId)", () => {
     it("stores one Moment when the same requestId races", async () => {
-      const { owner, family, token } = await memberOfFamily();
+      const { owner, family, token } = await ownerWithFamily();
       const command = { requestId: crypto.randomUUID(), caption: "Picnic" };
 
       const responses = await Promise.all(

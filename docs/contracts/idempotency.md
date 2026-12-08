@@ -22,14 +22,14 @@ Paths omit the `/v1` prefix. Tests are named `file › test name` under `api/tes
 
 | Endpoint | Key and constraint | Same key twice | Same key, other body | Test |
 |---|---|---|---|---|
-| `POST /auth/register` | `email` (normalized), `profiles.email UNIQUE` | `409 EMAIL_ALREADY_EXISTS`, one Profile | Same `409` | `auth.e2e-spec.ts › normalizes registration fields, preserves the password, and maps duplicate and invalid credentials` (concurrent: `201` + `409`) |
+| `POST /auth/register` | `email` (normalized), `profiles.email UNIQUE` | One Profile; the retry gets `409 EMAIL_ALREADY_EXISTS`, not a replay (the client logs in instead) | Same `409` | `auth.e2e-spec.ts › normalizes registration fields, preserves the password, and maps duplicate and invalid credentials` (concurrent: `201` + `409`) |
 | `POST /auth/login` | None, by design | A new Auth Session per call | — | None needed (see below) |
 | `POST /auth/refresh` | The refresh token, `refresh_tokens.token_hash UNIQUE` + rotation | One rotation; a replay of the old token is `401` | — | `auth.e2e-spec.ts › rotates once after the access JWT expires and leaves the replacement valid` |
 | `POST /auth/logout` | The refresh token | `204` every time; session ended once | — | `auth.e2e-spec.ts › ends the matching session via a rotated token even when logout races a refresh` |
 | `POST /families` | `requestId`, PK `family_create_requests(profile_id, request_id)` | `201`, then `200` with the same Family | `409 REQUEST_ID_CONFLICT` | `family.e2e-spec.ts › creates one Family and one active Owner for a concurrent retry`, `› scopes retry keys to the original Profile and rejects a changed name`, `› replays after transfer and refuses after access loss or dissolution` |
 | `POST /families/:id/invites` | None, by spec: each call is a new single-use invite | Two invites | — | `family.e2e-spec.ts › creates independent invites and persists only their hashes` (see below) |
 | `POST /invites/claim` | The invite token + membership PK `(family_id, user_id)` | Same user: same Family, one membership | Another user: `409`/`410` | `family.e2e-spec.ts › joins with a Family Invite Token and returns the same Family on retry`, `› lets only one Profile join when they claim the same Family Invite concurrently` |
-| `POST /shares` | `commandId`, `location_shares.command_id UNIQUE` (global; another owner's key gives `404`) | `201` with the same share, also concurrently | **Gap:** the original share is returned and the change ignored (#125) | **New:** `idempotency.e2e-spec.ts › stores one share for the same commandId sent twice`, `› stores one share when the same commandId races` |
+| `POST /shares` | `commandId`, `location_shares.command_id UNIQUE` (global; another owner's key gives `404`) | `201` with the same share, also concurrently | **Gap:** the original share is returned and the change ignored (#125) | **New:** `idempotency.e2e-spec.ts › stores one share for the same commandId sent twice`, `› stores one share when the same commandId races`, `› hides another user's commandId behind the outsider 404` |
 | `PUT /shares/:id/location` | `sampleId`, `location_samples(share_id, client_sample_id) UNIQUE`; plus monotonic `seq` | `204`, one sample | The stored sample wins | `location-sharing.e2e-spec.ts › deduplicates sampleId in PostgreSQL even when the retry has a higher seq` |
 | `POST /shares/:id/stop` | None needed: sets `STOPPED` | `204`, `revoked_at` set once | — | `location-sharing.e2e-spec.ts › T02/T03: shares a fresh sample with A2 only, then stops idempotently` |
 | `POST /conversations/:id/messages` (TEXT) | `clientMessageId`, `messages(sender_id, client_message_id) UNIQUE` | Same message | `409 CLIENT_MESSAGE_ID_REUSED` | `chat.e2e-spec.ts › stores one message for the same clientMessageId sent twice (T13)`, `› stores one row when duplicates race (T13)`, `› answers 409 when a clientMessageId is reused with another body` |
@@ -49,6 +49,7 @@ Not on `main` yet; listed so the next pass of this audit can check them. Chat fi
 |---|---|---|---|
 | `POST /families/:id/conversations/direct` (DM get-or-create, W2-B3) | #274 | `direct_pair_key` (sorted user IDs) `UNIQUE` | Both users at once get one conversation |
 | `POST /conversations/:id/messages` with `LOCATION` content (W2-B4) | #275 | `clientMessageId`, same constraint as TEXT | Same message on retry; `409` when the key is reused with other content |
+| Check-in (F09, #45) | None yet | `requestId`, `UNIQUE(author_id, request_id)` (the outbox, W3-H1, retries check-ins with it) | Same check-in on retry; add a same-key-twice test with the endpoint |
 
 ## Endpoints without a key
 
@@ -60,7 +61,7 @@ No generic `Idempotency-Key` is added. For each endpoint without a natural key:
   expires within the TTL. A duplicate is harmless; the Owner shares only the last one.
 - **`POST /families/:id/media`.** A retried upload leaves an extra media object that no Moment refers to.
   Nobody sees it (only a Moment shows media), and orphan cleanup (W3-N4, `08-edge-cases.md`: "cleanup by a
-  job based on file age") deletes it. The Moment itself is idempotent by `requestId`, so the outbox
+  job based on file age", not on `main` yet) deletes it. The Moment itself is idempotent by `requestId`, so the outbox
   retry (W3-H1) never posts twice.
 - **`POST /moments/:id/comments`.** A retry after a lost response shows the comment twice. Comments are
   not in the offline outbox (W3-H1 covers messages, posts and check-ins), so a duplicate needs a manual
@@ -75,8 +76,8 @@ No generic `Idempotency-Key` is added. For each endpoint without a natural key:
    Prisma 7 leaves `meta.target` empty and puts the index name in
    `meta.driverAdapterError.cause.constraint.index`, so the losers of the race got `500`
    (`[201, 500, 500, 201]` before the fix). The check now reads both shapes.
-2. **#125: `POST /shares` ignores a changed body on replay and skips the membership check.** Fixed in its
-   own PR (`409` like `REQUEST_ID_CONFLICT`, outsider `404` after membership loss).
+2. **#125: `POST /shares` ignores a changed body on replay and skips the membership check.** Tracked in
+   #125 and fixed in a separate PR (`409` like `REQUEST_ID_CONFLICT`, outsider `404` after membership loss).
 3. **`POST /families/:id/moments` returns the original Moment for a changed caption, place or media.**
    Only a different family or a deleted Moment gives `409`. Low risk (the client resends the same body
    from its outbox); left to the moments owner.
