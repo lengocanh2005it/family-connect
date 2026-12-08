@@ -71,7 +71,7 @@ export class LocationSharesController {
   @ApiResponse({
     status: 201,
     description:
-      "Share created (or existing share returned for duplicate commandId).",
+      "Share created, or the existing share returned when the same commandId is retried with the same familyId and expiry.",
     type: ShareResponseDto,
   })
   @ApiResponse({
@@ -88,7 +88,13 @@ export class LocationSharesController {
   @ApiResponse({
     status: 404,
     description:
-      "NOT_FOUND – caller is not an active family member, or a recipient is not in the family.",
+      "NOT_FOUND – caller is not an active family member (also on a commandId retry), a recipient is not in the family, or the commandId belongs to another user.",
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      "COMMAND_ID_CONFLICT – the commandId was already used with a different familyId or expiry.",
     type: ErrorResponseDto,
   })
   async createShare(

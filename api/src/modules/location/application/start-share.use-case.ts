@@ -14,12 +14,17 @@
  *   5. commandId provides idempotency: a repeated call with the same
  *      commandId by the same user returns the existing record without creating
  *      a duplicate.  Concurrent duplicate calls are safe (upsert + re-fetch).
+ *      A replay re-checks membership of the share's family (404 once the
+ *      caller left) and answers 409 COMMAND_ID_CONFLICT when familyId or
+ *      expiry differ from the stored share (#125). Recipients are not
+ *      compared: PATCH and member removal change them after creation.
  */
 
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
 import {
+  ConflictError,
   NotFoundError,
   ValidationError,
 } from "../../../shared/domain-error.js";
@@ -47,6 +52,10 @@ export interface StartShareCommand {
   recipients?: string[];
 }
 
+class CommandIdConflictError extends ConflictError {
+  override readonly code = "COMMAND_ID_CONFLICT";
+}
+
 @Injectable()
 export class StartShareUseCase {
   constructor(
@@ -61,13 +70,7 @@ export class StartShareUseCase {
     // ── 1. Idempotency: return existing record if commandId already exists ──
     const existing = await this.shares.findByCommandId(cmd.commandId);
     if (existing) {
-      // Verify the existing share belongs to the same caller (security guard:
-      // prevent two users from accidentally reusing the same commandId).
-      if (existing.ownerUserId !== cmd.callerId) {
-        // Treat as a not-found to avoid leaking existence of another user's share.
-        throw new NotFoundError("Not found");
-      }
-      return { ...existing, state: getShareStatus(existing, this.clock.now()) };
+      return this.replay(existing, cmd);
     }
 
     // ── 2-5. Membership, recipients, expiry and persist, serialized with
@@ -125,13 +128,35 @@ export class StartShareUseCase {
       if (err instanceof Error && err.message === "COMMAND_ID_CONFLICT") {
         const raced = await this.shares.findByCommandId(cmd.commandId);
         if (raced) {
-          if (raced.ownerUserId !== cmd.callerId) {
-            throw new NotFoundError("Not found");
-          }
-          return { ...raced, state: getShareStatus(raced, this.clock.now()) };
+          return this.replay(raced, cmd);
         }
       }
       throw err;
     }
+  }
+
+  /** Answers a retry of a command that already created `share`. */
+  private async replay(
+    share: ShareRecord,
+    cmd: StartShareCommand
+  ): Promise<ShareRecord> {
+    // Another user's key: 404, so its share's existence never leaks.
+    if (share.ownerUserId !== cmd.callerId) {
+      throw new NotFoundError("Not found");
+    }
+    // A caller who left the share's family gets the outsider 404.
+    await this.familyAccess.getFamilyForActiveMember(
+      cmd.callerId,
+      share.familyId
+    );
+    if (
+      share.familyId !== cmd.familyId ||
+      share.expiresAt.getTime() !== new Date(cmd.expiresAt).getTime()
+    ) {
+      throw new CommandIdConflictError(
+        "Command ID was used with a different familyId or expiry"
+      );
+    }
+    return { ...share, state: getShareStatus(share, this.clock.now()) };
   }
 }
