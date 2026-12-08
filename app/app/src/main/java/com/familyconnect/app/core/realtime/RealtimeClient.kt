@@ -101,13 +101,15 @@ internal class RealtimeClient(
             if (openedAt?.let { now() - it >= STABLE_AFTER_MS } == true) backoff.reset()
             if (unauthorized && mayRefresh) {
                 mayRefresh = false
-                // Null means the session ended: signing out stops this loop through the session state.
-                val fresh = try {
-                    tokens.refresh(token) ?: return
+                try {
+                    // Null means this token's session is over. The loop goes round at once: it stops when
+                    // there is no session, or uses the token of a session that replaced it.
+                    tokens.refresh(token)
+                    continue
                 } catch (_: IOException) {
-                    null
+                    // The refresh itself could not reach the server, so it has not been tried yet.
+                    mayRefresh = true
                 }
-                if (fresh != null) continue
             }
             delay(backoff.next())
         }

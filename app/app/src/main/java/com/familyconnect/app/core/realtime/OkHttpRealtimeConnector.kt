@@ -1,5 +1,6 @@
 package com.familyconnect.app.core.realtime
 
+import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,10 +18,14 @@ internal class OkHttpRealtimeConnector(
             .url(apiBaseUrl.resolve("v1/realtime")!!)
             .header("Authorization", "Bearer $accessToken")
             .build()
+        val opened = AtomicBoolean(false)
         val socket = client.newWebSocket(
             request,
             object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened.set(true)
+                    listener.onOpen()
+                }
 
                 override fun onMessage(webSocket: WebSocket, text: String) = listener.onText(text)
 
@@ -34,8 +39,9 @@ internal class OkHttpRealtimeConnector(
             },
         )
         return object : RealtimeSocket {
+            // Before the upgrade there is nothing to close politely, so the handshake is abandoned.
             override fun close() {
-                socket.close(NORMAL_CLOSURE, null)
+                if (opened.get()) socket.close(NORMAL_CLOSURE, null) else socket.cancel()
             }
         }
     }

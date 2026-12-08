@@ -40,7 +40,7 @@ private class FakeTokens(var token: AccessToken? = AccessToken("token-1", sessio
 
     override suspend fun refresh(expired: AccessToken): AccessToken? {
         refreshed += expired
-        return onRefresh(expired).also { token = it }
+        return onRefresh(expired)?.also { token = it }
     }
 }
 
@@ -196,7 +196,10 @@ class RealtimeClientTest {
 
     @Test
     fun stopsWhenTheRefreshEndsTheSession() = runTest {
-        tokens.onRefresh = { null }
+        tokens.onRefresh = {
+            tokens.token = null
+            null
+        }
         client()
         connector.last.listener.onFailure(httpStatus = 401)
         advance(120_000)
@@ -212,5 +215,23 @@ class RealtimeClientTest {
         assertEquals(1, connector.opened.size)
         advance(1_000)
         assertEquals(listOf("token-1", "token-1"), connector.opened.map { it.token })
+
+        // The network came back: the next refusal may refresh again.
+        tokens.onRefresh = { it.copy(value = "token-2", generation = 1) }
+        connector.last.listener.onFailure(httpStatus = 401)
+        runCurrent()
+        assertEquals(2, tokens.refreshed.size)
+        assertEquals("token-2", connector.last.token)
+    }
+
+    @Test
+    fun aRefreshThatLostARaceWithANewSignInUsesTheNewSessionsToken() = runTest {
+        // AuthSession answers null for a token from a session that has since been replaced.
+        tokens.onRefresh = { null }
+        client()
+        tokens.token = AccessToken("new-session", sessionId = 2, generation = 0)
+        connector.last.listener.onFailure(httpStatus = 401)
+        runCurrent()
+        assertEquals(listOf("token-1", "new-session"), connector.opened.map { it.token })
     }
 }
