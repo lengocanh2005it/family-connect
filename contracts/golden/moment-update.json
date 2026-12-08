@@ -1,0 +1,28 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "familyId": "00000000-0000-4000-8000-000000000002",
+  "authorId": "00000000-0000-4000-8000-000000000003",
+  "requestId": "00000000-0000-4000-8000-000000000004",
+  "author": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "displayName": "Alice",
+    "avatarPath": null
+  },
+  "caption": "Picnic day",
+  "placeName": "Synthetic park",
+  "lat": 12.5,
+  "lon": 100.25,
+  "momentAt": "2026-01-01T00:00:00.000Z",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "media": [
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "mimeType": "image/jpeg",
+      "sizeBytes": 1024,
+      "sortOrder": 0
+    }
+  ],
+  "commentCount": 0,
+  "reactionCounts": {}
+}
