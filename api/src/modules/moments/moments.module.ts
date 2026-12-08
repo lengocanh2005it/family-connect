@@ -23,6 +23,10 @@ import {
 import { UpdateCommentUseCase } from "./application/update-comment.use-case.js";
 import { UpdateMomentUseCase } from "./application/update-moment.use-case.js";
 import { UploadMediaUseCase } from "./application/upload-media.use-case.js";
+import {
+  AzureBlobMediaStorage,
+  createAzureBlobContainerClient,
+} from "./infrastructure/azure-blob-media-storage.js";
 import { LocalVolumeMediaStorage } from "./infrastructure/local-volume-media-storage.js";
 import { PrismaMediaRepository } from "./infrastructure/prisma-media.repository.js";
 import { PrismaMomentCommentRepository } from "./infrastructure/prisma-moment-comment.repository.js";
@@ -64,7 +68,13 @@ import { MomentsController } from "./presentation/moments.controller.js";
       useClass: NoopMomentNotificationPort,
     },
     { provide: ImageSanitizerPort, useClass: SharpImageSanitizer },
-    { provide: MediaStoragePort, useClass: LocalVolumeMediaStorage },
+    {
+      provide: MediaStoragePort,
+      useFactory: () =>
+        process.env.MEDIA_STORAGE_BACKEND === "azure"
+          ? new AzureBlobMediaStorage(createAzureBlobContainerClient())
+          : new LocalVolumeMediaStorage(),
+    },
     { provide: MediaRepository, useClass: PrismaMediaRepository },
   ],
   exports: [MediaRepository, MediaStoragePort],

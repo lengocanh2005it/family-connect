@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nightly backup of both databases and both media volumes to a backup dir.
+# Nightly backup of both databases and both private Blob containers to a backup dir.
 # Cron (on the VM): 15 2 * * * /home/deploy/family-connect/deploy/backup.sh >> /var/log/fc-backup.log 2>&1
 # Then copy BACKUP_DIR to another place (a member's machine or object storage):
 #   a backup on the same VM is not a backup.
@@ -23,9 +23,24 @@ dump prod    docker-compose.prod.yml    .env
 dump sandbox docker-compose.sandbox.yml .env.sandbox
 
 for stack in prod sandbox; do
-  docker run --rm --user "$(id -u):$(id -g)" -v "family-connect-$stack"_media:/media:ro -v "${BACKUP_DIR}:/backup" alpine:3.22 \
-    tar czf "/backup/fc-media-$stack-$STAMP.tar.gz.partial" -C /media .
-  mv "$BACKUP_DIR/fc-media-$stack-$STAMP.tar.gz.partial" "$BACKUP_DIR/fc-media-$stack-$STAMP.tar.gz"
+  env_file=".env"
+  [ "$stack" = sandbox ] && env_file=".env.sandbox"
+  set -a
+  # shellcheck disable=SC1090
+  . "$env_file"
+  set +a
+  staging="$BACKUP_DIR/blob-$stack-$STAMP"
+  archive="$BACKUP_DIR/fc-media-$stack-$STAMP.tar.gz"
+  mkdir -p "$staging"
+  docker run --rm --network host \
+    -e "AZURE_STORAGE_ACCOUNT_NAME=$AZURE_STORAGE_ACCOUNT_NAME" \
+    -e "AZURE_STORAGE_CONTAINER_NAME=$AZURE_STORAGE_CONTAINER_NAME" \
+    -e BLOB_BACKUP_DIR=/backup \
+    -v "$staging:/backup" "$API_IMAGE" \
+    node scripts/backup-blob-media.mjs
+  tar czf "$archive.partial" -C "$staging" .
+  mv "$archive.partial" "$archive"
+  rm -rf "$staging"
 done
 
 find "$BACKUP_DIR" -maxdepth 1 -type f -name 'fc-*.gz' -mtime +"$KEEP_DAYS" -delete

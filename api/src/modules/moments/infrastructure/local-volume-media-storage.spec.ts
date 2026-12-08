@@ -25,7 +25,7 @@ describe("LocalVolumeMediaStorage", () => {
     expect(path2).toMatch(/^[0-9a-f-]+\.jpg$/);
     expect(path1).not.toBe(path2);
 
-    const stream = storage.openReadStream(path1);
+    const stream = await storage.openReadStream(path1);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
@@ -34,8 +34,8 @@ describe("LocalVolumeMediaStorage", () => {
   });
 
   it("prevents path traversal when opening or deleting files", async () => {
-    expect(() => storage.openReadStream("../etc/passwd")).toThrow();
-    expect(() => storage.openReadStream("/etc/passwd")).toThrow();
+    await expect(storage.openReadStream("../etc/passwd")).rejects.toThrow();
+    await expect(storage.openReadStream("/etc/passwd")).rejects.toThrow();
     await expect(storage.delete("../outside.jpg")).rejects.toThrow();
   });
 });

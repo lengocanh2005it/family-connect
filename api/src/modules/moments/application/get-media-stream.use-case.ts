@@ -28,7 +28,7 @@ export class GetMediaStreamUseCase {
       this.mediaRepo.findForActiveMember(query.mediaId, query.callerId)
     );
 
-    const stream = this.mediaStorage.openReadStream(media.storagePath);
+    const stream = await this.mediaStorage.openReadStream(media.storagePath);
     return {
       stream,
       mimeType: media.mimeType,

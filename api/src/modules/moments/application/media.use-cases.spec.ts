@@ -102,7 +102,7 @@ class FakeMediaStorage extends MediaStoragePort {
     return storagePath;
   }
 
-  openReadStream(storagePath: string): Readable {
+  async openReadStream(storagePath: string): Promise<Readable> {
     const data = this.files.get(storagePath);
     if (!data) throw new Error("File not found");
     return Readable.from(data);
