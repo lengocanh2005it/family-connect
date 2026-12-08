@@ -24,10 +24,14 @@ import {
 } from "./application/family-management.use-cases.js";
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
+import { MemberChangesRepository } from "./application/member-changes.repository.js";
+import { SyncMembersUseCase } from "./application/sync-members.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
 import { MembershipRevocationCoordinator } from "./infrastructure/membership-revocation.coordinator.js";
+import { PrismaMemberChangesRepository } from "./infrastructure/prisma-member-changes.repository.js";
 import { FamilyController } from "./presentation/family.controller.js";
 import { InvitesController } from "./presentation/invites.controller.js";
+import { MemberChangesController } from "./presentation/member-changes.controller.js";
 
 @Module({
   // Location/Chat import FamilyModule for FamilyAccessPolicy; forwardRef breaks the cycle.
@@ -37,7 +41,7 @@ import { InvitesController } from "./presentation/invites.controller.js";
     forwardRef(() => LocationModule),
     forwardRef(() => ChatModule),
   ],
-  controllers: [FamilyController, InvitesController],
+  controllers: [FamilyController, InvitesController, MemberChangesController],
   providers: [
     FamilyAccessPolicy,
     GetFamilyUseCase,
@@ -49,6 +53,7 @@ import { InvitesController } from "./presentation/invites.controller.js";
     LeaveFamilyUseCase,
     DissolveFamilyUseCase,
     RemoveFamilyMemberUseCase,
+    SyncMembersUseCase,
     { provide: Clock, useClass: SystemClock },
     { provide: FamilyRepository, useClass: PrismaFamilyRepository },
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
@@ -62,6 +67,10 @@ import { InvitesController } from "./presentation/invites.controller.js";
     {
       provide: MembershipReactivationPort,
       useExisting: MembershipRevocationCoordinator,
+    },
+    {
+      provide: MemberChangesRepository,
+      useClass: PrismaMemberChangesRepository,
     },
   ],
   exports: [
