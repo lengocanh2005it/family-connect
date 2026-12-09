@@ -73,6 +73,18 @@ Initial simultaneous validation exhausted Windows memory: Prisma reported memory
 
 Re-run after the Standards fix (privacy use cases, Swagger 400, Settings confirmation mapping): API lint and typecheck pass, 240 unit tests pass, PostgreSQL e2e 259/259 pass, and Android assembles plus lint 0 errors with the same 354/352 unit result. Logs: `%TEMP%/issue49-fix-lint.log`, `%TEMP%/issue49-fix-typecheck.log`, `%TEMP%/issue49-fix-unit.log`, `%TEMP%/issue49-fix-e2e.log`, `%TEMP%/issue49-refix-android.log`.
 
+Re-run after the application-layer unit-test finding (`api/src/modules/location/application/privacy.use-cases.spec.ts`, in-memory `PrivacyRepository` fake): focused spec 9/9 pass. API lint and typecheck pass; unit tests 33 suites, 249 tests pass. PostgreSQL privacy e2e 13/13 pass. Commands run from `api/`:
+
+```text
+node --experimental-vm-modules ./node_modules/jest/bin/jest.js src/modules/location/application/privacy.use-cases.spec.ts --runInBand --forceExit
+bun run lint
+bun run typecheck
+bun run test
+DATABASE_URL=postgresql://fc_test@127.0.0.1:55449/issue49_test node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json test/privacy.e2e-spec.ts --runInBand --forceExit
+```
+
+New unit coverage: per-audience viewer resolution with Family-wide and selected-recipient shares, inactive/removed recipients excluded, the sharing Profile excluded, cross-session viewer deduplication and `updatedAt` freshness; Stop All Sharing first-run revocation, same-command retry leaving a later share active, and a new command revoking it; Data Deletion Request creation, same-Profile request-ID alias retry while pending, resolved-state retry, new request after resolution and cross-Profile isolation.
+
 ### Baseline Windows DataStore evidence
 
 The two `LocalActiveShareStoreTest` failures are `pendingSampleAndConfirmedShareSurviveClosingTheDataStore` and `unreadableRecordsAreDroppedInsteadOfThrowing`, both `IOException: Unable to rename ...preferences_pb.tmp ...preferences_pb` in AndroidX `FileStorage`.
@@ -88,7 +100,7 @@ Its XML evidence is `E:/family-connect/app/app/build/test-results/testDebugUnitT
 - API schema/migration: `api/prisma/schema.prisma`, `api/prisma/migrations/20261208_privacy_controls/migration.sql`.
 - API port/adapter/contract: `api/src/modules/location/application/privacy.repository.ts`, `api/src/modules/location/application/privacy.use-cases.ts`, `api/src/modules/location/infrastructure/prisma-privacy.repository.ts`, `api/src/modules/location/presentation/dto/privacy.dto.ts`, `api/src/modules/location/presentation/privacy.controller.ts`, `api/src/shared/transaction-runner.ts`.
 - API integration: `api/src/modules/location/location.module.ts`, `api/src/modules/location/infrastructure/prisma-location-share.repository.ts`, `api/src/modules/location/presentation/location-shares.controller.ts`.
-- API tests: `api/test/privacy.e2e-spec.ts`, `api/test/route-security.e2e-spec.ts`.
+- API tests: `api/test/privacy.e2e-spec.ts`, `api/test/route-security.e2e-spec.ts`, `api/src/modules/location/application/privacy.use-cases.spec.ts`.
 - Android API/DI: `app/app/src/main/java/com/familyconnect/app/api/profile/SettingsRepository.kt`, `app/app/src/main/java/com/familyconnect/app/api/location/LocationShareRepository.kt`, `app/app/src/main/java/com/familyconnect/app/di/SettingsModule.kt`, `app/app/src/main/java/com/familyconnect/app/di/LocationShareModule.kt`.
 - Android lifecycle/storage: `app/app/src/main/java/com/familyconnect/app/core/location/ProfileSharingControls.kt`, `app/app/src/main/java/com/familyconnect/app/core/location/ActiveShareStore.kt`, `app/app/src/main/java/com/familyconnect/app/core/location/LocationSharingController.kt`, `app/app/src/main/java/com/familyconnect/app/ui/settings/SettingsStore.kt`.
 - Android UI/navigation: `app/app/src/main/java/com/familyconnect/app/ui/settings/SettingsViewModel.kt`, `app/app/src/main/java/com/familyconnect/app/ui/settings/SettingsScreen.kt`, `app/app/src/main/java/com/familyconnect/app/ui/navigation/ConnectNavHost.kt`.
