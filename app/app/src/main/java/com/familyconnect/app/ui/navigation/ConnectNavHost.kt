@@ -218,7 +218,7 @@ internal fun ConnectNavHost() {
         }
         composable("settings") {
             val vm: SettingsViewModel = hiltViewModel()
-            SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") })
+            SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") }, onFamilies = { nav.navigate("families") })
         }
     }
 

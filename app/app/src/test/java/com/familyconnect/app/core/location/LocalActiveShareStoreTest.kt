@@ -44,6 +44,7 @@ class LocalActiveShareStoreTest {
             store.write("a", pending)
             store.write("b", confirmed)
             store.writePendingCreate("a", PendingCreateShare("cmd-1", "family", now.plusSeconds(900), listOf("u2"), false))
+            store.writePendingStopAll("a", PendingStopAll("stop-command", true))
         } finally {
             firstJob.cancelAndJoin()
         }
@@ -53,6 +54,10 @@ class LocalActiveShareStoreTest {
             assertEquals(pending, reopened.read("a"))
             assertEquals(confirmed, reopened.read("b"))
             assertEquals("cmd-1", reopened.readPendingCreate("a")?.commandId)
+            assertEquals(PendingStopAll("stop-command", true), reopened.readPendingStopAll("a"))
+            assertNull(reopened.readPendingStopAll("b"))
+            reopened.writePendingStopAll("a", null)
+            assertNull(reopened.readPendingStopAll("a"))
             reopened.writePendingCreate("a", null)
             assertNull(reopened.readPendingCreate("a"))
             reopened.write("a", null)

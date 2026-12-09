@@ -51,6 +51,7 @@ If in doubt, treat the change as breaking.
 - Every request carries `X-Client-Platform: android` and `X-Client-Version: <versionName>`.
 - The server has a `MIN_SUPPORTED_APP_VERSION` setting. A request from an older build gets `426 Upgrade Required` with the error code `APP_UPDATE_REQUIRED`. The app then shows an update prompt and keeps cached data readable.
 - `POST /v1/auth/refresh` and `POST /v1/auth/logout` are exempt from the minimum version check. Older app builds can still renew or end an existing Auth Session. Register and login follow the minimum version check.
+- Issue #49 also exempts `POST /v1/shares/:id/stop` and `POST /v1/me/sharing/stop-all` so an older build can revoke location sharing. Authentication, ownership and input validation apply to these operations.
 - A forced upgrade is the last resort. Prefer keeping the old behavior working.
 
 ## 6.7.5. Deprecation and sunset

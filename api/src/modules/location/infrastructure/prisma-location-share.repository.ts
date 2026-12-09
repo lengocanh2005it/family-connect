@@ -167,7 +167,13 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     },
     tx?: TransactionContext
   ): Promise<ShareRecord> {
+    if (!tx) {
+      return this.prisma.$transaction((transaction) =>
+        this.create(data, transaction as unknown as TransactionContext)
+      );
+    }
     const client = asTx(tx, this.prisma);
+    await client.$queryRaw`SELECT id FROM profiles WHERE id = ${data.ownerUserId}::uuid FOR UPDATE`;
     try {
       const raw = await (client as PrismaTx).locationShare.create({
         data: {
@@ -376,6 +382,11 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           where: {
             family_id: familyId,
             state: "ACTIVE",
+            owner: {
+              family_members: {
+                some: { family_id: familyId, status: "ACTIVE" },
+              },
+            },
             OR: [
               { visibility_mode: "FAMILY" },
               {
@@ -405,6 +416,11 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
             SELECT DISTINCT ON (s.owner_user_id) s.id, s.state
             FROM location_shares s
             WHERE s.family_id = ${familyId}::uuid
+              AND EXISTS (
+                SELECT 1 FROM family_members m
+                WHERE m.family_id = s.family_id AND m.user_id = s.owner_user_id
+                  AND m.status = 'ACTIVE'
+              )
               AND (
                 s.visibility_mode = 'FAMILY'
                 OR (s.visibility_mode = 'RECIPIENTS' AND EXISTS (

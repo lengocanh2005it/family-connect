@@ -17,6 +17,8 @@ internal class FakeLocationShareRepository : LocationShareRepository {
     val creates = mutableListOf<CreateCall>()
     val publishes = mutableListOf<Pair<String, LocationSample>>()
     val stops = mutableListOf<String>()
+    val stopAllCommands = mutableListOf<String>()
+    var stopAllResult: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
     var createResult: suspend () -> ApiResult<ActiveShare> =
         { ApiResult.Success(ActiveShare("share-1", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES)) }
     var publishResult: suspend () -> ApiResult<Unit> = { ApiResult.Success(Unit) }
@@ -51,6 +53,11 @@ internal class FakeLocationShareRepository : LocationShareRepository {
         return stopResult()
     }
 
+    override suspend fun stopAllSharing(commandId: String): ApiResult<Unit> {
+        stopAllCommands += commandId
+        return stopAllResult()
+    }
+
     override suspend fun updateRecipients(shareId: String, recipients: List<String>?): ApiResult<ActiveShare> {
         val call = UpdateCall(shareId, recipients)
         updates += call
@@ -71,6 +78,7 @@ internal class FakeLocationFixSource(
 internal class FakeActiveShareStore : ActiveShareStore {
     private val records = mutableMapOf<String, LocationSharingState.Active>()
     private val pendingCreates = mutableMapOf<String, PendingCreateShare>()
+    private val pendingStops = mutableMapOf<String, PendingStopAll>()
     var failRead: Boolean = false
     var onRead: suspend () -> Unit = {}
 
@@ -88,5 +96,11 @@ internal class FakeActiveShareStore : ActiveShareStore {
 
     override suspend fun writePendingCreate(userId: String, pending: PendingCreateShare?) {
         if (pending == null) pendingCreates.remove(userId) else pendingCreates[userId] = pending
+    }
+
+    override suspend fun readPendingStopAll(userId: String) = pendingStops[userId]
+
+    override suspend fun writePendingStopAll(userId: String, pending: PendingStopAll?) {
+        if (pending == null) pendingStops.remove(userId) else pendingStops[userId] = pending
     }
 }

@@ -18,6 +18,9 @@ import retrofit2.http.PUT
 import retrofit2.http.Path
 
 @Serializable
+internal data class StopAllRequestDto(val commandId: String)
+
+@Serializable
 internal data class CreateShareRequestDto(
     val familyId: String,
     val expiry: String,
@@ -77,6 +80,7 @@ internal data class LocationSample(
 )
 
 internal interface LocationShareRepository {
+    suspend fun stopAllSharing(commandId: String): ApiResult<Unit>
     suspend fun createShare(familyId: String, expiry: Instant, commandId: String, recipients: List<String>?): ApiResult<ActiveShare>
     suspend fun publishLocation(shareId: String, sample: LocationSample): ApiResult<Unit>
     suspend fun stopShare(shareId: String): ApiResult<Unit>
@@ -84,6 +88,8 @@ internal interface LocationShareRepository {
 }
 
 internal interface LocationShareService {
+    @POST("v1/me/sharing/stop-all")
+    suspend fun stopAll(@Body request: StopAllRequestDto): Response<Unit>
     @POST("v1/shares")
     suspend fun create(@Body request: CreateShareRequestDto): Response<ShareResponseDto>
 
@@ -102,6 +108,8 @@ internal class RetrofitLocationShareRepository @Inject constructor(
     private val json: Json,
 ) : LocationShareRepository {
     private val service = retrofit.create(LocationShareService::class.java)
+
+    override suspend fun stopAllSharing(commandId: String) = json.apiCall(empty = Unit) { service.stopAll(StopAllRequestDto(commandId)) }
 
     override suspend fun createShare(
         familyId: String,

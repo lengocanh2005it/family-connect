@@ -71,3 +71,41 @@
 **Exceptions:** user kicked, permissions changed while offline, a cached marker on the receiving device, data already captured in a screenshot.
 
 **Done when:** permissions are enforced server-side; no new location is granted after a revoke; the UI never promises to withdraw data that others have already seen or captured.
+
+A Data Deletion Request covers the requesting Profile and its associated personal data. Submitting the request stores it for manual processing, and the UI explains this handling. When the requester is a Family Owner, the person processing the request must resolve ownership through transfer or Family dissolution before executing deletion.
+
+### Settings and Privacy decisions for issue #49
+
+- The privacy overview lists active ShareSessions and the current Family Members permitted to view each session. A viewer with access through several sessions appears once in the combined viewer list.
+- Cached privacy data shows its last update time. While offline or after a refresh failure, the UI marks the current permissions as unverified. With no cached overview, it shows that a connection is required to check access.
+- Each confirmed Stop All Sharing action has a Profile-scoped command ID. The server atomically revokes all sessions existing when it first executes the command and records the result. A retry returns the original result. Explicit sharing started after that execution has its own lifetime. See [ADR 0008](../adr/0008-profile-wide-location-sharing-controls.md).
+- Stop All Sharing and Sign Out stops local capture and uploads immediately, persists the pending command, and waits for server confirmation before invoking sign-out. A failure offers retry or an explicit Sign Out Only action explaining that server-side shares may remain active.
+- Each Profile has at most one pending Data Deletion Request. Concurrent submissions and retries return the same pending request. Settings shows its receipt date and pending manual-processing status. If the request has been resolved and the Profile still exists, the Profile may submit a new request.
+- A Family-wide Audience includes active Family Members who join after the ShareSession starts. A selected-recipient audience remains limited to its recorded recipients who remain active members. A leaving or removed member loses access immediately. The privacy viewer list is deduplicated across sessions.
+- While a Stop All Sharing command is pending, the device stops local capture and does not start a new share. The pending command survives restart and retries with the same command ID until confirmed or the user explicitly chooses Sign Out Only.
+- Data Deletion Request submission requires explicit confirmation of the Profile and associated personal data and explains manual processing. The app reports receipt only after a server response. Offline or failed submissions remain unconfirmed and retryable.
+- Location revoke routes remain callable by supported authenticated clients when the minimum app version guard would reject ordinary business routes. Ownership, membership and validation checks remain mandatory. The Settings leave flow follows Family management: a Member confirms leaving, while an Owner transfers ownership or dissolves the Family first.
+
+### Privacy API contract
+
+- `GET /me/privacy` returns the caller's active ShareSessions, audience rules, current viewer IDs and display names, and `updatedAt`. It omits emails, coordinates, view history and other Families.
+- `POST /me/sharing/stop-all` accepts a client-generated command ID and returns `204` for the first execution and valid retries, including when there are no active sessions.
+- `POST /me/deletion-requests` accepts a client-generated request ID scoped to the Profile and returns the existing request on a retry. The MVP payload has no mutable request content, so it does not add a content-conflict branch.
+- All three routes require an active Auth Session and derive the Profile from the JWT. Deletion confirmation warns that data already seen, downloaded or captured by others may not be recoverable.
+
+### Request lifecycle and retention
+
+- Data Deletion Requests use `PENDING` and `RESOLVED`. Submission accepts `requestId` as a UUID. Manual processing records resolution. The app offers submission and receipt status. The Profile may continue using the app while the request is pending.
+- Concurrent submissions with distinct IDs return the same pending request. A retry of a resolved request ID returns that original request. A fresh request ID may create a new pending request once the previous request is resolved.
+- Stop All Sharing command records and Data Deletion Request records remain for the lifetime of their Profile. The manual deletion process handles their removal with the associated Profile data.
+- Revocation immediately prevents location reads from returning the revoked session's samples. Existing sample retention governs stored samples. A successful stop operation completes independently of sample cleanup.
+- Viewer names are read from the current Profile display names. Access records reference Profile IDs. The overview lists current authorized viewers, excludes the sharing Profile itself, and reflects a name change on the next refresh.
+- The pending-request UI explains manual processing and that already viewed, downloaded or captured information may remain with its recipients. Request resolution is handled manually.
+
+### Settings integration and verification
+
+Settings supports editing the display name through `PATCH /me`, reviewing location access, Stop All Sharing, leaving the Family through issue #30's Owner and Member flows, requesting data deletion, and ending the current Auth Session. The combined Stop All Sharing and Sign Out action waits for revocation confirmation before invoking the existing logout flow.
+
+Verification covers multiple sessions and devices, dynamic Family audiences, selected recipients, changed names, membership revocation, expired sessions, stale cache, restart with a pending command, failed stop confirmation, and concurrent create versus stop operations. Retry tests cover a later share surviving an old stop command and a resolved deletion request being returned for its original request ID. Concurrent deletion submissions must produce one pending request.
+
+Security tests verify Profile isolation, expired or revoked Auth Sessions, Family-scoped access, and the version exemption for revoke operations. Each applicable outsider or revocation test must fail when its authorization rule is deliberately removed. Revocation and idempotency code require a second person's line-by-line review under AGENTS.md. Android ViewModel logic uses fake repositories and Turbine tests.
