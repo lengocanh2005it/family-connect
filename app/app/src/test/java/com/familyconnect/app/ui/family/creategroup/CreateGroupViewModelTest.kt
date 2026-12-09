@@ -99,6 +99,6 @@ class CreateGroupViewModelTest {
         }
 
         override suspend fun list() = error("Unexpected family list request")
-        override suspend fun members(familyId: String) = error("Unexpected member list request")
+        override suspend fun members(familyId: String, refresh: Boolean) = error("Unexpected member list request")
     }
 }

@@ -51,7 +51,7 @@ private class FakeChatRepository : ChatRepository {
         return conversation
     }
 
-    override suspend fun messages(conversationId: String, cursor: String?) = pages.getValue(cursor)
+    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean) = pages.getValue(cursor)
 
     override suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageDto> {
         sends += clientMessageId to body
@@ -69,7 +69,7 @@ private class FakeMembers : FamilyRepository {
 
     override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
     override suspend fun list(): ApiResult<List<MyFamily>> = error("unused")
-    override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> {
+    override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> {
         requested += familyId
         return members
     }
@@ -225,6 +225,46 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("90"), vm.content().messages.map { it.id })
+        assertTrue(vm.content().canLoadMore)
+    }
+
+    @Test
+    fun refreshOverlappingOnlyOnTheNewestMessageStillRestartsTheHistory() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(message("100", OTHER, "2026-12-01T12:00:00Z"), message("1", OTHER, "2026-12-01T10:00:00Z")), null),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(message("100", OTHER, "2026-12-01T12:00:00Z"), message("71", OTHER, "2026-12-01T11:00:00Z")), "c71"),
+        )
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(setOf("71", "100"), vm.content().messages.mapNotNull { it.id }.toSet())
+        assertTrue(vm.content().canLoadMore)
+    }
+
+    @Test
+    fun refreshWhoseOldestMessageWasSentHereStillRestartsTheHistory() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = viewModel()
+        advanceUntilIdle()
+        repo.sendResult = { CompletableDeferred(ApiResult.Success(message("s1", ME, "2026-12-01T12:00:00Z", "c-s1", "hello"))) }
+        vm.updateDraft("hello")
+        vm.send()
+        advanceUntilIdle()
+        val sentId = "s1"
+        assertTrue(vm.content().messages.any { it.id == sentId })
+
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(message("130", OTHER, "2026-12-01T13:00:00Z"), message(sentId, ME, "2026-12-01T12:00:00Z")), "c-sent"),
+        )
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(setOf("130", sentId), vm.content().messages.mapNotNull { it.id }.toSet())
         assertTrue(vm.content().canLoadMore)
     }
 

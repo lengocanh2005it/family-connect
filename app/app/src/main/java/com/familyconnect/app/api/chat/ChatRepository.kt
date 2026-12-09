@@ -1,6 +1,14 @@
 package com.familyconnect.app.api.chat
 
 import com.familyconnect.app.api.profile.ProfileService
+import com.familyconnect.app.core.cache.CacheDao
+import com.familyconnect.app.core.cache.CacheKeys
+import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.CachePurger
+import com.familyconnect.app.core.cache.CachedConversationEntity
+import com.familyconnect.app.core.cache.CachedMessageEntity
+import com.familyconnect.app.core.cache.SyncMetadataEntity
+import com.familyconnect.app.core.cache.isNotFound
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
@@ -39,7 +47,7 @@ internal data class SendMessageRequest(val clientMessageId: String, val body: St
 internal interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
     suspend fun groupConversation(familyId: String): ApiResult<ConversationDto>
-    suspend fun messages(conversationId: String, cursor: String?): ApiResult<MessagePageDto>
+    suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean = false): ApiResult<MessagePageDto>
     suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageDto>
 }
 
@@ -58,27 +66,108 @@ internal interface ChatService {
     suspend fun send(@Path("id") conversationId: String, @Body request: SendMessageRequest): Response<MessageDto>
 }
 
-internal class RetrofitChatRepository @Inject constructor(
-    @AuthenticatedApi retrofit: Retrofit,
+internal class RetrofitChatRepository(
+    private val service: ChatService,
     private val profile: ProfileService,
     private val json: Json,
+    private val dao: CacheDao,
+    private val policy: CachePolicy,
+    private val purger: CachePurger,
 ) : ChatRepository {
-    private val service = retrofit.create(ChatService::class.java)
+    @Inject constructor(
+        @AuthenticatedApi retrofit: Retrofit,
+        profile: ProfileService,
+        json: Json,
+        dao: CacheDao,
+        policy: CachePolicy,
+        purger: CachePurger,
+    ) : this(retrofit.create(ChatService::class.java), profile, json, dao, policy, purger)
 
-    override suspend fun myUserId(): ApiResult<String> = when (val result = json.apiCall { profile.me() }) {
-        is ApiResult.Success -> ApiResult.Success(result.value.id)
-        is ApiResult.Failure -> result
+    override suspend fun myUserId(): ApiResult<String> {
+        dao.myUserId()?.let { return ApiResult.Success(it) }
+        val epoch = policy.epoch()
+        return when (val result = json.apiCall { profile.me() }) {
+            is ApiResult.Success -> {
+                policy.writeIfCurrent(epoch) { dao.saveMyUserId(result.value.id) }
+                ApiResult.Success(result.value.id)
+            }
+            is ApiResult.Failure -> result
+        }
     }
 
-    override suspend fun groupConversation(familyId: String) = json.apiCall { service.groupConversation(familyId) }
+    override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> {
+        val key = CacheKeys.groupConversation(familyId)
+        val cachedConversation = dao.conversation(familyId, GROUP)
+        return policy.cacheFirst(
+            metadata = cachedConversation?.let { dao.metadata(key) },
+            ttlMs = CachePolicy.CONVERSATION_TTL_MS,
+            cached = { requireNotNull(cachedConversation).toDto() },
+            fetch = { json.apiCall { service.groupConversation(familyId) } },
+            save = { dao.saveConversation(it.toEntity(), SyncMetadataEntity(key, familyId, policy.now())) },
+            purge = { purger.purgeFamily(familyId) },
+        )
+    }
 
-    override suspend fun messages(conversationId: String, cursor: String?) =
-        json.apiCall { service.messages(conversationId, cursor, PAGE_SIZE) }
+    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> {
+        val familyId = dao.familyOfConversation(conversationId)
+            ?: return json.apiCall { service.messages(conversationId, cursor, PAGE_SIZE) }
+        val key = CacheKeys.messages(conversationId)
+        val metadata = dao.metadata(key)
+        if (cursor != null) return olderMessages(conversationId, familyId, cursor)
+        return policy.cacheFirst(
+            metadata = metadata,
+            ttlMs = CachePolicy.MESSAGES_TTL_MS,
+            refresh = refresh,
+            cached = { MessagePageDto(dao.messages(conversationId).map { it.toDto() }, dao.metadata(key)?.nextCursor) },
+            fetch = { json.apiCall { service.messages(conversationId, null, PAGE_SIZE) } },
+            save = { page ->
+                val cachedIds = dao.messages(conversationId).mapTo(HashSet()) { it.serverId }
+                val merge = page.nextCursor != null && page.items.lastOrNull()?.id in cachedIds
+                val nextCursor = if (merge) dao.metadata(key)?.nextCursor else page.nextCursor
+                dao.saveMessages(
+                    conversationId,
+                    page.items.map { it.toEntity(familyId) },
+                    replace = !merge,
+                    SyncMetadataEntity(key, familyId, policy.now(), nextCursor),
+                )
+            },
+            purge = { purger.purgeFamily(familyId) },
+        )
+    }
 
-    override suspend fun send(conversationId: String, clientMessageId: String, body: String) =
-        json.apiCall { service.send(conversationId, SendMessageRequest(clientMessageId, body)) }
+    private suspend fun olderMessages(conversationId: String, familyId: String, cursor: String): ApiResult<MessagePageDto> {
+        val epoch = policy.epoch()
+        val result = json.apiCall { service.messages(conversationId, cursor, PAGE_SIZE) }
+        when {
+            result is ApiResult.Success -> policy.writeIfCurrent(epoch) {
+                val items = result.value.items.map { it.toEntity(familyId) }
+                val metadata = dao.metadata(CacheKeys.messages(conversationId))
+                if (metadata != null && metadata.nextCursor == cursor) {
+                    dao.saveMessages(conversationId, items, replace = false, metadata.copy(nextCursor = result.value.nextCursor))
+                }
+            }
+            result.isNotFound -> purger.purgeFamily(familyId)
+        }
+        return result
+    }
+
+    override suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageDto> {
+        val result = json.apiCall { service.send(conversationId, SendMessageRequest(clientMessageId, body)) }
+        if (result.isNotFound) dao.familyOfConversation(conversationId)?.let { purger.purgeFamily(it) }
+        return result
+    }
 
     private companion object {
+        const val GROUP = "GROUP"
         const val PAGE_SIZE = 30
     }
 }
+
+private fun ConversationDto.toEntity() = CachedConversationEntity(id, familyId, type, createdAt)
+
+private fun CachedConversationEntity.toDto() = ConversationDto(id, familyId, type, createdAt)
+
+private fun MessageDto.toEntity(familyId: String) =
+    CachedMessageEntity(conversationId, clientMessageId, familyId, id, senderId, type, body, createdAt)
+
+private fun CachedMessageEntity.toDto() = MessageDto(serverId, conversationId, senderId, clientMessageId, type, body, createdAt)

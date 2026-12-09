@@ -172,7 +172,13 @@ class MomentHttpClientTest {
     }
 
     private fun realRepository() =
-        MomentsRepositoryImpl(retrofit.create(MomentsService::class.java), retrofit.create(ProfileService::class.java), json)
+        MomentsRepositoryImpl(
+            retrofit.create(MomentsService::class.java),
+            retrofit.create(ProfileService::class.java),
+            json,
+            com.familyconnect.app.core.cache.FakeCacheDao(),
+            com.familyconnect.app.core.cache.CachePolicy(com.familyconnect.app.core.cache.MutableClock()),
+        )
 
     private companion object {
         const val MOMENT_A = """{"id":"a","familyId":"f-1","authorId":"u-1","requestId":"r-a","author":{"id":"u-1","displayName":"Minh","avatarPath":null},"caption":"Sunset","placeName":null,"lat":null,"lon":null,"momentAt":"2026-12-03T01:00:00.000Z","createdAt":"2026-12-03T01:00:00.000Z","updatedAt":"2026-12-03T02:00:00.000Z","media":[],"commentCount":0,"reactionCounts":{}}"""

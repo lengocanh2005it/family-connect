@@ -2,12 +2,18 @@ package com.familyconnect.app.repository.momentsrepository
 
 import com.familyconnect.app.api.moments.CommentPageDto
 import com.familyconnect.app.api.moments.MomentPageDto
+import com.familyconnect.app.core.cache.CacheKeys
+import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.FakeCacheDao
+import com.familyconnect.app.core.cache.MutableClock
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.MomentEdit
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.model.ReactionType
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.serialization.json.JsonNull
 import org.junit.Assert.assertEquals
@@ -328,4 +334,148 @@ class MomentsRepositoryImplTest {
         assertTrue(repository.hasMore)
     }
 
+    @Test
+    fun cachedFeedIsShownOfflineAfterRestart() = runTest {
+        val dao = FakeCacheDao()
+        val clock = MutableClock()
+        val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("a", placeName = "Da Lat", lat = 11.9, lon = 108.4, reactionCounts = mapOf("LIKE" to 2))), null)))
+        val online = momentsRepository(service, dao = dao, policy = CachePolicy(clock))
+        online.refresh("family-1")
+        val shown = online.moments.value
+
+        clock.nowMs += 60 * 60_000L
+        val offline = FakeMomentsService().apply { offline = true }
+        val restarted = momentsRepository(offline, FakeProfileService(status = 503), dao = dao, policy = CachePolicy(clock))
+
+        assertEquals(ApiResult.Failure(ApiError.Network), restarted.refresh("family-1"))
+        assertEquals(shown, restarted.moments.value)
+        assertEquals(ME, restarted.myProfileId.value)
+    }
+
+    @Test
+    fun freshCachedFeedSkipsTheServerButPullToRefreshAsks() = runTest {
+        val dao = FakeCacheDao()
+        val clock = MutableClock()
+        momentsRepository(FakeMomentsService(), dao = dao, policy = CachePolicy(clock)).refresh("family-1")
+
+        clock.nowMs += CachePolicy.MOMENTS_TTL_MS - 1
+        val service = FakeMomentsService()
+        val reopened = momentsRepository(service, dao = dao, policy = CachePolicy(clock))
+        assertEquals(ApiResult.Success(Unit), reopened.refresh("family-1"))
+        assertEquals(listOf("moment-1"), reopened.moments.value.map { it.id })
+        assertTrue(service.calls.isEmpty())
+
+        reopened.refresh("family-1")
+        assertEquals(listOf("family-1" to null), service.calls)
+    }
+
+    @Test
+    fun editedCaptionSurvivesARestartWithinTheTtl() = runTest {
+        val dao = FakeCacheDao()
+        val clock = MutableClock()
+        val service = FakeMomentsService()
+        val repository = momentsRepository(service, dao = dao, policy = CachePolicy(clock))
+        repository.refresh("family-1")
+        repository.updateMoment("moment-1", MomentEdit(caption = "New caption", clearPlace = false))
+        val edited = repository.moments.value.single().caption
+        assertEquals("New caption", edited)
+
+        val reopened = momentsRepository(FakeMomentsService(), dao = dao, policy = CachePolicy(clock))
+        reopened.refresh("family-1")
+        assertEquals(edited, reopened.moments.value.single().caption)
+    }
+
+    @Test
+    fun notFoundPurgesTheCachedFeed() = runTest {
+        val dao = FakeCacheDao()
+        val service = FakeMomentsService()
+        val repository = momentsRepository(service, dao = dao)
+        repository.refresh("family-1")
+        assertEquals(1, dao.moments("family-1").size)
+
+        service.status = 404
+        repository.refresh("family-1")
+
+        assertTrue(repository.moments.value.isEmpty())
+        assertTrue(dao.moments("family-1").isEmpty())
+        assertNull(dao.metadata(CacheKeys.moments("family-1")))
+    }
+
+    @Test
+    fun notFoundWhileRestoringAMomentPurgesTheFamily() = runTest {
+        val dao = FakeCacheDao()
+        val service = FakeMomentsService()
+        momentsRepository(service, dao = dao).refresh("family-1")
+        service.status = 404
+
+        val restarted = momentsRepository(service, dao = dao)
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), restarted.restoreMoment("gone", "family-1"))
+        assertTrue(dao.moments("family-1").isEmpty())
+    }
+
+    @Test
+    fun feedAnsweredAfterAPurgeIsNotCached() = runTest {
+        val dao = FakeCacheDao()
+        val policy = CachePolicy(MutableClock())
+        val service = FakeMomentsService().apply { listGate = CompletableDeferred() }
+        val repository = momentsRepository(service, dao = dao, policy = policy)
+
+        val loading = async { repository.refresh("family-1") }
+        runCurrent()
+        policy.purge {}
+        service.listGate!!.complete(Unit)
+        loading.await()
+
+        assertTrue(dao.moments("family-1").isEmpty())
+        assertNull(dao.metadata(CacheKeys.moments("family-1")))
+    }
+    @Test
+    fun feedWaitingBehindAPurgeIsNotShownAfterIt() = runTest {
+        val policy = CachePolicy(MutableClock())
+        val repository = momentsRepository(FakeMomentsService(), dao = FakeCacheDao(), policy = policy)
+        val purgeGate = CompletableDeferred<Unit>()
+        val purge = async { policy.purge { purgeGate.await(); repository.clear() } }
+        runCurrent()
+        val loading = async { repository.refresh("family-1") }
+        runCurrent()
+        purgeGate.complete(Unit)
+        purge.await()
+        loading.join()
+
+        assertTrue(repository.moments.value.isEmpty())
+        assertNull(repository.myProfileId.value)
+    }
+    @Test
+    fun cachedFeedReadJustBeforeAPurgeIsNotShown() = runTest {
+        val dao = GatedMomentsDao()
+        momentsRepository(FakeMomentsService(), dao = dao).refresh("family-1")
+        val repository = momentsRepository(FakeMomentsService(), dao = dao)
+        dao.gate = CompletableDeferred()
+
+        val loading = async { repository.refresh("family-1") }
+        runCurrent()
+        repository.clear()
+        dao.gate!!.complete(Unit)
+        loading.join()
+
+        assertTrue(repository.moments.value.isEmpty())
+    }
+
+    private class GatedMomentsDao : FakeCacheDao() {
+        var gate: CompletableDeferred<Unit>? = null
+        override suspend fun moments(familyId: String) = super.moments(familyId).also { gate?.await() }
+    }
+    @Test
+    fun notFoundWhileRestoringClearsMomentsRestoredBefore() = runTest {
+        val service = FakeMomentsService()
+        val repository = momentsRepository(service)
+        assertEquals(ApiResult.Success(Unit), repository.restoreMoment("moment-1", "family-1"))
+        assertEquals(listOf("moment-1"), repository.moments.value.map { it.id })
+
+        service.status = 404
+        repository.restoreMoment("other", "family-1")
+
+        assertTrue(repository.moments.value.isEmpty())
+        assertNull(repository.myProfileId.value)
+    }
 }

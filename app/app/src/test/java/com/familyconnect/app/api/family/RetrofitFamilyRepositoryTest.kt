@@ -1,0 +1,158 @@
+package com.familyconnect.app.api.family
+
+import com.familyconnect.app.core.cache.CacheKeys
+import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.CachedMessageEntity
+import com.familyconnect.app.core.cache.FakeCacheDao
+import com.familyconnect.app.core.cache.FakeCachePurger
+import com.familyconnect.app.core.cache.MutableClock
+import com.familyconnect.app.core.cache.successValue
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import java.io.IOException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import retrofit2.Response
+
+class RetrofitFamilyRepositoryTest {
+    private val clock = MutableClock()
+    private val policy = CachePolicy(clock)
+    private val dao = FakeCacheDao()
+    private val purger = FakeCachePurger(dao, policy)
+    private val service = FakeFamilyService()
+    private val repository = RetrofitFamilyRepository(service, Json, dao, policy, purger)
+
+    @Test fun freshMembersComeFromCacheWithoutTheServer() = runTest {
+        assertEquals(listOf(OWNER_A, MEMBER_B), repository.members(FAMILY).successValue())
+        clock.nowMs += CachePolicy.MEMBERS_TTL_MS - 1
+        service.members = listOf(OWNER_A)
+
+        assertEquals(listOf(OWNER_A, MEMBER_B), repository.members(FAMILY).successValue())
+        assertEquals(1, service.memberCalls)
+    }
+
+    @Test fun explicitRefreshSkipsTheFreshCache() = runTest {
+        repository.members(FAMILY)
+        service.members = listOf(OWNER_A)
+
+        assertEquals(listOf(OWNER_A), repository.members(FAMILY, refresh = true).successValue())
+        assertEquals(2, service.memberCalls)
+    }
+
+    @Test fun staleMembersRefreshAndRestampMetadata() = runTest {
+        repository.members(FAMILY)
+        clock.nowMs += CachePolicy.MEMBERS_TTL_MS
+        service.members = listOf(OWNER_A)
+
+        assertEquals(listOf(OWNER_A), repository.members(FAMILY).successValue())
+        assertEquals(2, service.memberCalls)
+        assertEquals(clock.nowMs, dao.metadata(CacheKeys.members(FAMILY))?.lastFetchedAtEpochMs)
+        assertEquals(1, dao.members(FAMILY).size)
+    }
+
+    @Test fun offlineKeepsShowingCachedMembers() = runTest {
+        repository.members(FAMILY)
+        clock.nowMs += CachePolicy.MEMBERS_TTL_MS
+        service.offline = true
+
+        assertEquals(listOf(OWNER_A, MEMBER_B), repository.members(FAMILY).successValue())
+        assertTrue(purger.purgedFamilies.isEmpty())
+    }
+
+    @Test fun offlineWithNothingCachedReportsNetworkError() = runTest {
+        service.offline = true
+        assertEquals(ApiResult.Failure(ApiError.Network), repository.members(FAMILY))
+    }
+
+    @Test fun notFoundOnMembersPurgesThatFamily() = runTest {
+        repository.list()
+        repository.members(FAMILY)
+        dao.insertMessages(listOf(CachedMessageEntity("conv", "c-1", FAMILY, "m-1", "u", "TEXT", "hi", "2026-12-01T00:00:00Z")))
+        clock.nowMs += CachePolicy.MEMBERS_TTL_MS
+        service.memberStatus = 404
+
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), repository.members(FAMILY))
+        assertEquals(listOf(FAMILY), purger.purgedFamilies)
+        assertTrue(dao.members(FAMILY).isEmpty())
+        assertTrue(dao.messageRows.isEmpty())
+        assertTrue(dao.families().isEmpty())
+        assertNull(dao.metadata(CacheKeys.members(FAMILY)))
+    }
+
+    @Test fun serverErrorOrUnauthorizedNeverPurges() = runTest {
+        repository.members(FAMILY)
+        for (status in listOf(500, 401, 403)) {
+            clock.nowMs += CachePolicy.MEMBERS_TTL_MS
+            service.memberStatus = status
+            repository.members(FAMILY)
+        }
+        assertTrue(purger.purgedFamilies.isEmpty())
+        assertEquals(2, dao.members(FAMILY).size)
+    }
+
+    @Test fun familyMissingFromListIsPurged() = runTest {
+        repository.list()
+        repository.members(FAMILY)
+        clock.nowMs += CachePolicy.FAMILIES_TTL_MS
+        service.families = emptyList()
+
+        assertEquals(emptyList<MyFamily>(), repository.list().successValue())
+        assertEquals(listOf(FAMILY), purger.purgedFamilies)
+        assertTrue(dao.members(FAMILY).isEmpty())
+    }
+
+    @Test fun familyKnownOnlyFromTheListIsStillPurgedWhenItDisappears() = runTest {
+        repository.list()
+        clock.nowMs += CachePolicy.FAMILIES_TTL_MS
+        service.families = emptyList()
+
+        repository.list()
+        assertEquals(listOf(FAMILY), purger.purgedFamilies)
+    }
+
+    @Test fun freshFamiliesComeFromCacheAndCreateInvalidatesThem() = runTest {
+        repository.list()
+        assertEquals(listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.OWNER)), repository.list().successValue())
+        assertEquals(1, service.listCalls)
+
+        repository.create("Second", "req-1")
+        repository.list()
+        assertEquals(2, service.listCalls)
+    }
+
+    private class FakeFamilyService : FamilyService {
+        var families = listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.OWNER))
+        var members = listOf(OWNER_A, MEMBER_B)
+        var memberStatus = 200
+        var offline = false
+        var listCalls = 0
+        var memberCalls = 0
+
+        override suspend fun create(request: CreateFamilyRequest) = Response.success(Family("family-2", request.name))
+
+        override suspend fun list(): Response<List<MyFamily>> {
+            listCalls++
+            if (offline) throw IOException("Synthetic offline")
+            return Response.success(families)
+        }
+
+        override suspend fun members(familyId: String): Response<List<FamilyMember>> {
+            memberCalls++
+            if (offline) throw IOException("Synthetic offline")
+            if (memberStatus != 200) return Response.error(memberStatus, "{}".toResponseBody("application/json".toMediaType()))
+            return Response.success(members)
+        }
+    }
+
+    private companion object {
+        const val FAMILY = "family-1"
+        val OWNER_A = FamilyMember("user-a", "An", FamilyRole.OWNER)
+        val MEMBER_B = FamilyMember("user-b", "Binh", FamilyRole.MEMBER)
+    }
+}

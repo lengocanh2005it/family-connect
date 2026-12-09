@@ -11,6 +11,9 @@ import com.familyconnect.app.api.moments.MomentsService
 import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.ProfileService
 import kotlinx.coroutines.CompletableDeferred
+import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.FakeCacheDao
+import com.familyconnect.app.core.cache.MutableClock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -32,6 +35,7 @@ internal class FakeMomentsService(
     val editedComments = mutableListOf<Pair<String, String>>()
     val deletedComments = mutableListOf<String>()
     var status = 200
+    var offline = false
     var updateStatus = 200
     var deleteStatus = 204
     var commentsStatus = 200
@@ -48,6 +52,7 @@ internal class FakeMomentsService(
     override suspend fun list(familyId: String, cursor: String?, limit: Int?): Response<MomentPageDto> {
         calls += familyId to cursor
         listGate?.await()
+        if (offline) throw java.io.IOException("Synthetic offline")
         if (status != 200) return error(status)
         return Response.success(pages.getValue(cursor))
     }
@@ -166,6 +171,8 @@ internal fun commentDto(
 internal fun momentsRepository(
     service: FakeMomentsService = FakeMomentsService(),
     profiles: FakeProfileService = FakeProfileService(),
-) = MomentsRepositoryImpl(service, profiles, Json { ignoreUnknownKeys = true })
+    dao: FakeCacheDao = FakeCacheDao(),
+    policy: CachePolicy = CachePolicy(MutableClock()),
+) = MomentsRepositoryImpl(service, profiles, Json { ignoreUnknownKeys = true }, dao, policy)
 
 internal fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull

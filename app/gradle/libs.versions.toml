@@ -26,6 +26,7 @@ maplibre = "13.5.4"
 playServicesLocation = "21.3.0"
 playServicesCodeScanner = "16.1.0"
 zxing = "3.5.4"
+room = "2.7.2"
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
@@ -64,6 +65,9 @@ maplibre = { module = "org.maplibre.gl:android-sdk-opengl", version.ref = "mapli
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "playServicesCodeScanner" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -30,7 +30,7 @@ private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyReposi
         gate?.await()
         return result
     }
-    override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+    override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

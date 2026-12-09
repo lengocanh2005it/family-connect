@@ -1,0 +1,240 @@
+package com.familyconnect.app.api.chat
+
+import com.familyconnect.app.api.profile.OwnProfileDto
+import com.familyconnect.app.api.profile.ProfileService
+import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.FakeCacheDao
+import com.familyconnect.app.core.cache.FakeCachePurger
+import com.familyconnect.app.core.cache.MutableClock
+import com.familyconnect.app.core.cache.successValue
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import retrofit2.Response
+
+class RetrofitChatRepositoryTest {
+    private val clock = MutableClock()
+    private val policy = CachePolicy(clock)
+    private val dao = FakeCacheDao()
+    private val purger = FakeCachePurger(dao, policy)
+    private val service = FakeChatService()
+    private val profile = FakeProfile()
+
+    private fun repository() = RetrofitChatRepository(service, profile, Json, dao, policy, purger)
+
+    @Test fun openedChatIsReadableOfflineAfterRestart() = runTest {
+        val online = repository()
+        online.myUserId()
+        val conversation = online.groupConversation(FAMILY).successValue()
+        online.messages(conversation.id, cursor = null)
+
+        service.offline = true
+        profile.offline = true
+        clock.nowMs += 60 * 60_000L
+        val restarted = repository()
+
+        assertEquals("me", restarted.myUserId().successValue())
+        assertEquals(conversation, restarted.groupConversation(FAMILY).successValue())
+        val page = restarted.messages(conversation.id, cursor = null).successValue()
+        assertEquals(listOf("m-2", "m-1"), page.items.map { it.id })
+        assertEquals("cursor-1", page.nextCursor)
+    }
+
+    @Test fun freshMessagesSkipTheServerButRefreshAlwaysAsks() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+
+        repository.messages(conversation.id, cursor = null)
+        assertEquals(1, service.messageCalls)
+
+        service.newest = listOf(message("m-3", "c-3", "2026-12-01T00:03:00Z")) + service.newest
+        repository.messages(conversation.id, cursor = null, refresh = true)
+        assertEquals(2, service.messageCalls)
+        assertEquals(listOf("m-3", "m-2", "m-1"), dao.messages(conversation.id).map { it.serverId })
+    }
+
+    @Test fun overlappingPagesAndSentMessagesNeverDuplicate() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        repository.send(conversation.id, "c-3", "hello")
+        repository.messages(conversation.id, cursor = null, refresh = true)
+
+        val ids = dao.messages(conversation.id).map { it.clientMessageId }
+        assertEquals(listOf("c-3", "c-2", "c-1"), ids)
+    }
+
+    @Test fun pageWithNoOverlapRestartsHistoryFromIt() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        service.newest = listOf(message("m-9", "c-9", "2026-12-02T00:00:00Z"))
+        service.newestCursor = "cursor-9"
+
+        repository.messages(conversation.id, cursor = null, refresh = true)
+        assertEquals(listOf("m-9"), dao.messages(conversation.id).map { it.serverId })
+        assertEquals("cursor-9", dao.metadataRows.values.single { it.sourceKey.startsWith("messages:") }.nextCursor)
+    }
+
+    @Test fun sentMessageOverlapDoesNotHideAGapInTheHistory() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        repository.send(conversation.id, "c-3", "hello")
+        service.newest = listOf(message("m-3", "c-3", "2026-12-01T00:03:00Z"), message("m-50", "c-50", "2026-12-01T00:02:30Z"))
+        service.newestCursor = "cursor-50"
+
+        repository.messages(conversation.id, cursor = null, refresh = true)
+        assertEquals(listOf("m-3", "m-50"), dao.messages(conversation.id).map { it.serverId })
+        assertEquals("cursor-50", dao.metadataRows.values.single { it.sourceKey.startsWith("messages:") }.nextCursor)
+    }
+
+    @Test fun olderPageThatNoLongerContinuesTheCacheIsNotCached() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        service.newest = listOf(message("m-9", "c-9", "2026-12-02T00:00:00Z"))
+        service.newestCursor = "cursor-9"
+        repository.messages(conversation.id, cursor = null, refresh = true)
+        service.older = MessagePageDto(listOf(message("m-0", "c-0", "2026-12-01T00:00:00Z")), null)
+
+        assertEquals(listOf("m-0"), repository.messages(conversation.id, cursor = "cursor-1").successValue().items.map { it.id })
+        assertEquals(listOf("m-9"), dao.messages(conversation.id).map { it.serverId })
+    }
+
+    @Test fun olderPageThatContinuesTheCacheExtendsIt() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        service.older = MessagePageDto(listOf(message("m-0", "c-0", "2026-12-01T00:00:00Z")), null)
+
+        repository.messages(conversation.id, cursor = "cursor-1")
+        clock.nowMs += 60 * 60_000L
+        service.offline = true
+        val page = repository.messages(conversation.id, cursor = null).successValue()
+        assertEquals(listOf("m-2", "m-1", "m-0"), page.items.map { it.id })
+        assertEquals(null, page.nextCursor)
+    }
+
+    @Test fun metadataWithoutItsConversationRowAsksTheServerInsteadOfCrashing() = runTest {
+        dao.upsertMetadata(com.familyconnect.app.core.cache.SyncMetadataEntity("group_conversation:$FAMILY", FAMILY, clock.nowMs))
+
+        assertEquals(CONVERSATION, repository().groupConversation(FAMILY).successValue().id)
+    }
+
+    @Test fun cachedOwnIdAnswersWithoutTheServer() = runTest {
+        repository().myUserId()
+        profile.calls = 0
+
+        assertEquals("me", repository().myUserId().successValue())
+        assertEquals(0, profile.calls)
+    }
+
+    @Test fun notFoundPurgesTheFamilyChat() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        service.status = 404
+
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), repository.messages(conversation.id, null, refresh = true))
+        assertEquals(listOf(FAMILY), purger.purgedFamilies)
+        assertTrue(dao.messageRows.isEmpty())
+        assertTrue(dao.conversationRows.isEmpty())
+    }
+
+    @Test fun serverFaultKeepsTheCachedChat() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        service.status = 500
+
+        assertEquals(2, repository.messages(conversation.id, null, refresh = true).successValue().items.size)
+        assertTrue(purger.purgedFamilies.isEmpty())
+    }
+
+    @Test fun sentMessageIsNotCachedOnItsOwn() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+
+        repository.send(conversation.id, "c-3", "hello")
+        assertEquals(listOf("c-2", "c-1"), dao.messages(conversation.id).map { it.clientMessageId })
+    }
+
+    @Test fun sendAnsweredAfterARemovalPurgeDoesNotRefillTheCache() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        val gate = CompletableDeferred<Unit>().also { service.sendGate = it }
+
+        val sending = async { repository.send(conversation.id, "c-3", "hello") }
+        runCurrent()
+        purger.purgeFamily(FAMILY)
+        gate.complete(Unit)
+        sending.await()
+
+        assertTrue(dao.messageRows.isEmpty())
+    }
+
+    private class FakeChatService : ChatService {
+        var offline = false
+        var status = 200
+        var messageCalls = 0
+        var newest = listOf(message("m-2", "c-2", "2026-12-01T00:02:00Z"), message("m-1", "c-1", "2026-12-01T00:01:00Z"))
+        var newestCursor: String? = "cursor-1"
+        var older = MessagePageDto(emptyList(), null)
+        var sendGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun groupConversation(familyId: String): Response<ConversationDto> {
+            if (offline) throw IOException("Synthetic offline")
+            if (status != 200) return error(status)
+            return Response.success(ConversationDto(CONVERSATION, familyId, "GROUP", "2026-11-30T00:00:00Z"))
+        }
+
+        override suspend fun messages(conversationId: String, cursor: String?, limit: Int?): Response<MessagePageDto> {
+            messageCalls++
+            if (offline) throw IOException("Synthetic offline")
+            if (status != 200) return error(status)
+            return Response.success(if (cursor == null) MessagePageDto(newest, newestCursor) else older)
+        }
+
+        override suspend fun send(conversationId: String, request: SendMessageRequest): Response<MessageDto> {
+            sendGate?.await()
+            if (offline) throw IOException("Synthetic offline")
+            val sent = MessageDto("m-3", conversationId, "me", request.clientMessageId, "TEXT", request.body, "2026-12-01T00:03:00Z")
+            newest = listOf(sent) + newest
+            return Response.success(sent)
+        }
+
+        private fun <T> error(status: Int): Response<T> = Response.error(status, "{}".toResponseBody("application/json".toMediaType()))
+    }
+
+    private class FakeProfile : ProfileService {
+        var offline = false
+        var calls = 0
+        override suspend fun me(): Response<OwnProfileDto> {
+            calls++
+            if (offline) throw IOException("Synthetic offline")
+            return Response.success(OwnProfileDto("me", "me@example.test", "Me"))
+        }
+    }
+
+    private companion object {
+        const val FAMILY = "family-1"
+        const val CONVERSATION = "conv-1"
+
+        fun message(id: String, clientId: String, createdAt: String) =
+            MessageDto(id, CONVERSATION, "user-b", clientId, "TEXT", "text $id", createdAt)
+    }
+}

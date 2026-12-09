@@ -42,9 +42,9 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     val state = _state.asStateFlow()
     private var loadJob: Job? = null
 
-    init { load() }
+    init { load(refresh = false) }
 
-    fun load() {
+    fun load(refresh: Boolean = true) {
         if (loadJob?.isActive == true) return
         val previous = _state.value.content
         _state.value = FamilyDirectoryState.Loading(previous)
@@ -55,14 +55,14 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                     FamilyDirectoryState.Families(result.value)
                 } else {
                     val selected = result.value.firstOrNull { it.id == familyId }
-                    if (selected == null) FamilyDirectoryState.Unavailable else loadMembers(selected, previous)
+                    if (selected == null) FamilyDirectoryState.Unavailable else loadMembers(selected, previous, refresh)
                 }
             }
         }
     }
 
-    private suspend fun loadMembers(family: MyFamily, previous: FamilyDirectoryState.Content?): FamilyDirectoryState =
-        when (val result = repository.members(family.id)) {
+    private suspend fun loadMembers(family: MyFamily, previous: FamilyDirectoryState.Content?, refresh: Boolean): FamilyDirectoryState =
+        when (val result = repository.members(family.id, refresh)) {
             is ApiResult.Success -> FamilyDirectoryState.Members(family, result.value)
             is ApiResult.Failure -> if ((result.error as? ApiError.Unexpected)?.status == 404) {
                 FamilyDirectoryState.Unavailable

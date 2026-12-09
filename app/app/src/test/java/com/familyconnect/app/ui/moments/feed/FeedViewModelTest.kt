@@ -44,7 +44,7 @@ class FeedViewModelTest {
     private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
         override suspend fun list() = result
-        override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+        override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
     }
 
     private val families = FakeFamilies(ApiResult.Success(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER))))
