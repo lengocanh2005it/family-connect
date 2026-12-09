@@ -7,6 +7,7 @@ import {
   WebSocketGateway,
 } from "@nestjs/websockets";
 import type { WebSocket } from "ws";
+import { RealtimeEvictionPort } from "../application/realtime-eviction.port.js";
 import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
 
 /**
@@ -14,9 +15,13 @@ import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
  * The real hint gateway (rooms per family, membership checks) is W2-B2.
  */
 @WebSocketGateway({ path: "/v1/realtime" })
-export class HintsGateway implements OnGatewayConnection {
+export class HintsGateway
+  extends RealtimeEvictionPort
+  implements OnGatewayConnection
+{
   private readonly logger = new Logger(HintsGateway.name);
   private readonly userIdBySocket = new WeakMap<WebSocket, string>();
+  private readonly socketsByUser = new Map<string, Set<WebSocket>>();
 
   handleConnection(client: WebSocket, request: AuthenticatedRequest) {
     // The adapter only lets authenticated upgrades through; this guards against a
@@ -28,7 +33,25 @@ export class HintsGateway implements OnGatewayConnection {
       client.close(1008, "Unauthorized");
       return;
     }
-    this.userIdBySocket.set(client, request.identity.userId);
+    const { userId } = request.identity;
+    this.userIdBySocket.set(client, userId);
+    const sockets = this.socketsByUser.get(userId) ?? new Set<WebSocket>();
+    sockets.add(client);
+    this.socketsByUser.set(userId, sockets);
+    client.once("close", () => {
+      sockets.delete(client);
+      if (sockets.size === 0) this.socketsByUser.delete(userId);
+    });
+  }
+
+  /** Removes the Profile's sockets after a Family membership revocation. Idempotent. */
+  async evictFromFamily(userId: string, _familyId: string): Promise<void> {
+    const sockets = this.socketsByUser.get(userId);
+    if (!sockets) return;
+    for (const socket of [...sockets]) {
+      socket.close(4001, "Evicted from Family");
+    }
+    this.socketsByUser.delete(userId);
   }
 
   @SubscribeMessage("echo")

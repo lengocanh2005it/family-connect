@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.family
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.FamilyRole
@@ -11,20 +12,80 @@ import com.familyconnect.app.core.network.ApiResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FamilyDirectoryViewModelTest {
-    @Before fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before fun setMain() = Dispatchers.setMain(dispatcher)
     @After fun resetMain() = Dispatchers.resetMain()
 
-    @Test fun refreshClearsMembersWhenTheOpenFamilyBecomesUnavailable() = runTest {
+    private class FakeRepository(
+        var families: List<MyFamily>,
+        var members: List<FamilyMember>,
+    ) : FamilyRepository {
+        var leaveResult: ApiResult<Unit> = ApiResult.Success(Unit)
+        var dissolveResult: ApiResult<Unit> = ApiResult.Success(Unit)
+        var removeResult: ApiResult<Unit> = ApiResult.Success(Unit)
+        var onLeaveSuccess: () -> Unit = {}
+        var onDissolveSuccess: () -> Unit = {}
+        var onRemoveSuccess: () -> Unit = {}
+        val leaves = mutableListOf<Triple<String, String, String?>>()
+        val dissolves = mutableListOf<Pair<String, String>>()
+        val removes = mutableListOf<Pair<String, String>>()
+        var listCalls = 0
+
+        override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
+        override suspend fun list(): ApiResult<List<MyFamily>> {
+            listCalls++
+            return ApiResult.Success(families)
+        }
+        override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> =
+            ApiResult.Success(members)
+        override suspend fun leave(
+            familyId: String,
+            requestId: String,
+            transferToUserId: String?,
+        ): ApiResult<Unit> {
+            leaves += Triple(familyId, requestId, transferToUserId)
+            return leaveResult.also { if (it is ApiResult.Success) onLeaveSuccess() }
+        }
+        override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> {
+            dissolves += familyId to requestId
+            return dissolveResult.also { if (it is ApiResult.Success) onDissolveSuccess() }
+        }
+        override suspend fun removeMember(familyId: String, userId: String): ApiResult<Unit> {
+            removes += familyId to userId
+            return removeResult.also { if (it is ApiResult.Success) onRemoveSuccess() }
+        }
+    }
+
+    private val ownerRow = FamilyMember("owner", "Owner", FamilyRole.OWNER)
+    private val memberRow = FamilyMember("member", "Member", FamilyRole.MEMBER)
+    private val member2Row = FamilyMember("member2", "Member Two", FamilyRole.MEMBER)
+
+    private fun savedState(familyId: String) = SavedStateHandle(mapOf("familyId" to familyId))
+
+    private fun membersVm(
+        saved: SavedStateHandle,
+        repo: FakeRepository,
+    ): FamilyDirectoryViewModel = FamilyDirectoryViewModel(saved, repo)
+
+    private val FamilyDirectoryViewModel.members: FamilyDirectoryState.Members
+        get() = state.value.content as FamilyDirectoryState.Members
+
+    @Test fun refreshClearsMembersWhenTheOpenFamilyBecomesUnavailable() = runTest(dispatcher) {
         val family = MyFamily("family-b", "Family B", FamilyRole.OWNER)
         val owner = FamilyMember("profile-a", "Owner A", FamilyRole.OWNER)
         val visited = mutableListOf<String>()
@@ -36,21 +97,211 @@ class FamilyDirectoryViewModelTest {
                 visited += familyId
                 return result
             }
+            override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
+            override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
+            override suspend fun removeMember(familyId: String, userId: String): ApiResult<Unit> = error("unused")
         }
         val vm = FamilyDirectoryViewModel(SavedStateHandle(mapOf("familyId" to family.id)), repository)
         vm.state.test {
             val members = FamilyDirectoryState.Members(family, listOf(owner))
             assertEquals(FamilyDirectoryState.Loading(), awaitItem())
+            advanceUntilIdle()
             assertEquals(members, awaitItem())
             result = ApiResult.Failure(ApiError.Network)
             vm.load()
             assertEquals(FamilyDirectoryState.Loading(members), awaitItem())
+            advanceUntilIdle()
             assertEquals(FamilyDirectoryState.Error(members), awaitItem())
             result = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
             vm.load()
             assertEquals(FamilyDirectoryState.Loading(members), awaitItem())
+            advanceUntilIdle()
             assertEquals(FamilyDirectoryState.Unavailable, awaitItem())
+            cancelAndIgnoreRemainingEvents()
         }
         assertEquals(listOf("family-b", "family-b", "family-b"), visited)
+    }
+
+    @Test fun memberLeaveRefetchesAfterSuccessAndClearsPending() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        repo.onLeaveSuccess = { repo.families = emptyList() }
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+        val listsBefore = repo.listCalls
+
+        vm.leave()
+        advanceUntilIdle()
+
+        assertEquals(1, repo.leaves.size)
+        assertEquals("family", repo.leaves[0].first)
+        assertTrue(repo.leaves[0].second.isNotBlank())
+        assertNull(repo.leaves[0].third)
+        assertTrue(repo.listCalls > listsBefore)
+        assertEquals(FamilyDirectoryState.Unavailable, vm.state.value)
+
+        vm.retryPending()
+        advanceUntilIdle()
+        assertEquals(1, repo.leaves.size)
+    }
+
+    @Test fun memberLeaveWithTransferIsRejectedWithoutCallingTheRepository() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.leave("member2")
+        advanceUntilIdle()
+
+        assertTrue(repo.leaves.isEmpty())
+        assertNotNull(vm.members.message)
+    }
+
+    @Test fun offlineLeaveStaysUnconfirmedAndRetryReusesTheSameRequestId() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        repo.leaveResult = ApiResult.Failure(ApiError.Network)
+        repo.onLeaveSuccess = { repo.families = emptyList() }
+        val saved = savedState(family.id)
+        val vm = membersVm(saved, repo)
+        advanceUntilIdle()
+
+        vm.leave()
+        advanceUntilIdle()
+
+        assertEquals(FamilyDirectoryState.Members::class.java, vm.members::class.java)
+        assertEquals(PendingFamilyActionKind.LEAVE, vm.members.pending?.kind)
+        assertEquals(family, vm.members.family)
+        val requestId = vm.members.pending?.requestId
+        assertNotNull(requestId)
+
+        repo.leaveResult = ApiResult.Success(Unit)
+        vm.retryPending()
+        advanceUntilIdle()
+
+        assertEquals(2, repo.leaves.size)
+        assertEquals(requestId, repo.leaves[0].second)
+        assertEquals(requestId, repo.leaves[1].second)
+        assertEquals(FamilyDirectoryState.Unavailable, vm.state.value)
+    }
+
+    @Test fun pendingLeaveSurvivesRestartThroughSavedState() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        repo.leaveResult = ApiResult.Failure(ApiError.Network)
+        val saved = savedState(family.id)
+        val first = membersVm(saved, repo)
+        advanceUntilIdle()
+        first.leave()
+        advanceUntilIdle()
+        val requestId = first.members.pending?.requestId
+        assertNotNull(requestId)
+
+        repo.leaveResult = ApiResult.Success(Unit)
+        val restarted = membersVm(saved, repo)
+        advanceUntilIdle()
+        assertEquals(requestId, restarted.members.pending?.requestId)
+
+        restarted.retryPending()
+        advanceUntilIdle()
+        assertEquals(2, repo.leaves.size)
+        assertEquals(requestId, repo.leaves[1].second)
+    }
+
+    @Test fun requestIdConflictClearsPendingInsteadOfRetryingForever() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        repo.leaveResult = ApiResult.Failure(ApiError.Unexpected(409, "REQUEST_ID_CONFLICT"))
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.leave()
+        advanceUntilIdle()
+
+        assertNull(vm.members.pending)
+        assertNotNull(vm.members.message)
+        vm.retryPending()
+        advanceUntilIdle()
+        assertEquals(1, repo.leaves.size)
+    }
+
+    @Test fun ownerTransferLeaveRequiresAnEligibleMember() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.OWNER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow))
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.leave()
+        advanceUntilIdle()
+        assertTrue(repo.leaves.isEmpty())
+
+        vm.leave("owner")
+        advanceUntilIdle()
+        assertTrue(repo.leaves.isEmpty())
+    }
+
+    @Test fun ownerTransferLeaveSendsTheTargetAndRefetches() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.OWNER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow, member2Row))
+        repo.onLeaveSuccess = { repo.families = emptyList() }
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.leave("member")
+        advanceUntilIdle()
+
+        assertEquals(1, repo.leaves.size)
+        assertEquals("member", repo.leaves[0].third)
+        assertEquals(FamilyDirectoryState.Unavailable, vm.state.value)
+    }
+
+    @Test fun ownerDissolveSucceedsAndMemberDissolveIsRejectedLocally() = runTest(dispatcher) {
+        val ownerFamily = MyFamily("family", "Home", FamilyRole.OWNER)
+        val ownerRepo = FakeRepository(listOf(ownerFamily), listOf(ownerRow, memberRow))
+        ownerRepo.onDissolveSuccess = { ownerRepo.families = emptyList() }
+        val ownerVm = membersVm(savedState(ownerFamily.id), ownerRepo)
+        advanceUntilIdle()
+        ownerVm.dissolve()
+        advanceUntilIdle()
+        assertEquals(1, ownerRepo.dissolves.size)
+        assertEquals(FamilyDirectoryState.Unavailable, ownerVm.state.value)
+
+        val memberFamily = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val memberRepo = FakeRepository(listOf(memberFamily), listOf(ownerRow, memberRow))
+        val memberVm = membersVm(savedState(memberFamily.id), memberRepo)
+        advanceUntilIdle()
+        memberVm.dissolve()
+        advanceUntilIdle()
+        assertTrue(memberRepo.dissolves.isEmpty())
+        assertNotNull(memberVm.members.message)
+    }
+
+    @Test fun ownerRemoveRefetchesAndInvalidRemovalsAreRejectedLocally() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.OWNER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow, member2Row))
+        repo.onRemoveSuccess = { repo.members = listOf(ownerRow, member2Row) }
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.removeMember("owner")
+        advanceUntilIdle()
+        assertTrue(repo.removes.isEmpty())
+        assertNotNull(vm.members.message)
+
+        vm.removeMember("member")
+        advanceUntilIdle()
+        assertEquals(listOf("family" to "member"), repo.removes)
+        assertEquals(listOf(ownerRow, member2Row), vm.members.members)
+        assertNull(vm.members.pending)
+
+        val memberFamily = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val memberRepo = FakeRepository(listOf(memberFamily), listOf(ownerRow, memberRow))
+        val memberVm = membersVm(savedState(memberFamily.id), memberRepo)
+        advanceUntilIdle()
+        memberVm.removeMember("member")
+        advanceUntilIdle()
+        assertTrue(memberRepo.removes.isEmpty())
+        assertNotNull(memberVm.members.message)
     }
 }

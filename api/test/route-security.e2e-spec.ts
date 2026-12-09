@@ -39,6 +39,8 @@ import {
 
 interface Ids {
   familyId: string;
+  /** An active Member of Family A (transfer/remove target). */
+  memberId: string;
   /** An active location share owned by Family A's Owner. */
   shareId: string;
   /** Family A's group conversation. */
@@ -122,6 +124,23 @@ const ROUTES: Record<string, RouteEntry> = {
   },
   "GET /v1/families/:id/locations": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/locations` }),
+  },
+  "POST /v1/families/:id/leave": {
+    request: ({ familyId, memberId }) => ({
+      path: `/v1/families/${familyId}/leave`,
+      body: { requestId: crypto.randomUUID(), transferToUserId: memberId },
+    }),
+  },
+  "POST /v1/families/:id/dissolve": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/dissolve`,
+      body: { requestId: crypto.randomUUID() },
+    }),
+  },
+  "DELETE /v1/families/:id/members/:userId": {
+    request: ({ familyId, memberId }) => ({
+      path: `/v1/families/${familyId}/members/${memberId}`,
+    }),
   },
   "POST /v1/shares": {
     request: ({ familyId }) => ({
@@ -260,6 +279,7 @@ function routeKeys(routes: RouteRecord[]): string[] {
 function guessedIds(): Ids {
   return {
     familyId: crypto.randomUUID(),
+    memberId: crypto.randomUUID(),
     shareId: crypto.randomUUID(),
     conversationId: crypto.randomUUID(),
     momentId: crypto.randomUUID(),
@@ -333,7 +353,8 @@ describe("Route security table (T12)", () => {
    */
   async function arrangeTwoFamilies() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
-    const family = await createFamily(api.prisma, { owner });
+    const member = await createUser(api.prisma, { displayName: "Member A" });
+    const family = await createFamily(api.prisma, { owner, members: [member] });
     const outsider = await createUser(api.prisma, { displayName: "Owner B" });
     await createFamily(api.prisma, { owner: outsider });
     const memberToken = await loginAs(api.url, owner);
@@ -370,6 +391,7 @@ describe("Route security table (T12)", () => {
     return {
       ids: {
         familyId: family.id,
+        memberId: member.id,
         shareId: share.id,
         conversationId: conversation.id,
         momentId: moment.id,

@@ -4,7 +4,7 @@ export abstract class DomainError extends Error {
 }
 
 export class ValidationError extends DomainError {
-  readonly code = "VALIDATION_FAILED";
+  readonly code: string = "VALIDATION_FAILED";
 
   constructor(message = "Validation failed") {
     super(message);

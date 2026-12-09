@@ -5,15 +5,33 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+internal enum class PendingFamilyActionKind { LEAVE, DISSOLVE, REMOVE }
+
+internal data class PendingFamilyAction(
+    val kind: PendingFamilyActionKind,
+    val requestId: String? = null,
+    val transferToUserId: String? = null,
+    val targetUserId: String? = null,
+) {
+    val label: String
+        get() = when (kind) {
+            PendingFamilyActionKind.LEAVE -> "Leaving"
+            PendingFamilyActionKind.DISSOLVE -> "Dissolving"
+            PendingFamilyActionKind.REMOVE -> "Removing a member"
+        }
+}
 
 internal sealed interface FamilyDirectoryState {
     data class Loading(val previous: Content? = null) : FamilyDirectoryState
@@ -21,7 +39,13 @@ internal sealed interface FamilyDirectoryState {
     data class Error(val previous: Content?) : FamilyDirectoryState
     sealed interface Content : FamilyDirectoryState
     data class Families(val families: List<MyFamily>) : Content
-    data class Members(val family: MyFamily, val members: List<FamilyMember>) : Content
+    data class Members(
+        val family: MyFamily,
+        val members: List<FamilyMember>,
+        val pending: PendingFamilyAction? = null,
+        val busy: Boolean = false,
+        val message: String? = null,
+    ) : Content
 }
 
 internal val FamilyDirectoryState.content: FamilyDirectoryState.Content?
@@ -34,13 +58,14 @@ internal val FamilyDirectoryState.content: FamilyDirectoryState.Content?
 
 @HiltViewModel
 internal class FamilyDirectoryViewModel @Inject constructor(
-    savedState: SavedStateHandle,
+    private val savedState: SavedStateHandle,
     private val repository: FamilyRepository,
 ) : ViewModel() {
     private val familyId = savedState.get<String>("familyId")
     private val _state = MutableStateFlow<FamilyDirectoryState>(FamilyDirectoryState.Loading())
     val state = _state.asStateFlow()
     private var loadJob: Job? = null
+    private var mutationJob: Job? = null
 
     init { load() }
 
@@ -63,11 +88,174 @@ internal class FamilyDirectoryViewModel @Inject constructor(
 
     private suspend fun loadMembers(family: MyFamily, previous: FamilyDirectoryState.Content?): FamilyDirectoryState =
         when (val result = repository.members(family.id)) {
-            is ApiResult.Success -> FamilyDirectoryState.Members(family, result.value)
+            is ApiResult.Success -> FamilyDirectoryState.Members(
+                family,
+                result.value,
+                pending = readPending(),
+            )
             is ApiResult.Failure -> if ((result.error as? ApiError.Unexpected)?.status == 404) {
                 FamilyDirectoryState.Unavailable
             } else {
                 FamilyDirectoryState.Error(previous)
             }
         }
+
+    fun leave(transferToUserId: String? = null) {
+        val current = _state.value.content as? FamilyDirectoryState.Members ?: return
+        when (current.family.role) {
+            FamilyRole.MEMBER -> if (transferToUserId != null) {
+                reject(current, "Only the Family Owner can transfer ownership.")
+                return
+            }
+            FamilyRole.OWNER -> {
+                val eligible = current.members.any {
+                    it.userId == transferToUserId && it.role == FamilyRole.MEMBER
+                }
+                if (!eligible) {
+                    reject(current, "Choose another active Member to receive ownership before leaving.")
+                    return
+                }
+            }
+        }
+        mutate(
+            PendingFamilyAction(
+                PendingFamilyActionKind.LEAVE,
+                requestId = savedState.get<String>(PENDING_REQUEST_ID) ?: UUID.randomUUID().toString(),
+                transferToUserId = transferToUserId,
+            )
+        ) { pending ->
+            repository.leave(current.family.id, pending.requestId.orEmpty(), pending.transferToUserId)
+        }
+    }
+
+    fun dissolve() {
+        val current = _state.value.content as? FamilyDirectoryState.Members ?: return
+        if (current.family.role != FamilyRole.OWNER) {
+            reject(current, "Only the Family Owner can dissolve the Family.")
+            return
+        }
+        mutate(
+            PendingFamilyAction(
+                PendingFamilyActionKind.DISSOLVE,
+                requestId = savedState.get<String>(PENDING_REQUEST_ID) ?: UUID.randomUUID().toString(),
+            )
+        ) { pending -> repository.dissolve(current.family.id, pending.requestId.orEmpty()) }
+    }
+
+    fun removeMember(userId: String) {
+        val current = _state.value.content as? FamilyDirectoryState.Members ?: return
+        if (current.family.role != FamilyRole.OWNER) {
+            reject(current, "Only the Family Owner can remove a member.")
+            return
+        }
+        val target = current.members.firstOrNull { it.userId == userId }
+        if (target == null || target.role != FamilyRole.MEMBER) {
+            reject(current, "That member cannot be removed.")
+            return
+        }
+        mutate(PendingFamilyAction(PendingFamilyActionKind.REMOVE, targetUserId = userId)) {
+            repository.removeMember(current.family.id, userId)
+        }
+    }
+
+    fun retryPending() {
+        val pending = readPending() ?: return
+        val current = _state.value.content as? FamilyDirectoryState.Members ?: return
+        mutate(pending) {
+            when (pending.kind) {
+                PendingFamilyActionKind.LEAVE ->
+                    repository.leave(current.family.id, pending.requestId.orEmpty(), pending.transferToUserId)
+                PendingFamilyActionKind.DISSOLVE ->
+                    repository.dissolve(current.family.id, pending.requestId.orEmpty())
+                PendingFamilyActionKind.REMOVE ->
+                    repository.removeMember(current.family.id, pending.targetUserId.orEmpty())
+            }
+        }
+    }
+
+    private fun reject(current: FamilyDirectoryState.Members, message: String) {
+        _state.value = current.copy(message = message)
+    }
+
+    private fun mutate(pending: PendingFamilyAction, call: suspend (PendingFamilyAction) -> ApiResult<Unit>) {
+        if (mutationJob?.isActive == true) return
+        val current = _state.value.content as? FamilyDirectoryState.Members ?: return
+        writePending(pending)
+        _state.value = current.copy(pending = pending, busy = true, message = null)
+        mutationJob = viewModelScope.launch {
+            when (val result = call(pending)) {
+                is ApiResult.Success -> {
+                    clearPending()
+                    // No optimistic change: the list is refetched only after a server 204.
+                    load()
+                }
+                is ApiResult.Failure -> {
+                    val code = (result.error as? ApiError.Unexpected)?.code
+                    when (code) {
+                        "REQUEST_ID_CONFLICT" -> {
+                            clearPending()
+                            _state.value = current.copy(
+                                pending = null,
+                                busy = false,
+                                message = "This request was already used. Refresh your Families and try again.",
+                            )
+                        }
+                        "NOT_FOUND" -> {
+                            clearPending()
+                            load()
+                        }
+                        "INVALID_OWNER_TRANSFER", "OWNER_MUST_TRANSFER_OR_DISSOLVE",
+                        "INVALID_MEMBER_REMOVAL" -> {
+                            clearPending()
+                            _state.value = current.copy(pending = null, busy = false, message = messageFor(code))
+                        }
+                        else -> _state.value = current.copy(
+                            pending = pending,
+                            busy = false,
+                            message = "${pending.label} is unconfirmed. You are still in this Family; retry when connected.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun messageFor(code: String?): String = when (code) {
+        "INVALID_OWNER_TRANSFER" -> "Only the Family Owner can transfer ownership."
+        "OWNER_MUST_TRANSFER_OR_DISSOLVE" -> "Choose another active Member to receive ownership, or dissolve the Family."
+        "INVALID_MEMBER_REMOVAL" -> "The Family Owner cannot be removed."
+        else -> "The action could not be completed."
+    }
+
+    private fun readPending(): PendingFamilyAction? {
+        val kind = savedState.get<String>(PENDING_KIND) ?: return null
+        val parsed = runCatching { PendingFamilyActionKind.valueOf(kind) }.getOrNull() ?: return null
+        return PendingFamilyAction(
+            parsed,
+            requestId = savedState.get(PENDING_REQUEST_ID),
+            transferToUserId = savedState.get(PENDING_TRANSFER),
+            targetUserId = savedState.get(PENDING_TARGET),
+        )
+    }
+
+    private fun writePending(pending: PendingFamilyAction) {
+        savedState[PENDING_KIND] = pending.kind.name
+        savedState[PENDING_REQUEST_ID] = pending.requestId
+        savedState[PENDING_TRANSFER] = pending.transferToUserId
+        savedState[PENDING_TARGET] = pending.targetUserId
+    }
+
+    private fun clearPending() {
+        savedState[PENDING_KIND] = null
+        savedState[PENDING_REQUEST_ID] = null
+        savedState[PENDING_TRANSFER] = null
+        savedState[PENDING_TARGET] = null
+    }
+
+    private companion object {
+        const val PENDING_KIND = "familyPendingKind"
+        const val PENDING_REQUEST_ID = "familyPendingRequestId"
+        const val PENDING_TRANSFER = "familyPendingTransfer"
+        const val PENDING_TARGET = "familyPendingTarget"
+    }
 }

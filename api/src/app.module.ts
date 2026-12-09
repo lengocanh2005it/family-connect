@@ -3,6 +3,7 @@ import { HealthController } from "./health.controller.js";
 import { PrismaModule } from "./infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "./modules/auth/auth.module.js";
 import { ChatModule } from "./modules/chat/chat.module.js";
+import { CleanupModule } from "./modules/family/cleanup.module.js";
 import { FamilyModule } from "./modules/family/family.module.js";
 import { LocationModule } from "./modules/location/location.module.js";
 import { MomentsModule } from "./modules/moments/moments.module.js";
@@ -21,6 +22,7 @@ import { SharedModule } from "./shared/shared.module.js";
     ChatModule,
     NotificationsModule,
     RealtimeModule,
+    CleanupModule,
   ],
   controllers: [HealthController],
 })

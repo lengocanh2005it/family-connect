@@ -6,7 +6,14 @@ import { ClaimFamilyInviteUseCase } from "./application/claim-family-invite.use-
 import { CreateFamilyInviteUseCase } from "./application/create-family-invite.use-case.js";
 import { FamilyAccessPolicy } from "./application/family-access.policy.js";
 import { FamilyInviteRepository } from "./application/family-invite.repository.js";
+import { FamilyLifecycleRepository } from "./application/family-lifecycle.repository.js";
+import {
+  DissolveFamilyUseCase,
+  LeaveFamilyUseCase,
+  RemoveFamilyMemberUseCase,
+} from "./application/family-lifecycle.use-cases.js";
 import { FamilyManagementRepository } from "./application/family-management.repository.js";
+import { MembershipRevocationPort } from "./application/membership-revocation.port.js";
 import {
   CreateFamilyUseCase,
   ListFamilyMembersUseCase,
@@ -15,6 +22,7 @@ import {
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
+import { PrismaMembershipRevocation } from "./infrastructure/prisma-membership-revocation.js";
 import { FamilyController } from "./presentation/family.controller.js";
 import { InvitesController } from "./presentation/invites.controller.js";
 
@@ -29,11 +37,16 @@ import { InvitesController } from "./presentation/invites.controller.js";
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
     ClaimFamilyInviteUseCase,
+    LeaveFamilyUseCase,
+    DissolveFamilyUseCase,
+    RemoveFamilyMemberUseCase,
     { provide: Clock, useClass: SystemClock },
     { provide: FamilyRepository, useClass: PrismaFamilyRepository },
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
     { provide: FamilyInviteRepository, useExisting: FamilyRepository },
+    { provide: FamilyLifecycleRepository, useExisting: FamilyRepository },
+    { provide: MembershipRevocationPort, useClass: PrismaMembershipRevocation },
   ],
-  exports: [FamilyAccessPolicy],
+  exports: [FamilyAccessPolicy, FamilyLifecycleRepository],
 })
 export class FamilyModule {}

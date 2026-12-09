@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.family
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -9,6 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -16,10 +20,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.ui.common.components.AppActionCard
 import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.components.AppConfirmationDialog
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppToastContainer
 import com.familyconnect.app.ui.common.components.rememberAppToastState
+import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
 import com.familyconnect.app.ui.common.model.AppToastType
@@ -72,6 +78,16 @@ internal fun FamilyMembersScreen(
                 item { AppButton("Invite to Family", { onInvite(current.family.id) }) }
             }
             item { AppButton("Refresh", vm::load) }
+            item {
+                FamilyMembersActions(
+                    current,
+                    onLeave = { vm.leave() },
+                    onTransferLeave = vm::leave,
+                    onDissolve = vm::dissolve,
+                    onRemove = vm::removeMember,
+                    onRetry = vm::retryPending,
+                )
+            }
             if (current.members.isEmpty()) item { Text("No Family members to show.") }
             items(current.members, key = { it.userId }) { member ->
                 ListItem(
@@ -80,6 +96,108 @@ internal fun FamilyMembersScreen(
                 )
             }
         }
+    }
+}
+
+private data class FamilyConfirmSpec(
+    val title: String,
+    val text: String,
+    val confirmText: String,
+    val onConfirm: () -> Unit,
+)
+
+@Composable
+internal fun FamilyMembersActions(
+    current: FamilyDirectoryState.Members,
+    onLeave: () -> Unit,
+    onTransferLeave: (String) -> Unit,
+    onDissolve: () -> Unit,
+    onRemove: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    var confirmation by remember { mutableStateOf<FamilyConfirmSpec?>(null) }
+    Column(Modifier.fillMaxWidth()) {
+        current.pending?.let { pending ->
+            Text("${pending.label} is unconfirmed. You are still in this Family until the server confirms.")
+            AppButton("Retry", onRetry, Modifier.padding(top = 8.dp), enabled = !current.busy)
+        }
+        current.message?.let { message ->
+            Text(message, Modifier.padding(top = 8.dp))
+        }
+        when (current.family.role) {
+            FamilyRole.MEMBER -> AppButton(
+                "Leave Family",
+                {
+                    confirmation = FamilyConfirmSpec(
+                        "Leave Family?",
+                        "You will lose access to this Family. Your membership becomes inactive.",
+                        "Leave",
+                        onLeave,
+                    )
+                },
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                enabled = !current.busy && current.pending == null,
+                style = AppButtonStyle.Destructive,
+            )
+            FamilyRole.OWNER -> {
+                current.members.filter { it.role == FamilyRole.MEMBER }.forEach { member ->
+                    AppButton(
+                        "Transfer ownership to ${member.displayName} and leave",
+                        {
+                            confirmation = FamilyConfirmSpec(
+                                "Transfer ownership and leave?",
+                                "${member.displayName} becomes the Family Owner and you leave the Family.",
+                                "Transfer and leave",
+                                { onTransferLeave(member.userId) },
+                            )
+                        },
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        enabled = !current.busy && current.pending == null,
+                    )
+                    AppButton(
+                        "Remove ${member.displayName}",
+                        {
+                            confirmation = FamilyConfirmSpec(
+                                "Remove member?",
+                                "${member.displayName} loses access to this Family immediately.",
+                                "Remove",
+                                { onRemove(member.userId) },
+                            )
+                        },
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        enabled = !current.busy && current.pending == null,
+                        style = AppButtonStyle.Destructive,
+                    )
+                }
+                AppButton(
+                    "Dissolve Family",
+                    {
+                        confirmation = FamilyConfirmSpec(
+                            "Dissolve Family?",
+                            "This Family and its active data will be closed for everyone.",
+                            "Dissolve",
+                            onDissolve,
+                        )
+                    },
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    enabled = !current.busy && current.pending == null,
+                    style = AppButtonStyle.Destructive,
+                )
+            }
+        }
+    }
+    confirmation?.let { spec ->
+        AppConfirmationDialog(
+            title = spec.title,
+            text = spec.text,
+            confirmText = spec.confirmText,
+            onConfirm = {
+                confirmation = null
+                spec.onConfirm()
+            },
+            onDismissRequest = { confirmation = null },
+            destructive = true,
+        )
     }
 }
 

@@ -31,6 +31,9 @@ private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyReposi
         return result
     }
     override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+    override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
+    override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
+    override suspend fun removeMember(familyId: String, userId: String): ApiResult<Unit> = error("unused")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
