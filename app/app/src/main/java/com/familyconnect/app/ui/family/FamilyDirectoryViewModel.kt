@@ -224,6 +224,10 @@ internal class FamilyDirectoryViewModel @Inject constructor(
             when (val result = call(pending)) {
                 is ApiResult.Success -> {
                     clearPending()
+                    // Clear pending/busy in the fallback content too, before
+                    // refetching: if the refetch fails, Error(previous) must
+                    // not resurrect the confirmed mutation as unconfirmed.
+                    _state.value = current.copy(pending = null, busy = false, message = null)
                     // No optimistic change: the list is refetched only after a server 204.
                     load()
                 }

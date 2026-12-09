@@ -35,6 +35,8 @@ class FamilyDirectoryViewModelTest {
         var families: List<MyFamily>,
         var members: List<FamilyMember>,
     ) : FamilyRepository {
+        var listError: ApiError? = null
+        var membersError: ApiError? = null
         var leaveResult: ApiResult<Unit> = ApiResult.Success(Unit)
         var dissolveResult: ApiResult<Unit> = ApiResult.Success(Unit)
         var removeResult: ApiResult<Unit> = ApiResult.Success(Unit)
@@ -49,10 +51,10 @@ class FamilyDirectoryViewModelTest {
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
         override suspend fun list(): ApiResult<List<MyFamily>> {
             listCalls++
-            return ApiResult.Success(families)
+            return listError?.let { ApiResult.Failure(it) } ?: ApiResult.Success(families)
         }
         override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> =
-            ApiResult.Success(members)
+            membersError?.let { ApiResult.Failure(it) } ?: ApiResult.Success(members)
         override suspend fun leave(
             familyId: String,
             requestId: String,
@@ -429,6 +431,45 @@ class FamilyDirectoryViewModelTest {
         assertEquals(2, repo.removes.size)
         assertEquals("member2", repo.removes[1].second)
         assertTrue(repo.removes[1].third != firstId)
+    }
+
+    @Test fun successfulLeaveWithFailingRefetchDoesNotResurrectPending() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        // Server confirms the leave (204), but the refetch then fails.
+        repo.listError = ApiError.Network
+        vm.leave()
+        advanceUntilIdle()
+
+        assertEquals(1, repo.leaves.size)
+        val error = vm.state.value as FamilyDirectoryState.Error
+        val fallback = error.previous as FamilyDirectoryState.Members
+        assertNull(fallback.pending)
+        assertTrue(!fallback.busy)
+        // No retry affordance for the already-confirmed command.
+        vm.retryPending()
+        advanceUntilIdle()
+        assertEquals(1, repo.leaves.size)
+    }
+
+    @Test fun successfulLeaveWithFailingMembersRefetchDoesNotResurrectPending() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.MEMBER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        repo.membersError = ApiError.Network
+        vm.leave()
+        advanceUntilIdle()
+
+        assertEquals(1, repo.leaves.size)
+        val error = vm.state.value as FamilyDirectoryState.Error
+        val fallback = error.previous as FamilyDirectoryState.Members
+        assertNull(fallback.pending)
+        assertTrue(!fallback.busy)
     }
 
     @Test fun removeConflictClearsPending() = runTest(dispatcher) {
