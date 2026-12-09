@@ -7,6 +7,7 @@ No push, pull request, merge, issue closure or deployment is included.
 ## Delivered scope
 
 - Mounted authenticated privacy overview, Profile-wide atomic stop and manual deletion-request contracts, then matching Android DTOs.
+- Presentation calls `GetPrivacyOverviewUseCase`, `StopAllSharingUseCase` and `RequestDataDeletionUseCase`; viewer permission, Profile locking order, command idempotency and deletion state transitions live in the application layer and `PrismaPrivacyRepository` only reads and writes rows.
 - One additive migration, `20261208_privacy_controls`, retains command history and deletion-request aliases for the Profile lifetime and cascades on Profile deletion. A partial unique index enforces one pending deletion request per Profile.
 - Profile-row locking serializes share creation, first stop execution and deletion submission. Retries do not revoke later consent. A trigger-based HTTP test proves revocation rolls back if command recording fails.
 - Privacy viewers use active membership and current display names, with dynamic Family-wide audiences and deduplicated viewers. Departed sharing Profiles no longer expose location payloads to their former Family.
@@ -19,6 +20,8 @@ No push, pull request, merge, issue closure or deployment is included.
 `gh issue view 30 --repo lengocanh2005it/family-connect --json state,title` reports `OPEN`, titled `[W2][API+App] Leave family, transfer ownership, remove a member`.
 At the assigned base, `FamilyController` and Android `FamilyRepository` expose create/list/members/invites, not leave, transfer, dissolve or removal commands. No corresponding Android management flow exists to reuse.
 Settings links to the existing Family screen and distinguishes Member leave guidance from Owner transfer/dissolve guidance. It cannot perform those missing operations; the Family-leave acceptance criterion is not complete until issue #30 supplies its owned flows and Settings is connected to them. No second ownership model or guessed endpoints are introduced.
+
+The Settings acceptance criterion "Member leave, Owner transfer or dissolve" is therefore **not complete**; the delivered screen only navigates to Family management and explains the role branch. Checked on this worktree: `family.controller.ts` has no leave, transfer, dissolve or remove route, `FamilyRepository.kt` has no such call, and `git ls-remote --heads origin` has no issue-30 branch to restore. Exact follow-up once #30 lands: call its Member leave endpoint behind the existing confirmation, route Owners through its transfer-or-dissolve flow before leaving, add `SettingsViewModel` actions with fake-repository tests for both branches, and re-run the Settings acceptance criterion.
 
 ## Security mutation evidence
 
@@ -35,6 +38,8 @@ Each mutation was applied individually, the targeted HTTP test went red against 
 | `PrivacyController` JWT guard | Absent, ended and expired Auth Sessions get 200 instead of 401; three failures | `auth` |
 
 The coordinator's separate Standards and Spec review, including second-person line-by-line security review, remains required before merge.
+
+After the Standards fix moved viewer policy and idempotency into application use cases, the three moved filters were re-checked the same way: removing the owner filter from `listActiveShares`, removing it from `revokeActiveShares`, and dropping Profile scope from `findDeletionByRequestId` each made `privacy.e2e-spec.ts › isolates JWT Profiles and refuses attempts to address another Profile` fail, and the restored adapter passes 13/13. Logs: `%TEMP%/issue49-refix-mutation-overview.log`, `-stop.log`, `-deletion.log`, `%TEMP%/issue49-refix-privacy-restored.log`.
 
 ## Validation commands
 
@@ -66,6 +71,8 @@ Initial simultaneous validation exhausted Windows memory: Prisma reported memory
 - Both `git diff --check` and `git diff --cached --check` pass. The staged diff contains only the intentional 28 implementation/test/report files; repository-wide formatting noise was restored, not committed.
 - Local final logs: `%TEMP%/issue49-api-unit-verified.log`, `%TEMP%/issue49-api-e2e-final-verified.log`, `%TEMP%/issue49-android-final-verified.log`, `%TEMP%/issue49-compose-device-verified.log`. The initial out-of-memory runs are not counted as passing evidence.
 
+Re-run after the Standards fix (privacy use cases, Swagger 400, Settings confirmation mapping): API lint and typecheck pass, 240 unit tests pass, PostgreSQL e2e 259/259 pass, and Android assembles plus lint 0 errors with the same 354/352 unit result. Logs: `%TEMP%/issue49-fix-lint.log`, `%TEMP%/issue49-fix-typecheck.log`, `%TEMP%/issue49-fix-unit.log`, `%TEMP%/issue49-fix-e2e.log`, `%TEMP%/issue49-refix-android.log`.
+
 ### Baseline Windows DataStore evidence
 
 The two `LocalActiveShareStoreTest` failures are `pendingSampleAndConfirmedShareSurviveClosingTheDataStore` and `unreadableRecordsAreDroppedInsteadOfThrowing`, both `IOException: Unable to rename ...preferences_pb.tmp ...preferences_pb` in AndroidX `FileStorage`.
@@ -79,7 +86,7 @@ Its XML evidence is `E:/family-connect/app/app/build/test-results/testDebugUnitT
 ## Changed files
 
 - API schema/migration: `api/prisma/schema.prisma`, `api/prisma/migrations/20261208_privacy_controls/migration.sql`.
-- API port/adapter/contract: `api/src/modules/location/application/privacy.repository.ts`, `api/src/modules/location/infrastructure/prisma-privacy.repository.ts`, `api/src/modules/location/presentation/dto/privacy.dto.ts`, `api/src/modules/location/presentation/privacy.controller.ts`.
+- API port/adapter/contract: `api/src/modules/location/application/privacy.repository.ts`, `api/src/modules/location/application/privacy.use-cases.ts`, `api/src/modules/location/infrastructure/prisma-privacy.repository.ts`, `api/src/modules/location/presentation/dto/privacy.dto.ts`, `api/src/modules/location/presentation/privacy.controller.ts`, `api/src/shared/transaction-runner.ts`.
 - API integration: `api/src/modules/location/location.module.ts`, `api/src/modules/location/infrastructure/prisma-location-share.repository.ts`, `api/src/modules/location/presentation/location-shares.controller.ts`.
 - API tests: `api/test/privacy.e2e-spec.ts`, `api/test/route-security.e2e-spec.ts`.
 - Android API/DI: `app/app/src/main/java/com/familyconnect/app/api/profile/SettingsRepository.kt`, `app/app/src/main/java/com/familyconnect/app/api/location/LocationShareRepository.kt`, `app/app/src/main/java/com/familyconnect/app/di/SettingsModule.kt`, `app/app/src/main/java/com/familyconnect/app/di/LocationShareModule.kt`.
@@ -87,3 +94,17 @@ Its XML evidence is `E:/family-connect/app/app/build/test-results/testDebugUnitT
 - Android UI/navigation: `app/app/src/main/java/com/familyconnect/app/ui/settings/SettingsViewModel.kt`, `app/app/src/main/java/com/familyconnect/app/ui/settings/SettingsScreen.kt`, `app/app/src/main/java/com/familyconnect/app/ui/navigation/ConnectNavHost.kt`.
 - Android tests: `app/app/src/test/java/com/familyconnect/app/ui/settings/SettingsViewModelTest.kt`, `app/app/src/test/java/com/familyconnect/app/core/location/LocationSharingControllerTest.kt`, `app/app/src/test/java/com/familyconnect/app/core/location/LocationSharingFakes.kt`, `app/app/src/test/java/com/familyconnect/app/core/location/LocalActiveShareStoreTest.kt`, `app/app/src/androidTest/java/com/familyconnect/app/ui/settings/SettingsScreenTest.kt`.
 - This validation report: `docs/issue-49-validation.md`.
+
+## Change size justification
+
+AGENTS.md asks for PRs near 400 changed lines; this change is larger, and a contract/API versus Android split is not a safe split here.
+
+- The review standard requires Swagger to change before its Kotlin consumers and requires the API, migration, Android consumer and their tests to be reviewed together. Splitting by layer would publish endpoints with no consumer and leave the Android half untestable against the new contract in the same review.
+- The bulk is tests: 485 lines of PostgreSQL e2e (13 privacy cases plus the route matrix) and about 240 lines of Android tests. Production changes are roughly 350 API lines including the single migration and roughly 450 Android lines.
+- Landed as one vertical slice with no unrelated scope; the only shared-code edit outside the slice is widening `TransactionOptions` so the overview keeps its existing `RepeatableRead` snapshot.
+
+## Smell assessment
+
+- Shotgun surgery: inherent to the vertical slice, and each layer owns one concern. The viewer policy is no longer duplicated between adapter and client.
+- Divergent change in `LocationSharingController`: profile-wide stop shares the consent lock, publish lock, persisted active share and pending-command storage with the share lifecycle. Extracting it would duplicate that state machine and risk a new local share starting during an unconfirmed revoke, so it stays with the lifecycle it protects.
+- Repeated switches in `SettingsScreen`: the three parallel `when` blocks are collapsed into one `ConfirmationSpec` mapping per confirmed action.

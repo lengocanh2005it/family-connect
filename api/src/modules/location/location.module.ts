@@ -14,6 +14,11 @@ import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-
 import { PrivacyController } from "./presentation/privacy.controller.js";
 import { PrivacyRepository } from "./application/privacy.repository.js";
 import { PrismaPrivacyRepository } from "./infrastructure/prisma-privacy.repository.js";
+import {
+  GetPrivacyOverviewUseCase,
+  RequestDataDeletionUseCase,
+  StopAllSharingUseCase,
+} from "./application/privacy.use-cases.js";
 
 /**
  * Location module – composition root.
@@ -37,6 +42,9 @@ import { PrismaPrivacyRepository } from "./infrastructure/prisma-privacy.reposit
   ],
   providers: [
     { provide: PrivacyRepository, useClass: PrismaPrivacyRepository },
+    GetPrivacyOverviewUseCase,
+    StopAllSharingUseCase,
+    RequestDataDeletionUseCase,
     StartShareUseCase,
     StopShareUseCase,
     UpdateShareUseCase,

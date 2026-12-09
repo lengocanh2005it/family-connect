@@ -23,7 +23,11 @@ import {
 } from "../../auth/presentation/auth.openapi.js";
 import { SkipMinimumAppVersion } from "../../../presentation/min-app-version.guard.js";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
-import { PrivacyRepository } from "../application/privacy.repository.js";
+import {
+  GetPrivacyOverviewUseCase,
+  RequestDataDeletionUseCase,
+  StopAllSharingUseCase,
+} from "../application/privacy.use-cases.js";
 import {
   DeletionReceiptDto,
   PrivacyOverviewDto,
@@ -38,7 +42,11 @@ import {
 @UseGuards(JwtAuthGuard)
 @Controller("me")
 export class PrivacyController {
-  constructor(private readonly privacy: PrivacyRepository) {}
+  constructor(
+    private readonly overviewUseCase: GetPrivacyOverviewUseCase,
+    private readonly stopAllUseCase: StopAllSharingUseCase,
+    private readonly deletionUseCase: RequestDataDeletionUseCase
+  ) {}
 
   @Get("privacy")
   @ApiOperation({
@@ -48,7 +56,7 @@ export class PrivacyController {
   @ApiOkResponse({ type: PrivacyOverviewDto })
   @ApiUpgradeRequiredResponse()
   overview(@Req() request: { userId: string }): Promise<PrivacyOverviewDto> {
-    return this.privacy.overview(request.userId);
+    return this.overviewUseCase.execute(request.userId);
   }
 
   @Post("sharing/stop-all")
@@ -66,7 +74,7 @@ export class PrivacyController {
     @Req() request: { userId: string },
     @Body() body: StopAllSharingDto
   ): Promise<void> {
-    return this.privacy.stopAll(request.userId, body.commandId);
+    return this.stopAllUseCase.execute(request.userId, body.commandId);
   }
 
   @Post("deletion-requests")
@@ -84,6 +92,6 @@ export class PrivacyController {
     @Req() request: { userId: string },
     @Body() body: RequestDeletionDto
   ): Promise<DeletionReceiptDto> {
-    return this.privacy.requestDeletion(request.userId, body.requestId);
+    return this.deletionUseCase.execute(request.userId, body.requestId);
   }
 }

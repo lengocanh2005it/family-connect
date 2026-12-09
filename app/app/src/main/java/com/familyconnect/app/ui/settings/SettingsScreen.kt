@@ -24,6 +24,12 @@ import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 
+private data class ConfirmationSpec(
+    val title: String,
+    val text: String,
+    val onConfirm: () -> Unit,
+)
+
 @Composable
 internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onTemplate: (() -> Unit)? = null, onFamilies: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -97,18 +103,33 @@ internal fun SettingsContent(
     }
     AppLoadingOverlay(state is SettingsUiState.Loading)
     confirmation?.let { action ->
+        val spec = when (action) {
+            "delete" -> ConfirmationSpec(
+                "Request manual deletion?",
+                "Request manual deletion of ${content.profile?.displayName ?: "your Profile"} and associated personal data? Already viewed, downloaded or captured data may remain. You can continue using the app while processing is pending.",
+                onDeletion,
+            )
+            "signout" -> ConfirmationSpec(
+                "Sign Out Only?",
+                "This ends only this Auth Session. Server-side shares may remain active, including an unconfirmed stop request.",
+                onSignOut,
+            )
+            "combined" -> ConfirmationSpec(
+                "Stop All Sharing?",
+                "Local capture and uploads stop immediately. Sign-out waits for server confirmation; retry if stopping is unconfirmed.",
+            ) { onStopAll(true) }
+            else -> ConfirmationSpec(
+                "Stop All Sharing?",
+                "Stop local capture and uploads now and revoke all active ShareSessions on every device?",
+            ) { onStopAll(false) }
+        }
         AppDialog(
-            title = when (action) { "delete" -> "Request manual deletion?"; "signout" -> "Sign Out Only?"; else -> "Stop All Sharing?" },
-            text = when (action) {
-                "delete" -> "Request manual deletion of ${content.profile?.displayName ?: "your Profile"} and associated personal data? Already viewed, downloaded or captured data may remain. You can continue using the app while processing is pending."
-                "signout" -> "This ends only this Auth Session. Server-side shares may remain active, including an unconfirmed stop request."
-                "combined" -> "Local capture and uploads stop immediately. Sign-out waits for server confirmation; retry if stopping is unconfirmed."
-                else -> "Stop local capture and uploads now and revoke all active ShareSessions on every device?"
-            },
+            title = spec.title,
+            text = spec.text,
             confirmText = "Confirm",
             onConfirm = {
                 confirmation = null
-                when (action) { "delete" -> onDeletion(); "signout" -> onSignOut(); else -> onStopAll(action == "combined") }
+                spec.onConfirm()
             },
             onDismissRequest = { confirmation = null },
             dismissText = "Cancel",

@@ -468,6 +468,9 @@ describe("Profile privacy with PostgreSQL", () => {
       "content.application/json.schema.$ref",
       "#/components/schemas/DeletionReceiptDto"
     );
+    expect(
+      document.paths["/v1/shares/{id}/stop"]?.post?.responses["400"]
+    ).toBeDefined();
     expect(document.components?.schemas?.PrivacyOverviewDto).toMatchObject({
       required: ["sessions", "viewers", "updatedAt"],
     });

@@ -1,165 +1,181 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
-import { Clock } from "../../../shared/clock.js";
+import type { Prisma } from "@prisma/client";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import {
   PrivacyRepository,
-  type DeletionReceipt,
-  type LocationViewer,
-  type PrivacyOverview,
+  type DeletionRequestRow,
+  type FamilyMemberView,
+  type PrivacyShareRow,
 } from "../application/privacy.repository.js";
+
+type DeletionRecord = {
+  request_id: string;
+  state: "PENDING" | "RESOLVED";
+  created_at: Date;
+  resolved_at: Date | null;
+};
+
+const mapDeletion = (row: DeletionRecord): DeletionRequestRow => ({
+  requestId: row.request_id,
+  state: row.state,
+  createdAt: row.created_at,
+  resolvedAt: row.resolved_at,
+});
+
+const client = (context: TransactionContext) =>
+  context as unknown as Prisma.TransactionClient;
 
 @Injectable()
 export class PrismaPrivacyRepository extends PrivacyRepository {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly clock: Clock
-  ) {
-    super();
-  }
-
-  overview(profileId: string): Promise<PrivacyOverview> {
-    return this.prisma.$transaction(
-      async (tx) => {
-        const now = this.clock.now();
-        const shares = await tx.locationShare.findMany({
-          where: {
-            owner_user_id: profileId,
-            state: "ACTIVE",
-            revoked_at: null,
-            expires_at: { gt: now },
-          },
-          include: { recipients: true },
-          orderBy: [{ started_at: "asc" }, { id: "asc" }],
-        });
-        const members = await tx.familyMember.findMany({
-          where: {
-            family_id: { in: shares.map((share) => share.family_id) },
-            status: "ACTIVE",
-          },
-          select: {
-            family_id: true,
-            user_id: true,
-            profile: { select: { display_name: true } },
-          },
-          orderBy: { user_id: "asc" },
-        });
-        const viewers = new Map<string, LocationViewer>();
-        const sessions = shares.map((share) => {
-          const recipients = share.recipients
-            .map((recipient) => recipient.recipient_user_id)
-            .sort();
-          const ownerActive = members.some(
-            (member) =>
-              member.family_id === share.family_id &&
-              member.user_id === profileId
-          );
-          const permitted = members
-            .filter(
-              (member) =>
-                ownerActive &&
-                member.family_id === share.family_id &&
-                member.user_id !== profileId &&
-                (share.visibility_mode === "FAMILY" ||
-                  recipients.includes(member.user_id))
-            )
-            .map((member) => ({
-              userId: member.user_id,
-              displayName: member.profile.display_name,
-            }));
-          for (const viewer of permitted) viewers.set(viewer.userId, viewer);
-          return {
-            id: share.id,
-            familyId: share.family_id,
-            state: "ACTIVE" as const,
-            visibilityMode: share.visibility_mode,
-            recipients,
-            startedAt: share.started_at.toISOString(),
-            expiresAt: share.expires_at.toISOString(),
-            viewers: permitted,
-          };
-        });
-        return {
-          sessions,
-          viewers: [...viewers.values()].sort((left, right) =>
-            left.userId.localeCompare(right.userId)
-          ),
-          updatedAt: now.toISOString(),
-        };
+  async listActiveShares(
+    context: TransactionContext,
+    profileId: string,
+    now: Date
+  ): Promise<PrivacyShareRow[]> {
+    const shares = await client(context).locationShare.findMany({
+      where: {
+        owner_user_id: profileId,
+        state: "ACTIVE",
+        revoked_at: null,
+        expires_at: { gt: now },
       },
-      { isolationLevel: "RepeatableRead" }
-    );
+      include: { recipients: true },
+      orderBy: [{ started_at: "asc" }, { id: "asc" }],
+    });
+    return shares.map((share) => ({
+      id: share.id,
+      familyId: share.family_id,
+      visibilityMode: share.visibility_mode,
+      recipients: share.recipients.map(
+        (recipient) => recipient.recipient_user_id
+      ),
+      startedAt: share.started_at,
+      expiresAt: share.expires_at,
+    }));
   }
 
-  async stopAll(profileId: string, commandId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE`;
-      const existing = await tx.stopAllSharingCommand.findUnique({
-        where: {
-          profile_id_command_id: {
-            profile_id: profileId,
-            command_id: commandId,
-          },
-        },
-      });
-      if (existing) return;
-      const now = this.clock.now();
-      await tx.locationShare.updateMany({
-        where: {
-          owner_user_id: profileId,
-          state: "ACTIVE",
-          revoked_at: null,
-          expires_at: { gt: now },
-        },
-        data: { state: "STOPPED", revoked_at: now },
-      });
-      await tx.stopAllSharingCommand.create({
-        data: {
+  async listActiveMembers(
+    context: TransactionContext,
+    familyIds: string[]
+  ): Promise<FamilyMemberView[]> {
+    const members = await client(context).familyMember.findMany({
+      where: { family_id: { in: familyIds }, status: "ACTIVE" },
+      select: {
+        family_id: true,
+        user_id: true,
+        profile: { select: { display_name: true } },
+      },
+      orderBy: { user_id: "asc" },
+    });
+    return members.map((member) => ({
+      familyId: member.family_id,
+      userId: member.user_id,
+      displayName: member.profile.display_name,
+    }));
+  }
+
+  async lockProfile(
+    context: TransactionContext,
+    profileId: string
+  ): Promise<void> {
+    await client(context)
+      .$queryRaw`SELECT id FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE`;
+  }
+
+  async findStopAllCommand(
+    context: TransactionContext,
+    profileId: string,
+    commandId: string
+  ): Promise<boolean> {
+    const command = await client(context).stopAllSharingCommand.findUnique({
+      where: {
+        profile_id_command_id: {
           profile_id: profileId,
           command_id: commandId,
-          executed_at: now,
         },
-      });
+      },
+    });
+    return command !== null;
+  }
+
+  async revokeActiveShares(
+    context: TransactionContext,
+    profileId: string,
+    now: Date
+  ): Promise<void> {
+    await client(context).locationShare.updateMany({
+      where: {
+        owner_user_id: profileId,
+        state: "ACTIVE",
+        revoked_at: null,
+        expires_at: { gt: now },
+      },
+      data: { state: "STOPPED", revoked_at: now },
     });
   }
 
-  requestDeletion(
+  async recordStopAllCommand(
+    context: TransactionContext,
+    profileId: string,
+    commandId: string,
+    executedAt: Date
+  ): Promise<void> {
+    await client(context).stopAllSharingCommand.create({
+      data: {
+        profile_id: profileId,
+        command_id: commandId,
+        executed_at: executedAt,
+      },
+    });
+  }
+
+  async findDeletionByRequestId(
+    context: TransactionContext,
     profileId: string,
     requestId: string
-  ): Promise<DeletionReceipt> {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE`;
-      const key = await tx.dataDeletionRequestKey.findUnique({
-        where: {
-          profile_id_request_id: {
-            profile_id: profileId,
-            request_id: requestId,
-          },
-        },
-        include: { request: true },
-      });
-      let request = key?.request;
-      if (!request) {
-        request =
-          (await tx.dataDeletionRequest.findFirst({
-            where: { profile_id: profileId, state: "PENDING" },
-          })) ??
-          (await tx.dataDeletionRequest.create({
-            data: { profile_id: profileId, request_id: requestId },
-          }));
-        await tx.dataDeletionRequestKey.create({
-          data: {
-            profile_id: profileId,
-            request_id: requestId,
-            canonical_request_id: request.request_id,
-          },
-        });
-      }
-      return {
-        requestId: request.request_id,
-        state: request.state,
-        createdAt: request.created_at.toISOString(),
-        resolvedAt: request.resolved_at?.toISOString() ?? null,
-      };
+  ): Promise<DeletionRequestRow | null> {
+    const key = await client(context).dataDeletionRequestKey.findUnique({
+      where: {
+        profile_id_request_id: { profile_id: profileId, request_id: requestId },
+      },
+      include: { request: true },
+    });
+    return key ? mapDeletion(key.request) : null;
+  }
+
+  async findPendingDeletion(
+    context: TransactionContext,
+    profileId: string
+  ): Promise<DeletionRequestRow | null> {
+    const row = await client(context).dataDeletionRequest.findFirst({
+      where: { profile_id: profileId, state: "PENDING" },
+    });
+    return row ? mapDeletion(row) : null;
+  }
+
+  async createDeletionRequest(
+    context: TransactionContext,
+    profileId: string,
+    requestId: string
+  ): Promise<DeletionRequestRow> {
+    const row = await client(context).dataDeletionRequest.create({
+      data: { profile_id: profileId, request_id: requestId },
+    });
+    return mapDeletion(row);
+  }
+
+  async recordDeletionAlias(
+    context: TransactionContext,
+    profileId: string,
+    requestId: string,
+    canonicalRequestId: string
+  ): Promise<void> {
+    await client(context).dataDeletionRequestKey.create({
+      data: {
+        profile_id: profileId,
+        request_id: requestId,
+        canonical_request_id: canonicalRequestId,
+      },
     });
   }
 }

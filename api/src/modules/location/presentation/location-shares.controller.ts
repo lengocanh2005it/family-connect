@@ -216,6 +216,11 @@ export class LocationSharesController {
     description: "Share stopped (or was already stopped – idempotent).",
   })
   @ApiResponse({
+    status: 400,
+    description: "VALIDATION_FAILED – share ID must be a UUID.",
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
     status: 401,
     description: "Missing or invalid token.",
     type: ErrorResponseDto,
