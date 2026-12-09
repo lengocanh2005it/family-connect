@@ -1,5 +1,8 @@
 package com.familyconnect.app.api.family
 
+import com.familyconnect.app.core.cache.CacheDao
+import com.familyconnect.app.core.cache.CachePurger
+import com.familyconnect.app.core.cache.isNotFound
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
@@ -34,10 +37,20 @@ internal interface FamilyInviteService {
 internal class RetrofitFamilyInviteRepository @Inject constructor(
     @AuthenticatedApi retrofit: Retrofit,
     private val json: Json,
+    private val dao: CacheDao,
+    private val purger: CachePurger,
 ) : FamilyInviteRepository {
     private val service = retrofit.create(FamilyInviteService::class.java)
 
-    override suspend fun createInvite(familyId: String) = json.apiCall { service.createInvite(familyId) }
+    override suspend fun createInvite(familyId: String): ApiResult<FamilyInvite> {
+        val result = json.apiCall { service.createInvite(familyId) }
+        if (result.isNotFound) purger.purgeFamily(familyId)
+        return result
+    }
 
-    override suspend fun claim(token: String) = json.apiCall { service.claim(ClaimFamilyInviteRequest(token)) }
+    override suspend fun claim(token: String): ApiResult<MyFamily> {
+        val result = json.apiCall { service.claim(ClaimFamilyInviteRequest(token)) }
+        if (result is ApiResult.Success) dao.invalidateFamilies()
+        return result
+    }
 }

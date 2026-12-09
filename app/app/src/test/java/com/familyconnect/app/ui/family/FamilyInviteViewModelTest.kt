@@ -124,7 +124,10 @@ class FamilyInviteViewModelTest {
                 .baseUrl(server.url("/"))
                 .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
                 .build()
-            val repository = RetrofitFamilyInviteRepository(retrofit, Json)
+            val repository = com.familyconnect.app.core.cache.FakeCacheDao().let { dao ->
+                val policy = com.familyconnect.app.core.cache.CachePolicy(com.familyconnect.app.core.cache.MutableClock())
+                RetrofitFamilyInviteRepository(retrofit, Json, dao, com.familyconnect.app.core.cache.FakeCachePurger(dao, policy))
+            }
 
             for (status in listOf(201, 200)) {
                 server.enqueue(

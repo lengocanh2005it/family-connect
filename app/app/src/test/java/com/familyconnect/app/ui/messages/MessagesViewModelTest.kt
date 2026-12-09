@@ -26,11 +26,11 @@ import org.junit.Test
 private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
     override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
     var gate: CompletableDeferred<Unit>? = null
-    override suspend fun list(): ApiResult<List<MyFamily>> {
+    override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> {
         gate?.await()
         return result
     }
-    override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+    override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

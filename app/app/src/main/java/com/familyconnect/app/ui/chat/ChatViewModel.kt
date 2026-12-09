@@ -68,6 +68,7 @@ internal class ChatViewModel @Inject constructor(
     private var members: MemberNames = MemberNames.Unavailable
     private var membersJob: Job? = null
     private var olderCursor: String? = null
+    private val sentIds = HashSet<String>()
 
     init {
         load()
@@ -112,22 +113,19 @@ internal class ChatViewModel @Inject constructor(
         _state.value = ChatUiState.Content(page.items.toModels(conversation), page.nextCursor != null, members = members)
     }
 
-    /**
-     * Fetches the newest page and merges it in. Called when the screen resumes. When the page
-     * shares no message with the list, more than a page arrived meanwhile, so the history
-     * restarts from this page instead of keeping a hole that "load older" would never fill.
-     */
     fun refresh() {
         loadMembersIfNeeded()
         val conversation = openConversation ?: return
         viewModelScope.launch {
-            val page = repository.messages(conversation.id, cursor = null)
+            val page = repository.messages(conversation.id, cursor = null, refresh = true)
                 .valueOr { return@launch notify(it, retry = ::refresh) }
             val incoming = page.items.toModels(conversation)
             _state.update { current ->
                 if (current !is ChatUiState.Content) return@update current
                 val shownIds = current.messages.mapNotNullTo(HashSet()) { it.id }
-                val hasGap = page.nextCursor != null && shownIds.isNotEmpty() && incoming.none { it.id in shownIds }
+                val oldest = page.items.lastOrNull()?.id
+                val hasGap = page.nextCursor != null && shownIds.isNotEmpty() && oldest != null &&
+                    (oldest !in shownIds || oldest in sentIds)
                 if (!hasGap) return@update current.copy(messages = mergeMessages(current.messages, incoming))
                 olderCursor = page.nextCursor
                 val unsent = current.messages.filter { it.id == null }
@@ -179,7 +177,10 @@ internal class ChatViewModel @Inject constructor(
         mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.PENDING, conversation.myUserId)))
         viewModelScope.launch {
             when (val result = repository.send(conversation.id, clientMessageId, text)) {
-                is ApiResult.Success -> mergeIntoContent(listOf(result.value.toModel(conversation.myUserId)))
+                is ApiResult.Success -> {
+                    sentIds += result.value.id
+                    mergeIntoContent(listOf(result.value.toModel(conversation.myUserId)))
+                }
                 is ApiResult.Failure -> if (result.error.isRetryable) {
                     mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.FAILED, conversation.myUserId)))
                 } else {

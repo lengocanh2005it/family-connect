@@ -4,7 +4,15 @@ import com.familyconnect.app.api.moments.CommentBodyDto
 import com.familyconnect.app.api.moments.CommentDto
 import com.familyconnect.app.api.moments.MomentDto
 import com.familyconnect.app.api.moments.MomentsService
+import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.ProfileService
+import com.familyconnect.app.core.cache.CacheDao
+import com.familyconnect.app.core.cache.CacheKeys
+import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.CachedMomentEntity
+import com.familyconnect.app.core.cache.SyncMetadataEntity
+import com.familyconnect.app.core.cache.isNotFound
+import com.familyconnect.app.core.cache.isTransient
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
@@ -28,6 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,6 +48,8 @@ internal class MomentsRepositoryImpl @Inject constructor(
     private val service: MomentsService,
     private val profiles: ProfileService,
     private val json: Json,
+    private val dao: CacheDao,
+    private val policy: CachePolicy,
 ) : MomentsRepository {
     private val _moments = MutableStateFlow<List<Moment>>(emptyList())
     override val moments: StateFlow<List<Moment>> = _moments.asStateFlow()
@@ -68,7 +80,10 @@ internal class MomentsRepositoryImpl @Inject constructor(
         var cursor: String? = null
         do {
             when (val result = sessionCall { service.list(familyId, cursor) }) {
-                is ApiResult.Failure -> return@withLock result
+                is ApiResult.Failure -> {
+                    if (result.isNotFound) purgeFamily(familyId)
+                    return@withLock result
+                }
                 is ApiResult.Success -> {
                     val found = result.value.items.firstOrNull { it.id == momentId }
                     if (found != null) {
@@ -86,25 +101,37 @@ internal class MomentsRepositoryImpl @Inject constructor(
 
     override suspend fun refresh(familyId: String): ApiResult<Unit> = mutex.withLock {
         val sameFamily = this.familyId == familyId
+        val key = CacheKeys.moments(familyId)
+        val started = generation
+        val epoch = policy.epoch()
+        val metadata = if (sameFamily) null else dao.metadata(key)
+        if (metadata != null) {
+            val cachedFeed = dao.moments(familyId).map { it.toMoment() }
+            ensureSession(started)
+            this.familyId = familyId
+            nextCursor = metadata.nextCursor
+            _moments.value = cachedFeed
+        }
         val needsMe = !sameFamily || _myProfileId.value == null
         coroutineScope {
             val me = if (needsMe) async { sessionCall { profiles.me() } } else null
-            val page = sessionCall { service.list(familyId) }
-            when (val profile = me?.await()) {
-                is ApiResult.Success -> _myProfileId.value = profile.value.id
-                is ApiResult.Failure -> if (!sameFamily) _myProfileId.value = null
-                null -> Unit
+            if (policy.isFresh(metadata, CachePolicy.MOMENTS_TTL_MS)) {
+                me?.await()?.let { applyProfile(it, sameFamily, epoch, started) }
+                return@coroutineScope ApiResult.Success(Unit)
             }
+            val page = sessionCall { service.list(familyId) }
+            me?.await()?.let { applyProfile(it, sameFamily, epoch, started) }
+            ensureSession(started)
             when (page) {
                 is ApiResult.Failure -> {
-                    if ((page.error as? ApiError.Unexpected)?.status == 404) clear()
-                    else if (!sameFamily) reset()
+                    if (page.isNotFound) purgeFamily(familyId) else if (!sameFamily && metadata == null) reset()
                     page
                 }
                 is ApiResult.Success -> {
                     this@MomentsRepositoryImpl.familyId = familyId
                     nextCursor = page.value.nextCursor
                     _moments.value = page.value.items.map(MomentDto::toMoment)
+                    persistFeed(epoch, fetchedNow = true)
                     ApiResult.Success(Unit)
                 }
             }
@@ -114,16 +141,16 @@ internal class MomentsRepositoryImpl @Inject constructor(
     override suspend fun loadMore(): ApiResult<Unit> = mutex.withLock {
         val family = familyId ?: return@withLock ApiResult.Success(Unit)
         val cursor = nextCursor ?: return@withLock ApiResult.Success(Unit)
+        val epoch = policy.epoch()
         when (val page = sessionCall { service.list(family, cursor) }) {
-            is ApiResult.Failure -> page.also {
-                if ((it.error as? ApiError.Unexpected)?.status == 404) clear()
-            }
+            is ApiResult.Failure -> page.also { if (it.isNotFound) purgeFamily(family) }
             is ApiResult.Success -> {
                 nextCursor = page.value.nextCursor
                 _moments.update { loaded ->
                     val known = loaded.mapTo(HashSet()) { it.id }
                     loaded + page.value.items.filterNot { it.id in known }.map(MomentDto::toMoment)
                 }
+                persistFeed(epoch)
                 ApiResult.Success(Unit)
             }
         }
@@ -150,12 +177,14 @@ internal class MomentsRepositoryImpl @Inject constructor(
                 put("lon", JsonNull)
             }
         }
+        val epoch = policy.epoch()
         return when (val result = sessionCall { service.update(momentId, body) }) {
             is ApiResult.Failure -> result.also { dropIfGone(momentId, it.error) }
             is ApiResult.Success -> {
                 val updated = result.value.toMoment()
                 var merged = updated
                 updateMoment(momentId) { old -> updated.copy(reactions = old.reactions).also { merged = it } }
+                persistFeed(epoch)
                 ApiResult.Success(merged)
             }
         }
@@ -173,14 +202,17 @@ internal class MomentsRepositoryImpl @Inject constructor(
             is ApiResult.Success -> ApiResult.Success(CommentPage(result.value.items.map(CommentDto::toComment), result.value.nextCursor))
         }
 
-    override suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment> =
-        when (val result = sessionCall { service.addComment(momentId, CommentBodyDto(body.trim())) }) {
+    override suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment> {
+        val epoch = policy.epoch()
+        return when (val result = sessionCall { service.addComment(momentId, CommentBodyDto(body.trim())) }) {
             is ApiResult.Failure -> result.also { dropIfGone(momentId, it.error) }
             is ApiResult.Success -> {
                 updateMoment(momentId) { it.copy(commentCount = it.commentCount + 1) }
+                persistFeed(epoch)
                 ApiResult.Success(result.value.toComment())
             }
         }
+    }
 
     override suspend fun editComment(commentId: String, body: String): ApiResult<MomentComment> =
         when (val result = sessionCall { service.editComment(commentId, CommentBodyDto(body.trim())) }) {
@@ -188,13 +220,16 @@ internal class MomentsRepositoryImpl @Inject constructor(
             is ApiResult.Success -> ApiResult.Success(result.value.toComment())
         }
 
-    override suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit> =
-        when (val result = sessionCall(empty = Unit) { service.deleteComment(commentId) }) {
+    override suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit> {
+        val epoch = policy.epoch()
+        return when (val result = sessionCall(empty = Unit) { service.deleteComment(commentId) }) {
             is ApiResult.Failure -> result
             is ApiResult.Success -> result.also {
                 updateMoment(momentId) { it.copy(commentCount = (it.commentCount - 1).coerceAtLeast(0)) }
+                persistFeed(epoch)
             }
         }
+    }
 
     private fun reset() {
         familyId = null
@@ -202,12 +237,84 @@ internal class MomentsRepositoryImpl @Inject constructor(
         _moments.value = emptyList()
     }
 
-    private fun dropIfGone(momentId: String, error: ApiError) {
+    private suspend fun dropIfGone(momentId: String, error: ApiError) {
         if ((error as? ApiError.Unexpected)?.status == 404) removeMoment(momentId)
     }
 
-    private fun removeMoment(momentId: String) {
+    private suspend fun removeMoment(momentId: String) {
         _moments.update { list -> list.filterNot { it.id == momentId } }
+        dao.deleteMoment(momentId)
+    }
+
+    private suspend fun purgeFamily(familyId: String) {
+        clear()
+        policy.purge { dao.purgeFamily(familyId) }
+    }
+
+    private suspend fun persistFeed(epoch: Long, fetchedNow: Boolean = false) {
+        val family = familyId ?: return
+        val key = CacheKeys.moments(family)
+        policy.writeIfCurrent(epoch) {
+            val fetchedAt = if (fetchedNow) policy.now() else dao.metadata(key)?.lastFetchedAtEpochMs ?: return@writeIfCurrent
+            dao.replaceMoments(
+                family,
+                _moments.value.filter { it.familyId == family }.mapIndexed { index, moment -> moment.toEntity(index) },
+                SyncMetadataEntity(key, family, fetchedAt, nextCursor),
+            )
+        }
+    }
+
+    private suspend fun applyProfile(profile: ApiResult<OwnProfileDto>, sameFamily: Boolean, epoch: Long, started: Long) {
+        val id = when (profile) {
+            is ApiResult.Success -> profile.value.id.also { id -> policy.writeIfCurrent(epoch) { dao.saveMyUserId(id) } }
+            is ApiResult.Failure -> if (profile.isTransient) dao.myUserId() else null
+        }
+        ensureSession(started)
+        if (id != null) _myProfileId.value = id else if (!sameFamily) _myProfileId.value = null
+    }
+
+    private fun ensureSession(started: Long) {
+        if (started != generation) throw CancellationException("Moment session ended")
+    }
+
+    private fun Moment.toEntity(sortOrder: Int) = CachedMomentEntity(
+        id = id,
+        familyId = familyId,
+        sortOrder = sortOrder,
+        authorId = authorId,
+        authorName = authorName,
+        caption = caption,
+        placeName = place?.label,
+        lat = place?.lat,
+        lon = place?.lon,
+        mediaIdsJson = json.encodeToString(mediaIds),
+        momentAtEpochMs = momentAt.toEpochMilli(),
+        createdAtEpochMs = createdAt.toEpochMilli(),
+        updatedAtEpochMs = updatedAt.toEpochMilli(),
+        reactionCountsJson = json.encodeToString(reactions.counts.mapKeys { it.key.name }),
+        myReaction = reactions.myReaction?.name,
+        commentCount = commentCount,
+    )
+
+    private fun CachedMomentEntity.toMoment(): Moment {
+        val counts = json.decodeFromString<Map<String, Int>>(reactionCountsJson)
+        return Moment(
+            id = id,
+            familyId = familyId,
+            authorId = authorId,
+            authorName = authorName,
+            caption = caption,
+            place = placeName?.let { MomentPlace(it, lat, lon) },
+            mediaIds = json.decodeFromString(mediaIdsJson),
+            momentAt = Instant.ofEpochMilli(momentAtEpochMs),
+            createdAt = Instant.ofEpochMilli(createdAtEpochMs),
+            updatedAt = Instant.ofEpochMilli(updatedAtEpochMs),
+            reactions = ReactionSummary(
+                ReactionType.entries.associateWith { counts[it.name] ?: 0 },
+                myReaction?.let(ReactionType::valueOf),
+            ),
+            commentCount = commentCount,
+        )
     }
 
     private fun updateMoment(momentId: String, change: (Moment) -> Moment) {

@@ -305,6 +305,74 @@ class AuthSessionTest {
         assertNull(api.loggedOutToken)
     }
 
+    @Test fun signOutWipesTheOfflineCache() = runTest {
+        val store = FakeStore(expired.copy(expiresAtMillis = now + 60_000))
+        val cache = FakeCache()
+        val session = AuthSession(store, FakeApi(), clock, backgroundScope, cache)
+        runCurrent()
+        assertEquals(0, cache.purges)
+        session.signOut()
+        runCurrent()
+        assertEquals(SessionState.SignedOut, session.state.value)
+        assertEquals(1, cache.purges)
+        assertNull(store.saved)
+    }
+
+    @Test fun rejectedRefreshAlsoWipesTheOfflineCache() = runTest {
+        val cache = FakeCache()
+        val api = FakeApi().apply { refreshResult = ApiResult.Failure(ApiError.Unauthorized) }
+        val session = AuthSession(FakeStore(expired), api, clock, backgroundScope, cache)
+        runCurrent()
+        assertEquals(SessionState.SignedOut, session.state.value)
+        assertEquals(1, cache.purges)
+    }
+
+    @Test fun cacheWipeFailureBlocksSignOutUntilRetrySucceeds() = runTest {
+        val store = FakeStore(expired.copy(expiresAtMillis = now + 60_000))
+        val cache = FakeCache().apply { fail = true }
+        val session = AuthSession(store, FakeApi(), clock, backgroundScope, cache)
+        runCurrent()
+        session.signOut()
+        runCurrent()
+        assertEquals(SessionState.SignOutFailed, session.state.value)
+        assertNull(session.current())
+        cache.fail = false
+        assertNotNull(session.retryRestore())
+        runCurrent()
+        assertEquals(SessionState.SignedOut, session.state.value)
+        assertEquals(1, cache.purges)
+    }
+
+    @Test fun signInStartsFromAnEmptyCache() = runTest {
+        val cache = FakeCache()
+        val api = FakeApi().apply { login = { ApiResult.Success(fresh) } }
+        val session = AuthSession(FakeStore(), api, clock, backgroundScope, cache)
+        runCurrent()
+        assertEquals(ApiResult.Success(Unit), session.signIn("b@example.test", "password"))
+        assertEquals(SessionState.SignedIn, session.state.value)
+        assertEquals(1, cache.purges)
+    }
+
+    @Test fun signInFailsWhenTheOldCacheCannotBeWiped() = runTest {
+        val store = FakeStore()
+        val cache = FakeCache().apply { fail = true }
+        val api = FakeApi().apply { login = { ApiResult.Success(fresh) } }
+        val session = AuthSession(store, api, clock, backgroundScope, cache)
+        runCurrent()
+        assertEquals(ApiResult.Failure(ApiError.Storage), session.signIn("b@example.test", "password"))
+        assertEquals(SessionState.SignedOut, session.state.value)
+        assertNull(store.saved)
+    }
+
+    private class FakeCache : SessionCachePurger {
+        var fail = false
+        var purges = 0
+        override suspend fun purgeAll() {
+            if (fail) throw IOException("Synthetic cache wipe failure")
+            purges++
+        }
+    }
+
     private class FakeStore(var saved: AuthTokens? = null) : TokenStore {
         var failRead = false
         var failWrite = false
