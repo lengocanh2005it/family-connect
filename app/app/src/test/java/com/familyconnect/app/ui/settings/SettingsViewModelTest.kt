@@ -112,6 +112,26 @@ class SettingsViewModelTest {
         assertTrue(sharing.pendingStopAll.value != null)
     }
 
+    @Test fun failedCombinedAttemptUpgradesStopOnlyIntentForRestartRetry() = runTest {
+        sharing.result = ApiResult.Failure(ApiError.Network)
+        val vm = viewModel()
+        vm.stopAll(false)
+        val stopOnly = sharing.pendingStopAll.value
+        assertFalse(stopOnly?.signOutAfter ?: true)
+
+        vm.stopAll(true)
+        val upgraded = sharing.pendingStopAll.value
+        assertEquals(stopOnly?.commandId, upgraded?.commandId)
+        assertTrue(upgraded?.signOutAfter == true)
+        assertEquals(0, auth.signOutCalls)
+
+        val restarted = viewModel()
+        sharing.result = ApiResult.Success(Unit)
+        restarted.stopAll(false)
+        assertEquals(listOf(stopOnly?.commandId, stopOnly?.commandId, stopOnly?.commandId), sharing.commands)
+        assertEquals(1, auth.signOutCalls)
+    }
+
     @Test fun deletionRetryAcrossRestartReusesIdAndShowsReceiptOnlyAfterResponse() = runTest {
         repository.deletionResult = ApiResult.Failure(ApiError.Network)
         val vm = viewModel()
@@ -176,7 +196,11 @@ private class FakeSharingControls : ProfileSharingControls {
     val commands = mutableListOf<String>()
     override suspend fun restorePrivacyControl() = Unit
     override suspend fun stopAllSharing(signOutAfter: Boolean): ApiResult<Unit> {
-        val pending = pendingStopAll.value ?: PendingStopAll("stop-command", signOutAfter)
+        val existing = pendingStopAll.value
+        val pending = PendingStopAll(
+            existing?.commandId ?: "stop-command",
+            (existing?.signOutAfter ?: false) || signOutAfter,
+        )
         pendingStopAll.value = pending
         commands += pending.commandId
         if (result is ApiResult.Success) pendingStopAll.value = null

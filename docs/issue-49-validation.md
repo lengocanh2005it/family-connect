@@ -85,6 +85,18 @@ DATABASE_URL=postgresql://fc_test@127.0.0.1:55449/issue49_test node --experiment
 
 New unit coverage: per-audience viewer resolution with Family-wide and selected-recipient shares, inactive/removed recipients excluded, the sharing Profile excluded, cross-session viewer deduplication and `updatedAt` freshness; Stop All Sharing first-run revocation, same-command retry leaving a later share active, and a new command revoking it; Data Deletion Request creation, same-Profile request-ID alias retry while pending, resolved-state retry, new request after resolution and cross-Profile isolation.
 
+### Pending sign-out intent regression fix
+
+An unconfirmed stop-only command now retains its command ID while a later combined stop/sign-out attempt persists `existing.signOutAfter || signOutAfter` before contacting the server. The Settings test fake follows the same monotonic rule. Controller coverage exercises failed stop-only, failed combined upgrade, a failed stop-only retry that must not downgrade the intent, restored pending state, and successful retry with the original command ID. Settings coverage confirms the upgraded intent triggers logout only after successful confirmation following ViewModel recreation.
+
+Focused validation from `app/` (PowerShell, `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2`):
+
+```text
+./gradlew.bat :app:testDebugUnitTest --tests 'com.familyconnect.app.core.location.LocationSharingControllerTest' --tests 'com.familyconnect.app.ui.settings.SettingsViewModelTest' --no-daemon --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx768m -XX:ReservedCodeCacheSize=128m -Dfile.encoding=UTF-8" "-Pkotlin.compiler.execution.strategy=in-process"
+```
+
+Result: BUILD SUCCESSFUL; LocationSharingControllerTest 53/53 and SettingsViewModelTest 10/10 passed with no skipped tests or errors. No API changes were made; API checks, the full Android suite and device checks were not rerun for this focused fix. Issue #30 remains incomplete: Member leave and Owner transfer/dissolve still require that dependency; this fix does not implement those flows.
+
 ### Baseline Windows DataStore evidence
 
 The two `LocalActiveShareStoreTest` failures are `pendingSampleAndConfirmedShareSurviveClosingTheDataStore` and `unreadableRecordsAreDroppedInsteadOfThrowing`, both `IOException: Unable to rename ...preferences_pb.tmp ...preferences_pb` in AndroidX `FileStorage`.

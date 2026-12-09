@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,6 +70,33 @@ class LocationSharingControllerTest {
         assertTrue(pending.signOutAfter)
         assertNull(store.readPendingStopAll(userId))
         assertNull(store.read(userId))
+    }
+
+    @Test fun failedStopOnlyThenFailedCombinedStopUpgradesSignOutIntentAcrossRestart() = runTest {
+        val controller = controller()
+        repository.stopAllResult = { ApiResult.Failure(ApiError.Network) }
+        assertEquals(ApiResult.Failure(ApiError.Network), controller.stopAllSharing(false))
+        val stopOnly = store.readPendingStopAll(userId)!!
+        assertFalse(stopOnly.signOutAfter)
+
+        assertEquals(ApiResult.Failure(ApiError.Network), controller.stopAllSharing(true))
+        val upgraded = store.readPendingStopAll(userId)!!
+        assertEquals(stopOnly.commandId, upgraded.commandId)
+        assertTrue(upgraded.signOutAfter)
+
+        assertEquals(ApiResult.Failure(ApiError.Network), controller.stopAllSharing(false))
+        assertTrue(store.readPendingStopAll(userId)!!.signOutAfter)
+
+        val restarted = controller()
+        restarted.restorePrivacyControl()
+        assertEquals(upgraded, restarted.pendingStopAll.value)
+        repository.stopAllResult = { ApiResult.Success(Unit) }
+        assertEquals(ApiResult.Success(Unit), restarted.stopAllSharing(false))
+        assertEquals(
+            List(4) { stopOnly.commandId },
+            repository.stopAllCommands,
+        )
+        assertNull(store.readPendingStopAll(userId))
     }
 
     @Test fun stopAllCancelsInFlightCaptureBeforeCreatingOrUploading() = runTest {

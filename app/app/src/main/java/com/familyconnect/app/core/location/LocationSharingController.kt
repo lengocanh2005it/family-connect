@@ -224,7 +224,11 @@ internal class LocationSharingController(
             revokeRequested = true
             startCancelled = true
             capture?.cancel()
-            val pending = _pendingStopAll.value ?: PendingStopAll(newId(), signOutAfter)
+            val existing = _pendingStopAll.value
+            val pending = PendingStopAll(
+                existing?.commandId ?: newId(),
+                (existing?.signOutAfter ?: false) || signOutAfter,
+            )
             _pendingStopAll.value = pending
             try {
                 store.writePendingStopAll(userId, pending)
