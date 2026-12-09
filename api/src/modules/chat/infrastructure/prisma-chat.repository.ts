@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import { NotFoundError } from "../../../shared/domain-error.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import {
   directPairKey,
@@ -111,6 +112,21 @@ export class PrismaChatRepository extends ChatRepository {
         await tx.$queryRaw`
           SELECT id FROM profiles WHERE id = ${userId}::uuid FOR UPDATE
         `;
+      }
+      // Authorization (#30 review): both Profiles must be ACTIVE members of
+      // this Family, checked under the locks above so a concurrent
+      // leave/remove cannot interleave. The protected not-found leaks no
+      // membership state to outsiders.
+      const activeMembers = await tx.familyMember.findMany({
+        where: {
+          family_id: familyId,
+          user_id: { in: [a, b] },
+          status: "ACTIVE",
+        },
+        select: { user_id: true },
+      });
+      if (activeMembers.length !== 2) {
+        throw new NotFoundError("Not found");
       }
       const candidates = await tx.conversation.findMany({
         where: { family_id: familyId, type: "DIRECT", ...pairFilter },

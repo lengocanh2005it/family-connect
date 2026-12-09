@@ -35,8 +35,9 @@ export abstract class ChatRepository {
 
   /**
    * Returns the open DIRECT thread for the pair, creating one when none is open.
-   * A thread archived with left_at (membership revoked, #30) is never reopened:
-   * a later thread for the same pair is created with a fresh pair key.
+   * Both Profiles must be ACTIVE members of the Family or the call throws the
+   * protected not-found. A thread archived with left_at (membership revoked,
+   * #30) is never reopened: a later thread for the same pair gets a fresh key.
    */
   abstract findOrCreateDirect(
     familyId: string,

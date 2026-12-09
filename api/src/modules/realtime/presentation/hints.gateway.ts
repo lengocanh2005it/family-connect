@@ -44,10 +44,21 @@ export class HintsGateway
     });
   }
 
-  /** Removes the Profile's sockets after a Family membership revocation. Idempotent. */
-  async evictFromFamily(userId: string, _familyId: string): Promise<void> {
+  /**
+   * Removes the Profile's sockets after a Family membership revocation. Idempotent.
+   *
+   * W2-B2 limitation: this spike gateway tracks sockets per user, not per
+   * Family/chat room, so it cannot scope eviction to one Family. Closing all
+   * of the user's sockets is the safer behavior under the one-active-Family
+   * invariant (the revoked Family is their only active Family). When W2-B2
+   * room membership lands, scope the close by the already-threaded familyId.
+   */
+  async evictFromFamily(userId: string, familyId: string): Promise<void> {
     const sockets = this.socketsByUser.get(userId);
-    if (!sockets) return;
+    if (!sockets || sockets.size === 0) return;
+    this.logger.debug(
+      `Evicting user ${userId} from family ${familyId} (${sockets.size} socket(s))`
+    );
     for (const socket of [...sockets]) {
       socket.close(4001, "Evicted from Family");
     }

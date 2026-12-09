@@ -692,6 +692,11 @@ describe("Family lifecycle API with PostgreSQL", () => {
     const member = await signFor(fixture.memberId);
     await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
 
+    // Rejoin first: the seam requires ACTIVE membership for both Profiles.
+    const owner = await signFor(fixture.ownerId);
+    const inviteToken = await inviteTokenFor(owner);
+    expect((await claimInvite(member, inviteToken)).status).toBe(201);
+
     const fresh = await chat.findOrCreateDirect(
       fixture.familyId,
       fixture.ownerId,
@@ -1059,6 +1064,11 @@ describe("Family lifecycle API with PostgreSQL", () => {
     const member = await signFor(fixture.memberId);
     await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
 
+    // Rejoin/reactivate before the post-archive concurrent creation.
+    const owner = await signFor(fixture.ownerId);
+    const inviteToken = await inviteTokenFor(owner);
+    expect((await claimInvite(member, inviteToken)).status).toBe(201);
+
     const fresh = await Promise.all([
       chat.findOrCreateDirect(
         fixture.familyId,
@@ -1083,6 +1093,39 @@ describe("Family lifecycle API with PostgreSQL", () => {
         where: { family_id: fixture.familyId, type: "DIRECT" },
       })
     ).toBe(2);
+  });
+
+  it("direct seam rejects inactive and outsider profiles without creating a thread", async () => {
+    const chat = app.get(ChatRepository);
+    const member = await signFor(fixture.memberId);
+    await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
+
+    await expect(
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.ownerId,
+        fixture.memberId
+      )
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.ownerId,
+        fixture.outsiderId
+      )
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.outsiderId,
+        fixture.member2Id
+      )
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(
+      await prisma.conversation.count({
+        where: { family_id: fixture.familyId, type: "DIRECT" },
+      })
+    ).toBe(0);
   });
 
   it("concurrent leaves and transfer-vs-dissolve leave exactly one consistent outcome", async () => {
