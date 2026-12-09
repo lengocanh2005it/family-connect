@@ -96,24 +96,31 @@ export class PrismaFamilyRepository
     });
   }
 
+  async findInviteFamilyId(context: TransactionContext, tokenHash: string) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    const invite = await tx.familyInvite.findFirst({
+      where: { token_hash: tokenHash },
+      select: { family_id: true },
+    });
+    return invite?.family_id ?? null;
+  }
+
+  async lockFamilyForClaim(context: TransactionContext, familyId: string) {
+    // Global lock order (#30 review): Family row first, then Profiles, then invite rows.
+    return this.lockFamily(context, familyId);
+  }
+
   async lockInviteForClaim(
     context: TransactionContext,
-    tokenHash: string
+    tokenHash: string,
+    familyId: string
   ): Promise<FamilyInviteForClaim | null> {
     const tx = context as unknown as Prisma.TransactionClient;
-    const [family] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT f.id
-      FROM families AS f
-      JOIN family_invites AS i ON i.family_id = f.id
-      WHERE i.token_hash = ${tokenHash}
-      FOR KEY SHARE OF f
-    `;
-    if (!family) return null;
     const [invite] = await tx.$queryRaw<FamilyInviteForClaim[]>`
       SELECT id, family_id AS "familyId", created_by AS "createdBy", claimed_by AS "claimedBy",
              expires_at AS "expiresAt", revoked_at AS "revokedAt", used_at AS "usedAt"
       FROM family_invites
-      WHERE token_hash = ${tokenHash} AND family_id = ${family.id}::uuid
+      WHERE token_hash = ${tokenHash} AND family_id = ${familyId}::uuid
       FOR UPDATE
     `;
     return invite ?? null;

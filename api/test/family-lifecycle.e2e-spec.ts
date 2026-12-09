@@ -179,6 +179,29 @@ describe("Family lifecycle API with PostgreSQL", () => {
   ) =>
     request("DELETE", `/${familyId}/members/${userId}`, token, { requestId });
 
+  async function inviteTokenFor(ownerToken: string) {
+    const response = await request(
+      "POST",
+      `/${fixture.familyId}/invites`,
+      ownerToken,
+      {}
+    );
+    expect(response.status).toBe(201);
+    return (await response.json()).token as string;
+  }
+
+  function claimInvite(token: string, inviteToken: string) {
+    return fetch(`${url}/v1/invites/claim`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ token: inviteToken }),
+    });
+  }
+
   async function seedShare(ownerId: string, recipients: string[] = []) {
     return prisma.locationShare.create({
       data: {
@@ -700,6 +723,66 @@ describe("Family lifecycle API with PostgreSQL", () => {
     expect(firstRow?.direct_pair_key).toBe(
       [fixture.ownerId, fixture.member2Id].sort().join(":")
     );
+  });
+
+  it("invite claim racing remove serializes on the Family lock without deadlock", async () => {
+    const member = await signFor(fixture.memberId);
+    await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
+    const owner = await signFor(fixture.ownerId);
+    const inviteToken = await inviteTokenFor(owner);
+
+    const [claim, removed] = await Promise.all([
+      claimInvite(member, inviteToken),
+      remove(fixture.familyId, fixture.member2Id, owner),
+    ]);
+    expect(claim.status).toBe(201);
+    expect(removed.status).toBe(204);
+    expect(await membership(fixture.memberId)).toEqual({
+      role: "MEMBER",
+      status: "ACTIVE",
+    });
+    expect(await membership(fixture.member2Id)).toMatchObject({
+      status: "INACTIVE",
+    });
+  });
+
+  it("invite claim racing leave of the same profile leaves one consistent membership", async () => {
+    const member = await signFor(fixture.memberId);
+    await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
+    const owner = await signFor(fixture.ownerId);
+    const inviteToken = await inviteTokenFor(owner);
+
+    const [claim, left] = await Promise.all([
+      claimInvite(member, inviteToken),
+      leave(fixture.familyId, member, { requestId: crypto.randomUUID() }),
+    ]);
+    // No deadlock error (500) in either order; the claim always lands.
+    expect(claim.status).toBe(201);
+    expect([204, 404]).toContain(left.status);
+    const final = await membership(fixture.memberId);
+    expect(final?.status).toBe(left.status === 204 ? "INACTIVE" : "ACTIVE");
+    expect(
+      await prisma.familyMember.count({
+        where: { user_id: fixture.memberId, status: "ACTIVE" },
+      })
+    ).toBeLessThanOrEqual(1);
+  });
+
+  it("invite claim racing dissolve ends with the Family dissolved and no deadlock", async () => {
+    const member = await signFor(fixture.memberId);
+    await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
+    const owner = await signFor(fixture.ownerId);
+    const inviteToken = await inviteTokenFor(owner);
+
+    const [claim, dissolved] = await Promise.all([
+      claimInvite(member, inviteToken),
+      dissolve(fixture.familyId, owner, { requestId: crypto.randomUUID() }),
+    ]);
+    expect(dissolved.status).toBe(204);
+    expect([201, 404]).toContain(claim.status);
+    expect(
+      await prisma.family.findUnique({ where: { id: fixture.familyId } })
+    ).toBeNull();
   });
 
   it("concurrent leaves and transfer-vs-dissolve leave exactly one consistent outcome", async () => {

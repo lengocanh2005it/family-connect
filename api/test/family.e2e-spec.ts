@@ -381,17 +381,23 @@ describe("Family API with PostgreSQL", () => {
     expect(await first.json()).toEqual(expected);
 
     const typedToken = token.toLowerCase().replace(/.{4}(?=.)/g, "$&-");
-    const [retry] = await withBlockedClaims(
-      token,
-      [() => claimInvite(guest, ` ${typedToken} `)],
-      () =>
-        prisma.family.update({
-          where: { id: fixture.familyId },
-          data: { name: "Renamed Family" },
-        })
-    );
-    expect(retry?.status).toBe(200);
-    expect(await retry?.json()).toEqual({
+    // The claim now locks the Family row FOR UPDATE before the invite row
+    // (#30 lock order), so the rename must commit from the transaction that
+    // holds the invite lock instead of racing it from a second connection.
+    const retryHash = createHash("sha256").update(token).digest("hex");
+    let retry!: Promise<Response>;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM family_invites WHERE token_hash = ${retryHash} FOR UPDATE`;
+      await tx.family.update({
+        where: { id: fixture.familyId },
+        data: { name: "Renamed Family" },
+      });
+      retry = claimInvite(guest, ` ${typedToken} `);
+      await waitForBlockedClaims(tx, 1);
+    });
+    const retryResponse = await retry;
+    expect(retryResponse.status).toBe(200);
+    expect(await retryResponse.json()).toEqual({
       ...expected,
       name: "Renamed Family",
     });

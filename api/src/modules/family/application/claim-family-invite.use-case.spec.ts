@@ -19,8 +19,11 @@ const invite: FamilyInviteForClaim = {
 it("refuses another Family before inserting membership or consuming the invite", async () => {
   let inserted = false;
   let markedUsed = false;
+  const lockOrder: string[] = [];
   const repository: FamilyInviteRepository = {
-    async lockProfile() {},
+    async lockProfile() {
+      lockOrder.push("profile");
+    },
     async findActiveMembershipFamilyId() {
       return "family-a";
     },
@@ -28,7 +31,16 @@ it("refuses another Family before inserting membership or consuming the invite",
       return "OWNER";
     },
     async insertInvite() {},
+    async findInviteFamilyId() {
+      lockOrder.push("discover");
+      return invite.familyId;
+    },
+    async lockFamilyForClaim() {
+      lockOrder.push("family");
+      return true;
+    },
     async lockInviteForClaim() {
+      lockOrder.push("invite");
       return invite;
     },
     async readClaimFamily() {
@@ -63,4 +75,6 @@ it("refuses another Family before inserting membership or consuming the invite",
   });
   expect(inserted).toBe(false);
   expect(markedUsed).toBe(false);
+  // Family-first global lock order (#30 review): discover, family, profile, invite.
+  expect(lockOrder).toEqual(["discover", "family", "profile", "invite"]);
 });

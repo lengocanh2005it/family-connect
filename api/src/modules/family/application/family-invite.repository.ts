@@ -39,9 +39,21 @@ export abstract class FamilyInviteRepository {
     invite: NewFamilyInvite
   ): Promise<void>;
 
-  abstract lockInviteForClaim(
+  /** Unlocked read of the invite's Family id, used to take locks in global order. */
+  abstract findInviteFamilyId(
     tx: TransactionContext,
     tokenHash: string
+  ): Promise<string | null>;
+  /** Locks the Family row FOR UPDATE. Returns false when it does not exist. */
+  abstract lockFamilyForClaim(
+    tx: TransactionContext,
+    familyId: string
+  ): Promise<boolean>;
+
+  abstract lockInviteForClaim(
+    tx: TransactionContext,
+    tokenHash: string,
+    familyId: string
   ): Promise<FamilyInviteForClaim | null>;
 
   abstract readClaimFamily(
