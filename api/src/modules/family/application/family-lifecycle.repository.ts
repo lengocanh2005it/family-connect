@@ -1,7 +1,7 @@
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type { FamilyRole } from "./family-management.repository.js";
 
-export type LifecycleAction = "LEAVE" | "DISSOLVE";
+export type LifecycleAction = "LEAVE" | "DISSOLVE" | "REMOVE";
 
 export type LifecycleCommandRecord = {
   action: LifecycleAction;

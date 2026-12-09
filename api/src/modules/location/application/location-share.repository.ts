@@ -174,4 +174,19 @@ export abstract class LocationShareRepository {
     familyId: string,
     callerId: string
   ): Promise<ShareWithSample[]>;
+
+  /** Stops every ACTIVE share owned by the Profile in the Family (membership revocation, #30). */
+  abstract revokeActiveSharesForMember(
+    tx: TransactionContext,
+    familyId: string,
+    ownerUserId: string,
+    revokedAt: Date
+  ): Promise<void>;
+
+  /** Removes the Profile from every selected-recipient list in the Family (#30). */
+  abstract removeMemberFromRecipients(
+    tx: TransactionContext,
+    familyId: string,
+    recipientUserId: string
+  ): Promise<void>;
 }

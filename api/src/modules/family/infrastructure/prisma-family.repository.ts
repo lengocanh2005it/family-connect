@@ -320,7 +320,7 @@ export class PrismaFamilyRepository
     command: {
       profileId: string;
       requestId: string;
-      action: "LEAVE" | "DISSOLVE";
+      action: "LEAVE" | "DISSOLVE" | "REMOVE";
       familyId: string;
       transferToUserId: string | null;
     }

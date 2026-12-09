@@ -35,13 +35,16 @@ internal data class LeaveFamilyRequest(val requestId: String, val transferToUser
 @Serializable
 internal data class DissolveFamilyRequest(val requestId: String)
 
+@Serializable
+internal data class RemoveFamilyMemberRequest(val requestId: String)
+
 internal interface FamilyRepository {
     suspend fun create(name: String, requestId: String): ApiResult<Family>
     suspend fun list(): ApiResult<List<MyFamily>>
     suspend fun members(familyId: String): ApiResult<List<FamilyMember>>
     suspend fun leave(familyId: String, requestId: String, transferToUserId: String? = null): ApiResult<Unit>
     suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit>
-    suspend fun removeMember(familyId: String, userId: String): ApiResult<Unit>
+    suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit>
 }
 
 internal interface FamilyService {
@@ -64,6 +67,7 @@ internal interface FamilyService {
     suspend fun removeMember(
         @Path("id") familyId: String,
         @Path("userId") userId: String,
+        @Body request: RemoveFamilyMemberRequest,
     ): Response<Unit>
 }
 
@@ -86,6 +90,6 @@ internal class RetrofitFamilyRepository @Inject constructor(
     override suspend fun dissolve(familyId: String, requestId: String) =
         json.apiCall(Unit) { service.dissolve(familyId, DissolveFamilyRequest(requestId)) }
 
-    override suspend fun removeMember(familyId: String, userId: String) =
-        json.apiCall(Unit) { service.removeMember(familyId, userId) }
+    override suspend fun removeMember(familyId: String, userId: String, requestId: String) =
+        json.apiCall(Unit) { service.removeMember(familyId, userId, RemoveFamilyMemberRequest(requestId)) }
 }

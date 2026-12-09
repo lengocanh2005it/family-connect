@@ -19,6 +19,15 @@ export class LeaveFamilyDto {
   transferToUserId?: string;
 }
 
+export class RemoveFamilyMemberDto {
+  @ApiProperty({
+    format: "uuid",
+    description: "UUID reused on retry of this remove action.",
+  })
+  @IsUUID()
+  requestId!: string;
+}
+
 export class DissolveFamilyDto {
   @ApiProperty({
     format: "uuid",

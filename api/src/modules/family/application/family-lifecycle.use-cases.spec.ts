@@ -56,7 +56,7 @@ class FakeLifecycleRepository extends FamilyLifecycleRepository {
     command: {
       profileId: string;
       requestId: string;
-      action: "LEAVE" | "DISSOLVE";
+      action: "LEAVE" | "DISSOLVE" | "REMOVE";
       familyId: string;
       transferToUserId: string | null;
     }
@@ -132,7 +132,6 @@ function setup() {
     },
   };
   const clock = { now: () => new Date("2026-12-09T00:00:00Z") };
-  const ids = { next: () => "remove-task-id" };
 
   return {
     repo,
@@ -146,8 +145,7 @@ function setup() {
       repo,
       transactions,
       revocation,
-      clock,
-      ids
+      clock
     ),
   };
 }
@@ -348,16 +346,40 @@ it("owner removes an active member; role and target guards hold", async () => {
     profileId: "owner",
     familyId: "family",
     targetUserId: "member",
+    requestId: req(),
   });
   expect(repo.getMember("family", "member")?.status).toBe("INACTIVE");
   expect(revoked).toEqual(["member"]);
+  expect(repo.tasks[0]?.dedupKey).toBe(
+    "realtime:remove:family:member:request-1"
+  );
 
-  // Inactive target: protected 404 on a new removal attempt.
+  // Same-request replay succeeds without repeating revocation.
+  await remove.execute({
+    profileId: "owner",
+    familyId: "family",
+    targetUserId: "member",
+    requestId: req(),
+  });
+  expect(revoked).toEqual(["member"]);
+
+  // Same request ID with a different target conflicts.
+  await expect(
+    remove.execute({
+      profileId: "owner",
+      familyId: "family",
+      targetUserId: "member2",
+      requestId: req(),
+    })
+  ).rejects.toMatchObject({ code: "REQUEST_ID_CONFLICT" });
+
+  // A new request against the now-inactive target is the protected 404.
   await expect(
     remove.execute({
       profileId: "owner",
       familyId: "family",
       targetUserId: "member",
+      requestId: req("2"),
     })
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
@@ -366,6 +388,7 @@ it("owner removes an active member; role and target guards hold", async () => {
       profileId: "owner",
       familyId: "family",
       targetUserId: "owner",
+      requestId: req("3"),
     })
   ).rejects.toMatchObject({ code: "INVALID_MEMBER_REMOVAL" });
 
@@ -375,6 +398,7 @@ it("owner removes an active member; role and target guards hold", async () => {
       profileId: "member",
       familyId: "family",
       targetUserId: "member2",
+      requestId: req(),
     })
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(
@@ -382,6 +406,24 @@ it("owner removes an active member; role and target guards hold", async () => {
       profileId: "outsider",
       familyId: "family",
       targetUserId: "member",
+      requestId: req(),
     })
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+  // A request ID spent on REMOVE cannot be replayed as LEAVE.
+  const third = setup();
+  await third.remove.execute({
+    profileId: "owner",
+    familyId: "family",
+    targetUserId: "member",
+    requestId: req(),
+  });
+  await expect(
+    third.leave.execute({
+      profileId: "owner",
+      familyId: "family",
+      requestId: req(),
+      transferToUserId: "member2",
+    })
+  ).rejects.toMatchObject({ code: "REQUEST_ID_CONFLICT" });
 });

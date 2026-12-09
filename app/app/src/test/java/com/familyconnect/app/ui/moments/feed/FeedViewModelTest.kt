@@ -47,7 +47,7 @@ class FeedViewModelTest {
         override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
         override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
         override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
-        override suspend fun removeMember(familyId: String, userId: String): ApiResult<Unit> = error("unused")
+        override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")
     }
 
     private val families = FakeFamilies(ApiResult.Success(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER))))

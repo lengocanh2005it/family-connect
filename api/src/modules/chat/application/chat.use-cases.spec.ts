@@ -58,6 +58,36 @@ class FakeChat extends ChatRepository {
     return Promise.resolve(group);
   }
 
+  findOrCreateDirect(
+    familyId: string,
+    userA: string,
+    userB: string
+  ): Promise<ConversationRecord> {
+    const existing = this.conversations.find(
+      (c) => c.familyId === familyId && c.type === "DIRECT"
+    );
+    if (existing) return Promise.resolve(existing);
+    const created: ConversationRecord = {
+      id: `direct-${this.conversations.length + 1}`,
+      familyId,
+      type: "DIRECT",
+      createdAt: new Date(0),
+    };
+    void userA;
+    void userB;
+    this.conversations.push(created);
+    return Promise.resolve(created);
+  }
+
+  markLeftForFamily(
+    _tx: never,
+    _familyId: string,
+    _userId: string,
+    _leftAt: Date
+  ): Promise<void> {
+    return Promise.resolve();
+  }
+
   findConversation(id: string): Promise<ConversationRecord | null> {
     // Like PostgreSQL's uuid type: lookup ignores case, the row is canonical.
     return Promise.resolve(

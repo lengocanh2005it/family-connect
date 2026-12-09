@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module } from "@nestjs/common";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
@@ -17,7 +17,7 @@ import { ChatController } from "./presentation/chat.controller.js";
  * FamilyAccessPolicy; chat never reads family tables itself.
  */
 @Module({
-  imports: [AuthModule, FamilyModule, PrismaModule],
+  imports: [AuthModule, forwardRef(() => FamilyModule), PrismaModule],
   controllers: [ChatController],
   providers: [
     ConversationAccessPolicy,
@@ -26,5 +26,6 @@ import { ChatController } from "./presentation/chat.controller.js";
     ListMessagesUseCase,
     { provide: ChatRepository, useClass: PrismaChatRepository },
   ],
+  exports: [ChatRepository],
 })
 export class ChatModule {}

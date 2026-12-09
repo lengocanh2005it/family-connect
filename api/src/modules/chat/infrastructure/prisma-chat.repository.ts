@@ -1,5 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import {
+  directPairKey,
+  freshDirectPairKey,
+} from "../domain/direct-pair-key.js";
 import {
   ChatRepository,
   ConversationRecord,
@@ -76,6 +83,73 @@ export class PrismaChatRepository extends ChatRepository {
         select: conversationFields,
       })
     );
+  }
+
+  async findOrCreateDirect(
+    familyId: string,
+    userA: string,
+    userB: string
+  ): Promise<ConversationRecord> {
+    const baseKey = directPairKey(userA, userB);
+    const pairFilter = {
+      OR: [
+        { direct_pair_key: baseKey },
+        { direct_pair_key: { startsWith: `${baseKey}:` } },
+      ],
+    };
+    const a = userA.toLowerCase();
+    const b = userB.toLowerCase();
+    const candidates = await this.prisma.conversation.findMany({
+      where: { family_id: familyId, type: "DIRECT", ...pairFilter },
+      select: {
+        ...conversationFields,
+        members: { select: { user_id: true, left_at: true } },
+      },
+      orderBy: { created_at: "desc" },
+    });
+    const open = candidates.find((c) =>
+      [a, b].every((u) =>
+        c.members.some((m) => m.user_id === u && m.left_at === null)
+      )
+    );
+    if (open) return toConversation(open);
+
+    const archived = await this.prisma.conversation.findFirst({
+      where: { family_id: familyId, type: "DIRECT", ...pairFilter },
+      select: { id: true },
+    });
+    const key = archived
+      ? freshDirectPairKey(userA, userB, randomUUID())
+      : baseKey;
+    const created = await this.prisma.conversation.create({
+      data: {
+        family_id: familyId,
+        type: "DIRECT",
+        direct_pair_key: key,
+        members: {
+          create: [{ user_id: a }, { user_id: b }],
+        },
+      },
+      select: conversationFields,
+    });
+    return toConversation(created);
+  }
+
+  async markLeftForFamily(
+    context: TransactionContext,
+    familyId: string,
+    userId: string,
+    leftAt: Date
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.conversationMember.updateMany({
+      where: {
+        user_id: userId,
+        left_at: null,
+        conversation: { family_id: familyId },
+      },
+      data: { left_at: leftAt },
+    });
   }
 
   async findConversation(id: string): Promise<ConversationRecord | null> {

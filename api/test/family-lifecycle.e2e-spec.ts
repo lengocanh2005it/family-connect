@@ -10,6 +10,7 @@ import { AppModule } from "../src/app.module.js";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { configureApp } from "../src/configure-app.js";
 import { createApiDocument } from "../src/configure-swagger.js";
+import { ChatRepository } from "../src/modules/chat/application/chat.repository.js";
 import { FamilyCleanupWorker } from "../src/modules/family/infrastructure/family-cleanup.worker.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 
@@ -170,8 +171,13 @@ describe("Family lifecycle API with PostgreSQL", () => {
     request("POST", `/${familyId}/leave`, token, body);
   const dissolve = (familyId: string, token?: string, body?: unknown) =>
     request("POST", `/${familyId}/dissolve`, token, body);
-  const remove = (familyId: string, userId: string, token?: string) =>
-    request("DELETE", `/${familyId}/members/${userId}`, token);
+  const remove = (
+    familyId: string,
+    userId: string,
+    token?: string,
+    requestId: string = crypto.randomUUID()
+  ) =>
+    request("DELETE", `/${familyId}/members/${userId}`, token, { requestId });
 
   async function seedShare(ownerId: string, recipients: string[] = []) {
     return prisma.locationShare.create({
@@ -548,8 +554,10 @@ describe("Family lifecycle API with PostgreSQL", () => {
       code: "INVALID_MEMBER_REMOVAL",
     });
 
+    const removeRequestId = crypto.randomUUID();
     expect(
-      (await remove(fixture.familyId, fixture.memberId, owner)).status
+      (await remove(fixture.familyId, fixture.memberId, owner, removeRequestId))
+        .status
     ).toBe(204);
     expect(await membership(fixture.memberId)).toMatchObject({
       status: "INACTIVE",
@@ -571,7 +579,22 @@ describe("Family lifecycle API with PostgreSQL", () => {
         select: { left_at: true },
       })
     ).toMatchObject({ left_at: expect.any(Date) });
-    // Second removal targets an inactive membership: protected 404.
+    // Same-request replay returns 204; a changed target conflicts.
+    expect(
+      (await remove(fixture.familyId, fixture.memberId, owner, removeRequestId))
+        .status
+    ).toBe(204);
+    const conflict = await remove(
+      fixture.familyId,
+      fixture.member2Id,
+      owner,
+      removeRequestId
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      code: "REQUEST_ID_CONFLICT",
+    });
+    // A new request against the inactive membership is the protected 404.
     expect(
       (await remove(fixture.familyId, fixture.memberId, owner)).status
     ).toBe(404);
@@ -627,6 +650,58 @@ describe("Family lifecycle API with PostgreSQL", () => {
     ).toMatchObject({ left_at: expect.any(Date) });
   });
 
+  it("direct repository seam never reopens an archived thread and keys the next one fresh", async () => {
+    const chat = app.get(ChatRepository);
+    const archived = await seedDirectConversation();
+    const member = await signFor(fixture.memberId);
+    await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
+
+    const fresh = await chat.findOrCreateDirect(
+      fixture.familyId,
+      fixture.ownerId,
+      fixture.memberId
+    );
+    expect(fresh.id).not.toBe(archived.id);
+    const freshRow = await prisma.conversation.findUnique({
+      where: { id: fresh.id },
+      select: { direct_pair_key: true },
+    });
+    const pair = [fixture.ownerId, fixture.memberId].sort().join(":");
+    expect(freshRow?.direct_pair_key).toMatch(new RegExp(`^${pair}:`));
+    // Archived thread stays archived; the fresh thread is returned again.
+    expect(
+      await prisma.conversationMember.findUnique({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: archived.id,
+            user_id: fixture.memberId,
+          },
+        },
+        select: { left_at: true },
+      })
+    ).toMatchObject({ left_at: expect.any(Date) });
+    const again = await chat.findOrCreateDirect(
+      fixture.familyId,
+      fixture.memberId,
+      fixture.ownerId
+    );
+    expect(again.id).toBe(fresh.id);
+
+    // A pair with no history gets the plain pair key.
+    const first = await chat.findOrCreateDirect(
+      fixture.familyId,
+      fixture.ownerId,
+      fixture.member2Id
+    );
+    const firstRow = await prisma.conversation.findUnique({
+      where: { id: first.id },
+      select: { direct_pair_key: true },
+    });
+    expect(firstRow?.direct_pair_key).toBe(
+      [fixture.ownerId, fixture.member2Id].sort().join(":")
+    );
+  });
+
   it("concurrent leaves and transfer-vs-dissolve leave exactly one consistent outcome", async () => {
     const member = await signFor(fixture.memberId);
     const outcomes = await Promise.all([
@@ -673,6 +748,11 @@ describe("Family lifecycle API with PostgreSQL", () => {
       await dissolve(fixture.familyId, member, { requestId: "nope" }),
       await leave("bad-id", member, { requestId: crypto.randomUUID() }),
       await remove(fixture.familyId, "bad-id", member),
+      await request(
+        "DELETE",
+        `/${fixture.familyId}/members/${fixture.memberId}`,
+        member
+      ),
     ]) {
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({
@@ -707,6 +787,13 @@ describe("Family lifecycle API with PostgreSQL", () => {
       "content.application/json.schema.$ref",
       "#/components/schemas/DissolveFamilyDto"
     );
+    expect(removeOp?.requestBody).toHaveProperty(
+      "content.application/json.schema.$ref",
+      "#/components/schemas/RemoveFamilyMemberDto"
+    );
+    expect(document.components?.schemas?.RemoveFamilyMemberDto).toMatchObject({
+      required: ["requestId"],
+    });
     expect(document.components?.schemas?.LeaveFamilyDto).toMatchObject({
       required: ["requestId"],
     });

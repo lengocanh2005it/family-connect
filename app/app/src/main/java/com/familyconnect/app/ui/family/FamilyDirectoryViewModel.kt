@@ -153,8 +153,14 @@ internal class FamilyDirectoryViewModel @Inject constructor(
             reject(current, "That member cannot be removed.")
             return
         }
-        mutate(PendingFamilyAction(PendingFamilyActionKind.REMOVE, targetUserId = userId)) {
-            repository.removeMember(current.family.id, userId)
+        mutate(
+            PendingFamilyAction(
+                PendingFamilyActionKind.REMOVE,
+                requestId = savedState.get<String>(PENDING_REQUEST_ID) ?: UUID.randomUUID().toString(),
+                targetUserId = userId,
+            )
+        ) { pending ->
+            repository.removeMember(current.family.id, userId, pending.requestId.orEmpty())
         }
     }
 
@@ -168,7 +174,11 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                 PendingFamilyActionKind.DISSOLVE ->
                     repository.dissolve(current.family.id, pending.requestId.orEmpty())
                 PendingFamilyActionKind.REMOVE ->
-                    repository.removeMember(current.family.id, pending.targetUserId.orEmpty())
+                    repository.removeMember(
+                        current.family.id,
+                        pending.targetUserId.orEmpty(),
+                        pending.requestId.orEmpty(),
+                    )
             }
         }
     }

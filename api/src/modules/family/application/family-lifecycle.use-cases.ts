@@ -6,7 +6,6 @@ import {
   NotFoundError,
   ValidationError,
 } from "../../../shared/domain-error.js";
-import { IdGenerator } from "../../../shared/id-generator.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import {
   FamilyLifecycleRepository,
@@ -234,22 +233,38 @@ export class RemoveFamilyMemberUseCase {
     private readonly lifecycle: FamilyLifecycleRepository,
     private readonly transactions: TransactionRunner,
     private readonly revocation: MembershipRevocationPort,
-    private readonly clock: Clock,
-    private readonly ids: IdGenerator
+    private readonly clock: Clock
   ) {}
 
   async execute(input: {
     profileId: string;
     familyId: string;
     targetUserId: string;
+    requestId: string;
   }): Promise<void> {
     const profileId = norm(input.profileId);
     const familyId = norm(input.familyId);
     const targetUserId = norm(input.targetUserId);
+    const requestId = norm(input.requestId);
     await this.transactions.run(
       async (tx) => {
         const familyExists = await this.lifecycle.lockFamily(tx, familyId);
         await this.lifecycle.lockProfiles(tx, [profileId, targetUserId]);
+        // Replay/conflict is decided before any membership check, so a retry
+        // after a successful remove still returns 204 (#30 review).
+        const expected: LifecycleCommandRecord = {
+          action: "REMOVE",
+          familyId,
+          transferToUserId: targetUserId,
+        };
+        if (
+          checkReplay(
+            await this.lifecycle.findCommand(tx, profileId, requestId),
+            expected
+          )
+        ) {
+          return;
+        }
         if (!familyExists) throw notFound();
         const membership = await this.lifecycle.findMembership(
           tx,
@@ -274,9 +289,16 @@ export class RemoveFamilyMemberUseCase {
         const at = this.clock.now();
         await this.revocation.revoke(tx, familyId, targetUserId, at);
         await this.lifecycle.setMembershipInactive(tx, familyId, targetUserId);
+        await this.lifecycle.insertCommand(tx, {
+          profileId,
+          requestId,
+          action: "REMOVE",
+          familyId,
+          transferToUserId: targetUserId,
+        });
         await this.lifecycle.createCleanupTasks(tx, [
           {
-            dedupKey: `realtime:remove:${familyId}:${targetUserId}:${this.ids.next()}`,
+            dedupKey: `realtime:remove:${familyId}:${targetUserId}:${requestId}`,
             kind: "REALTIME_EVICT",
             familyId,
             userId: targetUserId,

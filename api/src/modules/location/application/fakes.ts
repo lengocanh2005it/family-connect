@@ -275,6 +275,42 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     return Promise.resolve(result);
   }
 
+  async revokeActiveSharesForMember(
+    _tx: TransactionContext,
+    familyId: string,
+    ownerUserId: string,
+    revokedAt: Date
+  ): Promise<void> {
+    for (const [id, share] of this._byId) {
+      if (
+        share.familyId === familyId &&
+        share.ownerUserId === ownerUserId &&
+        share.state === "ACTIVE" &&
+        share.revokedAt === null
+      ) {
+        const updated = { ...share, state: "STOPPED", revokedAt };
+        this._byId.set(id, updated);
+        this._byCommandId.set(share.commandId, updated);
+      }
+    }
+  }
+
+  async removeMemberFromRecipients(
+    _tx: TransactionContext,
+    familyId: string,
+    recipientUserId: string
+  ): Promise<void> {
+    for (const [id, share] of this._byId) {
+      if (share.familyId !== familyId) continue;
+      const updated = {
+        ...share,
+        recipients: share.recipients.filter((r) => r !== recipientUserId),
+      };
+      this._byId.set(id, updated);
+      this._byCommandId.set(share.commandId, updated);
+    }
+  }
+
   /** Test helper: directly insert a pre-built record (bypass create logic). */
   _seed(record: ShareRecord): void {
     this._byId.set(record.id, record);

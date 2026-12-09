@@ -465,4 +465,34 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
         b.share.id.localeCompare(a.share.id)
     );
   }
+
+  async revokeActiveSharesForMember(
+    tx: TransactionContext,
+    familyId: string,
+    ownerUserId: string,
+    revokedAt: Date
+  ): Promise<void> {
+    await asTx(tx, this.prisma).locationShare.updateMany({
+      where: {
+        family_id: familyId,
+        owner_user_id: ownerUserId,
+        state: "ACTIVE",
+        revoked_at: null,
+      },
+      data: { state: "STOPPED", revoked_at: revokedAt },
+    });
+  }
+
+  async removeMemberFromRecipients(
+    tx: TransactionContext,
+    familyId: string,
+    recipientUserId: string
+  ): Promise<void> {
+    await asTx(tx, this.prisma).locationShareRecipient.deleteMany({
+      where: {
+        recipient_user_id: recipientUserId,
+        share: { family_id: familyId },
+      },
+    });
+  }
 }

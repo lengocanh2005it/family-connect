@@ -75,7 +75,7 @@ private class FakeMembers : FamilyRepository {
     }
     override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
     override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
-    override suspend fun removeMember(familyId: String, userId: String): ApiResult<Unit> = error("unused")
+    override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

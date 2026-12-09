@@ -1,3 +1,5 @@
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
+
 export type ConversationType = "GROUP" | "DIRECT";
 
 export type ConversationRecord = {
@@ -30,6 +32,25 @@ export type MessagePosition = { createdAt: Date; id: string };
 export abstract class ChatRepository {
   /** Returns the family group, creating it once even under concurrent calls. */
   abstract findOrCreateGroup(familyId: string): Promise<ConversationRecord>;
+
+  /**
+   * Returns the open DIRECT thread for the pair, creating one when none is open.
+   * A thread archived with left_at (membership revoked, #30) is never reopened:
+   * a later thread for the same pair is created with a fresh pair key.
+   */
+  abstract findOrCreateDirect(
+    familyId: string,
+    userA: string,
+    userB: string
+  ): Promise<ConversationRecord>;
+
+  /** Stamps left_at on the Profile's conversation memberships in the Family (#30). */
+  abstract markLeftForFamily(
+    tx: TransactionContext,
+    familyId: string,
+    userId: string,
+    leftAt: Date
+  ): Promise<void>;
 
   abstract findConversation(id: string): Promise<ConversationRecord | null>;
 

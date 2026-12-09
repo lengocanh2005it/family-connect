@@ -1,5 +1,7 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module.js";
+import { ChatModule } from "../chat/chat.module.js";
+import { LocationModule } from "../location/location.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { Clock, SystemClock } from "../../shared/clock.js";
 import { ClaimFamilyInviteUseCase } from "./application/claim-family-invite.use-case.js";
@@ -22,12 +24,18 @@ import {
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
-import { PrismaMembershipRevocation } from "./infrastructure/prisma-membership-revocation.js";
+import { MembershipRevocationCoordinator } from "./infrastructure/membership-revocation.coordinator.js";
 import { FamilyController } from "./presentation/family.controller.js";
 import { InvitesController } from "./presentation/invites.controller.js";
 
 @Module({
-  imports: [AuthModule, PrismaModule],
+  // Location/Chat import FamilyModule for FamilyAccessPolicy; forwardRef breaks the cycle.
+  imports: [
+    AuthModule,
+    PrismaModule,
+    forwardRef(() => LocationModule),
+    forwardRef(() => ChatModule),
+  ],
   controllers: [FamilyController, InvitesController],
   providers: [
     FamilyAccessPolicy,
@@ -45,7 +53,10 @@ import { InvitesController } from "./presentation/invites.controller.js";
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
     { provide: FamilyInviteRepository, useExisting: FamilyRepository },
     { provide: FamilyLifecycleRepository, useExisting: FamilyRepository },
-    { provide: MembershipRevocationPort, useClass: PrismaMembershipRevocation },
+    {
+      provide: MembershipRevocationPort,
+      useClass: MembershipRevocationCoordinator,
+    },
   ],
   exports: [FamilyAccessPolicy, FamilyLifecycleRepository],
 })

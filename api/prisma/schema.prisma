@@ -140,6 +140,7 @@ model FamilyCreateRequest {
 enum FamilyLifecycleAction {
   LEAVE
   DISSOLVE
+  REMOVE
 }
 
 /// Durable retry record for leave/dissolve. Lives until the Profile is deleted;

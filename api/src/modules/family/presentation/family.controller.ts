@@ -48,6 +48,7 @@ import { CreateFamilyDto } from "./dto/create-family.dto.js";
 import {
   DissolveFamilyDto,
   LeaveFamilyDto,
+  RemoveFamilyMemberDto,
 } from "./dto/family-lifecycle.dto.js";
 import {
   CreateFamilyInviteDto,
@@ -297,7 +298,7 @@ export class FamilyController {
   @ApiOperation({
     summary: "Remove another active Member as the Family Owner",
     description:
-      "Only the active Owner may remove a different ACTIVE Member. Removing the Owner or the caller is rejected; an inactive or unknown target returns the protected 404.",
+      "Only the active Owner may remove a different ACTIVE Member. Retry with the same requestId and target returns 204; a changed payload returns 409 REQUEST_ID_CONFLICT. Removing the Owner or the caller is rejected; an inactive or unknown target returns the protected 404.",
   })
   @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
   @ApiParam({
@@ -305,6 +306,7 @@ export class FamilyController {
     description: "Target member Profile ID",
     format: "uuid",
   })
+  @ApiBody({ type: RemoveFamilyMemberDto })
   @ApiNoContentResponse({ description: "Member removed." })
   @ApiBadRequestResponse(badRequest)
   @ApiForbiddenResponse({
@@ -312,15 +314,24 @@ export class FamilyController {
     example: { code: "FORBIDDEN", message: "Family Owner required" },
   })
   @ApiNotFoundResponse(notFound)
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    example: {
+      code: "REQUEST_ID_CONFLICT",
+      message: "Request ID was used with a different payload",
+    },
+  })
   async remove(
     @Param("id", ParseUUIDPipe) familyId: string,
     @Param("userId", ParseUUIDPipe) userId: string,
-    @Req() request: AuthenticatedRequest
+    @Req() request: AuthenticatedRequest,
+    @Body() body: RemoveFamilyMemberDto
   ): Promise<void> {
     await this.removeMember.execute({
       profileId: request.userId,
       familyId,
       targetUserId: userId,
+      requestId: body.requestId,
     });
   }
 }

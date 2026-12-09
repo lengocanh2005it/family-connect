@@ -140,6 +140,7 @@ const ROUTES: Record<string, RouteEntry> = {
   "DELETE /v1/families/:id/members/:userId": {
     request: ({ familyId, memberId }) => ({
       path: `/v1/families/${familyId}/members/${memberId}`,
+      body: { requestId: crypto.randomUUID() },
     }),
   },
   "POST /v1/shares": {
