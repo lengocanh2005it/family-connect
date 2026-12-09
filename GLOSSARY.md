@@ -25,6 +25,12 @@ _Avoid_: user, account, participant
 A family member with the OWNER role.
 _Avoid_: admin, creator
 
+**Ownership Transfer**:
+The change that assigns the Family Owner role to another active Family Member while preserving the Family's exactly-one-Owner invariant.
+
+**Family Dissolution**:
+The Family Owner's decision to close a Family and end its active Family Memberships.
+
 **Family Membership**:
 The authoritative relationship between a profile and a family. An active membership grants access as a family member within the scope of that role, and an inactive membership grants no such access.
 _Avoid_: access, permission, linkage
@@ -32,6 +38,9 @@ _Avoid_: access, permission, linkage
 A Profile may have at most one active Family Membership at a time. Inactive memberships preserve membership history and do not grant access. After a membership becomes inactive, the Profile may create or join a Family, including rejoining the Family whose membership became inactive.
 
 Rejoining through a Family Invite creates or reactivates membership with the `MEMBER` role.
+
+**Membership Revocation**:
+The transition that makes a Family Membership inactive and ends the Profile's access to new Family data.
 
 **Family Invite**:
 A time-limited, single-use offer issued by a **Family Owner** that lets a **Profile** join a **Family**.
