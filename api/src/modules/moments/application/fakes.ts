@@ -89,6 +89,12 @@ export function createFakeAccessPolicy(
         name: store.families.get(familyId) ?? "Family",
       };
     },
+    async lockFamily(_tx, familyId) {
+      return store.families.has(familyId);
+    },
+    async findActiveMembershipRole(_tx, familyId, profileId) {
+      return store.isActiveMember(familyId, profileId) ? "MEMBER" : null;
+    },
   };
   return new FamilyAccessPolicy(familyRepo);
 }

@@ -287,6 +287,21 @@ export class PrismaFamilyRepository
     return Boolean(family);
   }
 
+  async findActiveMembershipRole(
+    context: TransactionContext,
+    familyId: string,
+    profileId: string
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    const [row] = await tx.$queryRaw<{ role: FamilyRole }[]>`
+      SELECT role::text AS role
+      FROM family_members
+      WHERE family_id = ${familyId}::uuid AND user_id = ${profileId}::uuid
+        AND status = 'ACTIVE'
+    `;
+    return row?.role ?? null;
+  }
+
   async lockProfiles(context: TransactionContext, profileIds: string[]) {
     const tx = context as unknown as Prisma.TransactionClient;
     // Stable UUID order: the Family row is already locked, profiles follow.

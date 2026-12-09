@@ -12,6 +12,7 @@ import {
   FamilySummary,
 } from "../../family/application/family.repository.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import type { FamilyRole } from "../../family/application/family-management.repository.js";
 import {
   FamilyMemberRecord,
   LocationShareRepository,
@@ -78,6 +79,19 @@ export class FakeFamilyRepository extends FamilyRepository {
     const members = this._members.get(familyId);
     if (!members || !members.has(profileId)) return Promise.resolve(null);
     return Promise.resolve({ id: familyId, name: `Family-${familyId}` });
+  }
+
+  lockFamily(_tx: TransactionContext, familyId: string): Promise<boolean> {
+    return Promise.resolve(this._members.has(familyId));
+  }
+
+  findActiveMembershipRole(
+    _tx: TransactionContext,
+    familyId: string,
+    profileId: string
+  ): Promise<FamilyRole | null> {
+    const members = this._members.get(familyId);
+    return Promise.resolve(members?.has(profileId) ? "MEMBER" : null);
   }
 }
 

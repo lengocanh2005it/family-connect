@@ -360,6 +360,77 @@ class FamilyDirectoryViewModelTest {
         assertEquals(requestId, repo.removes[1].third)
     }
 
+    @Test fun forbiddenRejectionClearsPendingAndReEnablesActions() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.OWNER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        repo.removeResult = ApiResult.Failure(ApiError.Unexpected(403, "FORBIDDEN"))
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.removeMember("member")
+        advanceUntilIdle()
+
+        assertNull(vm.members.pending)
+        assertNotNull(vm.members.message)
+        vm.retryPending()
+        advanceUntilIdle()
+        assertEquals(1, repo.removes.size)
+    }
+
+    @Test fun savedRequestIdIsReusedOnlyForTheExactSamePendingCommand() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.OWNER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow, member2Row))
+        repo.leaveResult = ApiResult.Failure(ApiError.Network)
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        // Offline transfer-leave to "member" persists a pending command.
+        vm.leave("member")
+        advanceUntilIdle()
+        val firstId = vm.members.pending?.requestId
+        assertNotNull(firstId)
+
+        // Re-invoking the exact same command reuses the saved request ID.
+        vm.leave("member")
+        advanceUntilIdle()
+        assertEquals(2, repo.leaves.size)
+        assertEquals(firstId, repo.leaves[1].second)
+
+        // A different transfer target must not reuse it.
+        vm.leave("member2")
+        advanceUntilIdle()
+        assertEquals(3, repo.leaves.size)
+        assertEquals("member2", repo.leaves[2].third)
+        assertTrue(repo.leaves[2].second != firstId)
+
+        // A different kind (dissolve) must not reuse the leave ID either.
+        val dissolveIdBefore = repo.leaves[2].second
+        repo.dissolveResult = ApiResult.Failure(ApiError.Network)
+        vm.dissolve()
+        advanceUntilIdle()
+        assertEquals(1, repo.dissolves.size)
+        assertTrue(repo.dissolves[0].second != dissolveIdBefore)
+    }
+
+    @Test fun removeRequestIdIsNotReusedForADifferentTarget() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.OWNER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow, member2Row))
+        repo.removeResult = ApiResult.Failure(ApiError.Network)
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.removeMember("member")
+        advanceUntilIdle()
+        val firstId = vm.members.pending?.requestId
+        assertNotNull(firstId)
+
+        vm.removeMember("member2")
+        advanceUntilIdle()
+        assertEquals(2, repo.removes.size)
+        assertEquals("member2", repo.removes[1].second)
+        assertTrue(repo.removes[1].third != firstId)
+    }
+
     @Test fun removeConflictClearsPending() = runTest(dispatcher) {
         val family = MyFamily("family", "Home", FamilyRole.OWNER)
         val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))

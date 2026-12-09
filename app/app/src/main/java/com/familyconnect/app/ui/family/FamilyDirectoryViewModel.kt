@@ -120,7 +120,10 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         mutate(
             PendingFamilyAction(
                 PendingFamilyActionKind.LEAVE,
-                requestId = savedState.get<String>(PENDING_REQUEST_ID) ?: UUID.randomUUID().toString(),
+                requestId = requestIdFor(
+                    PendingFamilyActionKind.LEAVE,
+                    transferToUserId = transferToUserId,
+                ),
                 transferToUserId = transferToUserId,
             )
         ) { pending ->
@@ -137,7 +140,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         mutate(
             PendingFamilyAction(
                 PendingFamilyActionKind.DISSOLVE,
-                requestId = savedState.get<String>(PENDING_REQUEST_ID) ?: UUID.randomUUID().toString(),
+                requestId = requestIdFor(PendingFamilyActionKind.DISSOLVE),
             )
         ) { pending -> repository.dissolve(current.family.id, pending.requestId.orEmpty()) }
     }
@@ -156,7 +159,10 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         mutate(
             PendingFamilyAction(
                 PendingFamilyActionKind.REMOVE,
-                requestId = savedState.get<String>(PENDING_REQUEST_ID) ?: UUID.randomUUID().toString(),
+                requestId = requestIdFor(
+                    PendingFamilyActionKind.REMOVE,
+                    targetUserId = userId,
+                ),
                 targetUserId = userId,
             )
         ) { pending ->
@@ -183,6 +189,28 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Reuses the persisted request ID only for the exact same pending command
+     * (kind + transfer target + remove target); any other action gets a fresh
+     * UUID so a persisted command is never overwritten under its old ID.
+     * The ViewModel serves one Family (route argument), so it is the family.
+     */
+    private fun requestIdFor(
+        kind: PendingFamilyActionKind,
+        transferToUserId: String? = null,
+        targetUserId: String? = null,
+    ): String {
+        val saved = readPending()
+        if (
+            saved?.kind == kind &&
+            saved.transferToUserId == transferToUserId &&
+            saved.targetUserId == targetUserId
+        ) {
+            saved.requestId?.let { return it }
+        }
+        return UUID.randomUUID().toString()
+    }
+
     private fun reject(current: FamilyDirectoryState.Members, message: String) {
         _state.value = current.copy(message = message)
     }
@@ -200,9 +228,17 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                     load()
                 }
                 is ApiResult.Failure -> {
-                    val code = (result.error as? ApiError.Unexpected)?.code
-                    when (code) {
-                        "REQUEST_ID_CONFLICT" -> {
+                    val unexpected = result.error as? ApiError.Unexpected
+                    val code = unexpected?.code
+                    // Definitive rejections will never succeed on an identical
+                    // retry, so they clear the pending command and re-enable
+                    // actions; only transient failures (network, 429, 5xx)
+                    // stay pending for a same-request retry.
+                    val definitive = result.error is ApiError.Validation ||
+                        code in definitiveCodes ||
+                        ((unexpected?.status ?: 0) in 400..499 && unexpected?.status != 429)
+                    when {
+                        code == "REQUEST_ID_CONFLICT" -> {
                             clearPending()
                             _state.value = current.copy(
                                 pending = null,
@@ -210,12 +246,11 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                                 message = "This request was already used. Refresh your Families and try again.",
                             )
                         }
-                        "NOT_FOUND" -> {
+                        code == "NOT_FOUND" -> {
                             clearPending()
                             load()
                         }
-                        "INVALID_OWNER_TRANSFER", "OWNER_MUST_TRANSFER_OR_DISSOLVE",
-                        "INVALID_MEMBER_REMOVAL" -> {
+                        definitive -> {
                             clearPending()
                             _state.value = current.copy(pending = null, busy = false, message = messageFor(code))
                         }
@@ -234,6 +269,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         "INVALID_OWNER_TRANSFER" -> "Only the Family Owner can transfer ownership."
         "OWNER_MUST_TRANSFER_OR_DISSOLVE" -> "Choose another active Member to receive ownership, or dissolve the Family."
         "INVALID_MEMBER_REMOVAL" -> "The Family Owner cannot be removed."
+        "FORBIDDEN" -> "Only the Family Owner can do this."
         else -> "The action could not be completed."
     }
 
@@ -263,6 +299,12 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     }
 
     private companion object {
+        val definitiveCodes = setOf(
+            "FORBIDDEN",
+            "INVALID_OWNER_TRANSFER",
+            "OWNER_MUST_TRANSFER_OR_DISSOLVE",
+            "INVALID_MEMBER_REMOVAL",
+        )
         const val PENDING_KIND = "familyPendingKind"
         const val PENDING_REQUEST_ID = "familyPendingRequestId"
         const val PENDING_TRANSFER = "familyPendingTransfer"

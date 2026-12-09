@@ -99,40 +99,51 @@ export class PrismaChatRepository extends ChatRepository {
     };
     const a = userA.toLowerCase();
     const b = userB.toLowerCase();
-    const candidates = await this.prisma.conversation.findMany({
-      where: { family_id: familyId, type: "DIRECT", ...pairFilter },
-      select: {
-        ...conversationFields,
-        members: { select: { user_id: true, left_at: true } },
-      },
-      orderBy: { created_at: "desc" },
-    });
-    const open = candidates.find((c) =>
-      [a, b].every((u) =>
-        c.members.some((m) => m.user_id === u && m.left_at === null)
-      )
-    );
-    if (open) return toConversation(open);
-
-    const archived = await this.prisma.conversation.findFirst({
-      where: { family_id: familyId, type: "DIRECT", ...pairFilter },
-      select: { id: true },
-    });
-    const key = archived
-      ? freshDirectPairKey(userA, userB, randomUUID())
-      : baseKey;
-    const created = await this.prisma.conversation.create({
-      data: {
-        family_id: familyId,
-        type: "DIRECT",
-        direct_pair_key: key,
-        members: {
-          create: [{ user_id: a }, { user_id: b }],
+    // Serialized with Family lifecycle (#30 review): lock the Family row
+    // first, then both Profiles in UUID order, so concurrent first calls
+    // (and concurrent calls after archival) converge on one thread instead
+    // of racing the pair-key unique constraint or creating two fresh ones.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE
+      `;
+      for (const userId of [a, b].sort()) {
+        await tx.$queryRaw`
+          SELECT id FROM profiles WHERE id = ${userId}::uuid FOR UPDATE
+        `;
+      }
+      const candidates = await tx.conversation.findMany({
+        where: { family_id: familyId, type: "DIRECT", ...pairFilter },
+        select: {
+          ...conversationFields,
+          members: { select: { user_id: true, left_at: true } },
         },
-      },
-      select: conversationFields,
+        orderBy: { created_at: "desc" },
+      });
+      const open = candidates.find((c) =>
+        [a, b].every((u) =>
+          c.members.some((m) => m.user_id === u && m.left_at === null)
+        )
+      );
+      if (open) return toConversation(open);
+
+      const key =
+        candidates.length > 0
+          ? freshDirectPairKey(userA, userB, randomUUID())
+          : baseKey;
+      const created = await tx.conversation.create({
+        data: {
+          family_id: familyId,
+          type: "DIRECT",
+          direct_pair_key: key,
+          members: {
+            create: [{ user_id: a }, { user_id: b }],
+          },
+        },
+        select: conversationFields,
+      });
+      return toConversation(created);
     });
-    return toConversation(created);
   }
 
   async markLeftForFamily(

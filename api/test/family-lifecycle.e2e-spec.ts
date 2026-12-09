@@ -11,6 +11,7 @@ import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { configureApp } from "../src/configure-app.js";
 import { createApiDocument } from "../src/configure-swagger.js";
 import { ChatRepository } from "../src/modules/chat/application/chat.repository.js";
+import { MembershipRevocationPort } from "../src/modules/family/application/membership-revocation.port.js";
 import { FamilyCleanupWorker } from "../src/modules/family/infrastructure/family-cleanup.worker.js";
 import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
 
@@ -199,6 +200,18 @@ describe("Family lifecycle API with PostgreSQL", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ token: inviteToken }),
+    });
+  }
+
+  function createShare(token: string, body: unknown) {
+    return fetch(`${url}/v1/shares`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
     });
   }
 
@@ -783,6 +796,293 @@ describe("Family lifecycle API with PostgreSQL", () => {
     expect(
       await prisma.family.findUnique({ where: { id: fixture.familyId } })
     ).toBeNull();
+  });
+
+  it("a member who left cannot create an ACTIVE share after revocation commits", async () => {
+    const member = await signFor(fixture.memberId);
+    expect(
+      (
+        await leave(fixture.familyId, member, {
+          requestId: crypto.randomUUID(),
+        })
+      ).status
+    ).toBe(204);
+
+    const response = await createShare(member, {
+      familyId: fixture.familyId,
+      expiry: new Date(Date.now() + 3_600_000).toISOString(),
+      commandId: crypto.randomUUID(),
+    });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(notFound);
+    expect(
+      await prisma.locationShare.count({
+        where: {
+          family_id: fixture.familyId,
+          owner_user_id: fixture.memberId,
+          state: "ACTIVE",
+        },
+      })
+    ).toBe(0);
+  });
+
+  it("two concurrent removes leave one INACTIVE membership and one cleanup task", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const requestIds = [crypto.randomUUID(), crypto.randomUUID()];
+    const results = await Promise.all(
+      requestIds.map((requestId) =>
+        remove(fixture.familyId, fixture.memberId, owner, requestId)
+      )
+    );
+    expect(results.map(({ status }) => status).sort()).toEqual([204, 404]);
+    expect(await membership(fixture.memberId)).toMatchObject({
+      status: "INACTIVE",
+    });
+    expect(
+      await prisma.familyCleanupTask.count({
+        where: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+          kind: "REALTIME_EVICT",
+        },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.familyLifecycleCommand.count({
+        where: { profile_id: fixture.ownerId, request_id: { in: requestIds } },
+      })
+    ).toBe(1);
+  });
+
+  it("dissolve racing remove dissolves the Family exactly once", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const [removed, dissolved] = await Promise.all([
+      remove(fixture.familyId, fixture.memberId, owner),
+      dissolve(fixture.familyId, owner, { requestId: crypto.randomUUID() }),
+    ]);
+    expect(dissolved.status).toBe(204);
+    expect([204, 404]).toContain(removed.status);
+    expect(
+      await prisma.family.findUnique({ where: { id: fixture.familyId } })
+    ).toBeNull();
+  });
+
+  it("transfer racing the target's leave keeps exactly one active Owner", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const member = await signFor(fixture.memberId);
+    const [transfer, targetLeave] = await Promise.all([
+      leave(fixture.familyId, owner, {
+        requestId: crypto.randomUUID(),
+        transferToUserId: fixture.memberId,
+      }),
+      leave(fixture.familyId, member, { requestId: crypto.randomUUID() }),
+    ]);
+    expect([204, 409]).toContain(transfer.status);
+    expect([204, 409]).toContain(targetLeave.status);
+    expect(
+      await prisma.familyMember.count({
+        where: {
+          family_id: fixture.familyId,
+          role: "OWNER",
+          status: "ACTIVE",
+        },
+      })
+    ).toBe(1);
+    if (transfer.status === 204) {
+      expect(await membership(fixture.memberId)).toEqual({
+        role: "OWNER",
+        status: "ACTIVE",
+      });
+      expect(await membership(fixture.ownerId)).toMatchObject({
+        status: "INACTIVE",
+      });
+      expect(targetLeave.status).toBe(409);
+    } else {
+      expect(transfer.status).toBe(409);
+      expect(targetLeave.status).toBe(204);
+      expect(await membership(fixture.ownerId)).toMatchObject({
+        role: "OWNER",
+        status: "ACTIVE",
+      });
+      expect(await membership(fixture.memberId)).toMatchObject({
+        status: "INACTIVE",
+      });
+    }
+  });
+
+  it("family creation racing leave never leaves two active memberships", async () => {
+    const member = await signFor(fixture.memberId);
+    const [created, left] = await Promise.all([
+      request("POST", "", member, {
+        requestId: crypto.randomUUID(),
+        name: "Racing Family",
+      }),
+      leave(fixture.familyId, member, { requestId: crypto.randomUUID() }),
+    ]);
+    expect(left.status).toBe(204);
+    expect([201, 409]).toContain(created.status);
+    const active = await prisma.familyMember.findMany({
+      where: { user_id: fixture.memberId, status: "ACTIVE" },
+      select: { family_id: true, role: true },
+    });
+    expect(active.length).toBeLessThanOrEqual(1);
+    if (created.status === 201) {
+      expect(active).toHaveLength(1);
+      expect(active[0]?.family_id).not.toBe(fixture.familyId);
+      expect(active[0]?.role).toBe("OWNER");
+    } else {
+      expect(active).toHaveLength(0);
+    }
+    expect(await membership(fixture.memberId)).toMatchObject({
+      status: "INACTIVE",
+    });
+  });
+
+  it("a failing revocation port rolls back membership and every revocation write", async () => {
+    const failingRevocation = new (class extends MembershipRevocationPort {
+      async revoke(): Promise<void> {
+        throw new Error("synthetic revocation failure");
+      }
+    })();
+    const failingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(MembershipRevocationPort)
+      .useValue(failingRevocation)
+      .compile();
+    const failingApp =
+      failingModule.createNestApplication<NestFastifyApplication>(
+        new FastifyAdapter()
+      );
+    configureApp(failingApp);
+    useRealtimeAdapter(failingApp);
+    await failingApp.listen(0, "127.0.0.1");
+    const failingUrl = await failingApp.getUrl();
+    try {
+      const memberShare = await seedShare(fixture.memberId);
+      const ownerShare = await seedShare(fixture.ownerId, [fixture.memberId]);
+      const direct = await seedDirectConversation();
+      const member = await signFor(fixture.memberId);
+      const requestId = crypto.randomUUID();
+
+      const response = await fetch(
+        `${failingUrl}/v1/families/${fixture.familyId}/leave`,
+        {
+          method: "POST",
+          headers: {
+            ...clientHeaders,
+            Authorization: `Bearer ${member}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ requestId }),
+        }
+      );
+      expect(response.status).toBe(500);
+
+      // Nothing committed partially: membership, share, recipients and
+      // conversation all keep their pre-revocation state, with no command
+      // record or cleanup task left behind.
+      expect(await membership(fixture.memberId)).toMatchObject({
+        status: "ACTIVE",
+      });
+      expect(
+        await prisma.locationShare.findUnique({
+          where: { id: memberShare.id },
+          select: { state: true, revoked_at: true },
+        })
+      ).toEqual({ state: "ACTIVE", revoked_at: null });
+      expect(
+        await prisma.locationShareRecipient.count({
+          where: {
+            share_id: ownerShare.id,
+            recipient_user_id: fixture.memberId,
+          },
+        })
+      ).toBe(1);
+      expect(
+        await prisma.conversationMember.findUnique({
+          where: {
+            conversation_id_user_id: {
+              conversation_id: direct.id,
+              user_id: fixture.memberId,
+            },
+          },
+          select: { left_at: true },
+        })
+      ).toEqual({ left_at: null });
+      expect(
+        await prisma.familyLifecycleCommand.count({
+          where: { profile_id: fixture.memberId, request_id: requestId },
+        })
+      ).toBe(0);
+      expect(
+        await prisma.familyCleanupTask.count({
+          where: { family_id: fixture.familyId },
+        })
+      ).toBe(0);
+    } finally {
+      await failingApp.close();
+    }
+  });
+
+  it("concurrent direct creation converges on one thread before and after archival", async () => {
+    const chat = app.get(ChatRepository);
+    const first = await Promise.all([
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.ownerId,
+        fixture.memberId
+      ),
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.memberId,
+        fixture.ownerId
+      ),
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.ownerId,
+        fixture.memberId
+      ),
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.memberId,
+        fixture.ownerId
+      ),
+    ]);
+    expect(new Set(first.map((c) => c.id)).size).toBe(1);
+    expect(
+      await prisma.conversation.count({
+        where: { family_id: fixture.familyId, type: "DIRECT" },
+      })
+    ).toBe(1);
+
+    const member = await signFor(fixture.memberId);
+    await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
+
+    const fresh = await Promise.all([
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.ownerId,
+        fixture.memberId
+      ),
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.memberId,
+        fixture.ownerId
+      ),
+      chat.findOrCreateDirect(
+        fixture.familyId,
+        fixture.ownerId,
+        fixture.memberId
+      ),
+    ]);
+    expect(new Set(fresh.map((c) => c.id)).size).toBe(1);
+    expect(fresh[0]?.id).not.toBe(first[0]?.id);
+    expect(
+      await prisma.conversation.count({
+        where: { family_id: fixture.familyId, type: "DIRECT" },
+      })
+    ).toBe(2);
   });
 
   it("concurrent leaves and transfer-vs-dissolve leave exactly one consistent outcome", async () => {

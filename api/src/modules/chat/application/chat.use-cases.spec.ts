@@ -35,6 +35,22 @@ class FakeFamilies extends FamilyRepository {
         : null
     );
   }
+
+  lockFamily(_tx: never, familyId: string): Promise<boolean> {
+    return Promise.resolve(
+      [...this.active].some((key) => key.startsWith(`${familyId}:`))
+    );
+  }
+
+  findActiveMembershipRole(
+    _tx: never,
+    familyId: string,
+    profileId: string
+  ): Promise<"MEMBER" | null> {
+    return Promise.resolve(
+      this.active.has(`${familyId}:${profileId}`) ? "MEMBER" : null
+    );
+  }
 }
 
 class FakeChat extends ChatRepository {

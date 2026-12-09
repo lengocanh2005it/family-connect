@@ -22,6 +22,7 @@ import {
   FakeClock,
   FakeIdGenerator,
   FakeLocationShareRepository,
+  FakeTransactionRunner,
   buildFakeAccessPolicy,
 } from "./fakes.js";
 
@@ -50,7 +51,13 @@ function buildUseCase(
   shareRepo.addFamilyMember(FAMILY_ID, MEMBER_B);
 
   const ids = new FakeIdGenerator();
-  return new StartShareUseCase(clock, ids, familyAccess, shareRepo);
+  return new StartShareUseCase(
+    clock,
+    ids,
+    familyAccess,
+    shareRepo,
+    new FakeTransactionRunner()
+  );
 }
 
 function expiresAtIn(ms: number, from: Date = NOW): string {
@@ -240,7 +247,8 @@ describe("StartShareUseCase", () => {
       clock,
       new FakeIdGenerator(),
       fa,
-      racingRepo
+      racingRepo,
+      new FakeTransactionRunner()
     );
 
     const result = await racingUseCase.execute({
@@ -326,7 +334,8 @@ describe("StartShareUseCase", () => {
       clock,
       new FakeIdGenerator(),
       fa,
-      racingRepo
+      racingRepo,
+      new FakeTransactionRunner()
     );
 
     // User B (CALLER_ID) should get 404, not user A's share
