@@ -85,7 +85,10 @@ class FamilyMembersActionsTest {
 
         compose.onNodeWithText("Remove Member").performClick()
         compose.onNodeWithText("Remove member?").assertIsDisplayed()
-        compose.onNodeWithText("Remove", substring = true).performClick()
+        // Exact text: the confirmation button is the only node labeled just
+        // "Remove" (the per-member buttons read "Remove Member"/"Remove Member Two").
+        compose.onNodeWithText("Remove").assertIsDisplayed()
+        compose.onNodeWithText("Remove").performClick()
         assertEquals("member", removed)
 
         compose.onNodeWithText("Dissolve Family").performClick()

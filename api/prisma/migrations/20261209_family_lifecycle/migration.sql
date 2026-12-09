@@ -1,4 +1,4 @@
-CREATE TYPE "FamilyLifecycleAction" AS ENUM ('LEAVE', 'DISSOLVE');
+CREATE TYPE "FamilyLifecycleAction" AS ENUM ('LEAVE', 'DISSOLVE', 'REMOVE');
 
 CREATE TABLE "family_lifecycle_commands" (
     "profile_id" UUID NOT NULL,
