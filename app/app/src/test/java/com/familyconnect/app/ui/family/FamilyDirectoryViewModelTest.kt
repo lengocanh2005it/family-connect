@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -52,5 +53,28 @@ class FamilyDirectoryViewModelTest {
             assertEquals(FamilyDirectoryState.Unavailable, awaitItem())
         }
         assertEquals(listOf("family-b", "family-b", "family-b"), visited)
+    }
+
+    @Test fun manualRefreshRechecksFamilyMembershipBeforeLoadingMembers() = runTest {
+        val family = MyFamily("family-b", "Family B", FamilyRole.OWNER)
+        val repository = object : FamilyRepository {
+            var memberCalls = 0
+            override suspend fun list(networkOnly: Boolean) =
+                ApiResult.Success(if (networkOnly) emptyList() else listOf(family))
+            override suspend fun create(name: String, requestId: String) = error("Unexpected creation")
+            override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> {
+                memberCalls++
+                return ApiResult.Success(emptyList())
+            }
+        }
+        val vm = FamilyDirectoryViewModel(SavedStateHandle(mapOf("familyId" to family.id)), repository)
+        runCurrent()
+        assertEquals(FamilyDirectoryState.Members(family, emptyList()), vm.state.value)
+
+        vm.load()
+        runCurrent()
+
+        assertEquals(FamilyDirectoryState.Unavailable, vm.state.value)
+        assertEquals(1, repository.memberCalls)
     }
 }

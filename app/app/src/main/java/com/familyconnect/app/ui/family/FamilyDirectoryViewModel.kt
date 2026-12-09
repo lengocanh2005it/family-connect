@@ -49,7 +49,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         val previous = _state.value.content
         _state.value = FamilyDirectoryState.Loading(previous)
         loadJob = viewModelScope.launch {
-            _state.value = when (val result = repository.list()) {
+            _state.value = when (val result = repository.list(networkOnly = refresh)) {
                 is ApiResult.Failure -> FamilyDirectoryState.Error(previous)
                 is ApiResult.Success -> if (familyId == null) {
                     FamilyDirectoryState.Families(result.value)
