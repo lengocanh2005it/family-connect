@@ -37,7 +37,7 @@ internal data class CreateFamilyRequest(val name: String, val requestId: String)
 
 internal interface FamilyRepository {
     suspend fun create(name: String, requestId: String): ApiResult<Family>
-    suspend fun list(): ApiResult<List<MyFamily>>
+    suspend fun list(networkOnly: Boolean = false): ApiResult<List<MyFamily>>
     suspend fun members(familyId: String, refresh: Boolean = false): ApiResult<List<FamilyMember>>
 }
 
@@ -69,15 +69,17 @@ internal class RetrofitFamilyRepository(
 
     override suspend fun create(name: String, requestId: String): ApiResult<Family> {
         val result = json.apiCall { service.create(CreateFamilyRequest(name, requestId)) }
-        if (result is ApiResult.Success) dao.deleteMetadata(CacheKeys.FAMILIES)
+        if (result is ApiResult.Success) dao.invalidateFamilies()
         return result
     }
 
-    override suspend fun list(): ApiResult<List<MyFamily>> {
+    override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> {
         var removed = emptyList<String>()
         val result = policy.cacheFirst(
             metadata = dao.metadata(CacheKeys.FAMILIES),
             ttlMs = CachePolicy.FAMILIES_TTL_MS,
+            refresh = networkOnly,
+            fallbackToCache = !networkOnly,
             cached = { dao.families().map { MyFamily(it.id, it.name, FamilyRole.valueOf(it.role)) } },
             fetch = { json.apiCall { service.list() } },
             save = { families ->

@@ -59,6 +59,10 @@ internal open class FakeCacheDao : CacheDao() {
     override suspend fun upsertMetadata(metadata: SyncMetadataEntity) { metadataRows[metadata.sourceKey] = metadata }
     override suspend fun deleteMetadata(sourceKey: String) { metadataRows.remove(sourceKey) }
 
+    override suspend fun invalidateFamilies() {
+        metadataRows[CacheKeys.FAMILIES]?.let { upsertMetadata(it.copy(lastFetchedAtEpochMs = -1)) }
+    }
+
     override suspend fun deleteFamily(familyId: String) { familyRows.remove(familyId) }
     override suspend fun deleteFamilyMessages(familyId: String) { messageRows.values.removeAll { it.familyId == familyId } }
     override suspend fun deleteFamilyConversations(familyId: String) { conversationRows.values.removeAll { it.familyId == familyId } }

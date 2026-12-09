@@ -129,6 +129,10 @@ internal abstract class CacheDao {
     @Query("DELETE FROM sync_metadata WHERE sourceKey = :sourceKey")
     abstract suspend fun deleteMetadata(sourceKey: String)
 
+    // Keep the metadata row so invalidated lists can still be read offline.
+    @Query("UPDATE sync_metadata SET lastFetchedAtEpochMs = -1 WHERE sourceKey = 'families'")
+    abstract suspend fun invalidateFamilies()
+
     @Query("DELETE FROM cached_families WHERE id = :familyId")
     protected abstract suspend fun deleteFamily(familyId: String)
 
@@ -149,6 +153,6 @@ internal abstract class CacheDao {
         deleteMoments(familyId)
         deleteFamilyMetadata(familyId)
         deleteFamily(familyId)
-        deleteMetadata(CacheKeys.FAMILIES)
+        invalidateFamilies()
     }
 }

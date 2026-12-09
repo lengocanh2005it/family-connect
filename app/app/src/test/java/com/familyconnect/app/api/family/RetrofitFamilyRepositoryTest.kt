@@ -1,5 +1,6 @@
 package com.familyconnect.app.api.family
 
+import com.familyconnect.app.api.profile.RetrofitSettingsRepository
 import com.familyconnect.app.core.cache.CacheKeys
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.CachedMessageEntity
@@ -18,6 +19,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.Response
 
 class RetrofitFamilyRepositoryTest {
@@ -126,12 +129,83 @@ class RetrofitFamilyRepositoryTest {
         assertEquals(2, service.listCalls)
     }
 
+    @Test fun remainingFamiliesAreAvailableOfflineAfterReconciliation() = runTest {
+        val retained = MyFamily("family-2", "Tran", FamilyRole.MEMBER)
+        service.families = service.families + retained
+        repository.list()
+        clock.nowMs += CachePolicy.FAMILIES_TTL_MS
+        service.families = listOf(retained)
+        repository.list()
+        service.offline = true
+
+        assertEquals(listOf(retained), repository.list().successValue())
+        assertEquals(listOf(FAMILY), purger.purgedFamilies)
+    }
+
+    @Test fun emptyListRemainsAvailableOfflineAfterLastFamilyIsRemoved() = runTest {
+        repository.list()
+        clock.nowMs += CachePolicy.FAMILIES_TTL_MS
+        service.families = emptyList()
+        repository.list()
+        service.offline = true
+
+        assertEquals(emptyList<MyFamily>(), repository.list().successValue())
+    }
+
+    @Test fun notFoundInvalidatesTheListButPreservesOtherFamiliesOffline() = runTest {
+        val retained = MyFamily("family-2", "Tran", FamilyRole.MEMBER)
+        service.families = service.families + retained
+        repository.list()
+        service.memberStatus = 404
+        repository.members(FAMILY)
+        service.offline = true
+
+        assertEquals(listOf(retained), repository.list().successValue())
+    }
+
+    @Test fun createInvalidationPreservesOfflineFallback() = runTest {
+        val cached = repository.list().successValue()
+        repository.create("Second", "req-1")
+        service.offline = true
+
+        assertEquals(cached, repository.list().successValue())
+    }
+
+    @Test fun networkOnlyBypassesFreshCacheAndDoesNotHideServerFailures() = runTest {
+        repository.list()
+        service.families = listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.MEMBER))
+        assertEquals(service.families, repository.list(networkOnly = true).successValue())
+        assertEquals(2, service.listCalls)
+        for (status in listOf(500, 401, 403)) {
+            service.listStatus = status
+            assertTrue(repository.list(networkOnly = true) is ApiResult.Failure)
+        }
+        service.offline = true
+        assertEquals(ApiResult.Failure(ApiError.Network), repository.list(networkOnly = true))
+    }
+
+    @Test fun settingsAlwaysVerifiesMembershipAgainstTheServer() = runTest {
+        val retrofit = Retrofit.Builder()
+            .baseUrl("https://example.invalid/")
+            .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        val settings = RetrofitSettingsRepository(retrofit, Json, repository)
+        repository.list()
+        service.families = listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.MEMBER))
+
+        assertEquals(service.families, settings.families().successValue())
+        assertEquals(2, service.listCalls)
+        service.offline = true
+        assertEquals(ApiResult.Failure(ApiError.Network), settings.families())
+    }
+
     private class FakeFamilyService : FamilyService {
         var families = listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.OWNER))
         var members = listOf(OWNER_A, MEMBER_B)
         var memberStatus = 200
         var offline = false
         var listCalls = 0
+        var listStatus = 200
         var memberCalls = 0
 
         override suspend fun create(request: CreateFamilyRequest) = Response.success(Family("family-2", request.name))
@@ -139,6 +213,7 @@ class RetrofitFamilyRepositoryTest {
         override suspend fun list(): Response<List<MyFamily>> {
             listCalls++
             if (offline) throw IOException("Synthetic offline")
+            if (listStatus != 200) return Response.error(listStatus, "{}".toResponseBody("application/json".toMediaType()))
             return Response.success(families)
         }
 

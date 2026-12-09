@@ -30,7 +30,7 @@ class FamilyDirectoryViewModelTest {
         val visited = mutableListOf<String>()
         var result: ApiResult<List<FamilyMember>> = ApiResult.Success(listOf(owner))
         val repository = object : FamilyRepository {
-            override suspend fun list() = ApiResult.Success(listOf(family))
+            override suspend fun list(networkOnly: Boolean) = ApiResult.Success(listOf(family))
             override suspend fun create(name: String, requestId: String) = error("Unexpected creation")
             override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> {
                 visited += familyId

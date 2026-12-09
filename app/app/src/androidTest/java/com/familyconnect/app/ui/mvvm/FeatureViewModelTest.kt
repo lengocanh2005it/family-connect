@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 class FeatureViewModelTest {
     private val noFamilies = object : FamilyRepository {
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
-        override suspend fun list(): ApiResult<List<MyFamily>> = ApiResult.Success(emptyList())
+        override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> = ApiResult.Success(emptyList())
         override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
     }
     private val repository = object : AuthRepository {

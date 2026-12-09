@@ -68,7 +68,7 @@ private class FakeMembers : FamilyRepository {
     val requested = mutableListOf<String>()
 
     override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
-    override suspend fun list(): ApiResult<List<MyFamily>> = error("unused")
+    override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> = error("unused")
     override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> {
         requested += familyId
         return members

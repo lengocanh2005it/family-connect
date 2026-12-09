@@ -19,6 +19,7 @@ class CachePolicyTest {
 
     @Test fun freshOnlyWithinTtl() {
         assertFalse(policy.isFresh(null, 1_000))
+        assertFalse(policy.isFresh(fetchedAt(-1), Long.MAX_VALUE))
         assertTrue(policy.isFresh(fetchedAt(clock.nowMs), 1_000))
         assertTrue(policy.isFresh(fetchedAt(clock.nowMs - 999), 1_000))
         assertFalse(policy.isFresh(fetchedAt(clock.nowMs - 1_000), 1_000))

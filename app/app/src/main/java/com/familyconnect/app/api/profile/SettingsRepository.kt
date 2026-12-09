@@ -59,7 +59,7 @@ internal class RetrofitSettingsRepository @Inject constructor(
     private val profileService = retrofit.create(ProfileService::class.java)
     private val service = retrofit.create(SettingsService::class.java)
     override suspend fun profile() = json.apiCall { profileService.me() }
-    override suspend fun families() = families.list()
+    override suspend fun families() = families.list(networkOnly = true)
     override suspend fun privacy() = json.apiCall { service.privacy() }
     override suspend fun updateName(name: String) = json.apiCall { service.update(UpdateProfileDto(name)) }
     override suspend fun requestDeletion(requestId: String) = json.apiCall { service.deletion(RequestDeletionDto(requestId)) }

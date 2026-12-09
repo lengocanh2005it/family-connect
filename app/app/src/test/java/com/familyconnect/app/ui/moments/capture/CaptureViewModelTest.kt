@@ -94,7 +94,7 @@ class CaptureViewModelTest {
 
     private class FakeFamilies(var families: List<MyFamily>) : FamilyRepository {
         override suspend fun create(name: String, requestId: String) = error("unused")
-        override suspend fun list(): ApiResult<List<MyFamily>> = ApiResult.Success(families)
+        override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> = ApiResult.Success(families)
         override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
     }
 

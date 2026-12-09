@@ -30,7 +30,8 @@ internal class CachePolicy @Inject constructor(private val clock: Clock) {
     }
 
     fun isFresh(metadata: SyncMetadataEntity?, ttlMs: Long): Boolean {
-        val age = clock.millis() - (metadata ?: return false).lastFetchedAtEpochMs
+        if (metadata == null || metadata.lastFetchedAtEpochMs < 0) return false
+        val age = clock.millis() - metadata.lastFetchedAtEpochMs
         return age in 0 until ttlMs
     }
 
@@ -38,6 +39,7 @@ internal class CachePolicy @Inject constructor(private val clock: Clock) {
         metadata: SyncMetadataEntity?,
         ttlMs: Long,
         refresh: Boolean = false,
+        fallbackToCache: Boolean = true,
         cached: suspend () -> T,
         fetch: suspend () -> ApiResult<T>,
         save: suspend (T) -> Unit,
@@ -45,7 +47,7 @@ internal class CachePolicy @Inject constructor(private val clock: Clock) {
     ): ApiResult<T> {
         if (!refresh && isFresh(metadata, ttlMs)) return ApiResult.Success(cached())
         val startEpoch = epoch
-        val result = if (metadata == null || refresh) {
+        val result = if (metadata == null || refresh || !fallbackToCache) {
             fetch()
         } else {
             withTimeoutOrNull(STALE_FETCH_TIMEOUT_MS) { fetch() } ?: return ApiResult.Success(cached())
@@ -53,7 +55,7 @@ internal class CachePolicy @Inject constructor(private val clock: Clock) {
         when {
             result is ApiResult.Success -> writeIfCurrent(startEpoch) { save(result.value) }
             result.isNotFound -> purge()
-            metadata != null && result.isTransient -> return ApiResult.Success(cached())
+            fallbackToCache && metadata != null && result.isTransient -> return ApiResult.Success(cached())
         }
         return result
     }

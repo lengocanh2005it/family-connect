@@ -1,7 +1,6 @@
 package com.familyconnect.app.api.family
 
 import com.familyconnect.app.core.cache.CacheDao
-import com.familyconnect.app.core.cache.CacheKeys
 import com.familyconnect.app.core.cache.CachePurger
 import com.familyconnect.app.core.cache.isNotFound
 import com.familyconnect.app.core.network.ApiResult
@@ -51,7 +50,7 @@ internal class RetrofitFamilyInviteRepository @Inject constructor(
 
     override suspend fun claim(token: String): ApiResult<MyFamily> {
         val result = json.apiCall { service.claim(ClaimFamilyInviteRequest(token)) }
-        if (result is ApiResult.Success) dao.deleteMetadata(CacheKeys.FAMILIES)
+        if (result is ApiResult.Success) dao.invalidateFamilies()
         return result
     }
 }
