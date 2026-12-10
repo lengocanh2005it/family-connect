@@ -142,6 +142,17 @@ class RetrofitChatRepositoryTest {
         assertEquals(0, profile.calls)
     }
 
+    @Test fun directConversationIsAskedFromTheServerEachTimeSoARejoinGetsTheNewOne() = runTest {
+        val repository = repository()
+        assertEquals("dm-1", repository.directConversation(FAMILY, "peer").successValue().id)
+        repository.messages("dm-1", cursor = null)
+        service.directId = "dm-2" // the peer left and rejoined: the old conversation is archived
+
+        assertEquals("dm-2", repository.directConversation(FAMILY, "peer").successValue().id)
+        repository.messages("dm-2", cursor = null)
+        assertEquals(2, service.messageCalls)
+    }
+
     @Test fun notFoundPurgesTheFamilyChat() = runTest {
         val repository = repository()
         val conversation = repository.groupConversation(FAMILY).successValue()
@@ -202,6 +213,10 @@ class RetrofitChatRepositoryTest {
             if (status != 200) return error(status)
             return Response.success(ConversationDto(CONVERSATION, familyId, "GROUP", "2026-11-30T00:00:00Z"))
         }
+
+        var directId = "dm-1"
+        override suspend fun directConversation(familyId: String, request: OpenDirectConversationRequest) =
+            Response.success(DirectConversationDto(directId, familyId, "DIRECT", "2026-11-30T00:00:00Z", request.userId))
 
         override suspend fun messages(conversationId: String, cursor: String?, limit: Int?): Response<MessagePageDto> {
             messageCalls++
