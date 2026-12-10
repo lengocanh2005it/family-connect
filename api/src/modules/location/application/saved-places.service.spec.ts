@@ -29,6 +29,7 @@ it("returns the original check-in on replay without inserting or notifying twice
   const notifications = {
     notify: jest.fn<NotificationPort["notify"]>(),
     entityDeleted: jest.fn<NotificationPort["entityDeleted"]>(),
+    conversationRead: jest.fn<NotificationPort["conversationRead"]>(),
   };
   const transactions: TransactionRunner = { run: (work) => work({}) };
   const membership = {
