@@ -60,6 +60,7 @@ describe("Location messages (F18, T09)", () => {
     const messages = `/conversations/${group.id}/messages`;
     return {
       messages,
+      leave: `/families/${home.id}/leave`,
       aliceToken: aliceToken!,
       bobToken: bobToken!,
       malloryToken: malloryToken!,
@@ -192,5 +193,32 @@ describe("Location messages (F18, T09)", () => {
         location: { ...snapshot, capturedAt: inTenMinutes },
       })
     );
+  });
+
+  it("stops a member who left the family from sending or reading snapshots", async () => {
+    const { messages, leave, aliceToken, bobToken } = await groupChat();
+    const send = (token: string) =>
+      call(token, messages, {
+        clientMessageId: crypto.randomUUID(),
+        type: "LOCATION",
+        location: snapshot,
+      });
+    expect((await send(bobToken)).status).toBe(201);
+
+    const left = await call(bobToken, leave, {
+      requestId: crypto.randomUUID(),
+    });
+    expect(left.ok).toBe(true);
+
+    // Leaving closes the group at once (#30): the same 404 an outsider gets.
+    await expectOutsider404(await send(bobToken));
+    await expectOutsider404(await call(bobToken, messages));
+    // What Bob sent before leaving stays in the family's history, unchanged.
+    const history = (await (await call(aliceToken, messages)).json()) as {
+      items: unknown[];
+    };
+    expect(history.items).toEqual([
+      expect.objectContaining({ type: "LOCATION", location: snapshot }),
+    ]);
   });
 });
