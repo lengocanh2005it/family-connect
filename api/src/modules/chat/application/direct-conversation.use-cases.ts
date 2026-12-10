@@ -1,7 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { ValidationError } from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
-import { ChatRepository, DirectConversationRecord } from "./chat.repository.js";
+import { ChatRepository, ConversationRecord } from "./chat.repository.js";
+
+/** A DIRECT conversation as its caller sees it: with the other member. */
+export type DirectConversationRecord = ConversationRecord & {
+  peerUserId: string;
+};
 
 /** F17: get-or-create the open DIRECT conversation of two active members. */
 @Injectable()

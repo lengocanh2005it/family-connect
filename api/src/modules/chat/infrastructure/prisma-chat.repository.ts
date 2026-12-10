@@ -274,6 +274,13 @@ export class PrismaChatRepository extends ChatRepository {
     return count === 1;
   }
 
+  async hasDepartedMember(conversationId: string): Promise<boolean> {
+    const departed = await this.prisma.conversationMember.count({
+      where: { conversation_id: conversationId, left_at: { not: null } },
+    });
+    return departed > 0;
+  }
+
   async insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
     // Same pattern as the group: UNIQUE(sender_id, client_message_id) decides.
     await this.prisma.message.createMany({

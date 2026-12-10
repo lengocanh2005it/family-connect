@@ -22,7 +22,6 @@ import {
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   ConversationRecord,
-  DirectConversationRecord,
   MessageRecord,
 } from "../application/chat.repository.js";
 import {
@@ -30,7 +29,10 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
-import { OpenDirectConversationUseCase } from "../application/direct-conversation.use-cases.js";
+import {
+  DirectConversationRecord,
+  OpenDirectConversationUseCase,
+} from "../application/direct-conversation.use-cases.js";
 import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
 import {
   ConversationResponseDto,
@@ -156,7 +158,7 @@ export class ChatController {
   })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    404: NOT_FOUND,
+    404: `${NOT_FOUND} A direct conversation archived by a leave or remove also returns it: open a new one.`,
     409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different body.",
   })
   async sendMessage(

@@ -9,10 +9,6 @@ export type ConversationRecord = {
   createdAt: Date;
 };
 
-export type DirectConversationRecord = ConversationRecord & {
-  peerUserId: string;
-};
-
 export type MessageRecord = {
   id: string;
   conversationId: string;
@@ -74,6 +70,9 @@ export abstract class ChatRepository {
     conversationId: string,
     userId: string
   ): Promise<boolean>;
+
+  /** True when a member of the conversation has left it (an archived DM). */
+  abstract hasDepartedMember(conversationId: string): Promise<boolean>;
 
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and

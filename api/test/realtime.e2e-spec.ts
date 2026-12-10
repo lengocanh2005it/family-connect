@@ -202,6 +202,47 @@ describe("WebSocket /v1/realtime", () => {
     ]);
   });
 
+  it("sends a DM hint to its two members, not to a third member of the family", async () => {
+    const bob = await createUser(t.prisma);
+    const carol = await createUser(t.prisma);
+    for (const user of [bob, carol]) {
+      await t.prisma.familyMember.create({
+        data: { family_id: family.id, user_id: user.id, role: "MEMBER" },
+      });
+    }
+    const opened = await fetch(
+      `${t.url}/v1/families/${family.id}/conversations/direct`,
+      {
+        method: "POST",
+        headers: {
+          ...clientHeaders,
+          Authorization: `Bearer ${await loginAs(t.url, alice)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ userId: bob.id }),
+      }
+    );
+    expect(opened.status).toBe(200);
+    const { id: conversationId } = (await opened.json()) as { id: string };
+    const peer = await connect(bob);
+    const third = await connect(carol);
+    const messageId = crypto.randomUUID();
+
+    await hints.publishToConversation({
+      type: "message.created",
+      familyId: family.id,
+      conversationId,
+      messageId,
+      occurredAt,
+    });
+    await flush(carol, third);
+
+    expect(await peer.next((f) => f.event === "hint")).toMatchObject({
+      data: { conversationId, messageId },
+    });
+    expect(third.hints().map((h) => h.type)).toEqual(["notification.created"]);
+  });
+
   it("stops family and conversation hints once the membership is inactive", async () => {
     const bob = await createUser(t.prisma);
     await t.prisma.familyMember.create({

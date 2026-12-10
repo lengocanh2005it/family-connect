@@ -61,6 +61,8 @@ class FakeChat extends ChatRepository {
   readonly conversations: ConversationRecord[] = [];
   /** `conversationId:userId` of DIRECT conversation members who have not left. */
   readonly conversationMembers = new Set<string>();
+  /** Ids of DIRECT conversations with a member who has left. */
+  readonly departed = new Set<string>();
   readonly messages: MessageRecord[] = [];
   private tick = 0;
 
@@ -121,6 +123,10 @@ class FakeChat extends ChatRepository {
     return Promise.resolve(
       this.conversationMembers.has(`${conversationId}:${userId}`)
     );
+  }
+
+  hasDepartedMember(conversationId: string) {
+    return Promise.resolve(this.departed.has(conversationId));
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {
@@ -407,6 +413,14 @@ describe("ConversationAccessPolicy on a DIRECT conversation", () => {
     await expect(access.requireMember(BOB, dm.id)).resolves.toEqual(dm);
   });
 
+  it("admits a conversation member by an upper-case conversation id", async () => {
+    const { access, dm } = withDm();
+
+    await expect(
+      access.requireMember(BOB, dm.id.toUpperCase())
+    ).resolves.toEqual(dm);
+  });
+
   it("hides the DM from an active member of the family who is not in it", async () => {
     const { access, dm } = withDm();
 
@@ -422,5 +436,28 @@ describe("ConversationAccessPolicy on a DIRECT conversation", () => {
     await expect(access.requireMember(BOB, dm.id)).rejects.toBeInstanceOf(
       NotFoundError
     );
+  });
+
+  it("closes an archived DM to new messages but keeps its history readable", async () => {
+    const { access, dm, chat } = withDm();
+    const send = new SendMessageUseCase(chat, access);
+    const list = new ListMessagesUseCase(chat, access);
+    const message = (id: string) => ({
+      callerId: ALICE,
+      conversationId: dm.id,
+      clientMessageId: id,
+      body: "hi",
+    });
+    await send.execute(message("cmid-1"));
+    // Bob left the family; his participation is marked left (#30).
+    chat.conversationMembers.delete(`${dm.id}:${BOB}`);
+    chat.departed.add(dm.id);
+
+    await expect(send.execute(message("cmid-2"))).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+    expect(chat.messages).toHaveLength(1);
+    const page = await list.execute(ALICE, dm.id, {});
+    expect(page.items).toHaveLength(1);
   });
 });

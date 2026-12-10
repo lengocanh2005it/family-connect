@@ -51,7 +51,7 @@ export class ConversationAccessPolicy {
     );
     if (
       conversation.type === "DIRECT" &&
-      !(await this.chat.isActiveConversationMember(conversationId, callerId))
+      !(await this.chat.isActiveConversationMember(conversation.id, callerId))
     ) {
       throw new NotFoundError("Not found");
     }
@@ -96,6 +96,14 @@ export class SendMessageUseCase {
       command.callerId,
       command.conversationId
     );
+    // A DM archived by a leave or remove stays closed (#30): the member who
+    // stayed keeps its history but opens a new conversation to write again.
+    if (
+      conversation.type === "DIRECT" &&
+      (await this.chat.hasDepartedMember(conversation.id))
+    ) {
+      throw new NotFoundError("Not found");
+    }
     const stored = await this.chat.insertMessageOnce({
       conversationId: conversation.id,
       senderId: command.callerId,

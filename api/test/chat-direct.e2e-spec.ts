@@ -224,6 +224,17 @@ describe("Direct messages (F17)", () => {
     });
     const history = await call(bobToken, `/conversations/${fresh.id}/messages`);
     expect(await history.json()).toMatchObject({ items: [] });
+    // Alice keeps the archived history but cannot add to it.
+    const kept = await call(aliceToken, oldMessages);
+    expect(await kept.json()).toMatchObject({
+      items: [{ body: "before you left" }],
+    });
+    await expectOutsider404(
+      await call(aliceToken, oldMessages, {
+        clientMessageId: crypto.randomUUID(),
+        body: "anyone here?",
+      })
+    );
     // The archived conversation stays closed to the member who left.
     await expectOutsider404(await call(bobToken, oldMessages));
     await expectOutsider404(
