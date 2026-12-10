@@ -71,7 +71,11 @@ A single GPS reading sent by the sharer's device. Contains:
 
 ## FreshnessWindow
 
-The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The adaptive update interval (F29) is designed to stay below 90 s so receivers always see `FRESH`.
+The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **Adaptive Update Interval** is capped at 90 seconds, leaving 30 seconds of margin before an accepted sample becomes stale.
+
+## Adaptive Update Interval
+
+The planned time between location sends in an active session. It depends on movement, battery level, and fix accuracy.
 
 ## ACCURACY_LOW
 
