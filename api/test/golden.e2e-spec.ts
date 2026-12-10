@@ -183,6 +183,82 @@ describe("Golden contract responses (#158)", () => {
     );
   });
 
+  it("own profile: update, privacy overview, deletion request", async () => {
+    const { bob, family, aliceToken } = await seed();
+    await golden(
+      "me-update",
+      await call(aliceToken, "/me", "PATCH", { displayName: "Alice A." }),
+      200
+    );
+    // An active share, so the overview carries a session and a viewer.
+    const share = await call(aliceToken, "/shares", "POST", {
+      familyId: family.id,
+      recipients: [bob.id],
+      expiry: new Date(Date.now() + 30 * 60_000).toISOString(),
+      commandId: crypto.randomUUID(),
+    });
+    expect(share.status).toBe(201);
+    await golden("me-privacy", await call(aliceToken, "/me/privacy"), 200);
+    await golden(
+      "deletion-request",
+      await call(aliceToken, "/me/deletion-requests", "POST", {
+        requestId: crypto.randomUUID(),
+      }),
+      200
+    );
+  });
+
+  it("saved places and check-ins", async () => {
+    const { family, aliceToken, bobToken } = await seed();
+    const places = `/families/${family.id}/places`;
+    const checkins = `/families/${family.id}/checkins`;
+    // Synthetic coordinates only.
+    const place = await golden(
+      "place-create",
+      await call(aliceToken, places, "POST", {
+        name: "Synthetic school",
+        description: "Main gate",
+        lat: 12.5,
+        lon: 100.25,
+        radius: 150,
+        visibility: "SHARED",
+      }),
+      201
+    );
+    await golden("places", await call(bobToken, places), 200);
+    const first = await golden(
+      "checkin-create",
+      await call(aliceToken, checkins, "POST", {
+        placeId: place.id,
+        requestId: crypto.randomUUID(),
+        type: "IN",
+        source: "MANUAL",
+        lat: 12.5,
+        lon: 100.25,
+        accuracy: 10,
+      }),
+      201
+    );
+    // An hour older, so the newest-first page has one fixed order.
+    await api.prisma.checkin.update({
+      where: { id: String(first.id) },
+      data: { created_at: new Date(Date.now() - 3_600_000) },
+    });
+    const second = await call(aliceToken, checkins, "POST", {
+      placeId: place.id,
+      requestId: crypto.randomUUID(),
+      type: "OUT",
+      source: "MANUAL",
+    });
+    expect(second.status).toBe(201);
+    // limit=1 so the page carries a nextCursor.
+    await golden(
+      "checkins-page",
+      await call(bobToken, `${checkins}?limit=1`),
+      200
+    );
+  });
+
   it("location shares and family locations", async () => {
     const { bob, family, aliceToken, bobToken } = await seed();
     const share = await golden(

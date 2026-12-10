@@ -7,7 +7,10 @@ import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyInvite
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.api.location.CheckInEvent
+import com.familyconnect.app.api.location.CheckInPage
 import com.familyconnect.app.api.location.FamilyLocationsResponseDto
+import com.familyconnect.app.api.location.SavedPlace
 import com.familyconnect.app.api.location.ShareResponseDto
 import com.familyconnect.app.api.moments.CommentDto
 import com.familyconnect.app.api.moments.CommentPageDto
@@ -15,7 +18,9 @@ import com.familyconnect.app.api.moments.CreatedMoment
 import com.familyconnect.app.api.moments.MomentDto
 import com.familyconnect.app.api.moments.MomentPageDto
 import com.familyconnect.app.api.moments.UploadedMedia
+import com.familyconnect.app.api.profile.DeletionReceiptDto
 import com.familyconnect.app.api.profile.OwnProfileDto
+import com.familyconnect.app.api.profile.PrivacyOverviewDto
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ErrorBody
 import com.familyconnect.app.core.network.apiError
@@ -55,6 +60,9 @@ class GoldenContractTest {
         "auth-login" to AuthTokensResponse.serializer(),
         "auth-refresh" to AuthTokensResponse.serializer(),
         "me" to OwnProfileDto.serializer(),
+        "me-update" to OwnProfileDto.serializer(),
+        "me-privacy" to PrivacyOverviewDto.serializer(),
+        "deletion-request" to DeletionReceiptDto.serializer(),
         "family-create" to Family.serializer(),
         "families" to ListSerializer(MyFamily.serializer()),
         "family-members" to ListSerializer(FamilyMember.serializer()),
@@ -63,6 +71,10 @@ class GoldenContractTest {
         "share-create" to ShareResponseDto.serializer(),
         "share-update" to ShareResponseDto.serializer(),
         "family-locations" to FamilyLocationsResponseDto.serializer(),
+        "place-create" to SavedPlace.serializer(),
+        "places" to ListSerializer(SavedPlace.serializer()),
+        "checkin-create" to CheckInEvent.serializer(),
+        "checkins-page" to CheckInPage.serializer(),
         "conversation-group" to ConversationDto.serializer(),
         "message-send" to MessageDto.serializer(),
         "messages-page" to MessagePageDto.serializer(),
