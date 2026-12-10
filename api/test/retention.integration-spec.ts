@@ -301,6 +301,77 @@ describe("Retention predicates (real PostgreSQL)", () => {
     ).toBe(1);
   });
 
+  it("serializes a concurrent attach behind the orphan-delete lock instead of cascading it away", async () => {
+    const { owner, family } = await seedBase();
+    const orphan = await prisma.mediaObject.create({
+      data: {
+        family_id: family.id,
+        uploader_id: owner.id,
+        storage_path: "race.jpg",
+        mime_type: "image/jpeg",
+        size_bytes: 1024,
+        created_at: hoursAgo(48),
+      },
+    });
+    const moment = await prisma.moment.create({
+      data: {
+        family_id: family.id,
+        author_id: owner.id,
+        request_id: crypto.randomUUID(),
+        caption: "concurrent attach",
+      },
+    });
+
+    let releaseCleanup!: () => void;
+    let cleanupLocked!: () => void;
+    const cleanupDone = new Promise<void>((resolve) => {
+      cleanupLocked = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseCleanup = resolve;
+    });
+    const blockingTasks = {
+      async createCleanupTasks() {
+        cleanupLocked();
+        await gate;
+      },
+    } as never;
+    const blockingMedia = new PrismaMediaRepository(prisma, blockingTasks);
+
+    const cleanupPromise = blockingMedia.deleteOrphansCreatedBefore(
+      [orphan.id],
+      new Date(NOW.getTime() - 24 * HOUR)
+    );
+    await cleanupDone;
+
+    let attachSettled = false;
+    const attachPromise = prisma.momentMedia
+      .create({ data: { moment_id: moment.id, media_id: orphan.id } })
+      .then(
+        () => {
+          attachSettled = true;
+          return "attached";
+        },
+        () => {
+          attachSettled = true;
+          return "failed";
+        }
+      );
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(attachSettled).toBe(false);
+
+    releaseCleanup();
+    await expect(cleanupPromise).resolves.toBe(1);
+    await expect(attachPromise).resolves.toBe("failed");
+    expect(
+      await prisma.mediaObject.findUnique({ where: { id: orphan.id } })
+    ).toBeNull();
+    expect(
+      await prisma.momentMedia.count({ where: { moment_id: moment.id } })
+    ).toBe(0);
+  });
+
   it("rolls back media deletion when cleanup-task creation fails", async () => {
     const { owner, family } = await seedBase();
     const orphan = await prisma.mediaObject.create({

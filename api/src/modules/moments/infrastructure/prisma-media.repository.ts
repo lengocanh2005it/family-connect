@@ -118,6 +118,7 @@ export class PrismaMediaRepository extends MediaRepository {
           AND NOT EXISTS (
             SELECT 1 FROM messages m WHERE m.attachment_path = mo.storage_path
           )
+        FOR UPDATE OF mo
       `;
       if (eligible.length === 0) return 0;
 
