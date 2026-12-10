@@ -24,6 +24,19 @@ export interface ShareSessionProps {
   readonly revokedAt: Date | null;
 }
 
+export type ShareStatus = "ACTIVE" | "STOPPED" | "EXPIRED";
+
+export function getShareStatus(
+  share: Pick<ShareSessionProps, "expiresAt" | "revokedAt"> & {
+    state?: string;
+  },
+  now: Date
+): ShareStatus {
+  if (share.revokedAt !== null || share.state === "STOPPED") return "STOPPED";
+  if (share.state === "EXPIRED" || !(now < share.expiresAt)) return "EXPIRED";
+  return "ACTIVE";
+}
+
 export class ShareSession {
   readonly id: ShareSessionId;
   readonly ownerId: string;
@@ -49,8 +62,7 @@ export class ShareSession {
    * Time must come from the server `Clock` port, never the client's clock.
    */
   isActive(now: Date): boolean {
-    if (this.revokedAt !== null) return false;
-    return now < this.expiresAt;
+    return getShareStatus(this, now) === "ACTIVE";
   }
 
   /** Convenience: returns true iff the session was explicitly revoked. */

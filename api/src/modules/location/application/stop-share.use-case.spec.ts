@@ -121,6 +121,14 @@ describe("StopShareUseCase", () => {
     expect(result.state).toBe("EXPIRED");
   });
 
+  it("T15: stopping at expiry preserves expiration without revoking the share", async () => {
+    const share = makeActiveShare({ expiresAt: NOW });
+    shareRepo._seed(share);
+    await expect(
+      useCase.execute({ callerId: CALLER_ID, shareId: share.id })
+    ).resolves.toMatchObject({ state: "EXPIRED", revokedAt: null });
+  });
+
   // ── Authorization ─────────────────────────────────────────────────────
 
   it("throws NotFoundError when the share does not exist", async () => {

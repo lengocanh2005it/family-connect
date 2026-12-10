@@ -164,14 +164,15 @@ export abstract class LocationShareRepository {
    *
    * Filtering rules (enforced server-side, never on the client):
    *   - share.family_id === familyId
-   *   - share.visibilityMode === "FAMILY"
-   *     OR callerId ∈ location_share_recipients for that share
+   *   - Caller owns the share, the audience is FAMILY,
+   *     or callerId is a selected recipient.
    *
    * Returns active shares and the latest visible ended share for each owner
    * without an active visible share. Ended shares have no sample payload.
    */
   abstract listFamilySharesForRecipient(
     familyId: string,
-    callerId: string
+    callerId: string,
+    now: Date
   ): Promise<ShareWithSample[]>;
 }

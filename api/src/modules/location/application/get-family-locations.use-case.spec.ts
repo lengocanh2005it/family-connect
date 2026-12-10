@@ -99,6 +99,37 @@ describe("GetFamilyLocationsUseCase", () => {
     useCase = buildUseCase(shareRepo, clock);
   });
 
+  it.each([-1, 0, 1])(
+    "T15: evaluates location at expiry %+i ms",
+    async (offset) => {
+      const share = makeShare({
+        id: "s1",
+        ownerUserId: MEMBER_A,
+        expiresAt: NOW,
+      });
+      const sample = makeSample(share.id);
+      shareRepo._seed(share);
+      shareRepo._seedSample(sample);
+      clock.advance(offset);
+
+      const active = offset < 0;
+      const result = await useCase.execute(CALLER_ID, FAMILY_ID);
+      expect(result.serverTime).toBe(
+        new Date(NOW.getTime() + offset).toISOString()
+      );
+      expect(result.members).toHaveLength(1);
+      expect(result.members[0]).toMatchObject({
+        shareId: share.id,
+        expiresAt: NOW.toISOString(),
+        status: active ? "ACTIVE" : "EXPIRED",
+        freshness: active ? "FRESH" : "SHARING_OFF",
+        lat: active ? sample.lat : null,
+        lon: active ? sample.lon : null,
+        receivedAt: active ? sample.receivedAt.toISOString() : null,
+      });
+    }
+  );
+
   // ── Authorization ─────────────────────────────────────────────────────
 
   it("throws NotFoundError when caller is not a family member (outsider)", async () => {

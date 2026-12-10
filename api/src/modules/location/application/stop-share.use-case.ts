@@ -19,6 +19,8 @@ import {
   ShareRecord,
 } from "./location-share.repository.js";
 
+import { getShareStatus } from "../domain/share-session.js";
+
 export interface StopShareCommand {
   /** Taken from the JWT – never from the request body. */
   callerId: string;
@@ -41,10 +43,12 @@ export class StopShareUseCase {
     }
 
     // Idempotent: already stopped/expired → return current state
-    if (share.state !== "ACTIVE") {
-      return share;
+    const now = this.clock.now();
+    const state = getShareStatus(share, now);
+    if (state !== "ACTIVE") {
+      return { ...share, state };
     }
 
-    return this.shares.stop(cmd.shareId, this.clock.now());
+    return this.shares.stop(cmd.shareId, now);
   }
 }
