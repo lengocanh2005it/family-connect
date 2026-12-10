@@ -297,6 +297,59 @@ describe("NotificationPort with PostgreSQL", () => {
       expect((await inbox.list(ids.anh, 10)).items).toEqual([]);
     });
 
+    // Leaving archives the leaver's DMs (left_at) and a rejoin does not reopen
+    // them, so chat answers 404 for that conversation (W2-N5, #30).
+    it("skips a direct message in a DM the recipient has left", async () => {
+      const conversation = await prisma.conversation.create({
+        data: {
+          family_id: ids.family,
+          type: "DIRECT",
+          direct_pair_key: crypto.randomUUID(),
+          members: { create: [{ user_id: ids.anh }, { user_id: ids.bao }] },
+        },
+      });
+      // Bảo writes to Anh and Anh answers: one row for each of them.
+      for (const [sender, recipient] of [
+        [ids.bao, ids.anh],
+        [ids.anh, ids.bao],
+      ] as const) {
+        const message = await prisma.message.create({
+          data: {
+            conversation_id: conversation.id,
+            sender_id: sender,
+            client_message_id: crypto.randomUUID(),
+            body: "Synthetic",
+          },
+        });
+        await port.notify({
+          type: "DM_RECEIVED",
+          familyId: ids.family,
+          actorId: sender,
+          entityId: message.id,
+          parentId: conversation.id,
+          recipientIds: [recipient],
+        });
+      }
+      const [row] = await rows({ recipient_id: ids.anh });
+      expect((await inbox.list(ids.anh, 10)).items).toHaveLength(1);
+
+      await prisma.conversationMember.update({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: conversation.id,
+            user_id: ids.anh,
+          },
+        },
+        data: { left_at: new Date() },
+      });
+
+      expect((await inbox.list(ids.anh, 10)).items).toEqual([]);
+      expect(await inbox.unreadCount(ids.anh)).toBe(0);
+      await expect(inbox.markRead(ids.anh, row!.id)).rejects.toThrow();
+      // The member who stayed still has the thread, so their row stays.
+      expect((await inbox.list(ids.bao, 10)).items).toHaveLength(1);
+    });
+
     it("lists a group row until the conversation is gone", async () => {
       const conversation = await conversationOf(ids.family);
       await port.notify({

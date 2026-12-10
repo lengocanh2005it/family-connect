@@ -19,6 +19,10 @@ import {
  * the target tables is a read-only existence check (like `record` reading
  * family_members); no other module's code is imported. CHECKIN has no table
  * yet, so the check-in module must call `entityDeleted` when one is deleted.
+ *
+ * A message in a conversation the recipient has left (`left_at`) is skipped
+ * too: leaving archives their DMs and a rejoin does not reopen them, so chat
+ * answers 404 for that thread.
  */
 const visibleTo = (recipientId: string) => Prisma.sql`
   n.recipient_id = ${recipientId}::uuid
@@ -32,7 +36,11 @@ const visibleTo = (recipientId: string) => Prisma.sql`
       WHERE c.id = n.entity_id AND c.deleted_at IS NULL AND mo.deleted_at IS NULL)
     WHEN 'MESSAGE' THEN EXISTS (
       SELECT 1 FROM messages AS msg
-      WHERE msg.id = n.entity_id AND msg.deleted_at IS NULL)
+      WHERE msg.id = n.entity_id AND msg.deleted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM conversation_members AS cm
+          WHERE cm.conversation_id = msg.conversation_id
+            AND cm.user_id = n.recipient_id AND cm.left_at IS NOT NULL))
     WHEN 'CONVERSATION' THEN EXISTS (
       SELECT 1 FROM conversations AS cv WHERE cv.id = n.entity_id)
     WHEN 'PROFILE' THEN EXISTS (
