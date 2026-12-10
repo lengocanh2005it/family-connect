@@ -20,6 +20,12 @@ import {
   StopAllSharingUseCase,
 } from "./application/privacy.use-cases.js";
 
+import { NotificationsModule } from "../notifications/notifications.module.js";
+import { SavedPlacesService } from "./application/saved-places.service.js";
+import { SavedPlacesRepository } from "./application/saved-places.repository.js";
+import { PrismaSavedPlacesRepository } from "./infrastructure/prisma-saved-places.repository.js";
+import { SavedPlacesController } from "./presentation/saved-places.controller.js";
+
 /**
  * Location module – composition root.
  *
@@ -34,13 +40,21 @@ import {
  *   • SharedModule (Global) provides Clock + IdGenerator
  */
 @Module({
-  imports: [forwardRef(() => FamilyModule), PrismaModule, AuthModule],
+  imports: [
+    forwardRef(() => FamilyModule),
+    PrismaModule,
+    AuthModule,
+    NotificationsModule,
+  ],
   controllers: [
     LocationSharesController,
     FamilyLocationsController,
     PrivacyController,
+    SavedPlacesController,
   ],
   providers: [
+    SavedPlacesService,
+    { provide: SavedPlacesRepository, useClass: PrismaSavedPlacesRepository },
     { provide: PrivacyRepository, useClass: PrismaPrivacyRepository },
     GetPrivacyOverviewUseCase,
     StopAllSharingUseCase,

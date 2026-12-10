@@ -104,3 +104,9 @@ A **Profile**'s request for manual deletion of the Profile and its associated pe
 **Family-wide Audience**
 
 The audience rule that grants every current and future active **Family Member** permission to view a **ShareSession** while it remains active.
+
+**Saved Place**:
+A named point with an arrival radius saved by a **Family Member**. A private Saved Place is visible to its creator, while a shared Saved Place is visible to active members of its **Family**.
+
+**Manual Check-in**:
+An explicit record of a **Family Member** arriving at or leaving a **Saved Place**. Verification describes whether the submitted fix establishes **Place Proximity**.

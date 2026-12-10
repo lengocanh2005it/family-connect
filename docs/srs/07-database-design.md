@@ -48,8 +48,8 @@ erDiagram
 | `location_shares` | `id`, `family_id`, `owner_user_id`, `state`, `started_at`, `expires_at`, `revoked_at`, `visibility_mode` | Only the owner turns it on/off; recipients must be permission-checked |
 | `location_share_recipients` | `share_id + recipient_user_id PK` | Needed when sharing with a subset of the family |
 | `location_samples` | `id`, `share_id`, `client_sample_id`, `seq`, `lat`, `lon`, `accuracy_m`, `captured_at`, `received_at`, `battery_pct?` | Read through an active share + recipients; short retention. `battery_pct` is optional, 0–100 (F25) |
-| `saved_places` | `id`, `family_id`, `created_by`, `name`, `lat`, `lon`, `visibility`, `created_at` | Private/shared visibility |
-| `checkins` | `id`, `family_id`, `user_id`, `place_id`, `type`, `source`, `verification`, `created_at` | A manual check-in is never treated as GPS-verified |
+| `saved_places` | `id`, `family_id`, `created_by`, `name`, `description?`, `lat`, `lon`, `radius`, `visibility`, `created_at`, `deleted_at?` | Private/shared visibility |
+| `checkins` | `id`, `family_id`, `user_id`, `place_id`, `request_id`, `type`, `source`, `verification`, `private`, `created_at` | Manual source. Verification reflects server-evaluated proximity. |
 | `moments` | `id`, `family_id`, `author_id`, `caption`, `place_label?`, `lat?`, `lon?`, `moment_at`, `created_at`, `deleted_at` | Visible to the group only; geo is opt-in |
 | `media_objects` | `id PK`, `family_id`, `uploader_id`, `storage_path`, `mime_type`, `size_bytes`, `created_at` | Private storage on a local volume (no static/public path). Reads require active membership (#32: family membership; #42/#51: conversation membership for chat attachments). Orphan cleanup must preserve media referenced only by chat; hard-delete cascades only remove DB rows, so delete flows must also remove files on the volume. |
 | `moment_media` | `id PK`, `moment_id`, `media_id`, `sort_order`, `UNIQUE(moment_id, media_id)` | Join table linking `moments` and `media_objects`. The two FKs verify existence independently; #33 must validate in the same transaction that every attached `media_object` belongs to the moment's `family_id` and cover cross-family attachment rejection in an E2E test. |
@@ -100,7 +100,11 @@ Paths are shown without the version prefix. The real path is `/v1` plus the list
 | `GET /families/:id/locations` | Family member | familyId | The server filters per-user permission; it never returns everything and filters on the client |
 | `POST /families/:id/moments` | Family member | payload, media refs, requestId | Only posts into a permitted family, idempotent |
 | `POST /conversations/:id/messages` | Conversation member | clientMessageId, payload | One logical message is inserted only once |
-| `POST /families/:id/checkins` | Family member | placeId, type, verification, requestId | Never self-assigns GPS-verified |
+| `POST /families/:id/places` | Active Family Member | name, description?, lat, lon, radius, visibility | Map coordinates suffice. Returns 409 for the same case-insensitive trimmed name and coordinates within the same audience. |
+| `GET /families/:id/places` and `GET /families/:id/places/:placeId` | Active Family Member | — | Only shared places and the caller's private places. |
+| `PATCH /families/:id/places/:placeId` and `DELETE /families/:id/places/:placeId` | Active creator | Partial place input on PATCH | Only the creator can change or delete a place. |
+| `POST /families/:id/checkins` | Active Family Member | placeId, IN/OUT type, MANUAL source, requestId, lat?, lon?, accuracy? | Returns 201 for a new action and 200 with the stored event for a replay in the same family by the same caller. Distinct request IDs represent distinct actions. Verification is computed by the server. |
+| `GET /families/:id/checkins` | Active Family Member | cursor?, limit? | Newest first. Events created at a private place are visible only to their author. If a shared place becomes private, other authors keep access to their own events with `placeId: null`, including on replay. |
 | `PATCH /shares/:id` | Share owner | visibility/recipients | Revokes access immediately on the server |
 | `PUT /families/:id/members/me/status` | Family member | text, emoji?, ttl | Sets only the caller's own status; the server computes `status_expires_at` |
 | `DELETE /families/:id/members/me/status` | Family member | — | Idempotent clear of the caller's own status |
