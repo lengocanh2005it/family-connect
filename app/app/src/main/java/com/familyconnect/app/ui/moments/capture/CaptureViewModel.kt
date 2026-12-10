@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.moments.CreateMomentRequest
 import com.familyconnect.app.api.moments.MomentUploadRepository
+import com.familyconnect.app.core.drafts.DraftPhoto
+import com.familyconnect.app.core.drafts.DraftStore
+import com.familyconnect.app.core.drafts.MomentDraft
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.media.CapturePhotoStore
@@ -45,6 +48,7 @@ internal class CaptureViewModel @Inject constructor(
     private val uploads: MomentUploadRepository,
     private val families: FamilyRepository,
     private val outbox: MomentOutbox,
+    private val drafts: DraftStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(restore())
     val state = _state.asStateFlow()
@@ -52,6 +56,13 @@ internal class CaptureViewModel @Inject constructor(
     private var postJob: Job? = null
     private var isHandingOff = false
     private var isCleared = false
+
+    private var draftReady = savedState.contains(PHOTO_URIS)
+    private var discarded = false
+
+    init {
+        if (!draftReady) viewModelScope.launch { restoreDraft() }
+    }
 
     fun preparePhoto(retake: Boolean = false): String? {
         val current = _state.value
@@ -218,15 +229,22 @@ internal class CaptureViewModel @Inject constructor(
         }
     }
 
+    fun discardDraft() {
+        discarded = true
+        drafts.clearMomentDraft()
+    }
+
     override fun onCleared() {
         isCleared = true
-        if (!isHandingOff) deleteUnqueuedPhotos()
+        savedState.get<String>(PENDING_URI)?.let(photoStore::delete)
+        if (!isHandingOff && !keepsDraft()) deleteUnqueuedPhotos()
     }
+
+    private fun keepsDraft() = !discarded && _state.value.post != PostState.Posted
 
     private fun deleteUnqueuedPhotos() {
         if (savedState.get<Boolean>(HANDED_OFF) == true) return
         _state.value.photos.forEach { photoStore.delete(it.uri) }
-        savedState.get<String>(PENDING_URI)?.let(photoStore::delete)
     }
 
     private suspend fun submit(photos: List<CapturedPhoto>, request: CreateMomentRequest): PostState {
@@ -311,7 +329,7 @@ internal class CaptureViewModel @Inject constructor(
             }
         } finally {
             isHandingOff = false
-            if (isCleared) deleteUnqueuedPhotos()
+            if (isCleared && !keepsDraft()) deleteUnqueuedPhotos()
         }
     }
 
@@ -388,6 +406,64 @@ internal class CaptureViewModel @Inject constructor(
         savedState[FIX_LON] = attached?.fix?.longitude
         savedState[FIX_ACCURACY] = attached?.fix?.accuracyMeters
         savedState[CUSTOM_PLACE_NAME] = state.customPlaceName.takeIf { attached != null }
+        saveDraft(state)
+    }
+
+    private fun saveDraft(state: CaptureUiState) {
+        if (!draftReady || discarded) return
+        val finished = state.post == PostState.Posted || state.post == PostState.Queued || savedState.get<Boolean>(HANDED_OFF) == true
+        if (finished || (state.photos.isEmpty() && state.caption.isBlank())) return drafts.clearMomentDraft()
+        drafts.saveMomentDraft(
+            MomentDraft(
+                photos = state.photos.map { photo ->
+                    DraftPhoto(photo.uri, photo.takenAtMillis, photo.rotation, photo.crop?.let { listOf(it.left, it.top, it.width, it.height) })
+                },
+                selected = state.selected,
+                caption = state.caption,
+                placeWasOn = state.place != PlaceState.Off,
+                familyId = savedState.get<String>(FAMILY_ID),
+                requestId = savedState.get<String>(REQUEST_ID),
+                pendingRequest = savedState.get<String>(PENDING_REQUEST),
+                uploadedMedia = uploadedMedia(),
+            ),
+        )
+    }
+
+    private suspend fun restoreDraft() {
+        val draft = drafts.momentDraft()
+        draftReady = true
+        val current = _state.value
+        val untouched = current.photos.isEmpty() && current.caption.isEmpty() && current.post == PostState.Idle
+        if (draft == null || !untouched || discarded) return saveDraft(current)
+        val photos = draft.photos.filter { photoStore.exists(it.uri) }.map { photo ->
+            CapturedPhoto(photo.uri, photo.takenAtMillis, photo.rotation, photo.crop?.takeIf { it.size == 4 }?.let { PhotoCrop(it[0], it[1], it[2], it[3]) })
+        }
+        if (photos.isEmpty() && draft.caption.isBlank()) return drafts.clearMomentDraft()
+        val pending = draft.pendingRequest.takeIf { photos.isNotEmpty() }?.let {
+            runCatching { Json.decodeFromString(CreateMomentRequest.serializer(), it) }.getOrNull()
+        }
+        savedState[FAMILY_ID] = draft.familyId
+        savedState[REQUEST_ID] = draft.requestId.takeIf { photos.size == draft.photos.size }
+        savedState[PENDING_REQUEST] = pending?.let { Json.encodeToString(CreateMomentRequest.serializer(), it) }
+        saveMedia(draft.uploadedMedia.filterKeys { uri -> photos.any { it.uri == uri } })
+        val pendingFix = if (pending?.lat != null && pending.lon != null) LocationFix(pending.lat, pending.lon, null) else null
+        val place = pendingFix?.let { PlaceState.Attached(it, precise = false) } ?: PlaceState.Off
+        update {
+            it.copy(
+                photos = photos,
+                selected = draft.selected.coerceIn(0, (photos.size - 1).coerceAtLeast(0)),
+                caption = draft.caption.take(CAPTION_MAX_LENGTH),
+                place = place,
+                customPlaceName = pending?.placeName.takeIf { pendingFix != null },
+                hasUnconfirmedPost = pending != null,
+                post = if (pending != null) PostState.Failed("This moment may already be posted. Tap Post to confirm it.") else PostState.Idle,
+                message = when {
+                    pending == null && draft.placeWasOn -> "Draft restored without its location. Turn on Add location to share where it was taken."
+                    photos.size < draft.photos.size -> "Draft restored. Some photos are no longer on this device."
+                    else -> null
+                },
+            )
+        }
     }
 
     private fun restore(): CaptureUiState {

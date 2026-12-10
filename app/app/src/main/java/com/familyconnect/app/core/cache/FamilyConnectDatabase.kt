@@ -4,6 +4,9 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.familyconnect.app.core.drafts.DraftDao
+import com.familyconnect.app.core.drafts.MessageDraftEntity
+import com.familyconnect.app.core.drafts.MomentDraftEntity
 import com.familyconnect.app.core.outbox.OutboxDao
 import com.familyconnect.app.core.outbox.OutboxEntity
 
@@ -17,13 +20,16 @@ import com.familyconnect.app.core.outbox.OutboxEntity
         CachedMomentEntity::class,
         SyncMetadataEntity::class,
         OutboxEntity::class,
+        MomentDraftEntity::class,
+        MessageDraftEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 internal abstract class FamilyConnectDatabase : RoomDatabase() {
     abstract fun cacheDao(): CacheDao
     abstract fun outboxDao(): OutboxDao
+    abstract fun draftDao(): DraftDao
 
     companion object {
         const val NAME = "family_connect_cache.db"
@@ -46,5 +52,16 @@ internal abstract class FamilyConnectDatabase : RoomDatabase() {
                 db.execSQL("UPDATE sync_outbox SET ownerUserId = COALESCE((SELECT userId FROM cached_profile LIMIT 1), '')")
             }
         }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS moment_drafts (id TEXT NOT NULL PRIMARY KEY, familyId TEXT, json TEXT NOT NULL, updatedAtEpochMs INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_moment_drafts_familyId ON moment_drafts (familyId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS message_drafts (conversationId TEXT NOT NULL PRIMARY KEY, familyId TEXT NOT NULL, body TEXT NOT NULL, updatedAtEpochMs INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_message_drafts_familyId ON message_drafts (familyId)")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }

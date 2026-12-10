@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.core.drafts.DraftStore
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.MessageOutbox
@@ -58,6 +59,7 @@ internal class ChatViewModel @Inject constructor(
     private val repository: ChatRepository,
     private val families: FamilyRepository,
     private val outbox: MessageOutbox,
+    private val drafts: DraftStore,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     val title: String = savedState["name"] ?: "Family chat"
@@ -103,6 +105,14 @@ internal class ChatViewModel @Inject constructor(
 
     fun updateDraft(value: String) {
         savedState["draft"] = value
+        openConversation?.let { drafts.saveMessageDraft(familyId, it.id, value) }
+    }
+
+    private suspend fun restoreDraft(conversation: OpenConversation) {
+        val typed = draft.value
+        if (typed.isNotEmpty()) return drafts.saveMessageDraft(familyId, conversation.id, typed)
+        val saved = drafts.messageDraft(conversation.id) ?: return
+        if (draft.value.isEmpty()) savedState["draft"] = saved.take(MESSAGE_MAX_LENGTH)
     }
 
     fun retry() {
@@ -115,7 +125,10 @@ internal class ChatViewModel @Inject constructor(
         val conversation = openConversation ?: run {
             val me = repository.myUserId().valueOr { return@launch fail(it) }
             val group = repository.groupConversation(familyId).valueOr { return@launch fail(it) }
-            OpenConversation(group.id, me).also { openConversation = it }
+            OpenConversation(group.id, me).also {
+                openConversation = it
+                restoreDraft(it)
+            }
         }
         val page = repository.messages(conversation.id, cursor = null).valueOr { return@launch fail(it) }
         olderCursor = page.nextCursor

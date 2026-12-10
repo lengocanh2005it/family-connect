@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,8 +101,14 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
         }
     }
 
+    fun leave() {
+        vm.discardDraft()
+        onBack()
+    }
+    BackHandler(onBack = ::leave)
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-        AppHeader(title = "New moment", onBack = onBack)
+        AppHeader(title = "New moment", onBack = ::leave)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = AppSpacing.medium).padding(top = AppSpacing.small, bottom = AppSpacing.regular),

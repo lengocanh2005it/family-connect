@@ -6,6 +6,9 @@ import com.familyconnect.app.core.cache.CacheDao
 import com.familyconnect.app.core.cache.CachePurger
 import com.familyconnect.app.core.cache.FamilyConnectDatabase
 import com.familyconnect.app.core.cache.RoomCachePurger
+import com.familyconnect.app.core.drafts.DraftDao
+import com.familyconnect.app.core.drafts.DraftStore
+import com.familyconnect.app.core.drafts.RoomDraftStore
 import com.familyconnect.app.core.outbox.MessageOutbox
 import com.familyconnect.app.core.outbox.MomentDelivery
 import com.familyconnect.app.core.outbox.MomentOutbox
@@ -32,13 +35,14 @@ internal interface CacheModule {
     @Binds fun momentOutbox(implementation: RoomMomentOutbox): MomentOutbox
     @Binds fun momentDelivery(implementation: RoomMomentOutbox): MomentDelivery
     @Binds fun outboxScheduler(implementation: WorkManagerOutboxScheduler): OutboxScheduler
+    @Binds fun draftStore(implementation: RoomDraftStore): DraftStore
 
     companion object {
         @Provides
         @Singleton
         fun database(@ApplicationContext context: Context): FamilyConnectDatabase =
             Room.databaseBuilder(context, FamilyConnectDatabase::class.java, FamilyConnectDatabase.NAME)
-                .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3)
+                .addMigrations(*FamilyConnectDatabase.MIGRATIONS)
                 .build()
 
         @Provides
@@ -46,5 +50,8 @@ internal interface CacheModule {
 
         @Provides
         fun outboxDao(database: FamilyConnectDatabase): OutboxDao = database.outboxDao()
+
+        @Provides
+        fun draftDao(database: FamilyConnectDatabase): DraftDao = database.draftDao()
     }
 }

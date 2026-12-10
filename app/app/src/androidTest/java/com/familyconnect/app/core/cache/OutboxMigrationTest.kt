@@ -2,11 +2,14 @@ package com.familyconnect.app.core.cache
 
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
+import com.familyconnect.app.core.drafts.MessageDraftEntity
+import com.familyconnect.app.core.drafts.MomentDraftEntity
 import com.familyconnect.app.core.outbox.OutboxState
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OutboxMigrationTest {
@@ -39,8 +42,25 @@ class OutboxMigrationTest {
         }
     }
 
+    @Test
+    fun upgradingVersionThreeKeepsTheOutboxAndCreatesTheDraftTables() = runBlocking {
+        withOldDatabase(3) { name ->
+            withDatabase(name) { database ->
+                assertEquals("synthetic body", database.outboxDao().find("synthetic-command")!!.payload)
+                val drafts = database.draftDao()
+                drafts.upsertMessage(MessageDraftEntity("synthetic-chat", "synthetic-family", "half written", 1))
+                drafts.upsertMoment(MomentDraftEntity("capture", "synthetic-family", "{}", 1))
+                assertEquals("half written", drafts.message("synthetic-chat")!!.body)
+                drafts.deleteFamilyMessages("synthetic-family")
+                drafts.deleteFamilyMoments("synthetic-family")
+                assertNull(drafts.message("synthetic-chat"))
+                assertNull(drafts.moment("capture"))
+            }
+        }
+    }
+
     private fun open(name: String) = Room.databaseBuilder(context, FamilyConnectDatabase::class.java, name)
-        .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3).build()
+        .addMigrations(*FamilyConnectDatabase.MIGRATIONS).build()
 
     private suspend fun <T> withDatabase(name: String, block: suspend (FamilyConnectDatabase) -> T): T {
         val database = open(name)
@@ -58,11 +78,14 @@ class OutboxMigrationTest {
                 val sql = database.openHelper.writableDatabase
                 sql.execSQL("INSERT INTO cached_profile(userId) VALUES ('synthetic-user')")
                 sql.execSQL("DROP TABLE sync_outbox")
+                sql.execSQL("DROP TABLE moment_drafts")
+                sql.execSQL("DROP TABLE message_drafts")
                 sql.execSQL("DROP TABLE room_master_table")
-                if (version == 2) {
+                if (version >= 2) {
                     FamilyConnectDatabase.MIGRATION_1_2.migrate(sql)
                     sql.execSQL("INSERT INTO sync_outbox VALUES ('synthetic-command', 'MESSAGE', 'synthetic-family', 'synthetic-chat', 'synthetic body', 'QUEUED', 3, 'Network', 1, 2)")
                 }
+                if (version >= 3) FamilyConnectDatabase.MIGRATION_2_3.migrate(sql)
                 sql.version = version
             }
             verify(name)
