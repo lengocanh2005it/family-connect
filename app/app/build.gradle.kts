@@ -51,6 +51,16 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // GoldenContractTest decodes the API's golden responses (#158). Declaring the
+    // folder as an input reruns the unit tests when a golden file changes.
+    testOptions {
+        unitTests.all { test ->
+            val golden = rootProject.file("../contracts/golden")
+            test.systemProperty("contracts.golden.dir", golden.absolutePath)
+            test.inputs.dir(golden).withPathSensitivity(PathSensitivity.RELATIVE)
+        }
+    }
 }
 
 dependencies {
