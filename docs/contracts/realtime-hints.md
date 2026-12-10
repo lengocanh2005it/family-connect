@@ -16,21 +16,21 @@ A hint says "something changed, go and look". It carries ids and a time only. **
 | Ready | Once the socket is in its rooms, the server sends `{"event":"ready"}`. Refetch after `ready`, not after `open`, so no change falls in the gap. |
 | Keep-alive | The server answers WebSocket pings. Use OkHttp `pingInterval` (for example 30 s). |
 
-The client does **not** subscribe to rooms. On connect the server puts the socket in:
+The client does **not** subscribe to rooms. The server puts the socket in:
 
-- one room per family where the profile has an **active** membership (`family:<familyId>`),
-- one room per conversation the profile may read (`conversation:<conversationId>`): the group chat of each of those families and the direct conversations it has not left,
-- its own profile room (`profile:<profileId>`).
+- one room per family where the profile has an **active** membership (`family:<familyId>`), joined on connect,
+- one room per conversation the profile may read (`conversation:<conversationId>`): the group chat of each of those families and the direct conversations it has not left, joined on the first hint for that conversation (see below),
+- its own profile room (`profile:<profileId>`), joined on connect.
 
-Family rooms are fixed when the socket connects: a family joined later is picked up on the next connect. A conversation created or reopened while the socket is open (the group chat on first access, a direct conversation when it is opened) is joined at once by the sockets of its members that are in that family's room. When a membership ends (leave or removal), the server takes that profile's open sockets out of the family room and every conversation room of that family at once. The socket stays open but receives nothing more for that family; REST calls for that family then return `404`.
+Family rooms are fixed when the socket connects: a family joined later is picked up on the next connect. A socket joins a conversation room the first time a hint for that conversation passes its membership check, so a conversation created or reopened while the socket is open (the group chat on first access, a direct conversation when it is opened) needs no reconnect. Rooms only narrow who might receive a hint: before every delivery the server checks each recipient's membership again, through the same access policies REST uses. When a membership ends (leave or removal), every check after the change commits fails, so no hint for that family reaches that profile's open sockets. A failed family check takes them out of the family room and every conversation room of that family; a failed conversation check takes them out of that conversation's room. Leave, removal and dissolve also queue a cleanup task that takes those sockets out of the rooms even when no hint is published; it checks the membership first, so a member who has already rejoined keeps their rooms. The socket stays open but receives nothing more for that family; REST calls for that family then return `404`.
 
 ## Refusals and close codes
 
 | When | What the client sees | What the client does |
 |---|---|---|
 | Missing, forged or expired token, or the Auth Session has ended | HTTP `401` on the upgrade; no socket opens | Refresh the token (`POST /v1/auth/refresh`) once, then reconnect. If refresh fails, the user is signed out. |
-| The access token expires while connected | Close `4001` `Token expired` | Refresh the token, then reconnect. |
-| The Auth Session is signed out while connected | Close `4001` `Session ended` | Same as above: the refresh fails, so the user is signed out on this device. |
+| The access token expires while connected (not yet sent; follows W2-B2) | Close `4001` `Token expired` | Refresh the token, then reconnect. |
+| The Auth Session is signed out while connected (not yet sent; follows W2-B2) | Close `4001` `Session ended` | Same as above: the refresh fails, so the user is signed out on this device. |
 | The server could not load the socket's rooms | Close `1011` | Reconnect with backoff. |
 | The server restarts | Close `1001`, or the connection drops | Reconnect with backoff. |
 | Server misconfiguration (no identity on the socket) | Close `1008` | Reconnect with backoff; report it. |
