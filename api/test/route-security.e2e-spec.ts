@@ -332,6 +332,8 @@ const ROUTES: Record<string, RouteEntry> = {
     exempt: "Marks only the caller's own inbox, id from the JWT.",
   },
   "POST /v1/notifications/:id/read": {
+    // The fixture notification belongs to the Owner's inbox.
+    actor: "owner",
     request: ({ notificationId }) => ({
       path: `/v1/notifications/${notificationId}/read`,
     }),
