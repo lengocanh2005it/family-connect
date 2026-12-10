@@ -7,6 +7,7 @@ import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.FakeCachePurger
 import com.familyconnect.app.core.cache.MutableClock
 import com.familyconnect.app.core.cache.successValue
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import java.io.IOException
@@ -209,7 +210,7 @@ class RetrofitChatRepositoryTest {
             return Response.success(if (cursor == null) MessagePageDto(newest, newestCursor) else older)
         }
 
-        override suspend fun send(conversationId: String, request: SendMessageRequest): Response<MessageDto> {
+        override suspend fun send(conversationId: String, request: SendMessageRequest, session: AccessToken?): Response<MessageDto> {
             sendGate?.await()
             if (offline) throw IOException("Synthetic offline")
             val sent = MessageDto("m-3", conversationId, "me", request.clientMessageId, "TEXT", request.body, "2026-12-01T00:03:00Z")

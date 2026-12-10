@@ -3,7 +3,7 @@ package com.familyconnect.app.api.moments
 import com.familyconnect.app.api.profile.ProfileService
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.MomentEdit
-import com.familyconnect.app.repository.momentsrepository.MomentsRepositoryImpl
+import com.familyconnect.app.repository.momentsrepository.momentsRepository
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -172,12 +172,9 @@ class MomentHttpClientTest {
     }
 
     private fun realRepository() =
-        MomentsRepositoryImpl(
+        momentsRepository(
             retrofit.create(MomentsService::class.java),
             retrofit.create(ProfileService::class.java),
-            json,
-            com.familyconnect.app.core.cache.FakeCacheDao(),
-            com.familyconnect.app.core.cache.CachePolicy(com.familyconnect.app.core.cache.MutableClock()),
         )
 
     private companion object {

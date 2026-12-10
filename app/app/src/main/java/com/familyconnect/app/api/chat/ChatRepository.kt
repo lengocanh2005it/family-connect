@@ -10,6 +10,7 @@ import com.familyconnect.app.core.cache.CachedMessageEntity
 import com.familyconnect.app.core.cache.SyncMetadataEntity
 import com.familyconnect.app.core.cache.isNotFound
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
 import javax.inject.Inject
@@ -22,6 +23,7 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Tag
 
 // Mirrors api/src/modules/chat/presentation/dto (OpenAPI tag "chat").
 @Serializable
@@ -48,7 +50,7 @@ internal interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
     suspend fun groupConversation(familyId: String): ApiResult<ConversationDto>
     suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean = false): ApiResult<MessagePageDto>
-    suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageDto>
+    suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken? = null): ApiResult<MessageDto>
 }
 
 internal interface ChatService {
@@ -63,7 +65,7 @@ internal interface ChatService {
     ): Response<MessagePageDto>
 
     @POST("v1/conversations/{id}/messages")
-    suspend fun send(@Path("id") conversationId: String, @Body request: SendMessageRequest): Response<MessageDto>
+    suspend fun send(@Path("id") conversationId: String, @Body request: SendMessageRequest, @Tag session: AccessToken?): Response<MessageDto>
 }
 
 internal class RetrofitChatRepository(
@@ -151,8 +153,8 @@ internal class RetrofitChatRepository(
         return result
     }
 
-    override suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageDto> {
-        val result = json.apiCall { service.send(conversationId, SendMessageRequest(clientMessageId, body)) }
+    override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
+        val result = json.apiCall { service.send(conversationId, SendMessageRequest(clientMessageId, body), session) }
         if (result.isNotFound) dao.familyOfConversation(conversationId)?.let { purger.purgeFamily(it) }
         return result
     }

@@ -1,5 +1,6 @@
 package com.familyconnect.app.api.moments
 
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
 import javax.inject.Inject
@@ -17,13 +18,14 @@ internal class MomentUploadRepositoryImpl @Inject constructor(
 ) : MomentUploadRepository {
     private val service = retrofit.create(MomentUploadService::class.java)
 
-    override suspend fun uploadPhoto(familyId: String, jpeg: ByteArray, onProgress: (Float) -> Unit) = json.apiCall {
-        val body = ProgressRequestBody(jpeg, JPEG, onProgress)
-        service.upload(familyId, MultipartBody.Part.createFormData("file", "moment.jpg", body))
-    }
+    override suspend fun uploadPhoto(familyId: String, jpeg: ByteArray, session: AccessToken?, onProgress: (Float) -> Unit) =
+        json.apiCall {
+            val body = ProgressRequestBody(jpeg, JPEG, onProgress)
+            service.upload(familyId, MultipartBody.Part.createFormData("file", "moment.jpg", body), session)
+        }
 
-    override suspend fun createMoment(familyId: String, request: CreateMomentRequest) =
-        json.apiCall { service.create(familyId, request) }
+    override suspend fun createMoment(familyId: String, request: CreateMomentRequest, session: AccessToken?) =
+        json.apiCall { service.create(familyId, request, session) }
 
     private companion object {
         val JPEG = "image/jpeg".toMediaType()

@@ -22,6 +22,13 @@ import com.familyconnect.app.repository.momentsrepository.momentsRepository
 import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
 import com.familyconnect.app.ui.moments.MomentMessage
 import java.time.Instant
+import com.familyconnect.app.core.outbox.MomentOutbox
+import com.familyconnect.app.core.outbox.OutboxMoment
+import com.familyconnect.app.core.outbox.OutboxState
+import com.familyconnect.app.core.outbox.QueuedMoment
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -49,6 +56,28 @@ class FeedViewModelTest {
 
     private val families = FakeFamilies(ApiResult.Success(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER))))
     private val saved = SavedStateHandle()
+    private val outbox = FakeOutbox()
+
+    private class FakeOutbox : MomentOutbox {
+        val items = MutableStateFlow<List<OutboxMoment>>(emptyList())
+        val retries = mutableListOf<Pair<String, String>>()
+        val discarded = mutableListOf<Pair<String, String>>()
+        var gate: CompletableDeferred<Unit>? = null
+        var succeeds = true
+        override fun moments(familyId: String) = items
+        override suspend fun enqueue(familyId: String, moment: QueuedMoment): Boolean = error("unused")
+        override suspend fun retry(familyId: String, requestId: String): Boolean {
+            retries += familyId to requestId
+            gate?.await()
+            if (succeeds) items.value = items.value.map { if (it.requestId == requestId) it.copy(state = OutboxState.QUEUED, failureReason = null, canRetry = false) else it }
+            return succeeds
+        }
+        override suspend fun discard(familyId: String, requestId: String): Boolean {
+            discarded += familyId to requestId
+            if (succeeds) items.value = items.value.filterNot { it.requestId == requestId }
+            return succeeds
+        }
+    }
 
     private fun testMoment(id: String, authorId: String = ME): Moment = Moment(
         id = id,
@@ -77,9 +106,82 @@ class FeedViewModelTest {
     @After fun tearDown() { Dispatchers.resetMain() }
 
     @Test
+    fun aFailedPostIsVisibleAfterReopeningTheFeedAndCanBeRetriedOnce() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMoment("r-1", "Saved caption", OutboxState.FAILED, "Update the app", true))
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
+        advanceUntilIdle()
+        assertEquals("Update the app", vm.pendingPosts.value.single().failureReason)
+        assertTrue(vm.pendingPosts.value.single().canRetry)
+        val gate = CompletableDeferred<Unit>().also { outbox.gate = it }
+        vm.retryPendingPost("r-1")
+        vm.retryPendingPost("r-1")
+        runCurrent()
+        assertEquals("r-1", vm.pendingActionId.value)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("family-1" to "r-1"), outbox.retries)
+        assertEquals(OutboxState.QUEUED, vm.pendingPosts.value.single().state)
+        assertNull(vm.pendingActionId.value)
+    }
+
+    @Test
+    fun removingAFailedPostUpdatesTheListWithoutDeletingARemoteMoment() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMoment("r-1", null, OutboxState.FAILED, "Photo missing", false))
+        val repo = fakeRepo()
+        val vm = FeedViewModel(saved, repo, families, outbox)
+        advanceUntilIdle()
+        vm.retryPendingPost("r-1")
+        vm.discardPendingPost("r-1")
+        advanceUntilIdle()
+        assertTrue(outbox.retries.isEmpty())
+        assertEquals(listOf("family-1" to "r-1"), outbox.discarded)
+        assertTrue(vm.pendingPosts.value.isEmpty())
+        assertTrue(repo.deletedIds.isEmpty())
+    }
+
+    @Test
+    fun workerDeliveryRemovesThePendingCardAndRefreshesTheFeed() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMoment("r-1", "Caption", OutboxState.QUEUED, null, false))
+        val repo = fakeRepo()
+        val vm = FeedViewModel(saved, repo, families, outbox)
+        advanceUntilIdle()
+        outbox.items.value = listOf(OutboxMoment("r-1", "Caption", OutboxState.SENT, null, false))
+        advanceUntilIdle()
+        assertTrue(vm.pendingPosts.value.isEmpty())
+        assertEquals(2, repo.refreshCalls.size)
+    }
+
+    @Test
+    fun failedPostsRemainAvailableWhenTheRemoteFeedCannotLoad() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMoment("r-1", "Offline", OutboxState.FAILED, "Try later", true))
+        val repo = fakeRepo()
+        repo.refreshError = ApiError.Network
+        val vm = FeedViewModel(saved, repo, families, outbox)
+        advanceUntilIdle()
+        assertTrue(vm.state.value is FeedUiState.Error)
+        assertEquals("r-1", vm.pendingPosts.value.single().requestId)
+        assertTrue(vm.pendingPosts.value.single().canRetry)
+    }
+
+    @Test
+    fun aFailedRecoveryActionKeepsTheSavedPostAndExplainsTheFailure() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMoment("r-1", null, OutboxState.FAILED, "Try later", true))
+        outbox.succeeds = false
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
+        advanceUntilIdle()
+        vm.messages.test {
+            vm.retryPendingPost("r-1")
+            advanceUntilIdle()
+            assertTrue(awaitItem().isError)
+        }
+        assertEquals(OutboxState.FAILED, vm.pendingPosts.value.single().state)
+        assertNull(vm.pendingActionId.value)
+    }
+
+    @Test
     fun initialLoadingTransitionsToContentWhenMomentsExist() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
 
         vm.state.test {
             assertTrue(awaitItem() is FeedUiState.Loading)
@@ -95,7 +197,7 @@ class FeedViewModelTest {
     @Test
     fun initialLoadingTransitionsToEmptyWhenFamilyHasNoMoments() = runTest(dispatcher) {
         val repo = fakeRepo(pages = mapOf(null to (emptyList<Moment>() to null)))
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
 
         vm.state.test {
             assertTrue(awaitItem() is FeedUiState.Loading)
@@ -110,7 +212,7 @@ class FeedViewModelTest {
     fun noFamilyShowsEmptyNoticeWithoutCallingMoments() = runTest(dispatcher) {
         families.result = ApiResult.Success(emptyList())
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         val empty = vm.state.value as FeedUiState.Empty
@@ -121,7 +223,7 @@ class FeedViewModelTest {
     @Test
     fun loadMoreAppendsOlderPageAndStopsWhenNextCursorIsNull() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.loadMore()
@@ -141,7 +243,7 @@ class FeedViewModelTest {
     fun networkErrorTransitionsToErrorAndRetryRecoversToContent() = runTest(dispatcher) {
         val repo = fakeRepo()
         repo.refreshError = ApiError.Network
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
 
         vm.state.test {
             assertTrue(awaitItem() is FeedUiState.Loading)
@@ -163,7 +265,7 @@ class FeedViewModelTest {
     @Test
     fun refreshRemovesMissingMomentAndExplainsWhenAllPostsWereFetched() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -179,7 +281,7 @@ class FeedViewModelTest {
     @Test
     fun postedMomentRequestTriggersReload() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         saved[FeedViewModel.REFRESH_ARG] = true
@@ -192,7 +294,7 @@ class FeedViewModelTest {
 
     @Test
     fun toggleLikeAddsThenRemovesCallerReaction() = runTest(dispatcher) {
-        val vm = FeedViewModel(saved, fakeRepo(), families)
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
         advanceUntilIdle()
         val target = vm.state.value.moments.first()
         val before = target.reactions.total
@@ -210,7 +312,7 @@ class FeedViewModelTest {
 
     @Test
     fun exposesMyProfileIdForOwnerMenus() = runTest(dispatcher) {
-        val vm = FeedViewModel(saved, fakeRepo(), families)
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
         advanceUntilIdle()
 
         assertEquals(ME, vm.state.value.myProfileId)
@@ -220,7 +322,7 @@ class FeedViewModelTest {
     @Test
     fun deleteRemovesTheMomentAndConfirms() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -239,7 +341,7 @@ class FeedViewModelTest {
     fun deleteAlreadyGone404RemovesMomentAndNotifiesUser() = runTest(dispatcher) {
         val repo = fakeRepo()
         repo.deleteError = ApiError.Unexpected(404, null)
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -259,7 +361,7 @@ class FeedViewModelTest {
             mapOf(null to MomentPageDto(listOf(momentDto("new"), momentDto("old")), nextCursor = null)),
         )
         service.deleteStatus = 403
-        val vm = FeedViewModel(saved, momentsRepository(service), families)
+        val vm = FeedViewModel(saved, momentsRepository(service), families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -279,7 +381,7 @@ class FeedViewModelTest {
         repo.refresh("family-1")
         families.result = ApiResult.Success(emptyList())
 
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         val empty = vm.state.value as FeedUiState.Empty
@@ -292,7 +394,7 @@ class FeedViewModelTest {
     @Test
     fun revokedFamilyIsClearedAndTheNextRefreshChecksMembershipsAgain() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
         repo.refreshError = ApiError.Unexpected(404, null)
         vm.refresh()

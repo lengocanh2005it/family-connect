@@ -6,6 +6,14 @@ import com.familyconnect.app.core.cache.CacheDao
 import com.familyconnect.app.core.cache.CachePurger
 import com.familyconnect.app.core.cache.FamilyConnectDatabase
 import com.familyconnect.app.core.cache.RoomCachePurger
+import com.familyconnect.app.core.outbox.MessageOutbox
+import com.familyconnect.app.core.outbox.MomentDelivery
+import com.familyconnect.app.core.outbox.MomentOutbox
+import com.familyconnect.app.core.outbox.OutboxDao
+import com.familyconnect.app.core.outbox.OutboxScheduler
+import com.familyconnect.app.core.outbox.RoomMessageOutbox
+import com.familyconnect.app.core.outbox.RoomMomentOutbox
+import com.familyconnect.app.core.outbox.WorkManagerOutboxScheduler
 import com.familyconnect.app.core.session.SessionCachePurger
 import dagger.Binds
 import dagger.Module
@@ -20,16 +28,23 @@ import javax.inject.Singleton
 internal interface CacheModule {
     @Binds fun cachePurger(implementation: RoomCachePurger): CachePurger
     @Binds fun sessionCachePurger(implementation: RoomCachePurger): SessionCachePurger
+    @Binds fun messageOutbox(implementation: RoomMessageOutbox): MessageOutbox
+    @Binds fun momentOutbox(implementation: RoomMomentOutbox): MomentOutbox
+    @Binds fun momentDelivery(implementation: RoomMomentOutbox): MomentDelivery
+    @Binds fun outboxScheduler(implementation: WorkManagerOutboxScheduler): OutboxScheduler
 
     companion object {
         @Provides
         @Singleton
         fun database(@ApplicationContext context: Context): FamilyConnectDatabase =
             Room.databaseBuilder(context, FamilyConnectDatabase::class.java, FamilyConnectDatabase.NAME)
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3)
                 .build()
 
         @Provides
         fun cacheDao(database: FamilyConnectDatabase): CacheDao = database.cacheDao()
+
+        @Provides
+        fun outboxDao(database: FamilyConnectDatabase): OutboxDao = database.outboxDao()
     }
 }

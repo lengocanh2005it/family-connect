@@ -8,6 +8,10 @@ import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.outbox.MessageOutbox
+import com.familyconnect.app.core.outbox.OutboxMessage
+import com.familyconnect.app.core.outbox.OutboxState
+import com.familyconnect.app.core.outbox.SendOutcome
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,6 +57,7 @@ internal class ChatViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: ChatRepository,
     private val families: FamilyRepository,
+    private val outbox: MessageOutbox,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     val title: String = savedState["name"] ?: "Family chat"
@@ -68,6 +73,10 @@ internal class ChatViewModel @Inject constructor(
     private var members: MemberNames = MemberNames.Unavailable
     private var membersJob: Job? = null
     private var olderCursor: String? = null
+    private var outboxJob: Job? = null
+    private var refreshJob: Job? = null
+    private var outboxItems = emptyList<OutboxMessage>()
+    private var observedOutboxIds = emptySet<String>()
     private val sentIds = HashSet<String>()
 
     init {
@@ -111,12 +120,50 @@ internal class ChatViewModel @Inject constructor(
         val page = repository.messages(conversation.id, cursor = null).valueOr { return@launch fail(it) }
         olderCursor = page.nextCursor
         _state.value = ChatUiState.Content(page.items.toModels(conversation), page.nextCursor != null, members = members)
+        showOutbox(conversation, outboxItems)
+        watchOutbox(conversation)
+    }
+
+    private fun watchOutbox(conversation: OpenConversation) {
+        if (outboxJob != null) return
+        outboxJob = viewModelScope.launch {
+            outbox.messages(conversation.id).collect { items ->
+                val sentIdsBefore = outboxItems.filter { it.state == OutboxState.SENT }.mapTo(HashSet()) { it.clientMessageId }
+                val newlySent = items.any { it.state == OutboxState.SENT && it.clientMessageId !in sentIdsBefore }
+                outboxItems = items
+                showOutbox(conversation, items)
+                if (newlySent) refresh()
+            }
+        }
+    }
+
+    private fun showOutbox(conversation: OpenConversation, items: List<OutboxMessage>) {
+        val ids = items.mapTo(HashSet()) { it.clientMessageId }
+        _state.update { current ->
+            if (current !is ChatUiState.Content) return@update current
+            val retained = current.messages.filterNot {
+                it.id == null && it.clientMessageId in observedOutboxIds && it.clientMessageId !in ids
+            }
+            val pendingIds = retained.filter { it.id == null }.mapTo(HashSet()) { it.clientMessageId }
+            val newest = retained.mapNotNull { it.createdAt }.maxOrNull()
+            val delivered = items.mapNotNull { it.sentMessage }.filter {
+                it.clientMessageId in pendingIds || newest == null || !Instant.parse(it.createdAt).isBefore(newest)
+            }
+            val shownIds = retained.mapNotNullTo(HashSet()) { it.id }
+            sentIds += delivered.filter { it.id !in shownIds }.map { it.id }
+            current.copy(messages = mergeMessages(retained,
+                items.filter { it.state != OutboxState.SENT }.map { it.toModel(conversation.myUserId) } +
+                    delivered.map { it.toModel(conversation.myUserId) },
+            ))
+        }
+        observedOutboxIds = ids
     }
 
     fun refresh() {
         loadMembersIfNeeded()
         val conversation = openConversation ?: return
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val page = repository.messages(conversation.id, cursor = null, refresh = true)
                 .valueOr { return@launch notify(it, retry = ::refresh) }
             val incoming = page.items.toModels(conversation)
@@ -176,14 +223,13 @@ internal class ChatViewModel @Inject constructor(
         val conversation = openConversation ?: return
         mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.PENDING, conversation.myUserId)))
         viewModelScope.launch {
-            when (val result = repository.send(conversation.id, clientMessageId, text)) {
-                is ApiResult.Success -> {
-                    sentIds += result.value.id
-                    mergeIntoContent(listOf(result.value.toModel(conversation.myUserId)))
+            when (val outcome = outbox.send(familyId, conversation.id, clientMessageId, text)) {
+                is SendOutcome.Sent -> {
+                    sentIds += outcome.message.id
+                    mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
                 }
-                is ApiResult.Failure -> if (result.error.isRetryable) {
-                    mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.FAILED, conversation.myUserId)))
-                } else {
+                SendOutcome.Queued, SendOutcome.Failed -> Unit
+                is SendOutcome.Rejected -> {
                     // The server will never accept this message (removed from the family, invalid body,
                     // id reused), so retrying is pointless: drop the bubble and say why.
                     _state.update { current ->
@@ -191,7 +237,7 @@ internal class ChatViewModel @Inject constructor(
                             current.copy(messages = current.messages.filterNot { it.id == null && it.clientMessageId == clientMessageId })
                         } else current
                     }
-                    notify(result.error)
+                    notify(outcome.error)
                 }
             }
         }
@@ -231,9 +277,16 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     senderId = senderId,
 )
 
-/** Only a lost connection or a server fault can succeed on retry; 4xx answers will not change. */
-private val ApiError.isRetryable: Boolean
-    get() = this == ApiError.Network || (this is ApiError.Unexpected && status != null && status >= 500)
+private fun OutboxMessage.toModel(myUserId: String) = unsent(
+    clientMessageId,
+    body,
+    when (state) {
+        OutboxState.QUEUED -> MessageStatus.QUEUED
+        OutboxState.FAILED -> MessageStatus.FAILED
+        else -> MessageStatus.PENDING
+    },
+    myUserId,
+).copy(failureReason = failureReason)
 
 internal fun chatErrorMessage(error: ApiError): String = when {
     error == ApiError.Network -> "Couldn't reach the server. Check your connection and try again."

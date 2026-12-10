@@ -17,7 +17,7 @@ internal data class CaptureUiState(
 
     val photo: CapturedPhoto? get() = photos.getOrNull(selected)
 
-    val canEdit: Boolean get() = !isPosting && !hasUnconfirmedPost && post != PostState.Posted
+    val canEdit: Boolean get() = !isPosting && !hasUnconfirmedPost && post != PostState.Posted && post != PostState.Queued
 
     val canAddPhoto: Boolean get() = photos.size < MAX_PHOTOS && canEdit
 }
@@ -57,4 +57,6 @@ internal sealed interface PostState {
     data class Failed(val message: String) : PostState
 
     data object Posted : PostState
+
+    data object Queued : PostState
 }

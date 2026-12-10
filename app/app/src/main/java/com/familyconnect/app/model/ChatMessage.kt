@@ -2,7 +2,7 @@ package com.familyconnect.app.model
 
 import java.time.Instant
 
-internal enum class MessageStatus { PENDING, FAILED, SENT }
+internal enum class MessageStatus { PENDING, QUEUED, FAILED, SENT }
 
 /**
  * One chat message. [id] and [createdAt] are null until the server stores it;
@@ -17,4 +17,5 @@ internal data class ChatMessage(
     val createdAt: Instant?,
     val status: MessageStatus,
     val senderId: String,
+    val failureReason: String? = null,
 )

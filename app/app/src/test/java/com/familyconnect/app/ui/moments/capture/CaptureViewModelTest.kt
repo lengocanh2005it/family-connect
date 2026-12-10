@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.moments.capture
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
@@ -16,7 +17,12 @@ import com.familyconnect.app.core.media.CapturePhotoStore
 import com.familyconnect.app.core.media.PhotoCrop
 import com.familyconnect.app.core.media.UploadPhotoEncoder
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.outbox.MomentOutbox
+import com.familyconnect.app.core.outbox.QueuedMoment
+import com.familyconnect.app.core.outbox.OutboxMoment
+import kotlinx.coroutines.flow.flowOf
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -50,6 +56,21 @@ class CaptureViewModelTest {
         val deleted = mutableListOf<String>()
         override fun newPhoto() = "content://test/photo${++created}.jpg"
         override fun delete(uri: String) { deleted += uri }
+        override fun exists(uri: String) = uri !in deleted
+    }
+
+    private class FakeOutbox : MomentOutbox {
+        val queued = mutableListOf<Pair<String, QueuedMoment>>()
+        var gate: CompletableDeferred<Unit>? = null
+        var accepts = true
+        override fun moments(familyId: String) = flowOf(emptyList<OutboxMoment>())
+        override suspend fun retry(familyId: String, requestId: String): Boolean = error("unused")
+        override suspend fun discard(familyId: String, requestId: String): Boolean = error("unused")
+        override suspend fun enqueue(familyId: String, moment: QueuedMoment): Boolean {
+            gate?.await()
+            if (accepts) queued += familyId to moment
+            return accepts
+        }
     }
 
     private class FakeLocation(var result: suspend (Boolean) -> LocationFix) : LocationFixSource {
@@ -77,7 +98,7 @@ class CaptureViewModelTest {
         var uploadFailures = ArrayDeque<ApiResult.Failure>()
         val progress = mutableListOf<Float>()
 
-        override suspend fun uploadPhoto(familyId: String, jpeg: ByteArray, onProgress: (Float) -> Unit): ApiResult<UploadedMedia> {
+        override suspend fun uploadPhoto(familyId: String, jpeg: ByteArray, session: AccessToken?, onProgress: (Float) -> Unit): ApiResult<UploadedMedia> {
             uploads += familyId
             uploadFailures.removeFirstOrNull()?.let { return it }
             onProgress(.5f)
@@ -86,7 +107,7 @@ class CaptureViewModelTest {
             return ApiResult.Success(UploadedMedia("media-${uploads.size}"))
         }
 
-        override suspend fun createMoment(familyId: String, request: CreateMomentRequest): ApiResult<CreatedMoment> {
+        override suspend fun createMoment(familyId: String, request: CreateMomentRequest, session: AccessToken?): ApiResult<CreatedMoment> {
             creates += familyId to request
             return createResults.removeFirstOrNull() ?: ApiResult.Success(CreatedMoment("moment-1"))
         }
@@ -103,9 +124,10 @@ class CaptureViewModelTest {
     private val encoder = FakeEncoder()
     private val uploads = FakeUploads()
     private val families = FakeFamilies(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER)))
+    private val outbox = FakeOutbox()
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        CaptureViewModel(saved, store, location, clock, encoder, uploads, families)
+        CaptureViewModel(saved, store, location, clock, encoder, uploads, families, outbox)
 
     private fun CaptureViewModel.withPhoto() = apply {
         preparePhoto()
@@ -167,7 +189,7 @@ class CaptureViewModelTest {
 
     @Test
     fun retryAfterCreateFailureReusesRequestIdAndUploadedMedia() = runTest(dispatcher) {
-        uploads.createResults.addLast(ApiResult.Failure(ApiError.Network))
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Unexpected(503, null)))
         val vm = viewModel().withPhoto()
         vm.post(null)
         advanceUntilIdle()
@@ -181,6 +203,79 @@ class CaptureViewModelTest {
         assertEquals(1, encoder.encoded.size)
         val (first, second) = uploads.creates.map { it.second.requestId }
         assertEquals(first, second)
+    }
+
+    @Test
+    fun offlineUploadHandsThePostToTheOutboxWithItsPhotos() = runTest(dispatcher) {
+        uploads.uploadFailures.addLast(ApiResult.Failure(ApiError.Network))
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        vm.rotatePhoto()
+        vm.updateCaption("Offline")
+        vm.post(null)
+        advanceUntilIdle()
+
+        assertEquals(PostState.Queued, vm.state.value.post)
+        assertFalse(vm.state.value.canEdit)
+        val (familyId, moment) = outbox.queued.single()
+        assertEquals("family-1", familyId)
+        assertEquals("Offline", moment.request.caption)
+        assertEquals(listOf("content://test/photo1.jpg"), moment.photos.map { it.uri })
+        assertEquals(90, moment.photos.single().rotation)
+        assertNull(moment.photos.single().mediaId)
+        assertTrue(uploads.creates.isEmpty())
+        assertTrue(store.deleted.isEmpty())
+        assertEquals(PostState.Queued, viewModel(saved).state.value.post)
+    }
+
+    @Test
+    fun leavingWhileOutboxAcceptsThePostDoesNotDeleteItsPhotos() = runTest(dispatcher) {
+        uploads.uploadFailures.addLast(ApiResult.Failure(ApiError.Network))
+        val gate = CompletableDeferred<Unit>().also { outbox.gate = it }
+        val vm = viewModel().withPhoto()
+        val owner = ViewModelStore().apply { put("capture", vm) }
+        vm.post(null)
+        runCurrent()
+        owner.clear()
+        runCurrent()
+        assertTrue(store.deleted.isEmpty())
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, outbox.queued.size)
+        assertTrue(store.deleted.isEmpty())
+    }
+
+    @Test
+    fun leavingDuringARejectedHandoffStillCleansUpItsPhotos() = runTest(dispatcher) {
+        uploads.uploadFailures.addLast(ApiResult.Failure(ApiError.Network))
+        outbox.accepts = false
+        val gate = CompletableDeferred<Unit>().also { outbox.gate = it }
+        val vm = viewModel().withPhoto()
+        val owner = ViewModelStore().apply { put("capture", vm) }
+        vm.post(null)
+        runCurrent()
+        owner.clear()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(outbox.queued.isEmpty())
+        assertEquals(listOf("content://test/photo1.jpg"), store.deleted)
+    }
+
+    @Test
+    fun offlineCreationQueuesTheSameRequestIdWithTheUploadedMedia() = runTest(dispatcher) {
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Network))
+        val vm = viewModel().withPhoto()
+        vm.post(null)
+        advanceUntilIdle()
+
+        assertEquals(PostState.Queued, vm.state.value.post)
+        val moment = outbox.queued.single().second
+        assertEquals(uploads.creates.single().second.requestId, moment.request.requestId)
+        assertEquals(listOf("media-1"), moment.photos.map { it.mediaId })
+        assertFalse(vm.state.value.hasUnconfirmedPost)
+        vm.post(null)
+        advanceUntilIdle()
+        assertEquals(1, outbox.queued.size)
     }
 
     @Test
@@ -632,7 +727,7 @@ class CaptureViewModelTest {
     }
     @Test
     fun uncertainCreationLocksEditsAndRetriesTheExactRequest() = runTest(dispatcher) {
-        uploads.createResults.addLast(ApiResult.Failure(ApiError.Network))
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Unexpected(503, null)))
         val vm = viewModel().withPhoto()
         vm.updateCaption("Original")
         vm.post(null)

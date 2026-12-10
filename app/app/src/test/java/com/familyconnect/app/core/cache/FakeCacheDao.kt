@@ -69,18 +69,26 @@ internal open class FakeCacheDao : CacheDao() {
     override suspend fun deleteFamilyMetadata(familyId: String) { metadataRows.values.removeAll { it.familyId == familyId } }
 }
 
-internal class FakeCachePurger(private val dao: FakeCacheDao, private val policy: CachePolicy) : CachePurger {
+internal class FakeCachePurger(
+    private val dao: FakeCacheDao,
+    private val policy: CachePolicy,
+    private val clearMoments: () -> Unit = {},
+) : CachePurger {
     val purgedFamilies = mutableListOf<String>()
     var purgedAll = 0
 
     override suspend fun purgeAll() {
         purgedAll++
         policy.purge {}
+        clearMoments()
     }
 
-    override suspend fun purgeFamily(familyId: String) {
-        purgedFamilies += familyId
-        policy.purge { dao.purgeFamily(familyId) }
+    override suspend fun purgeFamily(familyId: String, expectedEpoch: Long?) {
+        val purged = policy.purge(expectedEpoch) {
+            purgedFamilies += familyId
+            dao.purgeFamily(familyId)
+        }
+        if (purged) clearMoments()
     }
 }
 

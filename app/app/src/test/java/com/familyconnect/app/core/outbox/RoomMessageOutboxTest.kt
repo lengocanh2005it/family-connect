@@ -1,0 +1,289 @@
+package com.familyconnect.app.core.outbox
+
+import com.familyconnect.app.api.chat.ChatRepository
+import com.familyconnect.app.api.chat.ConversationDto
+import com.familyconnect.app.api.chat.MessageDto
+import com.familyconnect.app.api.chat.MessagePageDto
+import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.network.AccessTokenProvider
+import kotlinx.serialization.json.Json
+import com.familyconnect.app.core.network.AccessToken
+import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.core.network.ApiResult
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+internal class FakeOutboxDao : OutboxDao {
+    val rows = MutableStateFlow<Map<String, OutboxEntity>>(emptyMap())
+
+    private fun change(key: String, transform: (OutboxEntity) -> OutboxEntity?): Int {
+        val row = rows.value[key] ?: return 0
+        val updated = transform(row) ?: return 0
+        rows.value = rows.value + (key to updated)
+        return 1
+    }
+
+    override suspend fun find(key: String) = rows.value[key]
+    override suspend fun insert(item: OutboxEntity) {
+        if (item.idempotencyKey !in rows.value) rows.value = rows.value + (item.idempotencyKey to item)
+    }
+    override suspend fun queued() = rows.value.values.filter { it.state == OutboxState.QUEUED }.sortedBy { it.createdAtEpochMs }
+    override fun messages(conversationId: String): Flow<List<OutboxEntity>> =
+        rows.map { all -> all.values.filter { it.targetId == conversationId } }
+    override fun moments(familyId: String): Flow<List<OutboxEntity>> = rows.map { all ->
+        all.values.filter { it.kind == OutboxEntity.KIND_MOMENT && it.familyId == familyId }.sortedBy { it.createdAtEpochMs }
+    }
+    override suspend fun updateFailure(key: String, reason: String, now: Long) {
+        change(key) { if (it.state == OutboxState.FAILED) it.copy(lastError = reason, updatedAtEpochMs = now) else null }
+    }
+    override suspend fun claim(key: String, now: Long) = change(key) {
+        if (it.state == OutboxState.QUEUED) it.copy(state = OutboxState.SENDING, attemptCount = it.attemptCount + 1, updatedAtEpochMs = now) else null
+    }
+    override suspend fun finish(key: String, state: OutboxState, error: String?, now: Long, messageJson: String?) {
+        change(key) { if (it.state == OutboxState.SENDING) it.copy(state = state, lastError = error, updatedAtEpochMs = now, sentMessageJson = messageJson) else null }
+    }
+    override suspend fun updatePayload(key: String, payload: String) {
+        change(key) { if (it.state == OutboxState.SENDING) it.copy(payload = payload) else null }
+    }
+    override suspend fun payloads(kind: String) = rows.value.values.filter { it.kind == kind }.map { it.payload }
+    override suspend fun payloads(kind: String, familyId: String) =
+        rows.value.values.filter { it.kind == kind && it.familyId == familyId }.map { it.payload }
+    override suspend fun requeue(key: String, now: Long) {
+        change(key) { if (it.state == OutboxState.FAILED) it.copy(state = OutboxState.QUEUED, attemptCount = 0, lastError = null) else null }
+    }
+    override suspend fun requeueStuck(before: Long) {
+        rows.value = rows.value.mapValues { (_, it) ->
+            if (it.state == OutboxState.SENDING && it.updatedAtEpochMs < before) it.copy(state = OutboxState.QUEUED) else it
+        }
+    }
+    override suspend fun unsettledCount() = rows.value.values.count { it.state == OutboxState.QUEUED || it.state == OutboxState.SENDING }
+    override suspend fun deleteSentBefore(before: Long) {
+        rows.value = rows.value.filterValues { !(it.state == OutboxState.SENT && it.updatedAtEpochMs < before) }
+    }
+    override suspend fun delete(key: String) {
+        rows.value = rows.value - key
+    }
+    override suspend fun deleteFamily(familyId: String) {
+        rows.value = rows.value.filterValues { it.familyId != familyId }
+    }
+}
+
+private class SendingChat : ChatRepository {
+    var beforeSend: suspend () -> Unit = {}
+    var result: (String) -> ApiResult<MessageDto> = { ApiResult.Failure(ApiError.Network) }
+    val sent = mutableListOf<Pair<String, String>>()
+
+    override suspend fun myUserId(): ApiResult<String> = error("unused")
+    override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = error("unused")
+    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
+    override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
+        beforeSend()
+        sent += clientMessageId to body
+        return result(clientMessageId)
+    }
+}
+
+internal class CountingScheduler : OutboxScheduler {
+    var scheduled = 0
+    var cancelled = 0
+    override fun schedule() { scheduled++ }
+    override fun cancel() { cancelled++ }
+}
+
+private fun stored(clientMessageId: String) =
+    ApiResult.Success(MessageDto("s-$clientMessageId", "conv-1", "me", clientMessageId, "TEXT", "body", "2026-12-09T10:00:00Z"))
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RoomMessageOutboxTest {
+    private val dao = FakeOutboxDao()
+    private val chat = SendingChat()
+    private val scheduler = CountingScheduler()
+    private val clock = Clock.fixed(Instant.parse("2026-12-09T10:00:00Z"), ZoneOffset.UTC)
+    private val policy = CachePolicy(clock)
+    private var token: AccessToken? = AccessToken("header.eyJzdWIiOiJtZSJ9.signature", 1, 0)
+    private val tokens = object : AccessTokenProvider {
+        override fun current() = token
+        override suspend fun refresh(expired: AccessToken) = token
+    }
+    private val moments = object : MomentDelivery {
+        val delivered = mutableListOf<String>()
+        override suspend fun deliver(item: OutboxEntity, epoch: Long, session: AccessToken): Boolean {
+            delivered += item.idempotencyKey
+            dao.finish(item.idempotencyKey, OutboxState.SENT, null, 0)
+            return false
+        }
+    }
+    private val outbox = RoomMessageOutbox(dao, chat, scheduler, clock, policy, tokens, Json, moments)
+
+    @Test
+    fun cancellingAnImmediateSendLeavesItQueuedWithDurableWork() = runTest {
+        chat.beforeSend = { awaitCancellation() }
+        val sending = launch { outbox.send("family-1", "conv-1", "c-1", "hello") }
+        runCurrent()
+        assertTrue(scheduler.scheduled > 0)
+        sending.cancel()
+        sending.join()
+        assertEquals(OutboxState.QUEUED, dao.rows.value.getValue("c-1").state)
+    }
+
+    @Test
+    fun startupWithoutRestoredTokensKeepsPendingRowsWithoutPosting() = runTest {
+        outbox.send("family-1", "conv-1", "c-1", "hello")
+        chat.sent.clear()
+        token = null
+        assertFalse(outbox.flush())
+        assertTrue(chat.sent.isEmpty())
+        assertEquals(OutboxState.QUEUED, dao.rows.value.getValue("c-1").state)
+        token = AccessToken("header.eyJzdWIiOiJtZSJ9.signature", 1, 0)
+        chat.result = ::stored
+        assertTrue(outbox.flush())
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
+    }
+
+    @Test
+    fun anotherAccountCannotSendThePreviousAccountsQueuedBody() = runTest {
+        outbox.send("family-1", "conv-1", "c-1", "private body")
+        chat.sent.clear()
+        token = AccessToken("header.eyJzdWIiOiJvdGhlciJ9.signature", 2, 0)
+        assertTrue(outbox.flush())
+        assertTrue(chat.sent.isEmpty())
+        assertTrue(dao.rows.value.isEmpty())
+    }
+
+    @Test
+    fun upgradeRequiredAndGoneRemainFailedWithTheirOriginalVersions() = runTest {
+        for (error in listOf(ApiError.AppUpdateRequired, ApiError.Unexpected(410, "GONE"))) {
+            chat.result = { ApiResult.Failure(error) }
+            assertEquals(SendOutcome.Failed, outbox.send("family-1", "conv-1", "c-1", "hello"))
+            val row = dao.rows.value.getValue("c-1")
+            assertEquals(OutboxState.FAILED, row.state)
+            assertEquals("v1", row.apiVersion)
+            assertTrue(row.lastError!!.contains("Update the app"))
+        }
+    }
+
+    @Test
+    fun aResponseArrivingAfterLogoutDoesNotRestorePurgedWork() = runTest {
+        chat.beforeSend = { policy.purge { dao.rows.value = emptyMap() } }
+        chat.result = ::stored
+        assertTrue(outbox.send("family-1", "conv-1", "c-1", "hello") is SendOutcome.Rejected)
+        assertTrue(dao.rows.value.isEmpty())
+    }
+
+    @Test
+    fun anotherAccountCannotReadThePreviousAccountsQueuedBody() = runTest {
+        outbox.send("family-1", "conv-1", "c-1", "private body")
+        token = AccessToken("header.eyJzdWIiOiJvdGhlciJ9.signature", 2, 0)
+        assertTrue(outbox.messages("conv-1").first().isEmpty())
+    }
+
+    @Test
+    fun anOfflineSendIsQueuedWithItsAttemptCountAndTheWorkerIsScheduled() = runTest {
+        val outcome = outbox.send("family-1", "conv-1", "c-1", "hello")
+
+        assertEquals(SendOutcome.Queued, outcome)
+        val row = dao.rows.value.getValue("c-1")
+        assertEquals(OutboxState.QUEUED, row.state)
+        assertEquals(1, row.attemptCount)
+        assertEquals(1, scheduler.scheduled)
+    }
+
+    @Test
+    fun theWorkerSendsOnceWithTheSameClientMessageIdWhenTheNetworkReturns() = runTest {
+        outbox.send("family-1", "conv-1", "c-1", "hello")
+        chat.result = ::stored
+
+        assertTrue(outbox.flush())
+        assertTrue(outbox.flush())
+
+        assertEquals(listOf("c-1" to "hello", "c-1" to "hello"), chat.sent)
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
+    }
+
+    @Test
+    fun theWorkerAsksForAnotherRunWhileStillOffline() = runTest {
+        outbox.send("family-1", "conv-1", "c-1", "hello")
+
+        assertFalse(outbox.flush())
+        assertEquals(OutboxState.QUEUED, dao.rows.value.getValue("c-1").state)
+        assertEquals(2, dao.rows.value.getValue("c-1").attemptCount)
+    }
+
+    @Test
+    fun retriesStopAtTheLimitAndAUserRetryStartsAgainWithTheSameKey() = runTest {
+        outbox.send("family-1", "conv-1", "c-1", "hello")
+        repeat(RoomMessageOutbox.MAX_ATTEMPTS) { outbox.flush() }
+        assertEquals(OutboxState.FAILED, dao.rows.value.getValue("c-1").state)
+
+        chat.result = ::stored
+        val outcome = outbox.send("family-1", "conv-1", "c-1", "hello")
+
+        assertTrue(outcome is SendOutcome.Sent)
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
+        assertTrue(chat.sent.all { it.first == "c-1" })
+    }
+
+    @Test
+    fun aRevokedMemberHasNothingResentForThatFamily() = runTest {
+        outbox.send("family-1", "conv-1", "c-1", "first")
+        outbox.send("family-1", "conv-1", "c-2", "second")
+        chat.sent.clear()
+        chat.result = { ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
+
+        assertTrue(outbox.flush())
+
+        assertEquals(listOf("c-1" to "first"), chat.sent)
+        assertTrue(dao.rows.value.isEmpty())
+    }
+
+    @Test
+    fun aRejectedMessageLeavesTheOutboxInsteadOfRetrying() = runTest {
+        chat.result = { ApiResult.Failure(ApiError.Validation("too long")) }
+
+        val outcome = outbox.send("family-1", "conv-1", "c-1", "hello")
+
+        assertEquals(SendOutcome.Rejected(ApiError.Validation("too long")), outcome)
+        assertNull(dao.rows.value["c-1"])
+        assertEquals(1, scheduler.scheduled)
+    }
+
+    @Test
+    fun aQueuedMomentIsHandedToMomentDeliveryAndNeverPostedAsAMessage() = runTest {
+        dao.insert(
+            OutboxEntity("r-1", OutboxEntity.KIND_MOMENT, "family-1", "family-1", "{}", OutboxState.QUEUED, 0, null, 0, 0, ownerUserId = "me"),
+        )
+
+        assertTrue(outbox.flush())
+
+        assertEquals(listOf("r-1"), moments.delivered)
+        assertTrue(chat.sent.isEmpty())
+    }
+
+    @Test
+    fun anAttemptCutOffByProcessDeathIsRequeued() = runTest {
+        dao.insert(
+            OutboxEntity("c-1", OutboxEntity.KIND_MESSAGE, "family-1", "conv-1", "hello", OutboxState.SENDING, 1, null, 0, 0, ownerUserId = "me"),
+        )
+        chat.result = ::stored
+
+        assertTrue(outbox.flush())
+
+        assertEquals(listOf("c-1" to "hello"), chat.sent)
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
+    }
+}

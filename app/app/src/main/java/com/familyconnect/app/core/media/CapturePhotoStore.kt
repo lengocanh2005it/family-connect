@@ -12,6 +12,8 @@ internal interface CapturePhotoStore {
     fun newPhoto(): String
 
     fun delete(uri: String)
+
+    fun exists(uri: String): Boolean
 }
 
 @Singleton
@@ -27,6 +29,10 @@ internal class CacheCapturePhotoStore @Inject constructor(
     override fun delete(uri: String) {
         runCatching { context.contentResolver.delete(Uri.parse(uri), null, null) }
     }
+
+    override fun exists(uri: String): Boolean = runCatching {
+        context.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false
+    }.getOrDefault(false)
 
     private companion object {
         const val CAPTURE_DIR = "captures"

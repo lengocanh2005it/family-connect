@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.outbox.MomentOutbox
+import com.familyconnect.app.core.outbox.OutboxMoment
+import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
@@ -15,12 +18,14 @@ import com.familyconnect.app.ui.moments.momentErrorMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -40,10 +45,17 @@ internal class FeedViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: MomentsRepository,
     private val families: FamilyRepository,
+    private val outbox: MomentOutbox,
 ) : ViewModel() {
     private val status = MutableStateFlow(FeedLoadStatus(loading = true))
     private var familyId: String? = null
     private var job: Job? = null
+    private var outboxJob: Job? = null
+    private var observedFamilyId: String? = null
+    private val _pendingPosts = MutableStateFlow<List<OutboxMoment>>(emptyList())
+    val pendingPosts = _pendingPosts.asStateFlow()
+    private val _pendingActionId = MutableStateFlow<String?>(null)
+    val pendingActionId = _pendingActionId.asStateFlow()
 
     private val deletingId = MutableStateFlow<String?>(null)
     private val events = Channel<MomentMessage>(Channel.BUFFERED)
@@ -111,10 +123,12 @@ internal class FeedViewModel @Inject constructor(
                 is ApiResult.Failure -> return@launch fail(result.error)
                 is ApiResult.Success -> result.value.singleOrNull()?.id?.also { familyId = it }
                     ?: run {
+                        watchOutbox(null)
                         repository.clear()
                         return@launch status.update { FeedLoadStatus(noFamily = true) }
                     }
             }
+            watchOutbox(family)
             val previous = repository.moments.value
             when (val result = repository.refresh(family)) {
                 is ApiResult.Failure -> fail(result.error)
@@ -122,6 +136,55 @@ internal class FeedViewModel @Inject constructor(
                     status.value = FeedLoadStatus(canLoadMore = repository.hasMore)
                     notifyIfMomentDisappeared(previous, family)
                 }
+            }
+        }
+    }
+
+    private fun watchOutbox(family: String?) {
+        if (family == observedFamilyId && outboxJob?.isActive == true) return
+        outboxJob?.cancel()
+        observedFamilyId = family
+        _pendingPosts.value = emptyList()
+        if (family == null) return
+        outboxJob = viewModelScope.launch {
+            var sentIds = emptySet<String>()
+            outbox.moments(family).collect { items ->
+                _pendingPosts.value = items.filter { it.state != OutboxState.SENT }
+                val sent = items.filter { it.state == OutboxState.SENT }.mapTo(HashSet()) { it.requestId }
+                val delivered = sent.any { it !in sentIds }
+                sentIds = sent
+                if (delivered) {
+                    job?.cancel()
+                    refresh()
+                }
+            }
+        }
+    }
+
+    fun retryPendingPost(requestId: String) = changePendingPost(requestId, discard = false)
+
+    fun discardPendingPost(requestId: String) = changePendingPost(requestId, discard = true)
+
+    private fun changePendingPost(requestId: String, discard: Boolean) {
+        val family = familyId ?: return
+        if (_pendingActionId.value != null) return
+        val post = _pendingPosts.value.firstOrNull { it.requestId == requestId && it.state == OutboxState.FAILED } ?: return
+        if (!discard && !post.canRetry) return
+        _pendingActionId.value = requestId
+        viewModelScope.launch {
+            try {
+                val changed = if (discard) outbox.discard(family, requestId) else outbox.retry(family, requestId)
+                events.trySend(when {
+                    !changed -> MomentMessage("This post couldn't be changed. Check its status and try again.")
+                    discard -> MomentMessage("Saved post removed.", isError = false)
+                    else -> MomentMessage("Moment queued for another attempt.", isError = false)
+                })
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                events.trySend(MomentMessage("Couldn't update this saved post. Please try again."))
+            } finally {
+                _pendingActionId.value = null
             }
         }
     }
@@ -175,7 +238,10 @@ internal class FeedViewModel @Inject constructor(
     }
 
     private fun fail(error: ApiError, loadingPage: Boolean = false) {
-        if (error.isGone) familyId = null
+        if (error.isGone) {
+            familyId = null
+            watchOutbox(null)
+        }
         status.value = FeedLoadStatus(
             canLoadMore = repository.hasMore,
             error = message(error),
