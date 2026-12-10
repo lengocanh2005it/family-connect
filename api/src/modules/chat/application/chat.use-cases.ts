@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { Clock } from "../../../shared/clock.js";
 import {
   ConflictError,
   NotFoundError,
@@ -9,6 +10,11 @@ import {
   decodeMessageCursor,
   encodeMessageCursor,
 } from "../domain/message-cursor.js";
+import {
+  isPlausibleCaptureTime,
+  MessageContent,
+  sameSnapshot,
+} from "../domain/message-content.js";
 import {
   ChatRepository,
   ConversationRecord,
@@ -79,17 +85,34 @@ export type SendMessageCommand = {
   callerId: string;
   conversationId: string;
   clientMessageId: string;
-  body: string;
+  content: MessageContent;
 };
+
+/** True when the stored message is what this command would have stored. */
+function isRetryOf(message: MessageRecord, content: MessageContent): boolean {
+  switch (content.type) {
+    case "TEXT":
+      return message.type === "TEXT" && message.body === content.body;
+    case "LOCATION":
+      return (
+        message.type === "LOCATION" &&
+        message.location !== null &&
+        sameSnapshot(message.location, content.location)
+      );
+  }
+}
 
 @Injectable()
 export class SendMessageUseCase {
   constructor(
     private readonly chat: ChatRepository,
-    private readonly access: ConversationAccessPolicy
+    private readonly access: ConversationAccessPolicy,
+    private readonly clock: Clock
   ) {}
 
   async execute(command: SendMessageCommand): Promise<MessageRecord> {
+    const { content } = command;
+    // Membership first, so an outsider gets the same 404 whatever they send.
     // Use the stored id from here on: the path id may differ in case
     // (ParseUUIDPipe accepts upper case), and PostgreSQL returns lower case.
     const conversation = await this.access.requireMember(
@@ -104,16 +127,23 @@ export class SendMessageUseCase {
     ) {
       throw new NotFoundError("Not found");
     }
+    if (
+      content.type === "LOCATION" &&
+      !isPlausibleCaptureTime(content.location.capturedAt, this.clock.now())
+    ) {
+      throw new ValidationError("capturedAt must not be in the future");
+    }
     const stored = await this.chat.insertMessageOnce({
       conversationId: conversation.id,
       senderId: command.callerId,
       clientMessageId: command.clientMessageId,
-      body: command.body,
+      content,
     });
-    // A retry matches the original; anything else is a client bug.
+    // A retry matches the original; anything else is a client bug. This is
+    // also why resending can never change a stored snapshot (T09).
     if (
       stored.conversationId !== conversation.id ||
-      stored.body !== command.body
+      !isRetryOf(stored, content)
     ) {
       throw new ClientMessageIdReusedError();
     }
