@@ -78,7 +78,11 @@ describe("WebSocket /v1/realtime", () => {
   const open: HintClient[] = [];
 
   beforeAll(async () => {
-    t = await startTestApp({ env: { FAMILY_CLEANUP_WORKER: "off" } });
+    // The suite shares one app and logs in more than the default 20 times per
+    // IP; keep the login limit out of the way, as location-sharing does.
+    t = await startTestApp({
+      env: { FAMILY_CLEANUP_WORKER: "off", RATE_LIMIT_LOGIN_IP: "1000/300" },
+    });
     wsUrl = t.url.replace(/^http/, "ws") + "/v1/realtime";
     hints = t.app.get(HintPublisher);
   });
