@@ -69,7 +69,8 @@ internal fun ConnectNavHost() {
         }
     }
     fun openChat(conversation: Conversation) {
-        nav.navigate("chat/${Uri.encode(conversation.id)}?name=${Uri.encode(conversation.name)}") {
+        val peer = conversation.peerUserId?.let { "&peer=${Uri.encode(it)}" }.orEmpty()
+        nav.navigate("chat/${Uri.encode(conversation.familyId)}?name=${Uri.encode(conversation.name)}$peer") {
             popUpTo("map")
             launchSingleTop = true
         }
@@ -156,10 +157,12 @@ internal fun ConnectNavHost() {
             )
         }
         composable(
-            "chat/{familyId}?name={name}",
+            "chat/{familyId}?name={name}&peer={peer}",
             arguments = listOf(
                 navArgument("familyId") { type = NavType.StringType },
                 navArgument("name") { type = NavType.StringType; nullable = true },
+                // The other Family Member of a direct conversation; absent for the group chat.
+                navArgument("peer") { type = NavType.StringType; nullable = true },
             ),
         ) {
             val vm: ChatViewModel = hiltViewModel()

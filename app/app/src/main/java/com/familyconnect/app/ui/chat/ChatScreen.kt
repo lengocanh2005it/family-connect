@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,10 +36,13 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
         }
     }
     // An initial-load failure keeps the empty background and offers Retry in a toast.
-    val loadError = (state as? ChatUiState.Error)?.message
+    val loadError = state as? ChatUiState.Error
     DisposableEffect(loadError) {
         val shown = loadError?.let {
-            toast.show(it, AppToastType.Error, duration = AppToastDuration.Indefinite, action = AppToastAction("Retry", vm::retry))
+            val retry = AppToastAction("Retry", vm::retry).takeIf { _ -> it.canRetry }
+            // Without Retry there is nothing to wait for: let it time out so it stops covering Back.
+            val duration = if (it.canRetry) AppToastDuration.Indefinite else AppToastDuration.Long
+            toast.show(it.message, AppToastType.Error, duration = duration, action = retry)
             toast.currentToast
         }
         // Retry (Loading) or leaving the screen removes this toast, never another screen's.
@@ -57,6 +61,15 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
         }
         HorizontalDivider()
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            // The reason stays on screen after the toast times out (toast-usage.md: persistent issue).
+            (state as? ChatUiState.Error)?.let {
+                Text(
+                    it.message,
+                    Modifier.align(Alignment.Center).padding(AppSpacing.large),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
             (state as? ChatUiState.Content)?.let { MessageTimeline(it, onLoadOlder = vm::loadOlder, onRetry = vm::retrySend) }
         }
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
@@ -88,11 +101,11 @@ private fun MessageTimeline(
             when {
                 content.loadingOlder -> Box(Modifier.fillMaxWidth()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
                 content.canLoadMore -> TextButton(onClick = onLoadOlder, modifier = Modifier.fillMaxWidth()) { Text("Load older messages") }
-                content.messages.isEmpty() -> Text("No messages yet. Say hello to your family.")
+                content.messages.isEmpty() -> Text(if (content.isDirect) "No messages yet. Say hello." else "No messages yet. Say hello to your family.")
             }
         }
         itemsIndexed(content.messages, key = { _, message -> message.clientMessageId }) { index, message ->
-            ChatMessageBubble(message, content.senderAt(index), onRetry = { onRetry(message.clientMessageId) })
+            ChatMessageBubble(message, content.senderAt(index), showsAvatarColumn = content.showsSenders, onRetry = { onRetry(message.clientMessageId) })
         }
     }
 }

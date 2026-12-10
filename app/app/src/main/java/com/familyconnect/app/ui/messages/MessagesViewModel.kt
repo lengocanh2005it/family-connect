@@ -3,12 +3,18 @@ package com.familyconnect.app.ui.messages
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.network.valueOr
 import com.familyconnect.app.model.Conversation
 import com.familyconnect.app.ui.chat.chatErrorMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.text.Collator
+import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,46 +31,72 @@ internal sealed interface MessagesLoad {
 }
 
 /**
- * A Profile has at most one active Family (ADR 0007), so the list starts with that Family's group
- * chat. Direct messages with each member are listed under it once F17 lands (#29).
+ * A Profile has at most one active Family (ADR 0007), so the list is that Family's group chat
+ * followed by a direct conversation with each other Family Member, by name (F17: choose a member,
+ * then the server gets or creates the conversation when it is opened).
  */
 @HiltViewModel
 internal class MessagesViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val families: FamilyRepository,
+    private val chat: ChatRepository,
 ) : ViewModel() {
     val query = savedState.getStateFlow("query", "")
-    private val familyChats = MutableStateFlow<List<Conversation>>(emptyList())
+    private val chats = MutableStateFlow<List<Conversation>>(emptyList())
 
-    val conversations: StateFlow<List<Conversation>> = combine(familyChats, query) { chats, text ->
-        chats.filter { it.name.contains(text, ignoreCase = true) }
+    val conversations: StateFlow<List<Conversation>> = combine(chats, query) { all, text ->
+        all.filter { it.name.contains(text, ignoreCase = true) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _load = MutableStateFlow<MessagesLoad>(MessagesLoad.Loading)
-    /** The family request; the chats from the last success stay listed while it runs or fails. */
+    /** The family request. After a failed member list only the group chat stays listed. */
     val load: StateFlow<MessagesLoad> = _load
+
+    private var shownBefore = false
+    private var loadJob: Job? = null
 
     init {
         retry()
     }
 
+    /**
+     * Called each time the sheet opens. This ViewModel outlives the sheet, so later openings
+     * reload: someone may have left or joined meanwhile. The first opening uses the initial load.
+     */
+    fun onSheetShown() {
+        if (shownBefore) retry() else shownBefore = true
+    }
+
     fun retry() {
         _load.value = MessagesLoad.Loading
-        viewModelScope.launch {
-            when (val result = families.list()) {
-                // A group chat is opened by its family id: Conversation.id holds the family id here.
-                // The server is authoritative; the list holds zero or one Family.
-                is ApiResult.Success -> {
-                    val family = result.value.firstOrNull()
-                    familyChats.value = listOfNotNull(
-                        family?.let { Conversation(id = it.id, name = it.name, isGroup = true, detail = "Family group chat") },
-                    )
-                    _load.value = if (family == null) MessagesLoad.NoFamily else MessagesLoad.Loaded
-                }
-                is ApiResult.Failure -> _load.value = MessagesLoad.Error(chatErrorMessage(result.error))
-            }
+        // A newer load supersedes one still running, so two never write the list at once.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { _load.value = loadConversations() }
+    }
+
+    private suspend fun loadConversations(): MessagesLoad {
+        // The server is authoritative; the list holds zero or one Family.
+        val family = families.list().valueOr { return it.toLoadError() }.firstOrNull()
+        if (family == null) {
+            chats.value = emptyList()
+            return MessagesLoad.NoFamily
         }
+        // The group chat is listed at once. The member list is asked from the server, not the
+        // offline cache, so nobody who has left the Family stays listed while it can be reached.
+        val group = Conversation(familyId = family.id, name = family.name, detail = "Family group chat")
+        chats.value = listOf(group)
+        val me = chat.myUserId().valueOr { return it.toLoadError() }
+        val members = families.members(family.id, refresh = true).valueOr { return it.toLoadError() }
+        // A Collator puts Vietnamese letters such as "Á" in alphabetical place, not after "Z".
+        val byName = Collator.getInstance(Locale.ROOT)
+        chats.value = listOf(group) + members
+            .filter { it.userId != me }
+            .sortedWith(compareBy(byName) { it.displayName })
+            .map { Conversation(familyId = family.id, name = it.displayName, detail = "Direct message", peerUserId = it.userId) }
+        return MessagesLoad.Loaded
     }
 
     fun updateQuery(value: String) { savedState["query"] = value }
 }
+
+private fun ApiError.toLoadError() = MessagesLoad.Error(chatErrorMessage(this))

@@ -11,6 +11,12 @@ sealed interface ApiResult<out T> {
     data class Failure(val error: ApiError) : ApiResult<Nothing>
 }
 
+/** The value, or else [onFailure] with the error; [onFailure] must leave the caller (return or throw). */
+inline fun <T> ApiResult<T>.valueOr(onFailure: (ApiError) -> Nothing): T = when (this) {
+    is ApiResult.Success -> value
+    is ApiResult.Failure -> onFailure(error)
+}
+
 sealed interface ApiError {
     data class Validation(val message: String?) : ApiError
     data object EmailAlreadyExists : ApiError
