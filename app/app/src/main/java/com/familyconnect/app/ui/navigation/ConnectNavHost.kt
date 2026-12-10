@@ -55,6 +55,8 @@ import com.familyconnect.app.ui.moments.edit.EditMomentViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
+import com.familyconnect.app.ui.context.ContextScreen
+import com.familyconnect.app.ui.context.ContextViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
 
@@ -241,12 +243,17 @@ internal fun ConnectNavHost() {
             val vm: CheckInViewModel = hiltViewModel()
             CheckInScreen(vm, onBack = ::back)
         }
+        composable("context") {
+            val vm: ContextViewModel = hiltViewModel()
+            ContextScreen(vm, onBack = ::back)
+        }
         composable("settings") {
             val vm: SettingsViewModel = hiltViewModel()
             SettingsScreen(
                 vm,
                 onBack = ::back,
                 onTemplate = { nav.navigate("state-template") },
+                onContext = { nav.navigate("context") },
                 onFamilies = { nav.navigate("families") },
                 onSavedPlaces = { id -> nav.navigate("families/${Uri.encode(id)}/places") { launchSingleTop = true } },
                 onCheckIns = { id -> nav.navigate("families/${Uri.encode(id)}/checkins") { launchSingleTop = true } },

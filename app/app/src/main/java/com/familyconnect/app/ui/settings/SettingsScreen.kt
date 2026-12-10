@@ -38,6 +38,7 @@ internal fun SettingsScreen(
     onFamilies: () -> Unit = {},
     onSavedPlaces: ((String) -> Unit)? = null,
     onCheckIns: ((String) -> Unit)? = null,
+    onContext: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -52,7 +53,7 @@ internal fun SettingsScreen(
         vm.networkChanged(connected())
         onDispose { manager.unregisterNetworkCallback(callback) }
     }
-    SettingsContent(state, onBack, vm::refresh, vm::updateName, vm::stopAll, vm::requestDeletion, vm::signOut, onFamilies, onTemplate, onSavedPlaces, onCheckIns)
+    SettingsContent(state, onBack, vm::refresh, vm::updateName, vm::stopAll, vm::requestDeletion, vm::signOut, onFamilies, onTemplate, onSavedPlaces, onCheckIns, onContext)
 }
 
 @Composable
@@ -68,11 +69,13 @@ internal fun SettingsContent(
     onTemplate: (() -> Unit)? = null,
     onSavedPlaces: ((String) -> Unit)? = null,
     onCheckIns: ((String) -> Unit)? = null,
+    onContext: (() -> Unit)? = null,
 ) {
     val content = state as? SettingsUiState.Content ?: SettingsUiState.Content(busy = true)
     var name by rememberSaveable(content.profile?.displayName) { mutableStateOf(content.profile?.displayName.orEmpty()) }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
     AppScreenLayout("Settings and Privacy", onBack) {
+        onContext?.let { item { AppButton("Context", onClick = it) } }
         if (BuildConfig.DEBUG && onTemplate != null) item { AppButton("State demo", onClick = onTemplate) }
         item { Text("Profile", style = MaterialTheme.typography.headlineSmall) }
         item { AppTextField(name, { name = it }, "Display name", enabled = !content.busy) }

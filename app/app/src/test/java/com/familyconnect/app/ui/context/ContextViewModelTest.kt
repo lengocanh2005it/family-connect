@@ -1,0 +1,119 @@
+package com.familyconnect.app.ui.context
+
+import app.cash.turbine.test
+import com.familyconnect.app.core.location.AdaptiveUpdatePolicy
+import com.familyconnect.app.core.location.UpdateContext
+import com.familyconnect.app.core.outbox.OutboxState
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ContextViewModelTest {
+    private val now = Instant.parse("2026-12-11T09:00:00Z")
+    private val source = FakeContextSource()
+    private val clock = Clock.fixed(now, ZoneOffset.UTC)
+
+    @Before fun setUp() { Dispatchers.setMain(StandardTestDispatcher()) }
+    @After fun tearDown() { Dispatchers.resetMain() }
+
+    @Test fun movingWithGoodBatteryRecommendsFifteenSeconds() = runTest {
+        source.data.value = active
+        viewModel().uiState.test {
+            assertEquals(ContextUiState.Loading(), awaitItem())
+            val state = awaitItem() as ContextUiState.Content
+            assertEquals("ACTIVE", state.shareStatus)
+            assertEquals(60L, state.remainingSeconds)
+            assertEquals(15L, state.recommended?.interval?.seconds)
+            assertEquals("MOVING", state.recommended?.reason)
+            assertEquals(30L, state.snapshot.share?.applied?.interval?.seconds)
+        }
+    }
+
+    @Test fun lowBatteryOverridesMoving() = runTest {
+        source.data.value = active.copy(updateContext = active.updateContext.copy(batteryPct = 14))
+        viewModel().uiState.test {
+            skipItems(1)
+            val state = awaitItem() as ContextUiState.Content
+            assertEquals(90L, state.recommended?.interval?.seconds)
+            assertEquals("LOW_BATTERY", state.recommended?.reason)
+        }
+    }
+
+    @Test fun offlineStateCountsQueuedAndSendingItems() = runTest {
+        source.data.value = active.copy(online = true)
+        viewModel().uiState.test {
+            skipItems(2)
+            source.data.value = active.copy(outboxCounts = mapOf(
+                OutboxState.QUEUED to 3, OutboxState.SENDING to 1, OutboxState.FAILED to 2, OutboxState.SENT to 5,
+            ))
+            val state = awaitItem() as ContextUiState.Content
+            assertEquals(false, state.snapshot.online)
+            assertEquals(4, state.pendingCount)
+            assertEquals(2, state.count(OutboxState.FAILED))
+        }
+    }
+
+    @Test fun expiredAndOffSharesWithDeniedPermissionsHaveNoRecommendation() = runTest {
+        source.data.value = active.copy(share = active.share?.copy(expiresAt = now))
+        viewModel().uiState.test {
+            skipItems(1)
+            val expired = awaitItem() as ContextUiState.Content
+            assertEquals("EXPIRED", expired.shareStatus)
+            assertEquals(0L, expired.remainingSeconds)
+            source.data.value = ContextSnapshot()
+            val off = awaitItem() as ContextUiState.Content
+            assertEquals("OFF", off.shareStatus)
+            assertEquals(LocationPermission.DENIED, off.snapshot.foreground)
+            assertTrue(off.missingPermissions)
+            assertNull(off.recommended)
+        }
+    }
+
+    @Test fun retryKeepsContentAndRecoversFromReadFailure() = runTest {
+        val vm = viewModel()
+        vm.uiState.test {
+            skipItems(1)
+            assertEquals(ContextUiState.Empty, awaitItem())
+            source.data.value = active
+            val content = awaitItem() as ContextUiState.Content
+            source.fail.value = true
+            assertEquals(ContextUiState.Error(content), awaitItem())
+            source.fail.value = false
+            vm.refresh()
+            assertEquals(ContextUiState.Loading(content), awaitItem())
+            assertEquals(content, awaitItem())
+        }
+    }
+
+    private val active = ContextSnapshot(
+        share = ContextShare("12345678", now.plusSeconds(60), now.minusSeconds(5), AdaptiveUpdatePolicy().next(UpdateContext())),
+        updateContext = UpdateContext(speedMps = 3f, batteryPct = 80, accuracyM = 12f),
+    )
+
+    private fun viewModel() = ContextViewModel(source, AdaptiveUpdatePolicy(), clock)
+
+    private class FakeContextSource : ContextDataSource {
+        val data = MutableStateFlow<ContextSnapshot?>(null)
+        val fail = MutableStateFlow(false)
+        override val snapshots = combine(data, fail) { snapshot, fail ->
+            if (fail) throw IOException("Unavailable")
+            snapshot
+        }
+    }
+}

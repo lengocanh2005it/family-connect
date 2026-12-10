@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.familyconnect.app.ui.context.ContextOutboxDao
 import com.familyconnect.app.core.outbox.OutboxDao
 import com.familyconnect.app.core.outbox.OutboxEntity
 
@@ -24,6 +25,7 @@ import com.familyconnect.app.core.outbox.OutboxEntity
 internal abstract class FamilyConnectDatabase : RoomDatabase() {
     abstract fun cacheDao(): CacheDao
     abstract fun outboxDao(): OutboxDao
+    abstract fun contextOutboxDao(): ContextOutboxDao
 
     companion object {
         const val NAME = "family_connect_cache.db"
