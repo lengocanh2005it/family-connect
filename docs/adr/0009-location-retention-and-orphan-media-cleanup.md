@@ -4,7 +4,7 @@ status: accepted
 
 # Location retention and orphan media cleanup
 
-Issue #51 adds two scheduled jobs: location retention and orphan media cleanup. Both run in-process like `FamilyCleanupWorker` (timer + `Clock`, switchable off), each batch capped at 500 records per tick, and each owned by its own module — `LocationRetentionWorker` in location, `OrphanMediaCleanupWorker` in moments. See [issue #51](https://github.com/lengocanh2005it/family-connect/issues/51).
+Issue #51 adds two scheduled jobs: location retention and orphan media cleanup. Both run in-process like `FamilyCleanupWorker` (timer + `Clock`, switchable off via `LOCATION_RETENTION_WORKER=off` and `ORPHAN_MEDIA_CLEANUP_WORKER=off`), each batch capped at 500 records per tick, and each owned by its own module — `LocationRetentionWorker` in location, `OrphanMediaCleanupWorker` in moments. See [issue #51](https://github.com/lengocanh2005it/family-connect/issues/51).
 
 For location, the job materializes expiry (`ACTIVE` → `EXPIRED` when `expiresAt <= now`) and deletes `LocationSample` rows older than 24 hours (`receivedAt < now - 24h`), regardless of share state. A sample received exactly 24 hours ago is retained until it becomes older than 24 hours. `LocationShare` rows are never hard-deleted by this job: the row is a tombstone carrying the unique `commandId`, so a delayed retry of `POST /shares` returns the original session (state `EXPIRED`) instead of creating a new share. Tombstones live until Profile or Family deletion cascades, following the lifetime approach of ADR 0005, ADR 0006, and ADR 0008.
 

@@ -380,7 +380,7 @@ export class FakeMediaRepository extends MediaRepository {
       storagePath: input.storagePath,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
-      createdAt: input.createdAt ?? new Date(),
+      createdAt: new Date(),
     };
     this.records.set(record.id, record);
     return record;

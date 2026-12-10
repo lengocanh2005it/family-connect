@@ -1,4 +1,5 @@
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
+import { PrismaFamilyRepository } from "../src/modules/family/infrastructure/prisma-family.repository.js";
 import { PrismaMediaRepository } from "../src/modules/moments/infrastructure/prisma-media.repository.js";
 import { PrismaLocationShareRepository } from "../src/modules/location/infrastructure/prisma-location-share.repository.js";
 import { resetDatabase } from "./support/database.js";
@@ -15,7 +16,10 @@ describe("Retention predicates (real PostgreSQL)", () => {
   const locationShares = new PrismaLocationShareRepository(prisma, {
     now: () => NOW,
   } as never);
-  const media = new PrismaMediaRepository(prisma);
+  const media = new PrismaMediaRepository(
+    prisma,
+    new PrismaFamilyRepository(prisma)
+  );
 
   beforeAll(async () => {
     await prisma.$connect();
@@ -145,6 +149,55 @@ describe("Retention predicates (real PostgreSQL)", () => {
     expect(await prisma.locationShare.count()).toBe(3);
   });
 
+  it("limits each retention operation to the requested batch and remains idempotent", async () => {
+    const { owner, family } = await seedBase();
+    const shareIds: string[] = [];
+
+    for (let index = 0; index < 3; index += 1) {
+      const share = await prisma.locationShare.create({
+        data: {
+          family_id: family.id,
+          owner_user_id: owner.id,
+          command_id: crypto.randomUUID(),
+          state: "ACTIVE",
+          started_at: hoursAgo(48),
+          expires_at: hoursAgo(1),
+        },
+      });
+      shareIds.push(share.id);
+      await prisma.locationSample.create({
+        data: {
+          share_id: share.id,
+          client_sample_id: `old-${index}`,
+          seq: 1,
+          lat: 10.7769,
+          lon: 106.7009,
+          accuracy_m: 10,
+          captured_at: hoursAgo(1),
+          received_at: hoursAgo(25),
+        },
+      });
+    }
+
+    expect(await locationShares.expireDueShares(NOW, 2)).toBe(2);
+    expect(
+      await locationShares.deleteSamplesReceivedBefore(
+        new Date(NOW.getTime() - 24 * HOUR),
+        2
+      )
+    ).toBe(2);
+    expect(
+      await prisma.locationShare.count({ where: { state: "EXPIRED" } })
+    ).toBe(2);
+    expect(await prisma.locationSample.count()).toBe(1);
+
+    expect(await locationShares.expireDueShares(NOW, 500)).toBe(1);
+    expect(
+      await prisma.locationShare.count({ where: { state: "EXPIRED" } })
+    ).toBe(3);
+    expect(shareIds).toHaveLength(3);
+  });
+
   it("deletes only true orphans and enqueues MEDIA_DELETE in the same transaction", async () => {
     const { owner, family } = await seedBase();
     const conversation = await prisma.conversation.create({
@@ -235,5 +288,48 @@ describe("Retention predicates (real PostgreSQL)", () => {
       family_id: family.id,
       storage_path: "orphan.jpg",
     });
+
+    const deletedAgain = await media.deleteOrphansCreatedBefore(
+      [orphan.id],
+      cutoff
+    );
+    expect(deletedAgain).toBe(0);
+    expect(
+      await prisma.familyCleanupTask.count({
+        where: { dedup_key: `media:orphan:${orphan.id}` },
+      })
+    ).toBe(1);
+  });
+
+  it("rolls back media deletion when cleanup-task creation fails", async () => {
+    const { owner, family } = await seedBase();
+    const orphan = await prisma.mediaObject.create({
+      data: {
+        family_id: family.id,
+        uploader_id: owner.id,
+        storage_path: "rollback.jpg",
+        mime_type: "image/jpeg",
+        size_bytes: 1024,
+        created_at: hoursAgo(48),
+      },
+    });
+    const failingTasks = {
+      async createCleanupTasks() {
+        throw new Error("cleanup task write failed");
+      },
+    } as never;
+    const failingMedia = new PrismaMediaRepository(prisma, failingTasks);
+
+    await expect(
+      failingMedia.deleteOrphansCreatedBefore(
+        [orphan.id],
+        new Date(NOW.getTime() - 24 * HOUR)
+      )
+    ).rejects.toThrow("cleanup task write failed");
+
+    expect(
+      await prisma.mediaObject.findUnique({ where: { id: orphan.id } })
+    ).not.toBeNull();
+    expect(await prisma.familyCleanupTask.count()).toBe(0);
   });
 });

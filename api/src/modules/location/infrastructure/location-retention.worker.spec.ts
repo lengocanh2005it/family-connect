@@ -88,7 +88,7 @@ it("materializes expiry and retains the tombstone commandId", async () => {
   });
 });
 
-it("deletes samples by receivedAt across share states and retains the exact 24h boundary", async () => {
+it("deletes samples older than 24h in every share state and retains the exact 24h boundary", async () => {
   const { shares, worker } = setup();
   seedShare(shares, {
     id: "active",
@@ -109,6 +109,24 @@ it("deletes samples by receivedAt across share states and retains the exact 24h 
     capturedAt: ago(HOUR),
   });
   seedSample(shares, {
+    id: "old-stopped",
+    shareId: "stopped",
+    receivedAt: ago(25 * HOUR),
+    capturedAt: ago(HOUR),
+  });
+  seedSample(shares, {
+    id: "old-expired",
+    shareId: "expired",
+    receivedAt: ago(26 * HOUR),
+    capturedAt: ago(HOUR),
+  });
+  seedSample(shares, {
+    id: "boundary-active",
+    shareId: "active",
+    receivedAt: ago(24 * HOUR),
+    capturedAt: ago(48 * HOUR),
+  });
+  seedSample(shares, {
     id: "boundary-stopped",
     shareId: "stopped",
     receivedAt: ago(24 * HOUR),
@@ -123,7 +141,11 @@ it("deletes samples by receivedAt across share states and retains the exact 24h 
 
   await worker.processDue();
 
-  expect(shares._sampleIds()).toEqual(["boundary-stopped", "fresh-expired"]);
+  expect(shares._sampleIds()).toEqual([
+    "boundary-active",
+    "boundary-stopped",
+    "fresh-expired",
+  ]);
 });
 
 it("does not expire a future share and is idempotent on repeated runs", async () => {
@@ -190,4 +212,33 @@ it("honors the batch limit for expiry and sample deletion", async () => {
     remainingShares.filter((share) => share?.state === "EXPIRED")
   ).toHaveLength(1);
   expect(shares._sampleIds()).toHaveLength(1);
+});
+
+it("does not start the timer when LOCATION_RETENTION_WORKER=off", () => {
+  const previous = process.env.LOCATION_RETENTION_WORKER;
+  process.env.LOCATION_RETENTION_WORKER = "off";
+  try {
+    const { worker } = setup();
+    worker.onModuleInit();
+    expect((worker as never as { timer?: unknown }).timer).toBeUndefined();
+  } finally {
+    if (previous === undefined) delete process.env.LOCATION_RETENTION_WORKER;
+    else process.env.LOCATION_RETENTION_WORKER = previous;
+  }
+});
+
+it("starts the timer when LOCATION_RETENTION_WORKER is not off", () => {
+  const previous = process.env.LOCATION_RETENTION_WORKER;
+  delete process.env.LOCATION_RETENTION_WORKER;
+  const { worker } = setup();
+  try {
+    worker.onModuleInit();
+    expect(
+      (worker as never as { timer?: ReturnType<typeof setInterval> }).timer
+    ).toBeDefined();
+  } finally {
+    worker.onModuleDestroy();
+    if (previous === undefined) delete process.env.LOCATION_RETENTION_WORKER;
+    else process.env.LOCATION_RETENTION_WORKER = previous;
+  }
 });

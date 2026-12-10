@@ -7,7 +7,6 @@ export interface CreateMediaObjectInput {
   storagePath: string;
   mimeType: string;
   sizeBytes: number;
-  createdAt?: Date;
 }
 
 export abstract class MediaRepository {

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { FamilyMemberStatus } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import { FamilyLifecycleRepository } from "../../family/application/family-lifecycle.repository.js";
 import {
   type CreateMediaObjectInput,
   MediaRepository,
@@ -29,7 +30,10 @@ function toRecord(raw: {
 
 @Injectable()
 export class PrismaMediaRepository extends MediaRepository {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cleanupTasks: FamilyLifecycleRepository
+  ) {
     super();
   }
 
@@ -42,7 +46,6 @@ export class PrismaMediaRepository extends MediaRepository {
         storage_path: input.storagePath,
         mime_type: input.mimeType,
         size_bytes: input.sizeBytes,
-        ...(input.createdAt ? { created_at: input.createdAt } : {}),
       },
     });
     return toRecord(created);
@@ -115,20 +118,19 @@ export class PrismaMediaRepository extends MediaRepository {
           AND NOT EXISTS (
             SELECT 1 FROM messages m WHERE m.attachment_path = mo.storage_path
           )
-        FOR UPDATE OF mo
       `;
       if (eligible.length === 0) return 0;
 
       const ids = eligible.map((row) => row.id);
-      await transaction.familyCleanupTask.createMany({
-        data: eligible.map((row) => ({
-          dedup_key: `media:orphan:${row.id}`,
+      await this.cleanupTasks.createCleanupTasks(
+        transaction as never,
+        eligible.map((row) => ({
+          dedupKey: `media:orphan:${row.id}`,
           kind: "MEDIA_DELETE" as const,
-          family_id: row.family_id,
-          storage_path: row.storage_path,
-        })),
-        skipDuplicates: true,
-      });
+          familyId: row.family_id,
+          storagePath: row.storage_path,
+        }))
+      );
       const { count } = await transaction.mediaObject.deleteMany({
         where: { id: { in: ids } },
       });

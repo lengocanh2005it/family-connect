@@ -110,3 +110,32 @@ it("honors the batch limit and does not enqueue duplicate tasks on repeated runs
     "media:orphan:second",
   ]);
 });
+
+it("does not start the timer when ORPHAN_MEDIA_CLEANUP_WORKER=off", () => {
+  const previous = process.env.ORPHAN_MEDIA_CLEANUP_WORKER;
+  process.env.ORPHAN_MEDIA_CLEANUP_WORKER = "off";
+  try {
+    const { worker } = setup();
+    worker.onModuleInit();
+    expect((worker as never as { timer?: unknown }).timer).toBeUndefined();
+  } finally {
+    if (previous === undefined) delete process.env.ORPHAN_MEDIA_CLEANUP_WORKER;
+    else process.env.ORPHAN_MEDIA_CLEANUP_WORKER = previous;
+  }
+});
+
+it("starts the timer when ORPHAN_MEDIA_CLEANUP_WORKER is not off", () => {
+  const previous = process.env.ORPHAN_MEDIA_CLEANUP_WORKER;
+  delete process.env.ORPHAN_MEDIA_CLEANUP_WORKER;
+  const { worker } = setup();
+  try {
+    worker.onModuleInit();
+    expect(
+      (worker as never as { timer?: ReturnType<typeof setInterval> }).timer
+    ).toBeDefined();
+  } finally {
+    worker.onModuleDestroy();
+    if (previous === undefined) delete process.env.ORPHAN_MEDIA_CLEANUP_WORKER;
+    else process.env.ORPHAN_MEDIA_CLEANUP_WORKER = previous;
+  }
+});
