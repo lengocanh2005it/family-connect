@@ -6,7 +6,7 @@
  * Business rules enforced here:
  *   1. The share must exist AND belong to the caller (ownerId === callerId).
  *      Missing shares, foreign shares or inactive membership → NotFoundError (404).
- *   2. Session state via ShareSession.isActive(now):
+ *   2. Effective session state at Clock.now():
  *      - Revoked  → GoneError (410, code SHARE_REVOKED)
  *      - Expired  → GoneError (410, code SHARE_EXPIRED)
  *   3. Coordinate bounds:  lat ∈ [-90, 90], lon ∈ [-180, 180], accuracy >= 0
@@ -29,7 +29,7 @@ import {
   ValidationError,
 } from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
-import { ShareSession } from "../domain/share-session.js";
+import { getShareStatus } from "../domain/share-session.js";
 import {
   LocationShareRepository,
   SampleRecord,
@@ -79,18 +79,11 @@ export class PublishLocationUseCase {
     );
 
     // ── 2. Session state via domain object ───────────────────────────────────
-    const session = new ShareSession({
-      id: shareRecord.id as import("../domain/share-session.js").ShareSessionId,
-      ownerId: shareRecord.ownerUserId,
-      familyId: shareRecord.familyId,
-      expiresAt: shareRecord.expiresAt,
-      revokedAt: shareRecord.revokedAt,
-    });
-
-    if (session.isRevoked) {
+    const status = getShareStatus(shareRecord, now);
+    if (status === "STOPPED") {
       throw new GoneError("Share has been revoked");
     }
-    if (session.isExpired(now)) {
+    if (status === "EXPIRED") {
       throw new GoneError("Share has expired");
     }
 

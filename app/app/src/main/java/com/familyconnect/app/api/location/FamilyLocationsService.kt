@@ -17,12 +17,15 @@ internal data class MemberLocationDto(
     val freshness: String,
     val accuracyLow: Boolean = false,
     val batteryPct: Int? = null,
+    val status: String? = null,
+    val expiresAt: String? = null,
 )
 
 @Serializable
 internal data class FamilyLocationsResponseDto(
     val familyId: String,
     val members: List<MemberLocationDto>,
+    val serverTime: String? = null,
 )
 
 internal interface FamilyLocationsService {

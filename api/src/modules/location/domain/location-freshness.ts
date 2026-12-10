@@ -10,22 +10,20 @@
  *   UNKNOWN      – session active, but no sample yet OR captured_at is
  *                  implausibly far in the future (client clock skew)
  *   SHARING_OFF  – session is expired or revoked
- *   ACCURACY_LOW – flag (not a status) when accuracyMeters > ACCURACY_THRESHOLD_M;
+ *   ACCURACY_LOW – flag (not a status) when accuracyMeters > 100;
  *                  shown alongside the status, never overrides it
  *
  * Key invariant: freshness is computed from server-side received_at.
  *   captured_at is validated only for plausibility; it never drives freshness.
  */
 
+import { isLowAccuracy } from "./place-proximity.js";
 import { ShareSession } from "./share-session.js";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
 /** Sample is FRESH if received within this window (Section 6.4: 2 minutes). */
 const FRESHNESS_WINDOW_MS = 2 * 60 * 1_000; // 120 000 ms
-
-/** ACCURACY_LOW is flagged when accuracy is worse than this (Section 6.4: 100 m threshold means > 100 m). */
-const ACCURACY_THRESHOLD_M = 100;
 
 /**
  * Maximum tolerated future skew on captured_at relative to the server clock.
@@ -80,7 +78,7 @@ export interface LocationFreshnessResult {
  *   2. No sample        → UNKNOWN
  *   3. captured_at implausible → UNKNOWN
  *   4. received_at age  → FRESH or STALE
- *   ACCURACY_LOW is set independently of step 4.
+ *   ACCURACY_LOW is set independently of freshness for a visible sample.
  */
 export function computeLocationFreshness(
   input: LocationFreshnessInput
@@ -97,12 +95,14 @@ export function computeLocationFreshness(
     return { status: FreshnessStatus.UNKNOWN, accuracyLow: false };
   }
 
+  const accuracyLow = isLowAccuracy(sample.accuracyMeters);
+
   // ── 3. Plausibility check on captured_at ────────────────────────────────
   // captured_at that is unreasonably far in the future indicates a broken
   // client clock; we cannot trust the data at all → UNKNOWN.
   const capturedAheadMs = sample.capturedAt.getTime() - now.getTime();
   if (capturedAheadMs > MAX_FUTURE_CAPTURED_AT_MS) {
-    return { status: FreshnessStatus.UNKNOWN, accuracyLow: false };
+    return { status: FreshnessStatus.UNKNOWN, accuracyLow };
   }
 
   // ── 4. Freshness from server-side received_at (authoritative) ───────────
@@ -111,9 +111,6 @@ export function computeLocationFreshness(
     ageMs <= FRESHNESS_WINDOW_MS
       ? FreshnessStatus.FRESH
       : FreshnessStatus.STALE;
-
-  // ── ACCURACY_LOW flag (orthogonal to status) ─────────────────────────────
-  const accuracyLow = sample.accuracyMeters > ACCURACY_THRESHOLD_M;
 
   return { status, accuracyLow };
 }

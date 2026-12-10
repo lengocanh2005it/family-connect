@@ -203,7 +203,11 @@ describe("Profile privacy with PostgreSQL", () => {
       viewerToken
     );
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ familyId, members: [] });
+    expect(await response.json()).toEqual({
+      familyId,
+      members: [],
+      serverTime: expect.any(String),
+    });
   });
 
   it("atomically stops multiple devices, retries and empty sets while preserving later consent", async () => {

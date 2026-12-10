@@ -9,3 +9,4 @@ export type {
   LocationFreshnessResult,
   LocationSampleData,
 } from "./location-freshness.js";
+export { evaluatePlaceProximity } from "./place-proximity.js";

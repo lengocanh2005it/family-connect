@@ -29,7 +29,9 @@ type AuthenticatedRequest = { userId: string };
 function toMemberDto(m: MemberLocationResult): MemberLocationDto {
   const dto = new MemberLocationDto();
   dto.userId = m.userId;
-  dto.shareId = m.shareId ?? "";
+  dto.shareId = m.shareId;
+  dto.status = m.status;
+  dto.expiresAt = m.expiresAt;
   dto.lat = m.lat;
   dto.lon = m.lon;
   dto.accuracy = m.accuracy;
@@ -55,7 +57,7 @@ export class FamilyLocationsController {
   @ApiResponse({
     status: 200,
     description:
-      "Visible locations, including SHARING_OFF with empty sample fields after sharing stops.",
+      "Visible locations and the caller’s own shares. Stopped or expired shares return SHARING_OFF and null sample fields.",
     type: FamilyLocationsResponseDto,
   })
   @ApiResponse({
@@ -80,6 +82,7 @@ export class FamilyLocationsController {
     const result = await this.getFamilyLocations.execute(req.userId, id);
     const dto = new FamilyLocationsResponseDto();
     dto.familyId = result.familyId;
+    dto.serverTime = result.serverTime;
     dto.members = result.members.map(toMemberDto);
     return dto;
   }

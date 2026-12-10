@@ -1,3 +1,4 @@
+import { Clock } from "../src/shared/clock.js";
 import type { FamilyLocationsResponseDto } from "../src/modules/location/presentation/dto/family-locations-response.dto.js";
 import type { ShareResponseDto } from "../src/modules/location/presentation/dto/share-response.dto.js";
 import {
@@ -8,6 +9,7 @@ import {
   loginAs,
   startTestApp,
   type TestApp,
+  type TestUser,
 } from "./support/index.js";
 
 describe("Location Shares API with PostgreSQL (W1-T10)", () => {
@@ -16,13 +18,21 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
   let memberAId: string;
   let memberBId: string;
   let memberCId: string;
+  let memberA: TestUser;
+  let serverNow: Date | undefined;
   let tokenA: string;
   let tokenB: string;
   let tokenC: string;
   let tokenOutsider: string;
 
   beforeAll(async () => {
-    app = await startTestApp({ env: { RATE_LIMIT_LOGIN_IP: "1000/300" } });
+    app = await startTestApp({
+      env: { RATE_LIMIT_LOGIN_IP: "1000/300" },
+      override: (builder) =>
+        builder.overrideProvider(Clock).useValue({
+          now: () => serverNow ?? new Date(),
+        }),
+    });
   });
 
   afterAll(async () => {
@@ -31,6 +41,7 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
 
   // The shared Jest e2e setup resets PostgreSQL before this hook.
   beforeEach(async () => {
+    serverNow = undefined;
     const { prisma, url } = app;
     const [owner, a1, a2, a3, b1] = await Promise.all([
       createUser(prisma, { displayName: "Owner A" }),
@@ -44,6 +55,7 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
       createFamily(prisma, { owner: b1, name: "Family B" }),
     ]);
     familyId = familyA.id;
+    memberA = a1;
     memberAId = a1.id;
     memberBId = a2.id;
     memberCId = a3.id;
@@ -70,17 +82,26 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     });
   }
 
-  function shareCommand(recipients?: string[]) {
+  function shareCommand(recipients?: string[], ttlMs = 30 * 60_000) {
     return {
       familyId,
       recipients,
-      expiry: new Date(Date.now() + 30 * 60_000).toISOString(),
+      expiry: new Date(
+        (serverNow?.getTime() ?? Date.now()) + ttlMs
+      ).toISOString(),
       commandId: crypto.randomUUID(),
     };
   }
 
-  async function startShare(token: string, recipients?: string[]) {
-    const command = { ...shareCommand(recipients), ownerUserId: memberCId };
+  async function startShare(
+    token: string,
+    recipients?: string[],
+    ttlMs?: number
+  ) {
+    const command = {
+      ...shareCommand(recipients, ttlMs),
+      ownerUserId: memberCId,
+    };
     const res = await request(token, "POST", "/shares", command);
     expect(res.status).toBe(201);
     const share = (await res.json()) as ShareResponseDto;
@@ -95,7 +116,9 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
       lat: 0.125,
       lon: -140.25,
       accuracy: 12,
-      capturedAt: new Date(Date.now() - 1_000).toISOString(),
+      capturedAt: new Date(
+        (serverNow?.getTime() ?? Date.now()) - 1_000
+      ).toISOString(),
     };
   }
 
@@ -140,6 +163,98 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
   function storedSamples(shareId: string) {
     return app.prisma.locationSample.findMany({ where: { share_id: shareId } });
   }
+
+  it.each(["STOPPED", "EXPIRED"] as const)(
+    "T11: a new login sees the same %s share even for selected recipients",
+    async (status) => {
+      serverNow = new Date();
+      const share = await startShare(tokenA, [memberBId], 1_000);
+      await publishSample(tokenA, share.id);
+      expect(await a1Location(tokenA)).toMatchObject({
+        shareId: share.id,
+        status: "ACTIVE",
+      });
+
+      if (status === "STOPPED") {
+        expect((await stopShare(tokenA, share.id)).status).toBe(204);
+      } else {
+        serverNow = new Date(share.expiresAt);
+      }
+
+      const newToken = await loginAs(app.url, memberA);
+      expect(newToken).not.toBe(tokenA);
+      expect(await getFamilyLocations(newToken)).toMatchObject({
+        serverTime: serverNow.toISOString(),
+        members: [
+          {
+            shareId: share.id,
+            status,
+            expiresAt: share.expiresAt,
+            freshness: "SHARING_OFF",
+            lat: null,
+            lon: null,
+          },
+        ],
+      });
+      expect((await getFamilyLocations(newToken)).members).toHaveLength(1);
+    }
+  );
+
+  it("T14: returns ACCURACY_LOW alongside FRESH for a recent fix over 100 m", async () => {
+    const share = await startShare(tokenA);
+    await publishSample(tokenA, share.id, { ...sample(), accuracy: 101 });
+    expect(await a1Location(tokenB)).toMatchObject({
+      shareId: share.id,
+      accuracy: 101,
+      accuracyLow: true,
+      freshness: "FRESH",
+    });
+  });
+
+  it("T15: rejects writes and hides the sample at expiry without a stop signal", async () => {
+    serverNow = new Date();
+    const share = await startShare(tokenA, [memberBId], 1_000);
+    serverNow = new Date(Date.parse(share.expiresAt) - 1);
+    const fix = await publishSample(tokenA, share.id);
+    expect(await a1Location(tokenB)).toMatchObject({
+      shareId: share.id,
+      status: "ACTIVE",
+      freshness: "FRESH",
+      lat: fix.lat,
+    });
+
+    serverNow = new Date(share.expiresAt);
+    const put = await request(
+      tokenA,
+      "PUT",
+      `/shares/${share.id}/location`,
+      sample(2)
+    );
+    const patch = await patchShare(tokenA, share.id, {
+      visibilityMode: "FAMILY",
+    });
+    for (const response of [put, patch]) {
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({ code: "GONE" });
+    }
+    expect(await a1Location(tokenB)).toMatchObject({
+      shareId: share.id,
+      status: "EXPIRED",
+      expiresAt: share.expiresAt,
+      freshness: "SHARING_OFF",
+      lat: null,
+      lon: null,
+      accuracy: null,
+      capturedAt: null,
+      receivedAt: null,
+    });
+    expect(await a1Location(tokenC)).toBeUndefined();
+
+    const next = await startShare(tokenA, [memberBId]);
+    expect((await getFamilyLocations(tokenB)).members).toEqual([
+      expect.objectContaining({ shareId: next.id, status: "ACTIVE" }),
+    ]);
+  });
 
   it("T02/T03: shares a fresh sample with A2 only, then stops idempotently", async () => {
     const share = await startShare(tokenA, [memberBId]);

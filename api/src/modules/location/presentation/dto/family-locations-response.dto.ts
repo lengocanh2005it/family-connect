@@ -8,9 +8,18 @@ export class MemberLocationDto {
   @ApiProperty({ description: "Share ID associated with this status." })
   shareId!: string;
 
+  @ApiProperty({
+    description: "Effective share status at serverTime.",
+    enum: ["ACTIVE", "STOPPED", "EXPIRED"],
+  })
+  status!: "ACTIVE" | "STOPPED" | "EXPIRED";
+
+  @ApiProperty({ description: "Scheduled share expiry.", format: "date-time" })
+  expiresAt!: string;
+
   @ApiPropertyOptional({
     description:
-      "Latitude in decimal degrees (WGS 84), null if no sample received yet.",
+      "Latitude in decimal degrees (WGS 84), null when no sample is visible.",
     example: 10.762622,
     type: Number,
     nullable: true,
@@ -19,7 +28,7 @@ export class MemberLocationDto {
 
   @ApiPropertyOptional({
     description:
-      "Longitude in decimal degrees (WGS 84), null if no sample received yet.",
+      "Longitude in decimal degrees (WGS 84), null when no sample is visible.",
     example: 106.660172,
     type: Number,
     nullable: true,
@@ -28,7 +37,7 @@ export class MemberLocationDto {
 
   @ApiPropertyOptional({
     description:
-      "Horizontal accuracy in metres, null if no sample received yet.",
+      "Horizontal accuracy in metres, null when no sample is visible.",
     example: 12.5,
     type: Number,
     nullable: true,
@@ -37,7 +46,7 @@ export class MemberLocationDto {
 
   @ApiPropertyOptional({
     description:
-      "Client capture time (ISO-8601), null if no sample received yet.",
+      "Client capture time (ISO-8601), null when no sample is visible.",
     example: "2026-11-24T09:30:00Z",
     type: String,
     nullable: true,
@@ -46,7 +55,7 @@ export class MemberLocationDto {
 
   @ApiPropertyOptional({
     description:
-      "Server receive time (ISO-8601), null if no sample received yet.",
+      "Server receive time (ISO-8601), null when no sample is visible.",
     example: "2026-11-24T09:30:02Z",
     type: String,
     nullable: true,
@@ -80,6 +89,12 @@ export class MemberLocationDto {
 export class FamilyLocationsResponseDto {
   @ApiProperty({ description: "Family ID." })
   familyId!: string;
+
+  @ApiProperty({
+    description: "Server time used to evaluate share status and freshness.",
+    format: "date-time",
+  })
+  serverTime!: string;
 
   @ApiProperty({
     description: "Member location and sharing status visible to the caller.",

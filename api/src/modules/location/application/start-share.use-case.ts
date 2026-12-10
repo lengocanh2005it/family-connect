@@ -29,6 +29,8 @@ import {
   ShareRecord,
 } from "./location-share.repository.js";
 
+import { getShareStatus } from "../domain/share-session.js";
+
 export interface StartShareCommand {
   /** Taken from the JWT – never from the request body. */
   callerId: string;
@@ -63,7 +65,7 @@ export class StartShareUseCase {
         // Treat as a not-found to avoid leaking existence of another user's share.
         throw new NotFoundError("Not found");
       }
-      return existing;
+      return { ...existing, state: getShareStatus(existing, this.clock.now()) };
     }
 
     // ── 2. Membership check (throws NotFoundError for outsiders) ───────────
@@ -123,7 +125,7 @@ export class StartShareUseCase {
           if (raced.ownerUserId !== cmd.callerId) {
             throw new NotFoundError("Not found");
           }
-          return raced;
+          return { ...raced, state: getShareStatus(raced, this.clock.now()) };
         }
       }
       throw err;

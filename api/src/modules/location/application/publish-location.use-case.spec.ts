@@ -186,15 +186,13 @@ describe("PublishLocationUseCase", () => {
     ).rejects.toBeInstanceOf(GoneError);
   });
 
-  it("throws GoneError for an expired share", async () => {
-    shareRepo._seed(
-      buildActiveShare({
-        expiresAt: new Date(NOW.getTime() - 1), // already expired
-      })
-    );
+  it.each([-1, 0, 1])(
+    "T15: gates publication at expiry %+i ms",
+    async (offset) => {
+      shareRepo._seed(buildActiveShare({ expiresAt: NOW }));
+      clock.advance(offset);
 
-    await expect(
-      useCase.execute({
+      const result = useCase.execute({
         callerId: CALLER_ID,
         shareId: SHARE_ID,
         clientSampleId: "s",
@@ -203,9 +201,17 @@ describe("PublishLocationUseCase", () => {
         lon: 0,
         accuracyM: 10,
         capturedAt: capturedAtIso(),
-      })
-    ).rejects.toBeInstanceOf(GoneError);
-  });
+      });
+
+      if (offset < 0) {
+        await expect(result).resolves.toMatchObject({
+          receivedAt: clock.now(),
+        });
+      } else {
+        await expect(result).rejects.toThrow("Share has expired");
+      }
+    }
+  );
 
   // ── Dedup: client_sample_id ───────────────────────────────────────────
 
