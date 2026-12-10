@@ -17,14 +17,18 @@ if [ -z "$SHA" ]; then
 fi
 
 cd "$(dirname "$0")"
-IMAGE_BASE="ghcr.io/lengocanh2005it/family-connect-api"
-if grep -q "^API_IMAGE=" "$ENV_FILE"; then
-  IMAGE_BASE="$(grep "^API_IMAGE=" "$ENV_FILE" | tail -n 1 | cut -d= -f2- | sed 's/:.*//')"
-fi
-API_IMAGE="${IMAGE_BASE}:sha-${SHA}"
 
 # shellcheck disable=SC1090
 set -a; . "./$ENV_FILE"; set +a
+
+# Set AFTER sourcing the env file so it is not overwritten by the old value in
+# .env/.env.sandbox. Compose reads API_IMAGE from the shell environment here,
+# falling back to the env file only if the variable were empty.
+IMAGE_BASE="ghcr.io/lengocanh2005it/family-connect-api"
+if [ -n "${API_IMAGE:-}" ]; then
+  IMAGE_BASE="${API_IMAGE%:*}"
+fi
+API_IMAGE="${IMAGE_BASE}:sha-${SHA}"
 export API_IMAGE
 
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
