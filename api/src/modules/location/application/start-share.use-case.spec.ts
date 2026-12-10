@@ -218,7 +218,8 @@ describe("StartShareUseCase", () => {
       clock,
       new FakeIdGenerator(),
       familyAccess,
-      shareRepo
+      shareRepo,
+      new FakeTransactionRunner()
     );
     const command = {
       callerId: CALLER_ID,
