@@ -11,19 +11,19 @@ import android.os.BatteryManager
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.familyconnect.app.core.location.LocationSharingController
-import com.familyconnect.app.core.location.LocationSharingState
-import com.familyconnect.app.core.location.UpdateContext
-import com.familyconnect.app.core.network.userId
 import androidx.room.Dao
 import androidx.room.Query
 import com.familyconnect.app.api.location.FamilyLocationsService
 import com.familyconnect.app.core.cache.FamilyConnectDatabase
+import com.familyconnect.app.core.location.LocationSharingController
+import com.familyconnect.app.core.location.LocationSharingState
+import com.familyconnect.app.core.location.UpdateContext
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
-import com.familyconnect.app.di.AuthenticatedApi
+import com.familyconnect.app.core.network.userId
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.core.session.AuthSession
+import com.familyconnect.app.di.AuthenticatedApi
 import com.google.android.gms.location.LocationServices
 import dagger.Binds
 import dagger.Module
@@ -36,17 +36,19 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import retrofit2.Retrofit
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ContextDataSourceImpl @Inject constructor(
@@ -63,32 +65,40 @@ internal class ContextDataSourceImpl @Inject constructor(
 
     override val snapshots = session.state.flatMapLatest {
         val owner = session.current()?.userId() ?: return@flatMapLatest flowOf(null)
-        val readings = sharing.state.map { (it as? LocationSharingState.Active)?.let { active ->
-            Triple(active.familyId, active.shareId, active.lastSentAt)
-        } }.distinctUntilChanged().mapLatest { active ->
-            active?.let { (familyId, shareId) -> ownReading(owner, familyId, shareId) }
-        }.onStart { emit(null) }
-        combine(sharing.state, database.contextOutboxDao().observe(owner), deviceSnapshots(), readings) { share, rows, device, reading ->
-            if (share is LocationSharingState.RestoreFailed) error("Share state unavailable")
-            val lastSync = rows.firstOrNull {
-                it.state == OutboxState.SENT || it.state == OutboxState.FAILED ||
-                    (it.state == OutboxState.QUEUED && it.hasError)
+        channelFlow<ContextSnapshot?> {
+            val online = connectivity().shareIn(this, SharingStarted.Eagerly, replay = 1)
+            val requests = sharing.state.map { (it as? LocationSharingState.Active)?.let { active ->
+                ReadingRequest(active.familyId, active.shareId, active.lastSentAt)
+            } }
+            val readings = observeServerReading(requests, online) { request ->
+                ownReading(owner, request.familyId, request.shareId)
             }
-            device.copy(
-                share = when (share) {
-                    is LocationSharingState.Active -> ContextShare(
-                        share.shareId.take(8), share.expiresAt, share.lastSentAt,
-                        sharing.updateDecision().takeUnless { share.stopPending },
-                    )
-                    is LocationSharingState.Stopping -> ContextShare(share.shareId.take(8), share.expiresAt, null, null)
-                    else -> null
-                },
-                reading = reading?.second?.takeIf { reading.first == (share as? LocationSharingState.Active)?.shareId },
-                stopping = share is LocationSharingState.Stopping || (share as? LocationSharingState.Active)?.stopPending == true,
-                outboxCounts = rows.groupingBy { it.state }.eachCount(),
-                lastSyncAt = lastSync?.let { Instant.ofEpochMilli(it.updatedAtEpochMs) },
-                lastSyncFailed = lastSync?.let { it.hasError || it.state == OutboxState.FAILED } == true,
-            )
+            combine(sharing.state, database.contextOutboxDao().observe(owner), deviceSnapshots(), readings, online) {
+                    share, rows, device, reading, connected ->
+                if (share is LocationSharingState.RestoreFailed) error("Share state unavailable")
+                val lastSync = rows.firstOrNull {
+                    it.state == OutboxState.SENT || it.state == OutboxState.FAILED ||
+                        (it.state == OutboxState.QUEUED && it.hasError)
+                }
+                device.copy(
+                    share = when (share) {
+                        is LocationSharingState.Active -> ContextShare(
+                            share.shareId.take(8), share.expiresAt, share.lastSentAt,
+                            sharing.updateDecision().takeUnless { share.stopPending },
+                        )
+                        is LocationSharingState.Stopping -> ContextShare(share.shareId.take(8), share.expiresAt, null, null)
+                        else -> null
+                    },
+                    online = connected,
+                    reading = reading?.second?.takeIf {
+                        connected && reading.first == (share as? LocationSharingState.Active)?.shareId
+                    },
+                    stopping = share is LocationSharingState.Stopping || (share as? LocationSharingState.Active)?.stopPending == true,
+                    outboxCounts = rows.groupingBy { it.state }.eachCount(),
+                    lastSyncAt = lastSync?.let { Instant.ofEpochMilli(it.updatedAtEpochMs) },
+                    lastSyncFailed = lastSync?.let { it.hasError || it.state == OutboxState.FAILED } == true,
+                )
+            }.collect { send(it) }
         }
     }
 
@@ -103,8 +113,16 @@ internal class ContextDataSourceImpl @Inject constructor(
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-    private fun deviceSnapshots() = flow {
+    private fun connectivity() = flow {
         val network = context.getSystemService(ConnectivityManager::class.java)
+        while (true) {
+            emit(network.getNetworkCapabilities(network.activeNetwork)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+            delay(1_000)
+        }
+    }.distinctUntilChanged()
+
+    private fun deviceSnapshots() = flow {
         val battery = context.getSystemService(BatteryManager::class.java)
         while (true) {
             val foreground = when {
@@ -120,8 +138,6 @@ internal class ContextDataSourceImpl @Inject constructor(
                     accuracyM = fix?.takeIf { it.hasAccuracy() }?.accuracy,
                 ),
                 capturedAt = fix?.let { Instant.ofEpochMilli(it.time) },
-                online = network.getNetworkCapabilities(network.activeNetwork)
-                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true,
                 foreground = foreground,
                 background = foreground != LocationPermission.DENIED &&
                     (Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)),
@@ -158,3 +174,24 @@ internal interface ContextOutboxDao {
         "WHERE ownerUserId = :ownerUserId ORDER BY updatedAtEpochMs DESC")
     fun observe(ownerUserId: String): Flow<List<OutboxStatus>>
 }
+
+internal data class ReadingRequest(val familyId: String, val shareId: String, val lastSentAt: Instant?)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun observeServerReading(
+    requests: Flow<ReadingRequest?>,
+    online: Flow<Boolean>,
+    read: suspend (ReadingRequest) -> Pair<String, ServerReading>?,
+): Flow<Pair<String, ServerReading>?> =
+    combine(requests, online) { request, connected -> request.takeIf { connected } }
+        .distinctUntilChanged()
+        .flatMapLatest { request ->
+            if (request == null) flowOf(null) else flow<Pair<String, ServerReading>?> {
+                while (true) {
+                    emit(read(request))
+                    delay(FRESHNESS_REFRESH_MS)
+                }
+            }
+        }.onStart { emit(null) }
+
+private const val FRESHNESS_REFRESH_MS = 30_000L
