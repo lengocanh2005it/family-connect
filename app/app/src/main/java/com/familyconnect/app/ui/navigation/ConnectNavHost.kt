@@ -31,6 +31,10 @@ import com.familyconnect.app.ui.family.invite.JoinFamilyScreen
 import com.familyconnect.app.ui.family.invite.JoinFamilyViewModel
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
+import com.familyconnect.app.ui.home.places.CheckInScreen
+import com.familyconnect.app.ui.home.places.CheckInViewModel
+import com.familyconnect.app.ui.home.places.SavedPlacesScreen
+import com.familyconnect.app.ui.home.places.SavedPlacesViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
@@ -220,9 +224,30 @@ internal fun ConnectNavHost() {
                 TemplateScreen(vm, onBack = ::back)
             }
         }
+        composable(
+            "families/{familyId}/places",
+            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+        ) {
+            val vm: SavedPlacesViewModel = hiltViewModel()
+            SavedPlacesScreen(vm, onBack = ::back)
+        }
+        composable(
+            "families/{familyId}/checkins",
+            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+        ) {
+            val vm: CheckInViewModel = hiltViewModel()
+            CheckInScreen(vm, onBack = ::back)
+        }
         composable("settings") {
             val vm: SettingsViewModel = hiltViewModel()
-            SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") }, onFamilies = { nav.navigate("families") })
+            SettingsScreen(
+                vm,
+                onBack = ::back,
+                onTemplate = { nav.navigate("state-template") },
+                onFamilies = { nav.navigate("families") },
+                onSavedPlaces = { id -> nav.navigate("families/${Uri.encode(id)}/places") { launchSingleTop = true } },
+                onCheckIns = { id -> nav.navigate("families/${Uri.encode(id)}/checkins") { launchSingleTop = true } },
+            )
         }
     }
 
