@@ -628,6 +628,32 @@ class CaptureViewModelTest {
     }
 
     @Test
+    fun anUnconfirmedPostWhosePhotosAreGoneIsConfirmedWithTheSameRequest() = runTest(dispatcher) {
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Unexpected(500, null)))
+        viewModel().withPhoto().also { advanceUntilIdle() }.post(null)
+        advanceUntilIdle()
+        val first = uploads.creates.single().second
+        store.deleted += "content://test/photo1.jpg"
+
+        val restored = viewModel()
+        advanceUntilIdle()
+        assertTrue(restored.state.value.photos.isEmpty())
+        assertTrue(restored.state.value.hasUnconfirmedPost)
+
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Network))
+        restored.post(null)
+        advanceUntilIdle()
+        assertTrue(outbox.queued.isEmpty())
+        assertTrue(restored.state.value.post is PostState.Failed)
+
+        restored.post(null)
+        advanceUntilIdle()
+        assertEquals(listOf(first, first, first), uploads.creates.map { it.second })
+        assertEquals(PostState.Posted, restored.state.value.post)
+        assertNull(drafts.moment)
+    }
+
+    @Test
     fun leavingWithBackDiscardsTheDraftAndItsPhotos() = runTest(dispatcher) {
         val vm = viewModel().withPhoto()
         advanceUntilIdle()
