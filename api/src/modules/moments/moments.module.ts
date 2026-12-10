@@ -31,6 +31,7 @@ import { LocalVolumeMediaStorage } from "./infrastructure/local-volume-media-sto
 import { PrismaMediaRepository } from "./infrastructure/prisma-media.repository.js";
 import { PrismaMomentCommentRepository } from "./infrastructure/prisma-moment-comment.repository.js";
 import { PrismaMomentRepository } from "./infrastructure/prisma-moment.repository.js";
+import { OrphanMediaCleanupWorker } from "./infrastructure/orphan-media-cleanup.worker.js";
 import { SharpImageSanitizer } from "./infrastructure/sharp-image-sanitizer.js";
 import { MediaController } from "./presentation/media.controller.js";
 import { MomentsController } from "./presentation/moments.controller.js";
@@ -76,6 +77,7 @@ import { MomentsController } from "./presentation/moments.controller.js";
           : new LocalVolumeMediaStorage(),
     },
     { provide: MediaRepository, useClass: PrismaMediaRepository },
+    OrphanMediaCleanupWorker,
   ],
   exports: [MediaRepository, MediaStoragePort],
 })

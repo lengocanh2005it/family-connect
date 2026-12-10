@@ -14,6 +14,7 @@ import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-
 import { PrivacyController } from "./presentation/privacy.controller.js";
 import { PrivacyRepository } from "./application/privacy.repository.js";
 import { PrismaPrivacyRepository } from "./infrastructure/prisma-privacy.repository.js";
+import { LocationRetentionWorker } from "./infrastructure/location-retention.worker.js";
 import {
   GetPrivacyOverviewUseCase,
   RequestDataDeletionUseCase,
@@ -54,6 +55,7 @@ import {
       provide: LocationShareRepository,
       useClass: PrismaLocationShareRepository,
     },
+    LocationRetentionWorker,
   ],
   exports: [LocationShareRepository],
 })

@@ -3,6 +3,11 @@ import { IdGenerator } from "../../../shared/id-generator.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import type { FamilyRepository } from "../../family/application/family.repository.js";
 import { encodeCursor } from "../domain/moment-rules.js";
+import type { MediaObjectRecord } from "../domain/media-object.js";
+import {
+  type CreateMediaObjectInput,
+  MediaRepository,
+} from "./media.repository.js";
 import {
   type CommentAddedNotification,
   MomentNotificationPort,
@@ -351,5 +356,79 @@ export class FakeMomentNotificationPort extends MomentNotificationPort {
 
   async notifyCommentAdded(event: CommentAddedNotification): Promise<void> {
     this.events.push(event);
+  }
+}
+
+export interface FakeCleanupTask {
+  dedupKey: string;
+  kind: "MEDIA_DELETE";
+  familyId: string;
+  storagePath: string;
+}
+
+export class FakeMediaRepository extends MediaRepository {
+  readonly records = new Map<string, MediaObjectRecord>();
+  readonly attachedMediaIds = new Set<string>();
+  readonly chatAttachmentPaths = new Set<string>();
+  readonly cleanupTasks: FakeCleanupTask[] = [];
+
+  async create(input: CreateMediaObjectInput): Promise<MediaObjectRecord> {
+    const record: MediaObjectRecord = {
+      id: input.id,
+      familyId: input.familyId,
+      uploaderId: input.uploaderId,
+      storagePath: input.storagePath,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      createdAt: input.createdAt ?? new Date(),
+    };
+    this.records.set(record.id, record);
+    return record;
+  }
+
+  async findForActiveMember(mediaId: string, callerId: string) {
+    const record = this.records.get(mediaId);
+    if (!record) return null;
+    // Membership is covered by dedicated media tests; this fake is for cleanup.
+    void callerId;
+    return record;
+  }
+
+  async findOrphansCreatedBefore(createdBefore: Date, limit: number) {
+    return [...this.records.values()]
+      .filter((record) => this.isOrphan(record, createdBefore))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .slice(0, limit);
+  }
+
+  async deleteOrphansCreatedBefore(
+    mediaIds: readonly string[],
+    createdBefore: Date
+  ) {
+    let deleted = 0;
+    for (const mediaId of mediaIds) {
+      const record = this.records.get(mediaId);
+      if (!record || !this.isOrphan(record, createdBefore)) continue;
+      this.records.delete(mediaId);
+      const dedupKey = `media:orphan:${mediaId}`;
+      if (!this.cleanupTasks.some((task) => task.dedupKey === dedupKey)) {
+        this.cleanupTasks.push({
+          dedupKey,
+          kind: "MEDIA_DELETE",
+          familyId: record.familyId,
+          storagePath: record.storagePath,
+        });
+      }
+      deleted += 1;
+    }
+    return deleted;
+  }
+
+  private isOrphan(record: MediaObjectRecord, createdBefore: Date): boolean {
+    return (
+      record.createdAt.getTime() < createdBefore.getTime() &&
+      !this.attachedMediaIds.has(record.id) &&
+      !this.chatAttachmentPaths.has(record.storagePath)
+    );
   }
 }

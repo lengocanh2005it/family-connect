@@ -491,4 +491,41 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       },
     });
   }
+
+  async expireDueShares(now: Date, limit: number): Promise<number> {
+    const ids = await this.prisma.locationShare.findMany({
+      where: { state: "ACTIVE", expires_at: { lte: now } },
+      select: { id: true },
+      take: limit,
+    });
+    if (ids.length === 0) return 0;
+    const { count } = await this.prisma.locationShare.updateMany({
+      where: {
+        id: { in: ids.map((share) => share.id) },
+        state: "ACTIVE",
+        expires_at: { lte: now },
+      },
+      data: { state: "EXPIRED" },
+    });
+    return count;
+  }
+
+  async deleteSamplesReceivedBefore(
+    receivedBefore: Date,
+    limit: number
+  ): Promise<number> {
+    const rows = await this.prisma.locationSample.findMany({
+      where: { received_at: { lt: receivedBefore } },
+      select: { id: true },
+      take: limit,
+    });
+    if (rows.length === 0) return 0;
+    const { count } = await this.prisma.locationSample.deleteMany({
+      where: {
+        id: { in: rows.map((sample) => sample.id) },
+        received_at: { lt: receivedBefore },
+      },
+    });
+    return count;
+  }
 }

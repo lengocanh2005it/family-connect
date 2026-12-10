@@ -7,6 +7,7 @@ export interface CreateMediaObjectInput {
   storagePath: string;
   mimeType: string;
   sizeBytes: number;
+  createdAt?: Date;
 }
 
 export abstract class MediaRepository {
@@ -20,4 +21,19 @@ export abstract class MediaRepository {
     mediaId: string,
     callerId: string
   ): Promise<MediaObjectRecord | null>;
+
+  /** Returns bounded orphan candidates created strictly before `createdBefore`. */
+  abstract findOrphansCreatedBefore(
+    createdBefore: Date,
+    limit: number
+  ): Promise<MediaObjectRecord[]>;
+
+  /**
+   * Deletes orphan media and enqueues durable blob cleanup in one transaction.
+   * Eligibility is re-checked against the supplied cutoff inside the transaction.
+   */
+  abstract deleteOrphansCreatedBefore(
+    mediaIds: readonly string[],
+    createdBefore: Date
+  ): Promise<number>;
 }
