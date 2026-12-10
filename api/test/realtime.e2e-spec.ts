@@ -139,6 +139,29 @@ describe("WebSocket /v1/realtime", () => {
     return ((await res.json()) as { id: string }).id;
   }
 
+  /**
+   * Adds a second member to the family and connects them. Resolves once their
+   * socket has received a first group-chat hint, so it is in both rooms.
+   */
+  async function connectedMember() {
+    const bob = await createUser(t.prisma);
+    await t.prisma.familyMember.create({
+      data: { family_id: family.id, user_id: bob.id, role: "MEMBER" },
+    });
+    const conversationId = await groupConversationId(bob, family.id);
+    const client = await connect(bob);
+    const message = () => ({
+      type: "message.created" as const,
+      familyId: family.id,
+      conversationId,
+      messageId: crypto.randomUUID(),
+      occurredAt,
+    });
+    await hints.publishToConversation(message());
+    await client.next((f) => f.data?.type === "message.created");
+    return { bob, client, message };
+  }
+
   it("sends ready once the socket is in its rooms", async () => {
     const client = await connect(alice);
     expect(client.frames).toEqual([{ event: "ready" }]);
@@ -203,21 +226,7 @@ describe("WebSocket /v1/realtime", () => {
   });
 
   it("stops family and conversation hints once the membership is inactive", async () => {
-    const bob = await createUser(t.prisma);
-    await t.prisma.familyMember.create({
-      data: { family_id: family.id, user_id: bob.id, role: "MEMBER" },
-    });
-    const conversationId = await groupConversationId(bob, family.id);
-    const client = await connect(bob);
-    const message = () => ({
-      type: "message.created" as const,
-      familyId: family.id,
-      conversationId,
-      messageId: crypto.randomUUID(),
-      occurredAt,
-    });
-    await hints.publishToConversation(message());
-    await client.next((f) => f.data?.type === "message.created");
+    const { bob, client, message } = await connectedMember();
 
     await t.prisma.familyMember.update({
       where: { family_id_user_id: { family_id: family.id, user_id: bob.id } },
@@ -225,6 +234,40 @@ describe("WebSocket /v1/realtime", () => {
     });
     await hints.publishToFamily(momentHint(family.id));
     await hints.publishToConversation(message());
+    await flush(bob, client);
+
+    expect(client.hints().map((h) => h.type)).toEqual([
+      "message.created",
+      "notification.created",
+    ]);
+  });
+
+  it("stops hints on an open socket once the Owner removes the member, before any eviction task runs", async () => {
+    const { bob, client, message } = await connectedMember();
+
+    const removed = await fetch(
+      `${t.url}/v1/families/${family.id}/members/${bob.id}`,
+      {
+        method: "DELETE",
+        headers: {
+          ...clientHeaders,
+          Authorization: `Bearer ${await loginAs(t.url, alice)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ requestId: crypto.randomUUID() }),
+      }
+    );
+    expect(removed.status).toBe(204);
+    // The cleanup worker is off: only the per-delivery membership check stands
+    // between the removed member's still-open socket and these hints.
+    await hints.publishToFamily(momentHint(family.id));
+    await hints.publishToConversation(message());
+    await hints.publishToProfiles([bob.id], {
+      type: "location.updated",
+      familyId: family.id,
+      profileId: alice.id,
+      occurredAt,
+    });
     await flush(bob, client);
 
     expect(client.hints().map((h) => h.type)).toEqual([

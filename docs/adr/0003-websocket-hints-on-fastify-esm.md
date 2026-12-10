@@ -30,8 +30,8 @@ Use WebSocket hints as planned (W2-B2, W3-B3). The polling fallback is not neede
 - **Token in the header only**, never in the query string, because query strings end up in proxy and access logs. OkHttp's `WebSocket` can set headers, so the Android client is not limited by this.
 - **`HS256` only**, checked against `JWT_SECRET`. The spike refuses all handshakes and logs a boot warning when the secret is missing.
 - **W1-N4:** Require `JWT_SECRET` at API startup. HTTP and WebSocket handshakes share the Auth module's access-token verification port. A new handshake requires an active Auth Session.
-- **The echo shape is not the hint contract.** It sends back what the client sent. Real hints carry ids only, with nothing sensitive in the payload (W2-B2).
-- **W2-B2:** implement rooms per family or conversation, membership checks, and room exits when membership ends. Stop hint delivery on open sockets when their Auth Session ends or expires, or when the access token expires. Caddy forwards the upgrade in W2-N6.
+- **The echo shape is not the hint contract.** It sends back what the client sent. Real hints carry ids only, with nothing sensitive in the payload (W2-B2). W2-B2 removed the `echo` handler: the client sends nothing.
+- **W2-B2:** implement rooms per family or conversation, membership checks, and room exits when membership ends. Stop hint delivery on open sockets when their Auth Session ends or expires, or when the access token expires (not in the first W2-B2 PR: it needs the session id and expiry from the auth port, so it follows in its own PR; a new handshake already needs an active session). Caddy forwards the upgrade in W2-N6.
 
 ## Hint contract
 
