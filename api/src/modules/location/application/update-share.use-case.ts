@@ -28,7 +28,7 @@ import {
 } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
-import { ShareSession, type ShareSessionId } from "../domain/share-session.js";
+import { getShareStatus } from "../domain/share-session.js";
 import {
   LocationShareRepository,
   ShareRecord,
@@ -132,19 +132,11 @@ export class UpdateShareUseCase {
   }
 
   private assertActiveShare(share: ShareRecord): void {
-    const now = this.clock.now();
-    const session = new ShareSession({
-      id: share.id as ShareSessionId,
-      ownerId: share.ownerUserId,
-      familyId: share.familyId,
-      expiresAt: share.expiresAt,
-      revokedAt: share.revokedAt,
-    });
-
-    if (session.isRevoked || share.state === "STOPPED") {
+    const status = getShareStatus(share, this.clock.now());
+    if (status === "STOPPED") {
       throw new GoneError("Share has been revoked");
     }
-    if (session.isExpired(now) || share.state === "EXPIRED") {
+    if (status === "EXPIRED") {
       throw new GoneError("Share has expired");
     }
   }

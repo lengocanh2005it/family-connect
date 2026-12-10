@@ -43,8 +43,8 @@ class FeedViewModelTest {
 
     private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
-        override suspend fun list() = result
-        override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+        override suspend fun list(networkOnly: Boolean) = result
+        override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
         override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
         override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
         override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")

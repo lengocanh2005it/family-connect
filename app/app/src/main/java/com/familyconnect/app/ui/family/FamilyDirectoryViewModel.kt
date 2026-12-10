@@ -55,21 +55,21 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var mutationJob: Job? = null
 
-    init { load() }
+    init { load(refresh = false) }
 
-    fun load() {
+    fun load(refresh: Boolean = true) {
         if (loadJob?.isActive == true || (_state.value.content as? FamilyDirectoryState.Members)?.busy == true) return
         val previous = _state.value.content
         _state.value = FamilyDirectoryState.Loading(previous)
         loadJob = viewModelScope.launch {
             _state.value = try {
-                when (val result = repository.list()) {
+                when (val result = repository.list(networkOnly = refresh)) {
                     is ApiResult.Failure -> FamilyDirectoryState.Error(previous)
                     is ApiResult.Success -> if (familyId == null) {
                         FamilyDirectoryState.Families(result.value)
                     } else {
                         val selected = result.value.firstOrNull { it.id == familyId }
-                        if (selected == null) FamilyDirectoryState.Unavailable else loadMembers(selected, previous)
+                        if (selected == null) FamilyDirectoryState.Unavailable else loadMembers(selected, previous, refresh)
                     }
                 }
             } catch (_: IOException) {
@@ -78,8 +78,8 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadMembers(family: MyFamily, previous: FamilyDirectoryState.Content?): FamilyDirectoryState =
-        when (val result = repository.members(family.id)) {
+    private suspend fun loadMembers(family: MyFamily, previous: FamilyDirectoryState.Content?, refresh: Boolean): FamilyDirectoryState =
+        when (val result = repository.members(family.id, refresh)) {
             is ApiResult.Success -> {
                 pendingAction = actions.read(requireProfileId(), family.id)
                 FamilyDirectoryState.Members(family, result.value, pending = pendingAction)

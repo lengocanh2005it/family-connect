@@ -26,11 +26,11 @@ import org.junit.Test
 private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
     override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
     var gate: CompletableDeferred<Unit>? = null
-    override suspend fun list(): ApiResult<List<MyFamily>> {
+    override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> {
         gate?.await()
         return result
     }
-    override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> = error("unused")
+    override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
     override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
     override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
     override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")

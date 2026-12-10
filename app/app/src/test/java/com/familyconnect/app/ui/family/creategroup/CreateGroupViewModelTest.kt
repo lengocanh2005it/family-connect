@@ -98,8 +98,8 @@ class CreateGroupViewModelTest {
             return result
         }
 
-        override suspend fun list() = error("Unexpected family list request")
-        override suspend fun members(familyId: String) = error("Unexpected member list request")
+        override suspend fun list(networkOnly: Boolean) = error("Unexpected family list request")
+        override suspend fun members(familyId: String, refresh: Boolean) = error("Unexpected member list request")
         override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("Unexpected leave request")
         override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("Unexpected dissolve request")
         override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("Unexpected remove request")

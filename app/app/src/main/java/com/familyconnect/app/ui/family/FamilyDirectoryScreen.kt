@@ -77,7 +77,7 @@ internal fun FamilyMembersScreen(
             if (current.family.role == FamilyRole.OWNER) {
                 item { AppButton("Invite to Family", { onInvite(current.family.id) }) }
             }
-            item { AppButton("Refresh", vm::load) }
+            item { AppButton("Refresh", onClick = { vm.load() }) }
             item {
                 FamilyMembersActions(
                     current,
@@ -212,7 +212,7 @@ private fun DirectoryLayout(
 ) {
     val toast = rememberAppToastState()
     LifecycleResumeEffect(vm) {
-        vm.load()
+        vm.load(refresh = false)
         onPauseOrDispose {}
     }
     LaunchedEffect(state) {
@@ -222,7 +222,7 @@ private fun DirectoryLayout(
                 failureMessage,
                 type = AppToastType.Error,
                 duration = AppToastDuration.Indefinite,
-                action = AppToastAction("Retry", vm::load),
+                action = AppToastAction("Retry") { vm.load() },
             )
         }
     }

@@ -86,6 +86,10 @@ The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The ad
 
 A flag set when `accuracyMeters > 100`. Shown alongside the freshness status badge; it **never** overrides the freshness status and is not a separate freshness level.
 
+## Place Proximity
+
+Whether a location fix places a Profile within the arrival radius of a place. A fix flagged `ACCURACY_LOW` cannot establish arrival, even when its reported position is at the place.
+
 ## Moment
 
 A post shared within a **Family** by an active **Family Member**, containing text (`caption`), attached **MediaObject** items, or both, with optional place and remembered time (`momentAt`). Soft-deleted via `deletedAt` and visible only to active members of that **Family**.

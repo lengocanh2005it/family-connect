@@ -53,6 +53,7 @@ class AuthSession @Inject constructor(
     private val api: AuthApi,
     private val clock: Clock,
     @SessionScope private val scope: CoroutineScope,
+    private val cache: SessionCachePurger = SessionCachePurger {},
 ) : AccessTokenProvider {
     private data class Snapshot(
         val sessionId: Long,
@@ -102,6 +103,7 @@ class AuthSession @Inject constructor(
                 is ApiResult.Success -> result.value.toTokens()
             }
             try {
+                cache.purgeAll()
                 store.write(tokens)
             } catch (_: IOException) {
                 scope.launch { api.logout(tokens.refreshToken) }
@@ -160,6 +162,7 @@ class AuthSession @Inject constructor(
             mutex.withLock {
                 if (snapshot.needsClear) {
                     store.clear()
+                    cache.purgeAll()
                     snapshot = snapshot.copy(needsClear = false)
                     _signOutResult.compareAndSet(SignOutResult.LocalClearFailed, null)
                 } else if (snapshot.tokens == null) {
@@ -241,6 +244,7 @@ class AuthSession @Inject constructor(
         _state.value = SessionState.Restoring
         try {
             store.clear()
+            cache.purgeAll()
             snapshot = snapshot.copy(needsClear = false)
             _state.value = SessionState.SignedOut
         } catch (_: IOException) {

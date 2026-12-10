@@ -361,7 +361,8 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
 
   async listFamilySharesForRecipient(
     familyId: string,
-    callerId: string
+    callerId: string,
+    now: Date
   ): Promise<ShareWithSample[]> {
     // Read both sets from the same snapshot so a concurrent stop cannot appear
     // as both an active and an ended share in one response.
@@ -371,12 +372,15 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           where: {
             family_id: familyId,
             state: "ACTIVE",
+            revoked_at: null,
+            expires_at: { gt: now },
             owner: {
               family_members: {
                 some: { family_id: familyId, status: "ACTIVE" },
               },
             },
             OR: [
+              { owner_user_id: callerId },
               { visibility_mode: "FAMILY" },
               {
                 visibility_mode: "RECIPIENTS",
@@ -402,7 +406,9 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           })[]
         >`
           WITH preferred_share AS (
-            SELECT DISTINCT ON (s.owner_user_id) s.id, s.state
+            SELECT DISTINCT ON (s.owner_user_id) s.id,
+                   (s.state = 'ACTIVE' AND s.revoked_at IS NULL
+                     AND s.expires_at > ${now}) AS active
             FROM location_shares s
             WHERE s.family_id = ${familyId}::uuid
               AND EXISTS (
@@ -411,14 +417,15 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
                   AND m.status = 'ACTIVE'
               )
               AND (
-                s.visibility_mode = 'FAMILY'
+                s.owner_user_id = ${callerId}::uuid
+                OR s.visibility_mode = 'FAMILY'
                 OR (s.visibility_mode = 'RECIPIENTS' AND EXISTS (
                   SELECT 1
                   FROM location_share_recipients r
                   WHERE r.share_id = s.id AND r.recipient_user_id = ${callerId}::uuid
                 ))
               )
-            ORDER BY s.owner_user_id, (s.state = 'ACTIVE') DESC,
+            ORDER BY s.owner_user_id, active DESC,
                      s.started_at DESC, s.id DESC
           )
           SELECT s.*, ARRAY(
@@ -428,7 +435,7 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           ) AS recipient_ids
           FROM preferred_share p
           JOIN location_shares s ON s.id = p.id
-          WHERE p.state <> 'ACTIVE'
+          WHERE NOT p.active
         `,
       ],
       { isolationLevel: "RepeatableRead" }

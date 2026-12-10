@@ -192,6 +192,22 @@ describe("StartShareUseCase", () => {
 
   // ── Idempotency: race-condition concurrent duplicate ──────────────────
 
+  it("T15: returns the existing share as expired when its start command is retried", async () => {
+    const command = {
+      callerId: CALLER_ID,
+      familyId: FAMILY_ID,
+      expiresAt: expiresAtIn(1),
+      commandId: "cmd-expiry",
+    };
+    const share = await useCase.execute(command);
+    clock.advance(1);
+    await expect(useCase.execute(command)).resolves.toMatchObject({
+      id: share.id,
+      state: "EXPIRED",
+      revokedAt: null,
+    });
+  });
+
   it("handles race-condition duplicate (repo throws COMMAND_ID_CONFLICT) by re-fetching", async () => {
     const expiry = expiresAtIn(30 * 60 * 1_000);
 

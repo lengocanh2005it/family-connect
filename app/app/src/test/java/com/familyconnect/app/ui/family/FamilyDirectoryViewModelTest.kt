@@ -16,8 +16,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,17 +69,22 @@ class FamilyDirectoryViewModelTest {
         val dissolves = mutableListOf<Pair<String, String>>()
         val removes = mutableListOf<Triple<String, String, String>>()
         var listCalls = 0
+        val networkOnlyLists = mutableListOf<Boolean>()
+        val memberRefreshes = mutableListOf<Boolean>()
         var beforeList: suspend () -> Unit = {}
         var beforeLeave: suspend () -> Unit = {}
 
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
-        override suspend fun list(): ApiResult<List<MyFamily>> {
+        override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> {
             listCalls++
+            networkOnlyLists += networkOnly
             beforeList()
             return listError?.let { ApiResult.Failure(it) } ?: ApiResult.Success(families)
         }
-        override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> =
-            membersError?.let { ApiResult.Failure(it) } ?: ApiResult.Success(members)
+        override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> {
+            memberRefreshes += refresh
+            return membersError?.let { ApiResult.Failure(it) } ?: ApiResult.Success(members)
+        }
         override suspend fun leave(
             familyId: String,
             requestId: String,
@@ -119,9 +124,9 @@ class FamilyDirectoryViewModelTest {
         val visited = mutableListOf<String>()
         var result: ApiResult<List<FamilyMember>> = ApiResult.Success(listOf(owner))
         val repository = object : FamilyRepository {
-            override suspend fun list() = ApiResult.Success(listOf(family))
+            override suspend fun list(networkOnly: Boolean) = ApiResult.Success(listOf(family))
             override suspend fun create(name: String, requestId: String) = error("Unexpected creation")
-            override suspend fun members(familyId: String): ApiResult<List<FamilyMember>> {
+            override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> {
                 visited += familyId
                 return result
             }
@@ -166,6 +171,7 @@ class FamilyDirectoryViewModelTest {
         assertTrue(repo.leaves[0].second.isNotBlank())
         assertNull(repo.leaves[0].third)
         assertTrue(repo.listCalls > listsBefore)
+        assertEquals(listOf(false, true), repo.networkOnlyLists)
         assertEquals(FamilyDirectoryState.Unavailable, vm.state.value)
 
         vm.retryPending()
@@ -324,6 +330,8 @@ class FamilyDirectoryViewModelTest {
         assertEquals("member", repo.removes[0].second)
         assertTrue(repo.removes[0].third.isNotBlank())
         assertEquals(listOf(ownerRow, member2Row), vm.members.members)
+        assertEquals(listOf(false, true), repo.networkOnlyLists)
+        assertEquals(listOf(false, true), repo.memberRefreshes)
         assertNull(vm.members.pending)
 
         val memberFamily = MyFamily("family", "Home", FamilyRole.MEMBER)
@@ -643,5 +651,31 @@ class FamilyDirectoryViewModelTest {
 
         assertTrue(repo.leaves.isEmpty())
         assertTrue(actions.entries.isEmpty())
+    }
+
+    @Test fun manualRefreshRechecksFamilyMembershipBeforeLoadingMembers() = runTest(dispatcher) {
+        val family = MyFamily("family-b", "Family B", FamilyRole.OWNER)
+        val repository = object : FamilyRepository {
+            var memberCalls = 0
+            override suspend fun list(networkOnly: Boolean) =
+                ApiResult.Success(if (networkOnly) emptyList() else listOf(family))
+            override suspend fun create(name: String, requestId: String) = error("Unexpected creation")
+            override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> {
+                memberCalls++
+                return ApiResult.Success(emptyList())
+            }
+            override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
+            override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
+            override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")
+        }
+        val vm = FamilyDirectoryViewModel(savedState(family.id), repository, actions)
+        runCurrent()
+        assertEquals(FamilyDirectoryState.Members(family, emptyList()), vm.state.value)
+
+        vm.load()
+        runCurrent()
+
+        assertEquals(FamilyDirectoryState.Unavailable, vm.state.value)
+        assertEquals(1, repository.memberCalls)
     }
 }

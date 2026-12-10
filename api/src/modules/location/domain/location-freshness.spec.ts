@@ -122,10 +122,13 @@ describe("computeLocationFreshness – UNKNOWN", () => {
       sample: makeSample(
         new Date(NOW.getTime() - 10_000), // receivedAt is fine
         capturedAt, // captured_at is 10 min in the future
-        30
+        101
       ),
     });
-    expect(result.status).toBe(FreshnessStatus.UNKNOWN);
+    expect(result).toEqual({
+      status: FreshnessStatus.UNKNOWN,
+      accuracyLow: true,
+    });
   });
 
   it("does NOT return UNKNOWN for a captured_at slightly ahead (≤ 5 min drift is tolerated)", () => {
