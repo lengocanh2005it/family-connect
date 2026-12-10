@@ -29,13 +29,21 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
+import {
+  DirectConversationRecord,
+  OpenDirectConversationUseCase,
+} from "../application/direct-conversation.use-cases.js";
 import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
-import { ConversationResponseDto } from "./dto/conversation-response.dto.js";
+import {
+  ConversationResponseDto,
+  DirectConversationResponseDto,
+} from "./dto/conversation-response.dto.js";
 import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {
   MessagePageResponseDto,
   MessageResponseDto,
 } from "./dto/message-response.dto.js";
+import { OpenDirectConversationDto } from "./dto/open-direct-conversation.dto.js";
 import { SendMessageDto } from "./dto/send-message.dto.js";
 
 const AUTH_AND_VALIDATION = {
@@ -57,6 +65,13 @@ const toConversationDto = (
   createdAt: conversation.createdAt.toISOString(),
 });
 
+const toDirectDto = (
+  conversation: DirectConversationRecord
+): DirectConversationResponseDto => ({
+  ...toConversationDto(conversation),
+  peerUserId: conversation.peerUserId,
+});
+
 const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
   id: message.id,
   conversationId: message.conversationId,
@@ -75,7 +90,8 @@ export class ChatController {
   constructor(
     private readonly getGroup: GetGroupConversationUseCase,
     private readonly sendMessages: SendMessageUseCase,
-    private readonly listMessagesUseCase: ListMessagesUseCase
+    private readonly listMessagesUseCase: ListMessagesUseCase,
+    private readonly openDirect: OpenDirectConversationUseCase
   ) {}
 
   /* GET /v1/families/:id/conversations/group */
@@ -98,6 +114,34 @@ export class ChatController {
     return toConversationDto(await this.getGroup.execute(req.userId, familyId));
   }
 
+  /* POST /v1/families/:id/conversations/direct */
+  @Post("families/:id/conversations/direct")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Open a direct conversation with another member (F17)",
+    description:
+      "Get-or-create: one open DIRECT conversation per pair of Family Members, so two members opening it at once get the same conversation. Both must be active members. When either of them leaves or is removed, their conversation is archived and stays closed: after a rejoin this returns a new, empty conversation with a different id.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiOkResponse({ type: DirectConversationResponseDto })
+  @ApiErrorResponses({
+    ...AUTH_AND_VALIDATION,
+    400: "VALIDATION_FAILED, also when userId is the caller.",
+    404: "NOT_FOUND. Also returned when the caller or the other user is not an active member.",
+  })
+  async openDirectConversation(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Body() dto: OpenDirectConversationDto
+  ): Promise<DirectConversationResponseDto> {
+    const conversation = await this.openDirect.execute(
+      req.userId,
+      familyId,
+      dto.userId
+    );
+    return toDirectDto(conversation);
+  }
+
   /* POST /v1/conversations/:id/messages */
   @Post("conversations/:id/messages")
   @HttpCode(HttpStatus.CREATED)
@@ -114,7 +158,7 @@ export class ChatController {
   })
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
-    404: NOT_FOUND,
+    404: `${NOT_FOUND} A direct conversation archived by a leave or remove also returns it: open a new one.`,
     409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different body.",
   })
   async sendMessage(

@@ -42,13 +42,19 @@ export class ConversationAccessPolicy {
     conversationId: string
   ): Promise<ConversationRecord> {
     const conversation = await this.chat.findConversation(conversationId);
-    // DIRECT access arrives with F17 (W2-B3); until then it stays hidden.
-    if (conversation?.type !== "GROUP") throw new NotFoundError("Not found");
-    // The group follows active family membership, so revocation applies at once.
+    if (conversation === null) throw new NotFoundError("Not found");
+    // Every conversation follows active family membership, so revocation
+    // applies at once. A DM also needs the caller to be an active conversation member.
     await this.families.getFamilyForActiveMember(
       callerId,
       conversation.familyId
     );
+    if (
+      conversation.type === "DIRECT" &&
+      !(await this.chat.isActiveConversationMember(conversation.id, callerId))
+    ) {
+      throw new NotFoundError("Not found");
+    }
     return conversation;
   }
 }
@@ -90,6 +96,14 @@ export class SendMessageUseCase {
       command.callerId,
       command.conversationId
     );
+    // A DM archived by a leave or remove stays closed (#30): the member who
+    // stayed keeps its history but opens a new conversation to write again.
+    if (
+      conversation.type === "DIRECT" &&
+      (await this.chat.hasDepartedMember(conversation.id))
+    ) {
+      throw new NotFoundError("Not found");
+    }
     const stored = await this.chat.insertMessageOnce({
       conversationId: conversation.id,
       senderId: command.callerId,

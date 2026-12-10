@@ -65,6 +65,15 @@ export abstract class ChatRepository {
 
   abstract findConversation(id: string): Promise<ConversationRecord | null>;
 
+  /** True when the user is a conversation member who has not left. */
+  abstract isActiveConversationMember(
+    conversationId: string,
+    userId: string
+  ): Promise<boolean>;
+
+  /** True when a member of the conversation has left it (an archived DM). */
+  abstract hasDepartedMember(conversationId: string): Promise<boolean>;
+
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and
    * returns the stored row either way. Concurrent duplicates store one row.

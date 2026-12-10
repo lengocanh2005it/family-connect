@@ -198,6 +198,15 @@ const ROUTES: Record<string, RouteEntry> = {
       path: `/v1/families/${familyId}/conversations/group`,
     }),
   },
+  "POST /v1/families/:id/conversations/direct": {
+    // The Owner opens the DM: `memberId` is the default caller, and a DM with
+    // yourself is a 400.
+    actor: "owner",
+    request: ({ familyId, memberId }) => ({
+      path: `/v1/families/${familyId}/conversations/direct`,
+      body: { userId: memberId },
+    }),
+  },
   "GET /v1/conversations/:id/messages": {
     request: ({ conversationId }) => ({
       path: `/v1/conversations/${conversationId}/messages`,

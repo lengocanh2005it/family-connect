@@ -12,6 +12,7 @@ import {
   ListMessagesUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
+import { OpenDirectConversationUseCase } from "../application/direct-conversation.use-cases.js";
 import { ChatController } from "./chat.controller.js";
 
 describe("chat contract in Swagger", () => {
@@ -26,6 +27,7 @@ describe("chat contract in Swagger", () => {
         GetGroupConversationUseCase,
         SendMessageUseCase,
         ListMessagesUseCase,
+        OpenDirectConversationUseCase,
         AccessTokenVerifier,
       ].map((provide) => ({ provide, useValue: {} })),
     }).compile();
@@ -45,6 +47,20 @@ describe("chat contract in Swagger", () => {
     ).toBeDefined();
     expect(doc.paths["/v1/conversations/{id}/messages"]?.post).toBeDefined();
     expect(doc.paths["/v1/conversations/{id}/messages"]?.get).toBeDefined();
+    expect(
+      doc.paths["/v1/families/{id}/conversations/direct"]?.post
+    ).toBeDefined();
+  });
+
+  it("opens a DM by the other member's id and answers with that peer", () => {
+    const request = doc.components?.schemas?.OpenDirectConversationDto as {
+      properties: Record<string, unknown>;
+    };
+    expect(Object.keys(request.properties)).toEqual(["userId"]);
+    const response = doc.components?.schemas?.DirectConversationResponseDto as {
+      properties: Record<string, unknown>;
+    };
+    expect(response.properties).toHaveProperty("peerUserId");
   });
 
   it("never lets the client name the sender", () => {
