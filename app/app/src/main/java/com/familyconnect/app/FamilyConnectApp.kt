@@ -1,10 +1,20 @@
 package com.familyconnect.app
 
 import android.app.Application
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.familyconnect.app.core.outbox.OutboxScheduler
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
 
 @HiltAndroidApp
-class FamilyConnectApp : Application() {
+class FamilyConnectApp : Application(), Configuration.Provider {
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject internal lateinit var outbox: OutboxScheduler
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
     override fun onCreate() {
         super.onCreate()
         org.maplibre.android.MapLibre.getInstance(this)
@@ -17,5 +27,6 @@ class FamilyConnectApp : Application() {
                         .build())
                 }.build(),
         )
+        outbox.schedule()
     }
 }

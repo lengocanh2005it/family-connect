@@ -102,6 +102,16 @@ class CachePolicyTest {
         assertEquals(listOf("server"), after.saved)
     }
 
+    @Test fun anOldRequestCannotPurgeTheCurrentEpoch() = runTest {
+        val endedEpoch = policy.epoch()
+        assertTrue(policy.purge {})
+        var deleted = false
+        assertFalse(policy.purge(endedEpoch) { deleted = true })
+        assertFalse(deleted)
+        assertTrue(policy.purge(policy.epoch()) { deleted = true })
+        assertTrue(deleted)
+    }
+
     private inner class Run(
         private val result: ApiResult<String>,
         private val delayMs: Long = 0,

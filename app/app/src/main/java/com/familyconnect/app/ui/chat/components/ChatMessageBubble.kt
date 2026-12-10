@@ -50,8 +50,9 @@ private fun MessageBody(message: ChatMessage, onRetry: () -> Unit, modifier: Mod
         }
         when (message.status) {
             MessageStatus.PENDING -> Text("Sending…", style = MaterialTheme.typography.labelSmall)
+            MessageStatus.QUEUED -> Text("Waiting for connection…", style = MaterialTheme.typography.labelSmall)
             MessageStatus.FAILED -> TextButton(onClick = onRetry) {
-                Text("Not sent. Tap to retry", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                Text(message.failureReason ?: "Not sent. Tap to retry", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
             }
             MessageStatus.SENT -> Unit
         }

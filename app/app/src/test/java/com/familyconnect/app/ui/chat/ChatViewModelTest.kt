@@ -11,14 +11,23 @@ import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.outbox.MessageOutbox
+import com.familyconnect.app.core.outbox.OutboxMessage
+import com.familyconnect.app.core.outbox.OutboxState
+import com.familyconnect.app.core.outbox.SendOutcome
+import com.familyconnect.app.core.outbox.isRetryable
 import com.familyconnect.app.model.MessageStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -43,6 +52,7 @@ private class FakeChatRepository : ChatRepository {
     var sendResult: () -> CompletableDeferred<ApiResult<MessageDto>> = { CompletableDeferred() }
     val pendingSends = mutableListOf<CompletableDeferred<ApiResult<MessageDto>>>()
     val requestedFamilies = mutableListOf<String>()
+    var refreshResult: (suspend () -> ApiResult<MessagePageDto>)? = null
 
     override suspend fun myUserId(): ApiResult<String> = ApiResult.Success(ME)
 
@@ -51,14 +61,38 @@ private class FakeChatRepository : ChatRepository {
         return conversation
     }
 
-    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean) = pages.getValue(cursor)
+    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean) =
+        if (refresh && refreshResult != null) refreshResult!!.invoke() else pages.getValue(cursor)
 
-    override suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageDto> {
+    override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
         sends += clientMessageId to body
         val result = sendResult()
         pendingSends += result
         return result.await()
     }
+}
+
+private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
+    val items = MutableStateFlow<List<OutboxMessage>>(emptyList())
+    var whenRetryable: SendOutcome = SendOutcome.Queued
+    var failureReason: String? = null
+
+    override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome =
+        when (val result = repo.send(conversationId, clientMessageId, body)) {
+            is ApiResult.Success -> SendOutcome.Sent(result.value)
+            is ApiResult.Failure -> if (result.error.isRetryable) whenRetryable else SendOutcome.Rejected(result.error)
+        }.also { outcome ->
+            val state = when (outcome) {
+                SendOutcome.Queued -> OutboxState.QUEUED
+                SendOutcome.Failed -> OutboxState.FAILED
+                else -> null
+            }
+            if (state != null) items.value = items.value.filterNot { it.clientMessageId == clientMessageId } +
+                OutboxMessage(clientMessageId, body, state, failureReason = failureReason)
+            yield()
+        }
+
+    override fun messages(conversationId: String) = items
 }
 
 private class FakeMembers : FamilyRepository {
@@ -83,12 +117,13 @@ class ChatViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repo = FakeChatRepository()
     private val family = FakeMembers()
+    private val outbox = FakeOutbox(repo)
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family)
+    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox)
 
     private fun ChatViewModel.content() = state.value as ChatUiState.Content
 
@@ -167,8 +202,124 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun anOfflineSendWaitsInTheOutboxAndShowsOneMessageOnceTheWorkerSendsIt() = runTest(dispatcher) {
+        repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Network)) }
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.updateDraft("hello")
+        vm.send()
+        advanceUntilIdle()
+        val queued = vm.content().messages.single()
+        assertEquals(MessageStatus.QUEUED, queued.status)
+
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(message("s1", ME, "2026-12-01T10:00:00Z", queued.clientMessageId, "hello")), null),
+        )
+        outbox.items.value = listOf(OutboxMessage(queued.clientMessageId, "hello", OutboxState.SENT, message("s1", ME, "2026-12-01T10:00:00Z", queued.clientMessageId, "hello")))
+        advanceUntilIdle()
+
+        val stored = vm.content().messages.single()
+        assertEquals("s1", stored.id)
+        assertEquals(MessageStatus.SENT, stored.status)
+    }
+
+    @Test
+    fun removingQueuedRowsRemovesTheirBubbles() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-queued", "queued", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(1, vm.content().messages.size)
+        outbox.items.value = emptyList()
+        advanceUntilIdle()
+        assertTrue(vm.content().messages.isEmpty())
+    }
+
+    @Test
+    fun sentOutboxResponseIsReadableWhenReopenedOffline() = runTest(dispatcher) {
+        val delivered = message("s1", ME, "2026-12-01T10:00:00Z", "c-1", "hello")
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.SENT, delivered))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals("s1", vm.content().messages.single().id)
+        assertEquals(MessageStatus.SENT, vm.content().messages.single().status)
+    }
+
+    @Test
+    fun workerSuccessUpdatesTheBubbleEvenWhenRefreshingThePageFails() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        repo.pages[null] = ApiResult.Failure(ApiError.Network)
+        val delivered = message("s1", ME, "2026-12-01T10:00:00Z", "c-1", "hello")
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.SENT, delivered))
+        advanceUntilIdle()
+        assertEquals("s1", vm.content().messages.single().id)
+        assertEquals(MessageStatus.SENT, vm.content().messages.single().status)
+    }
+
+    @Test
+    fun retryingTheLoadKeepsAlreadyObservedQueuedMessages() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(MessageStatus.QUEUED, vm.content().messages.single().status)
+    }
+
+    @Test
+    fun aForegroundFailedOutcomeKeepsTheDurableFailureReason() = runTest(dispatcher) {
+        outbox.whenRetryable = SendOutcome.Failed
+        outbox.failureReason = "Update the app before retrying this message."
+        repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Network)) }
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.updateDraft("hello")
+        vm.send()
+        advanceUntilIdle()
+        assertEquals(outbox.failureReason, vm.content().messages.single().failureReason)
+    }
+
+    @Test
+    fun aNewerWorkerRefreshCancelsTheOlderPageBeforeItCanHideDeliveredMessages() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-a", "A", OutboxState.QUEUED), OutboxMessage("c-b", "B", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        val older = CompletableDeferred<ApiResult<MessagePageDto>>()
+        val newer = CompletableDeferred<ApiResult<MessagePageDto>>()
+        val responses = ArrayDeque(listOf(older, newer))
+        repo.refreshResult = { responses.removeFirst().await() }
+        val a = message("s-a", ME, "2026-12-01T10:00:00Z", "c-a", "A")
+        val b = message("s-b", ME, "2026-12-01T10:01:00Z", "c-b", "B")
+        outbox.items.value = listOf(OutboxMessage("c-a", "A", OutboxState.SENT, a), OutboxMessage("c-b", "B", OutboxState.QUEUED))
+        runCurrent()
+        outbox.items.value = listOf(OutboxMessage("c-a", "A", OutboxState.SENT, a), OutboxMessage("c-b", "B", OutboxState.SENT, b))
+        runCurrent()
+        newer.complete(ApiResult.Success(MessagePageDto(listOf(b), "newer-history")))
+        runCurrent()
+        older.complete(ApiResult.Success(MessagePageDto(listOf(a), "older-history")))
+        advanceUntilIdle()
+        assertEquals(listOf("s-b"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun messagesLeftInTheOutboxShowWhenTheChatOpens() = runTest(dispatcher) {
+        outbox.items.value = listOf(
+            OutboxMessage("c-queued", "queued", OutboxState.QUEUED),
+            OutboxMessage("c-failed", "failed", OutboxState.FAILED),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        val statuses = vm.content().messages.associate { it.clientMessageId to it.status }
+        assertEquals(mapOf("c-queued" to MessageStatus.QUEUED, "c-failed" to MessageStatus.FAILED), statuses)
+    }
+
+    @Test
     fun aFailedSendIsMarkedAndRetryReusesTheSameClientMessageId() = runTest(dispatcher) {
         repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Network)) }
+        outbox.whenRetryable = SendOutcome.Failed
         val vm = viewModel()
         advanceUntilIdle()
 

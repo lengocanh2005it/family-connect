@@ -208,6 +208,10 @@ internal fun ConnectNavHost() {
                     toast.show("Moment posted.")
                     back()
                 },
+                onQueued = {
+                    toast.show("Moment queued. View pending posts in Feed.")
+                    back()
+                },
             )
         }
         if (BuildConfig.DEBUG) {
