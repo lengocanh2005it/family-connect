@@ -57,6 +57,7 @@ internal class CaptureViewModel @Inject constructor(
     private var isHandingOff = false
     private var isCleared = false
 
+    private val draftEpoch = drafts.epoch()
     private var draftReady = savedState.contains(PHOTO_URIS)
     private var discarded = false
 
@@ -231,7 +232,7 @@ internal class CaptureViewModel @Inject constructor(
 
     fun discardDraft() {
         discarded = true
-        drafts.clearMomentDraft()
+        drafts.clearMomentDraft(draftEpoch)
     }
 
     override fun onCleared() {
@@ -286,6 +287,7 @@ internal class CaptureViewModel @Inject constructor(
         // Persist the exact submission before sending: a lost response must retry the same payload.
         savedState[PENDING_REQUEST] = Json.encodeToString(CreateMomentRequest.serializer(), request)
         update { it.copy(post = PostState.Creating, hasUnconfirmedPost = true) }
+        drafts.flush()
         return when (val created = uploads.createMoment(familyId, request)) {
             is ApiResult.Success -> {
                 savedState[PENDING_REQUEST] = null
@@ -412,8 +414,9 @@ internal class CaptureViewModel @Inject constructor(
     private fun saveDraft(state: CaptureUiState) {
         if (!draftReady || discarded) return
         val finished = state.post == PostState.Posted || state.post == PostState.Queued || savedState.get<Boolean>(HANDED_OFF) == true
-        if (finished || (state.photos.isEmpty() && state.caption.isBlank())) return drafts.clearMomentDraft()
+        if (finished || (state.photos.isEmpty() && state.caption.isBlank())) return drafts.clearMomentDraft(draftEpoch)
         drafts.saveMomentDraft(
+            draftEpoch,
             MomentDraft(
                 photos = state.photos.map { photo ->
                     DraftPhoto(photo.uri, photo.takenAtMillis, photo.rotation, photo.crop?.let { listOf(it.left, it.top, it.width, it.height) })
@@ -430,7 +433,7 @@ internal class CaptureViewModel @Inject constructor(
     }
 
     private suspend fun restoreDraft() {
-        val draft = drafts.momentDraft()
+        val draft = drafts.momentDraft(draftEpoch)
         draftReady = true
         val current = _state.value
         val untouched = current.photos.isEmpty() && current.caption.isEmpty() && current.post == PostState.Idle
@@ -438,7 +441,7 @@ internal class CaptureViewModel @Inject constructor(
         val photos = draft.photos.filter { photoStore.exists(it.uri) }.map { photo ->
             CapturedPhoto(photo.uri, photo.takenAtMillis, photo.rotation, photo.crop?.takeIf { it.size == 4 }?.let { PhotoCrop(it[0], it[1], it[2], it[3]) })
         }
-        if (photos.isEmpty() && draft.caption.isBlank()) return drafts.clearMomentDraft()
+        if (photos.isEmpty() && draft.caption.isBlank()) return drafts.clearMomentDraft(draftEpoch)
         val pending = draft.pendingRequest.takeIf { photos.isNotEmpty() }?.let {
             runCatching { Json.decodeFromString(CreateMomentRequest.serializer(), it) }.getOrNull()
         }

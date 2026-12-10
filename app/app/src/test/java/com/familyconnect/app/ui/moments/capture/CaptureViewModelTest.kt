@@ -108,7 +108,10 @@ class CaptureViewModelTest {
             return ApiResult.Success(UploadedMedia("media-${uploads.size}"))
         }
 
+        var beforeCreate: () -> Unit = {}
+
         override suspend fun createMoment(familyId: String, request: CreateMomentRequest, session: AccessToken?): ApiResult<CreatedMoment> {
+            beforeCreate()
             creates += familyId to request
             return createResults.removeFirstOrNull() ?: ApiResult.Success(CreatedMoment("moment-1"))
         }
@@ -597,6 +600,31 @@ class CaptureViewModelTest {
         assertEquals(first, uploads.creates.last().second)
         assertEquals(PostState.Posted, restored.state.value.post)
         assertNull(drafts.moment)
+    }
+
+    @Test
+    fun anUnconfirmedPostIsSavedBeforeItIsSent() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        drafts.holdWrites = true
+        var savedAtSend: String? = null
+        uploads.beforeCreate = { savedAtSend = drafts.moment?.pendingRequest }
+        vm.post(null)
+        advanceUntilIdle()
+
+        assertNotNull(savedAtSend)
+    }
+
+    @Test
+    fun aPurgeStopsAnOpenScreenFromSavingItsDraft() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        drafts.moment = null
+        drafts.currentEpoch++
+        vm.updateCaption("After logout")
+
+        assertNull(drafts.moment)
+        assertTrue(viewModel().also { advanceUntilIdle() }.state.value.photos.isEmpty())
     }
 
     @Test

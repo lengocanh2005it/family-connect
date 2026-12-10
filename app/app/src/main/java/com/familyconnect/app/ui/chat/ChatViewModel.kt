@@ -64,6 +64,7 @@ internal class ChatViewModel @Inject constructor(
     private val familyId: String = checkNotNull(savedState["familyId"])
     val title: String = savedState["name"] ?: "Family chat"
     val draft = savedState.getStateFlow("draft", "")
+    private val draftEpoch = drafts.epoch()
 
     private val _state = MutableStateFlow<ChatUiState>(ChatUiState.Loading)
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -105,13 +106,13 @@ internal class ChatViewModel @Inject constructor(
 
     fun updateDraft(value: String) {
         savedState["draft"] = value
-        openConversation?.let { drafts.saveMessageDraft(familyId, it.id, value) }
+        openConversation?.let { drafts.saveMessageDraft(draftEpoch, familyId, it.id, value) }
     }
 
     private suspend fun restoreDraft(conversation: OpenConversation) {
         val typed = draft.value
-        if (typed.isNotEmpty()) return drafts.saveMessageDraft(familyId, conversation.id, typed)
-        val saved = drafts.messageDraft(conversation.id) ?: return
+        if (typed.isNotEmpty()) return drafts.saveMessageDraft(draftEpoch, familyId, conversation.id, typed)
+        val saved = drafts.messageDraft(draftEpoch, conversation.id) ?: return
         if (draft.value.isEmpty()) savedState["draft"] = saved.take(MESSAGE_MAX_LENGTH)
     }
 

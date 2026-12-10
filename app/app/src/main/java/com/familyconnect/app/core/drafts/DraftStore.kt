@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import com.familyconnect.app.core.cache.CachePolicy
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,15 +45,19 @@ internal fun Json.momentDraftPhotoUris(draftJson: String): List<String> =
     runCatching { decodeFromString(MomentDraft.serializer(), draftJson).photos.map { it.uri } }.getOrDefault(emptyList())
 
 internal interface DraftStore {
-    suspend fun momentDraft(): MomentDraft?
+    fun epoch(): Long
 
-    fun saveMomentDraft(draft: MomentDraft)
+    suspend fun momentDraft(epoch: Long): MomentDraft?
 
-    fun clearMomentDraft()
+    fun saveMomentDraft(epoch: Long, draft: MomentDraft)
 
-    suspend fun messageDraft(conversationId: String): String?
+    fun clearMomentDraft(epoch: Long)
 
-    fun saveMessageDraft(familyId: String, conversationId: String, body: String)
+    suspend fun messageDraft(epoch: Long, conversationId: String): String?
+
+    fun saveMessageDraft(epoch: Long, familyId: String, conversationId: String, body: String)
+
+    suspend fun flush()
 }
 
 @Entity(tableName = "moment_drafts", indices = [Index("familyId")])
@@ -109,6 +114,7 @@ internal class RoomDraftStore @Inject constructor(
     private val dao: DraftDao,
     private val json: Json,
     private val clock: Clock,
+    private val policy: CachePolicy,
 ) : DraftStore {
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
@@ -118,26 +124,33 @@ internal class RoomDraftStore @Inject constructor(
         }
     }
 
-    override suspend fun momentDraft(): MomentDraft? = inOrder {
+    override fun epoch(): Long = policy.epoch()
+
+    override suspend fun momentDraft(epoch: Long): MomentDraft? = inOrder {
+        if (policy.epoch() != epoch) return@inOrder null
         dao.moment(MOMENT_DRAFT_ID)?.let { runCatching { json.decodeFromString(MomentDraft.serializer(), it.json) }.getOrNull() }
     }
 
-    override fun saveMomentDraft(draft: MomentDraft) = enqueue {
+    override fun saveMomentDraft(epoch: Long, draft: MomentDraft) = write(epoch) {
         val encoded = json.encodeToString(MomentDraft.serializer(), draft)
         dao.upsertMoment(MomentDraftEntity(MOMENT_DRAFT_ID, draft.familyId, encoded, clock.millis()))
     }
 
-    override fun clearMomentDraft() = enqueue { dao.deleteMoment(MOMENT_DRAFT_ID) }
+    override fun clearMomentDraft(epoch: Long) = write(epoch) { dao.deleteMoment(MOMENT_DRAFT_ID) }
 
-    override suspend fun messageDraft(conversationId: String): String? = inOrder { dao.message(conversationId)?.body }
+    override suspend fun messageDraft(epoch: Long, conversationId: String): String? = inOrder {
+        if (policy.epoch() != epoch) null else dao.message(conversationId)?.body
+    }
 
-    override fun saveMessageDraft(familyId: String, conversationId: String, body: String) = enqueue {
+    override fun saveMessageDraft(epoch: Long, familyId: String, conversationId: String, body: String) = write(epoch) {
         if (body.isBlank()) dao.deleteMessage(conversationId)
         else dao.upsertMessage(MessageDraftEntity(conversationId, familyId, body, clock.millis()))
     }
 
-    private fun enqueue(task: suspend () -> Unit) {
-        queue.trySend(task)
+    override suspend fun flush() = inOrder {}
+
+    private fun write(epoch: Long, block: suspend () -> Unit) {
+        queue.trySend { policy.writeIfCurrent(epoch, block) }
     }
 
     private suspend fun <T> inOrder(read: suspend () -> T): T {
