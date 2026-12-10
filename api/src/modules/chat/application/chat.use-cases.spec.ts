@@ -467,6 +467,28 @@ describe("ConversationAccessPolicy on a DIRECT conversation", () => {
     const page = await list.execute(ALICE, dm.id, {});
     expect(page.items).toHaveLength(1);
   });
+
+  it("answers not-found for a snapshot sent to an archived DM, whatever its capture time", async () => {
+    const { access, dm, chat } = withDm();
+    const send = new SendMessageUseCase(chat, access, { now: () => NOW });
+    chat.departed.add(dm.id);
+    const location = (capturedAt: Date) =>
+      send.execute({
+        callerId: ALICE,
+        conversationId: dm.id,
+        clientMessageId: "cmid-loc",
+        content: {
+          type: "LOCATION",
+          location: { lat: 10.76, lon: 106.66, accuracy: 12.5, capturedAt },
+        },
+      });
+
+    await expect(location(NOW)).rejects.toBeInstanceOf(NotFoundError);
+    // The closed conversation is reported before the capture-time rule.
+    const future = new Date(NOW.getTime() + 10 * 60 * 1000);
+    await expect(location(future)).rejects.toBeInstanceOf(NotFoundError);
+    expect(chat.messages).toHaveLength(0);
+  });
 });
 
 describe("SendMessageUseCase with a LOCATION snapshot (F18, T09)", () => {
