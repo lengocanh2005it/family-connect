@@ -50,6 +50,19 @@ export class NotificationService extends NotificationPort {
     );
   }
 
+  conversationRead(
+    recipientId: string,
+    conversationId: string,
+    transaction?: TransactionContext
+  ): Promise<void> {
+    return this.notifications.markConversationRead(
+      recipientId,
+      conversationId,
+      this.clock.now(),
+      transaction
+    );
+  }
+
   entityDeleted(
     entityId: string,
     transaction?: TransactionContext
