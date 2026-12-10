@@ -63,6 +63,35 @@ Each deployment waits for the database, applies migrations, and waits for API he
 
 For updates, retrieve the latest deploy files, take a backup, change the environment's API_IMAGE, and run deploy.sh for that environment. Review migration compatibility with the running API. Rolling back an image does not undo migrations.
 
+## Continuous deployment (push to main)
+
+`.github/workflows/deploy.yml` runs after `api-image` succeeds on `main`: it SSHs to the VM and runs `deploy/deploy-image.sh <stack> <full-sha>` for prod, then sandbox (pull, migrate, restart, smoke check). It can also be run manually (`workflow_dispatch`) with an optional `sha` input.
+
+One-time setup on the VM (run once, as the deploy user):
+
+```bash
+cd ~/family-connect
+git pull origin main
+chmod +x deploy/deploy-image.sh
+```
+
+Generate a dedicated deploy key and add the public key to the deploy user's `authorized_keys`:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id_cd -C "github-actions-cd" -N ""
+cat ~/.ssh/id_cd.pub >> ~/.ssh/authorized_keys
+ssh-keyscan -H 104.208.74.125
+```
+
+Store the private key (`~/.ssh/id_cd`) as the GitHub secret `VM_SSH_KEY` and the `ssh-keyscan` output as `VM_KNOWN_HOSTS`:
+
+```bash
+gh secret set VM_SSH_KEY < ~/.ssh/id_cd
+ssh-keyscan -H 104.208.74.125 | gh secret set VM_KNOWN_HOSTS
+```
+
+Defaults are host `104.208.74.125`, user `azureuser`, dir `~/family-connect/deploy`; override with repository variables `VM_HOST`, `VM_USER`, `VM_DEPLOY_DIR`.
+
 ### One-time migration from the old media volume
 
 Stop the environment's API while running this migration, then deploy the Blob-enabled image. The script mounts the old `media` volume read-only, uploads each database-referenced file, and downloads it again to verify its size and SHA-256 checksum. Existing blobs are verified before reuse. The old volume stays intact for recovery.

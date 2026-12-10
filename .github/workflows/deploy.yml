@@ -1,0 +1,65 @@
+name: deploy
+
+# Push to main (after api-image succeeds) -> SSH to the VM -> deploy the new
+# sha-<commit> images to prod and sandbox, then smoke-check both.
+# Required secrets (see deploy/README.md):
+#   VM_SSH_KEY          - private key for the deploy user (azureuser)
+#   VM_KNOWN_HOSTS      - output of: ssh-keyscan -H <vm-ip>
+# Required variables (optional overrides):
+#   VM_HOST             - default: 104.208.74.125
+#   VM_USER             - default: azureuser
+#   VM_DEPLOY_DIR       - default: ~/family-connect/deploy
+on:
+  workflow_run:
+    workflows: ["api-image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA to deploy (defaults to the dispatched commit)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VM_HOST: ${{ vars.VM_HOST || '104.208.74.125' }}
+      VM_USER: ${{ vars.VM_USER || 'azureuser' }}
+      VM_DEPLOY_DIR: ${{ vars.VM_DEPLOY_DIR || '~/family-connect/deploy' }}
+      SHA: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::VM_SSH_KEY / VM_KNOWN_HOSTS secrets are not set. See deploy/README.md (Continuous deployment)."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
+          printf 'Host vm\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n' \
+            "$VM_HOST" "$VM_USER" > ~/.ssh/config
+
+      - name: Deploy prod
+        run: ssh vm "cd $VM_DEPLOY_DIR && bash deploy-image.sh prod $SHA"
+      - name: Deploy sandbox
+        run: ssh vm "cd $VM_DEPLOY_DIR && bash deploy-image.sh sandbox $SHA"
+      - name: Smoke check (public domains)
+        run: |
+          curl -fsS --max-time 15 https://api.ngocanh2005it.site/health
+          curl -fsS --max-time 15 https://sandbox-api.ngocanh2005it.site/health
