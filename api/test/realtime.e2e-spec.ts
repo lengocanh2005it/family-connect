@@ -7,6 +7,7 @@ import { WsAdapter } from "@nestjs/platform-ws";
 import { Test } from "@nestjs/testing";
 import WebSocket from "ws";
 import { AppModule } from "../src/app.module.js";
+import { FamilyCleanupWorker } from "../src/modules/family/infrastructure/family-cleanup.worker.js";
 import { HintPublisher } from "../src/modules/realtime/application/hint-publisher.js";
 import {
   clientHeaders,
@@ -77,7 +78,7 @@ describe("WebSocket /v1/realtime", () => {
   const open: HintClient[] = [];
 
   beforeAll(async () => {
-    t = await startTestApp();
+    t = await startTestApp({ env: { FAMILY_CLEANUP_WORKER: "off" } });
     wsUrl = t.url.replace(/^http/, "ws") + "/v1/realtime";
     hints = t.app.get(HintPublisher);
   });
@@ -241,6 +242,73 @@ describe("WebSocket /v1/realtime", () => {
 
     expect(client.ws.readyState).toBe(WebSocket.OPEN);
     expect(client.frames.map((f) => f.event)).toEqual(["ready", "hint"]);
+  });
+
+  it("keeps family and conversation hints after rejoin when an old eviction task runs", async () => {
+    const bob = await createUser(t.prisma);
+    await t.prisma.familyMember.create({
+      data: { family_id: family.id, user_id: bob.id, role: "MEMBER" },
+    });
+    const conversationId = await groupConversationId(bob, family.id);
+    const previous = await connect(bob);
+    const memberHeaders = {
+      ...clientHeaders,
+      Authorization: `Bearer ${await loginAs(t.url, bob)}`,
+      "Content-Type": "application/json",
+    };
+    const left = await fetch(`${t.url}/v1/families/${family.id}/leave`, {
+      method: "POST",
+      headers: memberHeaders,
+      body: JSON.stringify({ requestId: crypto.randomUUID() }),
+    });
+    expect(left.status).toBe(204);
+    previous.close();
+
+    const invite = await fetch(`${t.url}/v1/families/${family.id}/invites`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${await loginAs(t.url, alice)}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    });
+    expect(invite.status).toBe(201);
+    const { token } = (await invite.json()) as { token: string };
+    const joined = await fetch(`${t.url}/v1/invites/claim`, {
+      method: "POST",
+      headers: memberHeaders,
+      body: JSON.stringify({ token }),
+    });
+    expect(joined.status).toBe(201);
+    const rejoined = await connect(bob);
+
+    await expect(t.app.get(FamilyCleanupWorker).processDue()).resolves.toBe(1);
+    expect(
+      await t.prisma.familyCleanupTask.count({
+        where: {
+          family_id: family.id,
+          user_id: bob.id,
+          kind: "REALTIME_EVICT",
+          completed_at: { not: null },
+        },
+      })
+    ).toBe(1);
+    await hints.publishToFamily(momentHint(family.id));
+    await hints.publishToConversation({
+      type: "message.created",
+      familyId: family.id,
+      conversationId,
+      messageId: crypto.randomUUID(),
+      occurredAt,
+    });
+    await flush(bob, rejoined);
+
+    expect(rejoined.hints().map((hint) => hint.type)).toEqual([
+      "moment.created",
+      "message.created",
+      "notification.created",
+    ]);
   });
 
   it("refuses the upgrade without a token", async () => {

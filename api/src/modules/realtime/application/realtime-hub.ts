@@ -72,8 +72,16 @@ export class RealtimeHub extends HintPublisher implements RealtimeEvictionPort {
   }
 
   async evictFromFamily(userId: string, familyId: string): Promise<void> {
-    for (const [socket, connection] of this.connections) {
-      if (connection.profileId === userId) this.leaveFamily(socket, familyId);
+    // Connections opened during the access check may belong to a rejoined Member.
+    const connections = [...this.connections];
+    if (await this.access.canReadFamily(userId, familyId)) return;
+    for (const [socket, connection] of connections) {
+      if (
+        connection.profileId === userId &&
+        this.connections.get(socket) === connection
+      ) {
+        this.leaveFamily(socket, familyId);
+      }
     }
   }
 

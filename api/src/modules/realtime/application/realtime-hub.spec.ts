@@ -206,6 +206,7 @@ describe("RealtimeHub", () => {
     access.conversations.set("alice", new Set([CONVERSATION]));
     await hub.publishToConversation(messageHint);
 
+    access.families.set("alice", new Set([OTHER_FAMILY]));
     await hub.evictFromFamily("alice", FAMILY);
 
     expect(hub.roomsOf(socket)).toEqual([
@@ -215,6 +216,57 @@ describe("RealtimeHub", () => {
     await hub.publishToFamily(momentHint(FAMILY));
     await hub.publishToFamily(momentHint(OTHER_FAMILY));
     expect(socket.hintTypes).toEqual(["message.created", "moment.created"]);
+  });
+
+  it("ignores delayed eviction after a member rejoins and reconnects", async () => {
+    const previous = await connect("alice", [FAMILY]);
+    access.families.set("alice", new Set());
+    hub.disconnect(previous);
+    const rejoined = await connect("alice", [FAMILY]);
+    access.conversations.set("alice", new Set([CONVERSATION]));
+    await hub.publishToConversation(messageHint);
+
+    await hub.evictFromFamily("alice", FAMILY);
+    await hub.publishToFamily(momentHint());
+    await hub.publishToConversation(messageHint);
+
+    expect(rejoined.hintTypes).toEqual([
+      "message.created",
+      "moment.created",
+      "message.created",
+    ]);
+    expect(hub.roomsOf(rejoined)).toContain(`conversation:${CONVERSATION}`);
+    expect(hub.roomsOf(rejoined)).toContain(`family:${FAMILY}`);
+  });
+
+  it("keeps a reconnected socket when eviction's membership check is delayed", async () => {
+    const previous = await connect("alice", [FAMILY]);
+    access.families.set("alice", new Set());
+    let answer!: (allowed: boolean) => void;
+    access.canReadFamily = () =>
+      new Promise<boolean>((resolve) => (answer = resolve));
+    const eviction = hub.evictFromFamily("alice", FAMILY);
+    hub.disconnect(previous);
+    const rejoined = await connect("alice", [FAMILY]);
+
+    answer(false);
+    await eviction;
+
+    expect(hub.roomsOf(rejoined)).toEqual([
+      `family:${FAMILY}`,
+      "profile:alice",
+    ]);
+  });
+
+  it("keeps rooms and rejects eviction when the membership check fails", async () => {
+    const socket = await connect("alice", [FAMILY]);
+    access.canReadFamily = () => Promise.reject(new Error("db down"));
+
+    await expect(hub.evictFromFamily("alice", FAMILY)).rejects.toThrow(
+      "db down"
+    );
+
+    expect(hub.roomsOf(socket)).toEqual([`family:${FAMILY}`, "profile:alice"]);
   });
 
   it("reports a socket that disconnected while its rooms were loading", async () => {

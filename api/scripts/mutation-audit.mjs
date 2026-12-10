@@ -133,8 +133,8 @@ const mutations = [
   {
     name: "realtime Family eviction",
     file: "src/modules/realtime/application/realtime-hub.ts",
-    find: `if (connection.profileId === userId) this.leaveFamily(socket, familyId);`,
-    replacement: `void socket; void connection; void userId; void familyId;`,
+    find: `this.leaveFamily(socket, familyId);`,
+    replacement: `void socket; void familyId;`,
     args: [
       "run",
       "test",
