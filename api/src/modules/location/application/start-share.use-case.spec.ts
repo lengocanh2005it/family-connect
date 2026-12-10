@@ -45,11 +45,6 @@ function buildUseCase(
   familyRepo.addMember(FAMILY_ID, MEMBER_A);
   familyRepo.addMember(FAMILY_ID, MEMBER_B);
 
-  // Mirror memberships in shareRepo for recipient validation
-  shareRepo.addFamilyMember(FAMILY_ID, CALLER_ID);
-  shareRepo.addFamilyMember(FAMILY_ID, MEMBER_A);
-  shareRepo.addFamilyMember(FAMILY_ID, MEMBER_B);
-
   const ids = new FakeIdGenerator();
   return new StartShareUseCase(
     clock,
@@ -234,8 +229,6 @@ describe("StartShareUseCase", () => {
     })();
 
     // Seed family members
-    racingRepo.addFamilyMember(FAMILY_ID, CALLER_ID);
-
     // Pre-seed the raced record so the second findByCommandId finds it
     racingRepo._seed(racedRecord);
 
@@ -323,7 +316,6 @@ describe("StartShareUseCase", () => {
       }
     })();
 
-    racingRepo.addFamilyMember(FAMILY_ID, CALLER_ID);
     // Pre-seed user A's record (the race winner)
     racingRepo._seed(userARecord);
 

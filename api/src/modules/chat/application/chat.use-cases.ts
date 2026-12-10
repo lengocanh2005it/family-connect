@@ -65,7 +65,7 @@ export class GetGroupConversationUseCase {
     familyId: string
   ): Promise<ConversationRecord> {
     await this.families.getFamilyForActiveMember(callerId, familyId);
-    return this.chat.findOrCreateGroup(familyId);
+    return this.chat.findOrCreateGroup(familyId, callerId);
   }
 }
 

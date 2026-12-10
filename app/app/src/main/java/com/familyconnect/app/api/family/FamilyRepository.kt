@@ -9,8 +9,8 @@ import kotlinx.serialization.json.Json
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
-import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.Path
 
@@ -63,7 +63,7 @@ internal interface FamilyService {
     @POST("v1/families/{id}/dissolve")
     suspend fun dissolve(@Path("id") familyId: String, @Body request: DissolveFamilyRequest): Response<Unit>
 
-    @DELETE("v1/families/{id}/members/{userId}")
+    @HTTP(method = "DELETE", path = "v1/families/{id}/members/{userId}", hasBody = true)
     suspend fun removeMember(
         @Path("id") familyId: String,
         @Path("userId") userId: String,

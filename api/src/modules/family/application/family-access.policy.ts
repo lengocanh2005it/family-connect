@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { NotFoundError } from "../../../shared/domain-error.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
-import type { FamilyRole } from "./family-management.repository.js";
 import { FamilyRepository, FamilySummary } from "./family.repository.js";
 
 @Injectable()
@@ -17,26 +16,25 @@ export class FamilyAccessPolicy {
     );
   }
 
-  /**
-   * Locks the Family row, then re-checks ACTIVE membership inside tx (#30).
-   * Writers elsewhere (lifecycle, invite claim, share creation) take the same
-   * Family-first lock, so the membership view cannot change under the caller.
-   */
-  async requireActiveMemberInTransaction(
+  /** Locks the Family, then Profiles by UUID, before checking active memberships. */
+  async requireActiveMembersInTransaction(
     tx: TransactionContext,
-    profileId: string,
-    familyId: string
-  ): Promise<FamilyRole> {
+    familyId: string,
+    profileIds: string[]
+  ): Promise<void> {
     if (!(await this.families.lockFamily(tx, familyId))) {
       throw new NotFoundError("Not found");
     }
-    const role = await this.families.findActiveMembershipRole(
-      tx,
-      familyId,
-      profileId
-    );
-    if (role === null) throw new NotFoundError("Not found");
-    return role;
+    const ids = [...new Set(profileIds.map((id) => id.toLowerCase()))].sort();
+    for (const profileId of ids) await this.families.lockProfile(tx, profileId);
+    for (const profileId of ids) {
+      const role = await this.families.findActiveMembershipRole(
+        tx,
+        familyId,
+        profileId
+      );
+      if (role === null) throw new NotFoundError("Not found");
+    }
   }
 
   // The query must apply the active membership predicate to the returned data.

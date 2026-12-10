@@ -31,7 +31,10 @@ export type MessagePosition = { createdAt: Date; id: string };
 
 export abstract class ChatRepository {
   /** Returns the family group, creating it once even under concurrent calls. */
-  abstract findOrCreateGroup(familyId: string): Promise<ConversationRecord>;
+  abstract findOrCreateGroup(
+    familyId: string,
+    profileId: string
+  ): Promise<ConversationRecord>;
 
   /**
    * Returns the open DIRECT thread for the pair, creating one when none is open.
@@ -51,6 +54,13 @@ export abstract class ChatRepository {
     familyId: string,
     userId: string,
     leftAt: Date
+  ): Promise<void>;
+
+  /** Restores only the GROUP participant after an inactive member rejoins. */
+  abstract restoreGroupMembership(
+    tx: TransactionContext,
+    familyId: string,
+    profileId: string
   ): Promise<void>;
 
   abstract findConversation(id: string): Promise<ConversationRecord | null>;

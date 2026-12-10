@@ -77,10 +77,10 @@ export class StartShareUseCase {
     // this Family cannot commit mid-validation. ──
     try {
       return await this.transactions.run(async (tx) => {
-        await this.familyAccess.requireActiveMemberInTransaction(
+        await this.familyAccess.requireActiveMembersInTransaction(
           tx,
-          cmd.callerId,
-          cmd.familyId
+          cmd.familyId,
+          [cmd.callerId, ...(cmd.recipients ?? [])]
         );
 
         let visibilityMode: "FAMILY" | "RECIPIENTS" = "FAMILY";
@@ -88,22 +88,10 @@ export class StartShareUseCase {
 
         if (cmd.recipients && cmd.recipients.length > 0) {
           visibilityMode = "RECIPIENTS";
-          const members = await this.shares.listActiveFamilyMembers(
-            cmd.familyId
-          );
-          const memberSet = new Set(members.map((m) => m.userId));
-
-          const unknownRecipients = cmd.recipients.filter(
-            (r) => !memberSet.has(r)
-          );
-          if (unknownRecipients.length > 0) {
-            throw new NotFoundError(
-              `Recipients not in family: ${unknownRecipients.join(", ")}`
-            );
-          }
-
           // Deduplicate to prevent duplicate (share_id, recipient_user_id) rows on insert.
-          resolvedRecipients = [...new Set(cmd.recipients)];
+          resolvedRecipients = [
+            ...new Set(cmd.recipients.map((id) => id.toLowerCase())),
+          ];
         }
 
         const now = this.clock.now();

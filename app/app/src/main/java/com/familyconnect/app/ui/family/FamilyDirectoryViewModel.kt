@@ -10,28 +10,13 @@ import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-
-internal enum class PendingFamilyActionKind { LEAVE, DISSOLVE, REMOVE }
-
-internal data class PendingFamilyAction(
-    val kind: PendingFamilyActionKind,
-    val requestId: String? = null,
-    val transferToUserId: String? = null,
-    val targetUserId: String? = null,
-) {
-    val label: String
-        get() = when (kind) {
-            PendingFamilyActionKind.LEAVE -> "Leaving"
-            PendingFamilyActionKind.DISSOLVE -> "Dissolving"
-            PendingFamilyActionKind.REMOVE -> "Removing a member"
-        }
-}
 
 internal sealed interface FamilyDirectoryState {
     data class Loading(val previous: Content? = null) : FamilyDirectoryState
@@ -58,10 +43,13 @@ internal val FamilyDirectoryState.content: FamilyDirectoryState.Content?
 
 @HiltViewModel
 internal class FamilyDirectoryViewModel @Inject constructor(
-    private val savedState: SavedStateHandle,
+    savedState: SavedStateHandle,
     private val repository: FamilyRepository,
+    private val actions: FamilyActionStore,
 ) : ViewModel() {
     private val familyId = savedState.get<String>("familyId")
+    private val profileId = actions.currentProfileId()
+    private var pendingAction: PendingFamilyAction? = null
     private val _state = MutableStateFlow<FamilyDirectoryState>(FamilyDirectoryState.Loading())
     val state = _state.asStateFlow()
     private var loadJob: Job? = null
@@ -70,29 +58,32 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     init { load() }
 
     fun load() {
-        if (loadJob?.isActive == true) return
+        if (loadJob?.isActive == true || (_state.value.content as? FamilyDirectoryState.Members)?.busy == true) return
         val previous = _state.value.content
         _state.value = FamilyDirectoryState.Loading(previous)
         loadJob = viewModelScope.launch {
-            _state.value = when (val result = repository.list()) {
-                is ApiResult.Failure -> FamilyDirectoryState.Error(previous)
-                is ApiResult.Success -> if (familyId == null) {
-                    FamilyDirectoryState.Families(result.value)
-                } else {
-                    val selected = result.value.firstOrNull { it.id == familyId }
-                    if (selected == null) FamilyDirectoryState.Unavailable else loadMembers(selected, previous)
+            _state.value = try {
+                when (val result = repository.list()) {
+                    is ApiResult.Failure -> FamilyDirectoryState.Error(previous)
+                    is ApiResult.Success -> if (familyId == null) {
+                        FamilyDirectoryState.Families(result.value)
+                    } else {
+                        val selected = result.value.firstOrNull { it.id == familyId }
+                        if (selected == null) FamilyDirectoryState.Unavailable else loadMembers(selected, previous)
+                    }
                 }
+            } catch (_: IOException) {
+                FamilyDirectoryState.Error(previous)
             }
         }
     }
 
     private suspend fun loadMembers(family: MyFamily, previous: FamilyDirectoryState.Content?): FamilyDirectoryState =
         when (val result = repository.members(family.id)) {
-            is ApiResult.Success -> FamilyDirectoryState.Members(
-                family,
-                result.value,
-                pending = readPending(),
-            )
+            is ApiResult.Success -> {
+                pendingAction = actions.read(requireProfileId(), family.id)
+                FamilyDirectoryState.Members(family, result.value, pending = pendingAction)
+            }
             is ApiResult.Failure -> if ((result.error as? ApiError.Unexpected)?.status == 404) {
                 FamilyDirectoryState.Unavailable
             } else {
@@ -171,7 +162,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     }
 
     fun retryPending() {
-        val pending = readPending() ?: return
+        val pending = pendingAction ?: return
         val current = _state.value.content as? FamilyDirectoryState.Members ?: return
         mutate(pending) {
             when (pending.kind) {
@@ -200,7 +191,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         transferToUserId: String? = null,
         targetUserId: String? = null,
     ): String {
-        val saved = readPending()
+        val saved = pendingAction
         if (
             saved?.kind == kind &&
             saved.transferToUserId == transferToUserId &&
@@ -218,53 +209,64 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     private fun mutate(pending: PendingFamilyAction, call: suspend (PendingFamilyAction) -> ApiResult<Unit>) {
         if (mutationJob?.isActive == true) return
         val current = _state.value.content as? FamilyDirectoryState.Members ?: return
-        writePending(pending)
+        // A refresh started before the mutation must not replace its result.
+        loadJob?.cancel()
         _state.value = current.copy(pending = pending, busy = true, message = null)
         mutationJob = viewModelScope.launch {
-            when (val result = call(pending)) {
-                is ApiResult.Success -> {
-                    clearPending()
-                    // Clear pending/busy in the fallback content too, before
-                    // refetching: if the refetch fails, Error(previous) must
-                    // not resurrect the confirmed mutation as unconfirmed.
-                    _state.value = current.copy(pending = null, busy = false, message = null)
-                    // No optimistic change: the list is refetched only after a server 204.
-                    load()
-                }
-                is ApiResult.Failure -> {
-                    val unexpected = result.error as? ApiError.Unexpected
-                    val code = unexpected?.code
-                    // Definitive rejections will never succeed on an identical
-                    // retry, so they clear the pending command and re-enable
-                    // actions; only transient failures (network, 429, 5xx)
-                    // stay pending for a same-request retry.
-                    val definitive = result.error is ApiError.Validation ||
-                        code in definitiveCodes ||
-                        ((unexpected?.status ?: 0) in 400..499 && unexpected?.status != 429)
-                    when {
-                        code == "REQUEST_ID_CONFLICT" -> {
-                            clearPending()
-                            _state.value = current.copy(
-                                pending = null,
+            try {
+                writePending(pending)
+                when (val result = call(pending)) {
+                    is ApiResult.Success -> {
+                        clearPending()
+                        // Clear pending/busy in the fallback content too, before
+                        // refetching: if the refetch fails, Error(previous) must
+                        // not resurrect the confirmed mutation as unconfirmed.
+                        _state.value = current.copy(pending = null, busy = false, message = null)
+                        // No optimistic change: the list is refetched only after a server 204.
+                        load()
+                    }
+                    is ApiResult.Failure -> {
+                        val unexpected = result.error as? ApiError.Unexpected
+                        val code = unexpected?.code
+                        // Definitive rejections will never succeed on an identical
+                        // retry, so they clear the pending command and re-enable
+                        // actions; only transient failures (network, 429, 5xx)
+                        // stay pending for a same-request retry.
+                        val definitive = result.error is ApiError.Validation ||
+                            code in definitiveCodes ||
+                            ((unexpected?.status ?: 0) in 400..499 && unexpected?.status != 429)
+                        when {
+                            code == "REQUEST_ID_CONFLICT" -> {
+                                clearPending()
+                                _state.value = current.copy(
+                                    pending = null,
+                                    busy = false,
+                                    message = "This request was already used. Refresh your Families and try again.",
+                                )
+                            }
+                            code == "NOT_FOUND" -> {
+                                clearPending()
+                                _state.value = current.copy(pending = null, busy = false, message = null)
+                                load()
+                            }
+                            definitive -> {
+                                clearPending()
+                                _state.value = current.copy(pending = null, busy = false, message = messageFor(code))
+                            }
+                            else -> _state.value = current.copy(
+                                pending = pending,
                                 busy = false,
-                                message = "This request was already used. Refresh your Families and try again.",
+                                message = "${pending.label} is unconfirmed. You are still in this Family; retry when connected.",
                             )
                         }
-                        code == "NOT_FOUND" -> {
-                            clearPending()
-                            load()
-                        }
-                        definitive -> {
-                            clearPending()
-                            _state.value = current.copy(pending = null, busy = false, message = messageFor(code))
-                        }
-                        else -> _state.value = current.copy(
-                            pending = pending,
-                            busy = false,
-                            message = "${pending.label} is unconfirmed. You are still in this Family; retry when connected.",
-                        )
                     }
                 }
+            } catch (_: IOException) {
+                _state.value = current.copy(
+                    pending = pendingAction,
+                    busy = false,
+                    message = "Family action storage is unavailable. Refresh and retry.",
+                )
             }
         }
     }
@@ -277,30 +279,16 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         else -> "The action could not be completed."
     }
 
-    private fun readPending(): PendingFamilyAction? {
-        val kind = savedState.get<String>(PENDING_KIND) ?: return null
-        val parsed = runCatching { PendingFamilyActionKind.valueOf(kind) }.getOrNull() ?: return null
-        return PendingFamilyAction(
-            parsed,
-            requestId = savedState.get(PENDING_REQUEST_ID),
-            transferToUserId = savedState.get(PENDING_TRANSFER),
-            targetUserId = savedState.get(PENDING_TARGET),
-        )
+    private fun requireProfileId(): String =
+        profileId?.takeIf { it == actions.currentProfileId() }
+            ?: throw IOException("Auth Session unavailable")
+
+    private suspend fun writePending(pending: PendingFamilyAction?) {
+        actions.write(requireProfileId(), familyId ?: throw IOException("Family unavailable"), pending)
+        pendingAction = pending
     }
 
-    private fun writePending(pending: PendingFamilyAction) {
-        savedState[PENDING_KIND] = pending.kind.name
-        savedState[PENDING_REQUEST_ID] = pending.requestId
-        savedState[PENDING_TRANSFER] = pending.transferToUserId
-        savedState[PENDING_TARGET] = pending.targetUserId
-    }
-
-    private fun clearPending() {
-        savedState[PENDING_KIND] = null
-        savedState[PENDING_REQUEST_ID] = null
-        savedState[PENDING_TRANSFER] = null
-        savedState[PENDING_TARGET] = null
-    }
+    private suspend fun clearPending() = writePending(null)
 
     private companion object {
         val definitiveCodes = setOf(
@@ -309,9 +297,5 @@ internal class FamilyDirectoryViewModel @Inject constructor(
             "OWNER_MUST_TRANSFER_OR_DISSOLVE",
             "INVALID_MEMBER_REMOVAL",
         )
-        const val PENDING_KIND = "familyPendingKind"
-        const val PENDING_REQUEST_ID = "familyPendingRequestId"
-        const val PENDING_TRANSFER = "familyPendingTransfer"
-        const val PENDING_TARGET = "familyPendingTarget"
     }
 }

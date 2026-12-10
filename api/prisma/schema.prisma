@@ -375,8 +375,8 @@ model Conversation {
   @@map("conversations")
 }
 
-/// Participants of a DIRECT conversation. Group chat access follows active
-/// family membership instead. left_at is set on leave/remove (W2-N5).
+/// Conversation participation records. Group access also requires active Family
+/// membership. left_at records leave/remove for both conversation types (W2-N5).
 model ConversationMember {
   conversation_id String       @db.Uuid
   user_id         String       @db.Uuid

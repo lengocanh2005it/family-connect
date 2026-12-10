@@ -215,6 +215,18 @@ describe("Family lifecycle API with PostgreSQL", () => {
     });
   }
 
+  function updateShare(token: string, shareId: string, body: unknown) {
+    return fetch(`${url}/v1/shares/${shareId}`, {
+      method: "PATCH",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
   async function seedShare(ownerId: string, recipients: string[] = []) {
     return prisma.locationShare.create({
       data: {
@@ -353,12 +365,77 @@ describe("Family lifecycle API with PostgreSQL", () => {
       headers: { ...clientHeaders, Authorization: `Bearer ${member}` },
     });
     expect(before.status).toBe(200);
+    const direct = await seedDirectConversation();
+    const owner = await signFor(fixture.ownerId);
+    const invite = await inviteTokenFor(owner);
     await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
+    expect(
+      await prisma.conversationMember.findUnique({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: group.id,
+            user_id: fixture.memberId,
+          },
+        },
+        select: { left_at: true },
+      })
+    ).toMatchObject({ left_at: expect.any(Date) });
+    expect(
+      await prisma.conversationMember.findUnique({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: direct.id,
+            user_id: fixture.memberId,
+          },
+        },
+        select: { left_at: true },
+      })
+    ).toMatchObject({ left_at: expect.any(Date) });
     const after = await fetch(`${url}/v1/conversations/${group.id}/messages`, {
       headers: { ...clientHeaders, Authorization: `Bearer ${member}` },
     });
     expect(after.status).toBe(404);
     expect(await after.json()).toEqual(notFound);
+
+    expect((await claimInvite(member, invite)).status).toBe(201);
+    expect(
+      await prisma.conversationMember.findUnique({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: group.id,
+            user_id: fixture.memberId,
+          },
+        },
+        select: { left_at: true },
+      })
+    ).toEqual({ left_at: null });
+    const restored = await fetch(
+      `${url}/v1/families/${fixture.familyId}/conversations/group`,
+      { headers: { ...clientHeaders, Authorization: `Bearer ${member}` } }
+    );
+    expect(restored.status).toBe(200);
+    expect(
+      await prisma.conversationMember.findUnique({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: group.id,
+            user_id: fixture.memberId,
+          },
+        },
+        select: { left_at: true },
+      })
+    ).toEqual({ left_at: null });
+    expect(
+      await prisma.conversationMember.findUnique({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: direct.id,
+            user_id: fixture.memberId,
+          },
+        },
+        select: { left_at: true },
+      })
+    ).toMatchObject({ left_at: expect.any(Date) });
   });
 
   it("member leave with transferToUserId is 400 and changes nothing", async () => {
@@ -641,6 +718,13 @@ describe("Family lifecycle API with PostgreSQL", () => {
 
   it("rejoin reactivates as MEMBER without reopening the archived direct conversation", async () => {
     const direct = await seedDirectConversation();
+    const group = await request(
+      "GET",
+      `/${fixture.familyId}/conversations/group`,
+      await signFor(fixture.memberId)
+    );
+    expect(group.status).toBe(200);
+    const groupConversationId = ((await group.json()) as { id: string }).id;
     const member = await signFor(fixture.memberId);
     await leave(fixture.familyId, member, { requestId: crypto.randomUUID() });
 
@@ -668,6 +752,17 @@ describe("Family lifecycle API with PostgreSQL", () => {
       role: "MEMBER",
       status: "ACTIVE",
     });
+    expect(
+      await prisma.conversationMember.findUnique({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: groupConversationId,
+            user_id: fixture.memberId,
+          },
+        },
+        select: { left_at: true },
+      })
+    ).toEqual({ left_at: null });
     expect(
       await prisma.familyMember.count({
         where: { user_id: fixture.memberId, status: "ACTIVE" },
@@ -803,6 +898,22 @@ describe("Family lifecycle API with PostgreSQL", () => {
     ).toBeNull();
   });
 
+  it("invite creation racing dissolve respects the Family-first lock order", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const [invited, dissolved] = await Promise.all([
+      request("POST", `/${fixture.familyId}/invites`, owner, {}),
+      dissolve(fixture.familyId, owner, { requestId: crypto.randomUUID() }),
+    ]);
+
+    expect([201, 404]).toContain(invited.status);
+    expect(dissolved.status).toBe(204);
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(0);
+  });
+
   it("a member who left cannot create an ACTIVE share after revocation commits", async () => {
     const member = await signFor(fixture.memberId);
     expect(
@@ -826,6 +937,31 @@ describe("Family lifecycle API with PostgreSQL", () => {
           family_id: fixture.familyId,
           owner_user_id: fixture.memberId,
           state: "ACTIVE",
+        },
+      })
+    ).toBe(0);
+  });
+
+  it("serializes share recipient updates with membership revocation", async () => {
+    const share = await seedShare(fixture.ownerId, [fixture.member2Id]);
+    const owner = await signFor(fixture.ownerId);
+    const member = await signFor(fixture.memberId);
+
+    const [updated, left] = await Promise.all([
+      updateShare(owner, share.id, {
+        visibilityMode: "RECIPIENTS",
+        recipients: [fixture.memberId],
+      }),
+      leave(fixture.familyId, member, { requestId: crypto.randomUUID() }),
+    ]);
+
+    expect([200, 404]).toContain(updated.status);
+    expect(left.status).toBe(204);
+    expect(
+      await prisma.locationShareRecipient.count({
+        where: {
+          share_id: share.id,
+          recipient_user_id: fixture.memberId,
         },
       })
     ).toBe(0);
@@ -945,7 +1081,10 @@ describe("Family lifecycle API with PostgreSQL", () => {
 
   it("a failing revocation port rolls back membership and every revocation write", async () => {
     const failingRevocation = new (class extends MembershipRevocationPort {
-      async revoke(): Promise<void> {
+      async revoke(
+        ...args: Parameters<MembershipRevocationPort["revoke"]>
+      ): Promise<void> {
+        await app.get(MembershipRevocationPort).revoke(...args);
         throw new Error("synthetic revocation failure");
       }
     })();

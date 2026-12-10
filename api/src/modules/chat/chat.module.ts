@@ -14,7 +14,7 @@ import { ChatController } from "./presentation/chat.controller.js";
 
 /**
  * Chat composition root (F16). Membership comes from FamilyModule's
- * FamilyAccessPolicy; chat never reads family tables itself.
+ * FamilyAccessPolicy; repository mutations recheck it under lifecycle locks.
  */
 @Module({
   imports: [AuthModule, forwardRef(() => FamilyModule), PrismaModule],
@@ -26,6 +26,6 @@ import { ChatController } from "./presentation/chat.controller.js";
     ListMessagesUseCase,
     { provide: ChatRepository, useClass: PrismaChatRepository },
   ],
-  exports: [ChatRepository],
+  exports: [ChatRepository, ConversationAccessPolicy],
 })
 export class ChatModule {}

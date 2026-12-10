@@ -16,7 +16,6 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import { Clock } from "../../../shared/clock.js";
 import { GoneError } from "../../../shared/domain-error.js";
 import {
-  FamilyMemberRecord,
   LocationShareRepository,
   SampleRecord,
   ShareRecord,
@@ -281,16 +280,6 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
       select: SHARE_SELECT,
     });
     return mapRecord(updated);
-  }
-
-  async listActiveFamilyMembers(
-    familyId: string
-  ): Promise<FamilyMemberRecord[]> {
-    const rows = await this.prisma.familyMember.findMany({
-      where: { family_id: familyId, status: "ACTIVE" },
-      select: { user_id: true },
-    });
-    return rows.map((r) => ({ userId: r.user_id }));
   }
 
   // ── Sample methods (W1-T7) ────────────────────────────────────────────────

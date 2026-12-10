@@ -11,6 +11,7 @@ import {
   normalizeFamilyInviteToken,
 } from "./family-invite-token.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
+import { MembershipReactivationPort } from "./membership-reactivation.port.js";
 import type { MyFamily } from "./family-management.repository.js";
 import {
   AlreadyInFamilyError,
@@ -36,6 +37,7 @@ class InviteClaimConflict extends ConflictError {
 export class ClaimFamilyInviteUseCase {
   constructor(
     private readonly invites: FamilyInviteRepository,
+    private readonly reactivation: MembershipReactivationPort,
     private readonly transactions: TransactionRunner,
     private readonly clock: Clock
   ) {}
@@ -105,6 +107,7 @@ export class ClaimFamilyInviteUseCase {
           if (!joined) {
             throw new InviteClaimConflict("ALREADY_FAMILY_MEMBER");
           }
+          await this.reactivation.reactivate(tx, familyId, profileId);
 
           await this.invites.markInviteUsed(
             tx,

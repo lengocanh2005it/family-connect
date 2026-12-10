@@ -1,6 +1,7 @@
 import type { Clock } from "../../../shared/clock.js";
 import type { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { ClaimFamilyInviteUseCase } from "./claim-family-invite.use-case.js";
+import { MembershipReactivationPort } from "./membership-reactivation.port.js";
 import type {
   FamilyInviteForClaim,
   FamilyInviteRepository,
@@ -65,7 +66,15 @@ it("refuses another Family before inserting membership or consuming the invite",
   const clock: Clock = {
     now: () => new Date("2026-12-05T00:00:00Z"),
   };
-  const useCase = new ClaimFamilyInviteUseCase(repository, transactions, clock);
+  const reactivation = new (class extends MembershipReactivationPort {
+    async reactivate() {}
+  })();
+  const useCase = new ClaimFamilyInviteUseCase(
+    repository,
+    reactivation,
+    transactions,
+    clock
+  );
 
   await expect(
     useCase.execute("profile-a", "0123456789ABCDEF")

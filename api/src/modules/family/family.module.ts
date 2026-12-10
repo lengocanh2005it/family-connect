@@ -16,6 +16,7 @@ import {
 } from "./application/family-lifecycle.use-cases.js";
 import { FamilyManagementRepository } from "./application/family-management.repository.js";
 import { MembershipRevocationPort } from "./application/membership-revocation.port.js";
+import { MembershipReactivationPort } from "./application/membership-reactivation.port.js";
 import {
   CreateFamilyUseCase,
   ListFamilyMembersUseCase,
@@ -53,11 +54,20 @@ import { InvitesController } from "./presentation/invites.controller.js";
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
     { provide: FamilyInviteRepository, useExisting: FamilyRepository },
     { provide: FamilyLifecycleRepository, useExisting: FamilyRepository },
+    MembershipRevocationCoordinator,
     {
       provide: MembershipRevocationPort,
-      useClass: MembershipRevocationCoordinator,
+      useExisting: MembershipRevocationCoordinator,
+    },
+    {
+      provide: MembershipReactivationPort,
+      useExisting: MembershipRevocationCoordinator,
     },
   ],
-  exports: [FamilyAccessPolicy, FamilyLifecycleRepository],
+  exports: [
+    FamilyAccessPolicy,
+    FamilyLifecycleRepository,
+    ListMyFamiliesUseCase,
+  ],
 })
 export class FamilyModule {}

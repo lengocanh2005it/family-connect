@@ -60,6 +60,7 @@ function setup() {
     async lockFamily() {
       return false;
     },
+    async lockProfile() {},
     async findActiveMembershipRole() {
       return null;
     },

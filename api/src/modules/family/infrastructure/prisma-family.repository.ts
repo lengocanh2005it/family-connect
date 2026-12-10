@@ -68,15 +68,15 @@ export class PrismaFamilyRepository
     familyId: string,
     profileId: string
   ) {
+    if (!(await this.lockFamily(context, familyId))) return null;
+    await this.lockProfile(context, profileId);
     const tx = context as unknown as Prisma.TransactionClient;
-    // Keep the invite's FK rows and the caller's active membership valid through the insert.
     const [member] = await tx.$queryRaw<{ role: FamilyRole }[]>`
-      SELECT m.role::text AS role
-      FROM families AS f
-      JOIN profiles AS p ON p.id = ${profileId}::uuid
-      JOIN family_members AS m ON m.family_id = f.id AND m.user_id = p.id
-      WHERE f.id = ${familyId}::uuid AND m.status = 'ACTIVE'
-      FOR KEY SHARE OF f, p FOR SHARE OF m
+      SELECT role::text AS role
+      FROM family_members
+      WHERE family_id = ${familyId}::uuid AND user_id = ${profileId}::uuid
+        AND status = 'ACTIVE'
+      FOR SHARE
     `;
     return member?.role ?? null;
   }

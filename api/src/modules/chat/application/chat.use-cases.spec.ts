@@ -51,6 +51,10 @@ class FakeFamilies extends FamilyRepository {
       this.active.has(`${familyId}:${profileId}`) ? "MEMBER" : null
     );
   }
+
+  lockProfile(_tx: never, _profileId: string): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 class FakeChat extends ChatRepository {
@@ -58,7 +62,10 @@ class FakeChat extends ChatRepository {
   readonly messages: MessageRecord[] = [];
   private tick = 0;
 
-  findOrCreateGroup(familyId: string): Promise<ConversationRecord> {
+  findOrCreateGroup(
+    familyId: string,
+    _profileId: string
+  ): Promise<ConversationRecord> {
     let group = this.conversations.find(
       (c) => c.familyId === familyId && c.type === "GROUP"
     );
@@ -101,6 +108,10 @@ class FakeChat extends ChatRepository {
     _userId: string,
     _leftAt: Date
   ): Promise<void> {
+    return Promise.resolve();
+  }
+
+  restoreGroupMembership(_tx: never, _familyId: string, _profileId: string) {
     return Promise.resolve();
   }
 

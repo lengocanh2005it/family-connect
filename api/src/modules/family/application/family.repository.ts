@@ -18,6 +18,12 @@ export abstract class FamilyRepository {
     familyId: string
   ): Promise<boolean>;
 
+  /** Locks a Profile row FOR UPDATE inside a transaction. */
+  abstract lockProfile(
+    tx: TransactionContext,
+    profileId: string
+  ): Promise<void>;
+
   /**
    * Role of the Profile's ACTIVE membership in the Family, read inside tx.
    * Callers must already hold the Family lock so the view stays serialized

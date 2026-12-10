@@ -14,7 +14,6 @@ import {
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import type { FamilyRole } from "../../family/application/family-management.repository.js";
 import {
-  FamilyMemberRecord,
   LocationShareRepository,
   SampleRecord,
   ShareRecord,
@@ -85,6 +84,10 @@ export class FakeFamilyRepository extends FamilyRepository {
     return Promise.resolve(this._members.has(familyId));
   }
 
+  lockProfile(_tx: TransactionContext, _profileId: string): Promise<void> {
+    return Promise.resolve();
+  }
+
   findActiveMembershipRole(
     _tx: TransactionContext,
     familyId: string,
@@ -100,21 +103,10 @@ export class FakeFamilyRepository extends FamilyRepository {
 export class FakeLocationShareRepository extends LocationShareRepository {
   private readonly _byId: Map<string, ShareRecord> = new Map();
   private readonly _byCommandId: Map<string, ShareRecord> = new Map();
-  /** familyId → Set of active memberIds (mirrors FakeFamilyRepository) */
-  private readonly _familyMembers: Map<string, Set<string>> = new Map();
-
   /** samples: keyed by `${shareId}::${clientSampleId}` */
   private readonly _samplesByClientId: Map<string, SampleRecord> = new Map();
   /** latest sample per shareId */
   private readonly _latestSampleByShare: Map<string, SampleRecord> = new Map();
-
-  /** Seed a family member into the repo for listActiveFamilyMembers. */
-  addFamilyMember(familyId: string, userId: string): void {
-    if (!this._familyMembers.has(familyId)) {
-      this._familyMembers.set(familyId, new Set());
-    }
-    this._familyMembers.get(familyId)!.add(userId);
-  }
 
   findByCommandId(commandId: string): Promise<ShareRecord | null> {
     return Promise.resolve(this._byCommandId.get(commandId) ?? null);
@@ -210,11 +202,6 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     this._byId.set(data.shareId, updated);
     this._byCommandId.set(existing.commandId, updated);
     return Promise.resolve(updated);
-  }
-
-  listActiveFamilyMembers(familyId: string): Promise<FamilyMemberRecord[]> {
-    const set = this._familyMembers.get(familyId) ?? new Set<string>();
-    return Promise.resolve([...set].map((userId) => ({ userId })));
   }
 
   // ── Sample methods ──────────────────────────────────────────────────────

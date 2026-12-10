@@ -20,6 +20,7 @@ class FakeLifecycleRepository extends FamilyLifecycleRepository {
   commands = new Map<string, LifecycleCommandRecord>();
   tasks: NewCleanupTask[] = [];
   mediaPaths: string[] = [];
+  lockedProfiles: string[] = [];
 
   setMember(familyId: string, userId: string, value: Membership) {
     this.memberships.set(`${familyId}/${userId}`, value);
@@ -47,7 +48,9 @@ class FakeLifecycleRepository extends FamilyLifecycleRepository {
   async lockFamily(_tx: never, familyId: string) {
     return this.families.has(familyId);
   }
-  async lockProfiles() {}
+  async lockProfiles(_tx: never, profileIds: string[]) {
+    this.lockedProfiles = [...new Set(profileIds)].sort();
+  }
   async findCommand(_tx: never, profileId: string, requestId: string) {
     return this.commands.get(`${profileId}/${requestId}`) ?? null;
   }
@@ -304,6 +307,7 @@ it("owner dissolves, replay after deletion succeeds, member is forbidden, outsid
     familyId: "family",
     requestId: req(),
   });
+  expect(repo.lockedProfiles).toEqual(["member", "member2", "owner"]);
   expect(repo.families.has("family")).toBe(false);
   expect(repo.tasks.filter((t) => t.kind === "MEDIA_DELETE")).toHaveLength(2);
   expect(repo.tasks.filter((t) => t.kind === "REALTIME_EVICT")).toHaveLength(3);

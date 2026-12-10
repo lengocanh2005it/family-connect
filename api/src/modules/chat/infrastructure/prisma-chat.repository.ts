@@ -71,19 +71,49 @@ export class PrismaChatRepository extends ChatRepository {
     super();
   }
 
-  async findOrCreateGroup(familyId: string): Promise<ConversationRecord> {
-    // INSERT ... ON CONFLICT DO NOTHING: a racing insert waits for the winner,
-    // then the read below sees the committed row.
-    await this.prisma.conversation.createMany({
-      data: { family_id: familyId, type: "GROUP", group_family_id: familyId },
-      skipDuplicates: true,
-    });
-    return toConversation(
-      await this.prisma.conversation.findUniqueOrThrow({
+  async findOrCreateGroup(
+    familyId: string,
+    profileId: string
+  ): Promise<ConversationRecord> {
+    // Serialize with leave/remove/rejoin and recheck membership under the locks.
+    return this.prisma.$transaction(async (tx) => {
+      const [family] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE
+      `;
+      if (!family) throw new NotFoundError("Not found");
+      await tx.$queryRaw`
+        SELECT id FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE
+      `;
+      const membership = await tx.familyMember.findUnique({
+        where: {
+          family_id_user_id: { family_id: familyId, user_id: profileId },
+        },
+        select: { status: true },
+      });
+      if (membership?.status !== "ACTIVE") {
+        throw new NotFoundError("Not found");
+      }
+
+      await tx.conversation.createMany({
+        data: { family_id: familyId, type: "GROUP", group_family_id: familyId },
+        skipDuplicates: true,
+      });
+      const conversation = await tx.conversation.findUniqueOrThrow({
         where: { group_family_id: familyId },
         select: conversationFields,
-      })
-    );
+      });
+      await tx.conversationMember.upsert({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: conversation.id,
+            user_id: profileId,
+          },
+        },
+        create: { conversation_id: conversation.id, user_id: profileId },
+        update: { left_at: null },
+      });
+      return toConversation(conversation);
+    });
   }
 
   async findOrCreateDirect(
@@ -176,6 +206,49 @@ export class PrismaChatRepository extends ChatRepository {
         conversation: { family_id: familyId },
       },
       data: { left_at: leftAt },
+    });
+    const group = await tx.conversation.findUnique({
+      where: { group_family_id: familyId },
+      select: { id: true },
+    });
+    if (group) {
+      await tx.conversationMember.upsert({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: group.id,
+            user_id: userId,
+          },
+        },
+        create: {
+          conversation_id: group.id,
+          user_id: userId,
+          left_at: leftAt,
+        },
+        update: { left_at: leftAt },
+      });
+    }
+  }
+
+  async restoreGroupMembership(
+    context: TransactionContext,
+    familyId: string,
+    profileId: string
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    const group = await tx.conversation.findUnique({
+      where: { group_family_id: familyId },
+      select: { id: true },
+    });
+    if (!group) return;
+    await tx.conversationMember.upsert({
+      where: {
+        conversation_id_user_id: {
+          conversation_id: group.id,
+          user_id: profileId,
+        },
+      },
+      create: { conversation_id: group.id, user_id: profileId },
+      update: { left_at: null },
     });
   }
 

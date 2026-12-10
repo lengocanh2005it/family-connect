@@ -1,29 +1,25 @@
 import { Logger } from "@nestjs/common";
 import {
-  ConnectedSocket,
-  MessageBody,
   OnGatewayConnection,
-  SubscribeMessage,
+  OnGatewayDisconnect,
   WebSocketGateway,
 } from "@nestjs/websockets";
 import type { WebSocket } from "ws";
-import { RealtimeEvictionPort } from "../application/realtime-eviction.port.js";
+import { RealtimeHub } from "../application/realtime-hub.js";
 import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
 
 /**
- * Spike gateway (W1-B3): proves a JWT-authenticated WebSocket on Fastify + ESM.
- * The real hint gateway (rooms per family, membership checks) is W2-B2.
+ * Server-to-client hints (contract: docs/contracts/realtime-hints.md). The adapter
+ * has already checked the token; here the socket joins the rooms its profile may
+ * hear. The client sends nothing: no message handlers, so anything it sends is ignored.
  */
 @WebSocketGateway({ path: "/v1/realtime" })
-export class HintsGateway
-  extends RealtimeEvictionPort
-  implements OnGatewayConnection
-{
+export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(HintsGateway.name);
-  private readonly userIdBySocket = new WeakMap<WebSocket, string>();
-  private readonly socketsByUser = new Map<string, Set<WebSocket>>();
 
-  handleConnection(client: WebSocket, request: AuthenticatedRequest) {
+  constructor(private readonly hub: RealtimeHub) {}
+
+  async handleConnection(client: WebSocket, request: AuthenticatedRequest) {
     // The adapter only lets authenticated upgrades through; this guards against a
     // misconfigured adapter (e.g. the default WsAdapter) silently accepting everyone.
     if (!request.identity) {
@@ -33,47 +29,18 @@ export class HintsGateway
       client.close(1008, "Unauthorized");
       return;
     }
-    const { userId } = request.identity;
-    this.userIdBySocket.set(client, userId);
-    const sockets = this.socketsByUser.get(userId) ?? new Set<WebSocket>();
-    sockets.add(client);
-    this.socketsByUser.set(userId, sockets);
-    client.once("close", () => {
-      sockets.delete(client);
-      if (sockets.size === 0) this.socketsByUser.delete(userId);
-    });
-  }
-
-  /**
-   * Removes the Profile's sockets after a Family membership revocation. Idempotent.
-   *
-   * W2-B2 limitation: this spike gateway tracks sockets per user, not per
-   * Family/chat room, so it cannot scope eviction to one Family. Closing all
-   * of the user's sockets is the safer behavior under the one-active-Family
-   * invariant (the revoked Family is their only active Family). When W2-B2
-   * room membership lands, scope the close by the already-threaded familyId.
-   */
-  async evictFromFamily(userId: string, familyId: string): Promise<void> {
-    const sockets = this.socketsByUser.get(userId);
-    if (!sockets || sockets.size === 0) return;
-    this.logger.debug(
-      `Evicting user ${userId} from family ${familyId} (${sockets.size} socket(s))`
-    );
-    for (const socket of [...sockets]) {
-      socket.close(4001, "Evicted from Family");
+    try {
+      if (await this.hub.connect(client, request.identity.userId)) {
+        client.send(JSON.stringify({ event: "ready" }));
+      }
+    } catch (error) {
+      this.logger.error(`Could not load realtime rooms: ${String(error)}`);
+      this.hub.disconnect(client);
+      client.close(1011, "Rooms unavailable");
     }
-    this.socketsByUser.delete(userId);
   }
 
-  @SubscribeMessage("echo")
-  echo(@ConnectedSocket() client: WebSocket, @MessageBody() data: unknown) {
-    return {
-      event: "hint",
-      data: {
-        type: "echo",
-        userId: this.userIdBySocket.get(client),
-        echo: data,
-      },
-    };
+  handleDisconnect(client: WebSocket) {
+    this.hub.disconnect(client);
   }
 }

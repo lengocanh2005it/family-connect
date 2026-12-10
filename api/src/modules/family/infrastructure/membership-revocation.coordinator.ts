@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import { ChatRepository } from "../../chat/application/chat.repository.js";
 import { LocationShareRepository } from "../../location/application/location-share.repository.js";
+import { MembershipReactivationPort } from "../application/membership-reactivation.port.js";
 import { MembershipRevocationPort } from "../application/membership-revocation.port.js";
 
 /**
@@ -10,7 +11,10 @@ import { MembershipRevocationPort } from "../application/membership-revocation.p
  * part on the caller's transaction, so everything commits or rolls back together.
  */
 @Injectable()
-export class MembershipRevocationCoordinator extends MembershipRevocationPort {
+export class MembershipRevocationCoordinator
+  extends MembershipRevocationPort
+  implements MembershipReactivationPort
+{
   constructor(
     private readonly location: LocationShareRepository,
     private readonly chat: ChatRepository
@@ -32,5 +36,13 @@ export class MembershipRevocationCoordinator extends MembershipRevocationPort {
     );
     await this.location.removeMemberFromRecipients(tx, familyId, profileId);
     await this.chat.markLeftForFamily(tx, familyId, profileId, at);
+  }
+
+  async reactivate(
+    tx: TransactionContext,
+    familyId: string,
+    profileId: string
+  ): Promise<void> {
+    await this.chat.restoreGroupMembership(tx, familyId, profileId);
   }
 }

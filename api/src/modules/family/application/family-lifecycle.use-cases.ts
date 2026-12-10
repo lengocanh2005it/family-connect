@@ -171,7 +171,9 @@ export class DissolveFamilyUseCase {
     await this.transactions.run(
       async (tx) => {
         const familyExists = await this.lifecycle.lockFamily(tx, familyId);
-        await this.lifecycle.lockProfiles(tx, [profileId]);
+        const { mediaPaths, activeMemberIds } =
+          await this.lifecycle.collectDissolveData(tx, familyId);
+        await this.lifecycle.lockProfiles(tx, [profileId, ...activeMemberIds]);
         const expected: LifecycleCommandRecord = {
           action: "DISSOLVE",
           familyId,
@@ -196,8 +198,6 @@ export class DissolveFamilyUseCase {
           throw new ForbiddenError("Family Owner required");
         }
 
-        const { mediaPaths, activeMemberIds } =
-          await this.lifecycle.collectDissolveData(tx, familyId);
         await this.lifecycle.insertCommand(tx, {
           profileId,
           requestId,
