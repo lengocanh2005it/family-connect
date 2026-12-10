@@ -1,6 +1,6 @@
 # Idempotency contract (W3-B5)
 
-Audit of every create endpoint registered on `main` at `d624412` (8 Dec 2026), taken from the
+Audit of every create and command endpoint registered on `main` at `ed4d09b` (10 Dec 2026), taken from the
 route table in `api/test/route-security.e2e-spec.ts`, which fails CI when a route is missing.
 Refs #55. Spec: [06-technical-architecture.md](../srs/06-technical-architecture.md) (REST row:
 "permission check + idempotency"), [08-edge-cases.md](../srs/08-edge-cases.md) and T13 in
@@ -15,10 +15,13 @@ Paths omit the `/v1` prefix. Tests are named `file › test name` under `api/tes
 2. The key is **scoped to its owner** (the caller), so one user cannot replay or block another user's
    command. A key owned by someone else answers the outsider `404`.
 3. Commands that set a target state (stop, logout, edit, delete) are idempotent by nature and need no key.
+   A command that cannot be told apart from a new one after it ran (leave, dissolve, remove a member:
+   a fresh request against the changed state is the outsider `404`) still carries a key, so the retry
+   after a lost response gets the first answer.
 4. A generic `Idempotency-Key` header is added only when an endpoint has no natural key **and** a
    duplicate does harm. No endpoint on `main` meets both conditions (see "Endpoints without a key").
 
-## Create endpoints on `main`
+## Create and command endpoints on `main`
 
 | Endpoint | Key and constraint | Same key twice | Same key, other body | Test |
 |---|---|---|---|---|
@@ -29,11 +32,17 @@ Paths omit the `/v1` prefix. Tests are named `file › test name` under `api/tes
 | `POST /families` | `requestId`, PK `family_create_requests(profile_id, request_id)` | `201`, then `200` with the same Family | `409 REQUEST_ID_CONFLICT` | `family.e2e-spec.ts › creates one Family and one active Owner for a concurrent retry`, `› scopes retry keys to the original Profile and rejects a changed name`, `› replays after transfer and refuses after access loss or dissolution` |
 | `POST /families/:id/invites` | None, by spec: each call is a new single-use invite | Two invites | — | `family.e2e-spec.ts › creates independent invites and persists only their hashes` (see below) |
 | `POST /invites/claim` | The invite token + membership PK `(family_id, user_id)` | Same user: same Family, one membership | Another user: `409`/`410` | `family.e2e-spec.ts › joins with a Family Invite Token and returns the same Family on retry`, `› lets only one Profile join when they claim the same Family Invite concurrently` |
+| `POST /families/:id/leave` | `requestId`, PK `family_lifecycle_commands(profile_id, request_id)` | `204` again; one INACTIVE membership, one command row. A new `requestId` after leaving is `404` | `409 REQUEST_ID_CONFLICT` (other `transferToUserId`) | `family-lifecycle.e2e-spec.ts › member leave revokes shares, recipients and conversations, then replays idempotently`, `› owner transfer-and-leave promotes exactly one new Owner in one transaction` |
+| `POST /families/:id/dissolve` | `requestId`, same table; the command row outlives the Family (`family_id` cleared, `target_family_id` kept) | `204` again, also after the Family is deleted. A new `requestId` is `404` | — (the body has only the key) | `family-lifecycle.e2e-spec.ts › owner dissolve cascades, retains command and creation history, and replays after deletion` |
+| `DELETE /families/:id/members/:userId` | `requestId`, same table | `204` again; one INACTIVE membership. A new `requestId` against the removed member is `404` | `409 REQUEST_ID_CONFLICT` (other target member) | `family-lifecycle.e2e-spec.ts › owner remove revokes the member; guards protect owner, self, inactive and outsider targets`, `› two concurrent removes leave one INACTIVE membership and one cleanup task` (two keys at once) |
+| `POST /me/sharing/stop-all` | `commandId`, PK `stop_all_sharing_commands(profile_id, command_id)` | `204`, one command row, also concurrently; a replay does not stop a share started after it | — (the body has only the key) | `privacy.e2e-spec.ts › atomically stops multiple devices, retries and empty sets while preserving later consent` |
+| `POST /me/deletion-requests` | `requestId`, PK `data_deletion_requests(profile_id, request_id)` + alias keys | The same receipt; one PENDING request per Profile, also for different keys sent at once | — (the body has only the key) | `privacy.e2e-spec.ts › keeps one pending deletion request, remembers aliases after resolution and never deletes` |
 | `POST /shares` | `commandId`, `location_shares.command_id UNIQUE` (global; another owner's key gives `404`) | `201` with the same share, also concurrently | **Gap:** the original share is returned and the change ignored (#125) | **New:** `idempotency.e2e-spec.ts › stores one share for the same commandId sent twice`, `› stores one share when the same commandId races`, `› hides another user's commandId behind the outsider 404` |
 | `PUT /shares/:id/location` | `sampleId`, `location_samples(share_id, client_sample_id) UNIQUE`; plus monotonic `seq` | `204`, one sample | The stored sample wins | `location-sharing.e2e-spec.ts › deduplicates sampleId in PostgreSQL even when the retry has a higher seq` |
 | `POST /shares/:id/stop` | None needed: sets `STOPPED` | `204`, `revoked_at` set once | — | `location-sharing.e2e-spec.ts › T02/T03: shares a fresh sample with A2 only, then stops idempotently` |
 | `POST /conversations/:id/messages` (TEXT) | `clientMessageId`, `messages(sender_id, client_message_id) UNIQUE` | Same message | `409 CLIENT_MESSAGE_ID_REUSED` | `chat.e2e-spec.ts › stores one message for the same clientMessageId sent twice (T13)`, `› stores one row when duplicates race (T13)`, `› answers 409 when a clientMessageId is reused with another body` |
 | `GET /families/:id/conversations/group` (get-or-create) | `conversations.group_family_id UNIQUE` | One group conversation | — | `chat.e2e-spec.ts › creates one group conversation per family, even on concurrent first access` |
+| `POST /families/:id/conversations/direct` (get-or-create, #274) | The pair: `direct_pair_key` (sorted user IDs), `conversations(family_id, direct_pair_key) UNIQUE`, under a lock on the Family row | `200` with the same conversation, also when both users open it at once. After a member left, the archived thread stays closed and the pair gets one new thread | — (the body is the key) | `chat-direct.e2e-spec.ts › gives both users one conversation when they open it at the same time`, `› opens a new DM after a rejoin and keeps the archived one closed`; `chat-direct.integration-spec.ts › opens one DM per pair when both members open it at once`; `family-lifecycle.e2e-spec.ts › concurrent direct creation converges on one thread before and after archival` |
 | `POST /families/:id/moments` | `requestId`, `moments(author_id, request_id) UNIQUE` | `201`, then `200` with the same Moment | Other family or deleted Moment: `409 CONFLICT`; other caption or media: the original is returned (see gaps) | `moments.e2e-spec.ts › deduplicates moment creation by requestId and persists exactly one row in PostgreSQL`; **new:** `idempotency.e2e-spec.ts › stores one Moment when the same requestId races` |
 | `POST /families/:id/media` | None | A second, unattached media object | — | None needed (see below) |
 | `POST /moments/:id/comments` | None | A second comment | — | None needed (see below) |
@@ -47,7 +56,6 @@ Not on `main` yet; listed so the next pass of this audit can check them. Chat fi
 
 | Endpoint | PR | Key | Expected behaviour |
 |---|---|---|---|
-| `POST /families/:id/conversations/direct` (DM get-or-create, W2-B3) | #274 | `direct_pair_key` (sorted user IDs) `UNIQUE` | Both users at once get one conversation |
 | `POST /conversations/:id/messages` with `LOCATION` content (W2-B4) | #275 | `clientMessageId`, same constraint as TEXT | Same message on retry; `409` when the key is reused with other content |
 | Check-in (F09, #45) | None yet | `requestId`, `UNIQUE(author_id, request_id)` (the outbox, W3-H1, retries check-ins with it) | Same check-in on retry; add a same-key-twice test with the endpoint |
 
