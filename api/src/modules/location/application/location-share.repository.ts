@@ -30,10 +30,6 @@ export interface ShareRecord {
   readonly lastSeq: number;
 }
 
-export interface FamilyMemberRecord {
-  readonly userId: string;
-}
-
 export interface SampleRecord {
   readonly id: string;
   readonly shareId: string;
@@ -123,14 +119,6 @@ export abstract class LocationShareRepository {
     tx?: TransactionContext
   ): Promise<ShareRecord>;
 
-  /**
-   * List all active family members for the given family.
-   * Used to validate that every explicit recipient belongs to the family.
-   */
-  abstract listActiveFamilyMembers(
-    familyId: string
-  ): Promise<FamilyMemberRecord[]>;
-
   // ── Location sample methods (W1-T7) ──────────────────────────────────────
 
   /**
@@ -175,4 +163,19 @@ export abstract class LocationShareRepository {
     callerId: string,
     now: Date
   ): Promise<ShareWithSample[]>;
+
+  /** Stops every ACTIVE share owned by the Profile in the Family (membership revocation, #30). */
+  abstract revokeActiveSharesForMember(
+    tx: TransactionContext,
+    familyId: string,
+    ownerUserId: string,
+    revokedAt: Date
+  ): Promise<void>;
+
+  /** Removes the Profile from every selected-recipient list in the Family (#30). */
+  abstract removeMemberFromRecipients(
+    tx: TransactionContext,
+    familyId: string,
+    recipientUserId: string
+  ): Promise<void>;
 }

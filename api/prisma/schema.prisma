@@ -26,6 +26,7 @@ model Profile {
   auth_sessions             AuthSession[]
   family_members            FamilyMember[]
   family_create_requests    FamilyCreateRequest[]
+  family_lifecycle_commands FamilyLifecycleCommand[]
   family_invites            FamilyInvite[]           @relation("FamilyInvitesIssued")
   claimed_family_invites    FamilyInvite[]           @relation("FamilyInvitesClaimed")
   location_shares           LocationShare[]
@@ -112,6 +113,7 @@ model Family {
   created_at      DateTime              @default(now()) @db.Timestamptz(6)
   family_members  FamilyMember[]
   create_requests FamilyCreateRequest[]
+  lifecycle_commands FamilyLifecycleCommand[]
   family_invites  FamilyInvite[]
   location_shares LocationShare[]
   notifications   Notification[]
@@ -133,6 +135,54 @@ model FamilyCreateRequest {
   @@id([profile_id, request_id])
   @@index([family_id])
   @@map("family_create_requests")
+}
+
+enum FamilyLifecycleAction {
+  LEAVE
+  DISSOLVE
+  REMOVE
+}
+
+/// Durable retry record for leave/dissolve. Lives until the Profile is deleted;
+/// family_id is cleared (SetNull) when the Family is dissolved away.
+model FamilyLifecycleCommand {
+  profile_id         String                 @db.Uuid
+  request_id         String                 @db.Uuid
+  action             FamilyLifecycleAction
+  family_id          String?                @db.Uuid
+  /// Immutable payload copy of family_id: stays comparable after family_id clears on dissolve.
+  target_family_id   String                 @db.Uuid
+  transfer_to_user_id String?               @db.Uuid
+  profile            Profile                @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  family             Family?                @relation(fields: [family_id], references: [id], onDelete: SetNull)
+
+  @@id([profile_id, request_id])
+  @@index([family_id])
+  @@map("family_lifecycle_commands")
+}
+
+enum FamilyCleanupKind {
+  MEDIA_DELETE
+  REALTIME_EVICT
+}
+
+/// Post-commit cleanup (media files, realtime eviction), retried by a worker.
+/// Plain ids (no FK) so tasks survive Family dissolution.
+model FamilyCleanupTask {
+  id              String            @id @default(uuid()) @db.Uuid
+  dedup_key       String            @unique
+  kind            FamilyCleanupKind
+  family_id       String            @db.Uuid
+  user_id         String?           @db.Uuid
+  storage_path    String?
+  attempts        Int               @default(0)
+  next_attempt_at DateTime          @default(now()) @db.Timestamptz(6)
+  last_error      String?
+  completed_at    DateTime?         @db.Timestamptz(6)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@index([completed_at, next_attempt_at])
+  @@map("family_cleanup_tasks")
 }
 
 model FamilyMember {
@@ -312,7 +362,9 @@ model Conversation {
   /// Equals family_id for the GROUP conversation, null for DIRECT. Its UNIQUE
   /// constraint keeps one group chat per family (F16).
   group_family_id String?              @unique @db.Uuid
-  /// "<smaller user id>:<larger user id>" for DIRECT, null for GROUP (F17).
+  /// "<smaller user id>:<larger user id>" for the first DIRECT thread, null for GROUP (F17).
+  /// After a member leaves with left_at set, a later DIRECT thread for the same pair
+  /// must use a fresh key ("<pair>:<uuid>") so the archived thread stays distinct.
   direct_pair_key String?
   created_at      DateTime             @default(now()) @db.Timestamptz(6)
   family          Family               @relation(fields: [family_id], references: [id], onDelete: Cascade)
@@ -323,8 +375,8 @@ model Conversation {
   @@map("conversations")
 }
 
-/// Participants of a DIRECT conversation. Group chat access follows active
-/// family membership instead. left_at is set on leave/remove (W2-N5).
+/// Conversation participation records. Group access also requires active Family
+/// membership. left_at records leave/remove for both conversation types (W2-N5).
 model ConversationMember {
   conversation_id String       @db.Uuid
   user_id         String       @db.Uuid

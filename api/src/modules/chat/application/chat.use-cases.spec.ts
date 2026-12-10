@@ -35,6 +35,26 @@ class FakeFamilies extends FamilyRepository {
         : null
     );
   }
+
+  lockFamily(_tx: never, familyId: string): Promise<boolean> {
+    return Promise.resolve(
+      [...this.active].some((key) => key.startsWith(`${familyId}:`))
+    );
+  }
+
+  findActiveMembershipRole(
+    _tx: never,
+    familyId: string,
+    profileId: string
+  ): Promise<"MEMBER" | null> {
+    return Promise.resolve(
+      this.active.has(`${familyId}:${profileId}`) ? "MEMBER" : null
+    );
+  }
+
+  lockProfile(_tx: never, _profileId: string): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 class FakeChat extends ChatRepository {
@@ -42,7 +62,10 @@ class FakeChat extends ChatRepository {
   readonly messages: MessageRecord[] = [];
   private tick = 0;
 
-  findOrCreateGroup(familyId: string): Promise<ConversationRecord> {
+  findOrCreateGroup(
+    familyId: string,
+    _profileId: string
+  ): Promise<ConversationRecord> {
     let group = this.conversations.find(
       (c) => c.familyId === familyId && c.type === "GROUP"
     );
@@ -56,6 +79,40 @@ class FakeChat extends ChatRepository {
       this.conversations.push(group);
     }
     return Promise.resolve(group);
+  }
+
+  findOrCreateDirect(
+    familyId: string,
+    userA: string,
+    userB: string
+  ): Promise<ConversationRecord> {
+    const existing = this.conversations.find(
+      (c) => c.familyId === familyId && c.type === "DIRECT"
+    );
+    if (existing) return Promise.resolve(existing);
+    const created: ConversationRecord = {
+      id: `direct-${this.conversations.length + 1}`,
+      familyId,
+      type: "DIRECT",
+      createdAt: new Date(0),
+    };
+    void userA;
+    void userB;
+    this.conversations.push(created);
+    return Promise.resolve(created);
+  }
+
+  markLeftForFamily(
+    _tx: never,
+    _familyId: string,
+    _userId: string,
+    _leftAt: Date
+  ): Promise<void> {
+    return Promise.resolve();
+  }
+
+  restoreGroupMembership(_tx: never, _familyId: string, _profileId: string) {
+    return Promise.resolve();
   }
 
   findConversation(id: string): Promise<ConversationRecord | null> {

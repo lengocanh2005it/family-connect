@@ -16,7 +16,6 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import { Clock } from "../../../shared/clock.js";
 import { GoneError } from "../../../shared/domain-error.js";
 import {
-  FamilyMemberRecord,
   LocationShareRepository,
   SampleRecord,
   ShareRecord,
@@ -283,16 +282,6 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     return mapRecord(updated);
   }
 
-  async listActiveFamilyMembers(
-    familyId: string
-  ): Promise<FamilyMemberRecord[]> {
-    const rows = await this.prisma.familyMember.findMany({
-      where: { family_id: familyId, status: "ACTIVE" },
-      select: { user_id: true },
-    });
-    return rows.map((r) => ({ userId: r.user_id }));
-  }
-
   // ── Sample methods (W1-T7) ────────────────────────────────────────────────
 
   async upsertSample(data: {
@@ -471,5 +460,35 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
         b.share.startedAt.getTime() - a.share.startedAt.getTime() ||
         b.share.id.localeCompare(a.share.id)
     );
+  }
+
+  async revokeActiveSharesForMember(
+    tx: TransactionContext,
+    familyId: string,
+    ownerUserId: string,
+    revokedAt: Date
+  ): Promise<void> {
+    await asTx(tx, this.prisma).locationShare.updateMany({
+      where: {
+        family_id: familyId,
+        owner_user_id: ownerUserId,
+        state: "ACTIVE",
+        revoked_at: null,
+      },
+      data: { state: "STOPPED", revoked_at: revokedAt },
+    });
+  }
+
+  async removeMemberFromRecipients(
+    tx: TransactionContext,
+    familyId: string,
+    recipientUserId: string
+  ): Promise<void> {
+    await asTx(tx, this.prisma).locationShareRecipient.deleteMany({
+      where: {
+        recipient_user_id: recipientUserId,
+        share: { family_id: familyId },
+      },
+    });
   }
 }

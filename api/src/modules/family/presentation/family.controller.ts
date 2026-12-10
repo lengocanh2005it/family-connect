@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -18,6 +20,7 @@ import {
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiHeader,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -30,6 +33,11 @@ import type { FastifyReply } from "fastify";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { CreateFamilyInviteUseCase } from "../application/create-family-invite.use-case.js";
+import {
+  DissolveFamilyUseCase,
+  LeaveFamilyUseCase,
+  RemoveFamilyMemberUseCase,
+} from "../application/family-lifecycle.use-cases.js";
 import { GetFamilyUseCase } from "../application/get-family.use-case.js";
 import {
   CreateFamilyUseCase,
@@ -37,6 +45,11 @@ import {
   ListMyFamiliesUseCase,
 } from "../application/family-management.use-cases.js";
 import { CreateFamilyDto } from "./dto/create-family.dto.js";
+import {
+  DissolveFamilyDto,
+  LeaveFamilyDto,
+  RemoveFamilyMemberDto,
+} from "./dto/family-lifecycle.dto.js";
 import {
   CreateFamilyInviteDto,
   FamilyInviteDto,
@@ -89,7 +102,10 @@ export class FamilyController {
     private readonly createFamily: CreateFamilyUseCase,
     private readonly listFamilies: ListMyFamiliesUseCase,
     private readonly listMembers: ListFamilyMembersUseCase,
-    private readonly createInvite: CreateFamilyInviteUseCase
+    private readonly createInvite: CreateFamilyInviteUseCase,
+    private readonly leaveFamily: LeaveFamilyUseCase,
+    private readonly dissolveFamily: DissolveFamilyUseCase,
+    private readonly removeMember: RemoveFamilyMemberUseCase
   ) {}
 
   @Post()
@@ -202,5 +218,120 @@ export class FamilyController {
     @Req() request: AuthenticatedRequest
   ) {
     return this.listMembers.execute(request.userId, familyId);
+  }
+
+  @Post(":id/leave")
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      "Leave a Family, transferring ownership first when called by the Owner",
+    description:
+      "Actor comes from the JWT. Retry with the same requestId and payload returns 204; a changed payload returns 409 REQUEST_ID_CONFLICT. A Member supplying transferToUserId gets 400 INVALID_OWNER_TRANSFER. An Owner without a valid ACTIVE Member target gets 409 OWNER_MUST_TRANSFER_OR_DISSOLVE.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiBody({ type: LeaveFamilyDto })
+  @ApiNoContentResponse({ description: "Membership inactive (or replayed)." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    example: { code: "FORBIDDEN", message: "Family Owner required" },
+  })
+  @ApiNotFoundResponse(notFound)
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description: "REQUEST_ID_CONFLICT or OWNER_MUST_TRANSFER_OR_DISSOLVE.",
+    example: {
+      code: "REQUEST_ID_CONFLICT",
+      message: "Request ID was used with a different payload",
+    },
+  })
+  async leave(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: LeaveFamilyDto
+  ): Promise<void> {
+    await this.leaveFamily.execute({
+      profileId: request.userId,
+      familyId,
+      requestId: body.requestId,
+      transferToUserId: body.transferToUserId ?? null,
+    });
+  }
+
+  @Post(":id/dissolve")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Dissolve a Family as its active Owner",
+    description:
+      "Deletes the Family aggregate. Retry with the same requestId returns 204 even after the Family is gone; a changed payload returns 409 REQUEST_ID_CONFLICT.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiBody({ type: DissolveFamilyDto })
+  @ApiNoContentResponse({ description: "Family dissolved (or replayed)." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    example: { code: "FORBIDDEN", message: "Family Owner required" },
+  })
+  @ApiNotFoundResponse(notFound)
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    example: {
+      code: "REQUEST_ID_CONFLICT",
+      message: "Request ID was used with a different payload",
+    },
+  })
+  async dissolve(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: DissolveFamilyDto
+  ): Promise<void> {
+    await this.dissolveFamily.execute({
+      profileId: request.userId,
+      familyId,
+      requestId: body.requestId,
+    });
+  }
+
+  @Delete(":id/members/:userId")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Remove another active Member as the Family Owner",
+    description:
+      "Only the active Owner may remove a different ACTIVE Member. Retry with the same requestId and target returns 204; a changed payload returns 409 REQUEST_ID_CONFLICT. Removing the Owner or the caller is rejected; an inactive or unknown target returns the protected 404.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiParam({
+    name: "userId",
+    description: "Target member Profile ID",
+    format: "uuid",
+  })
+  @ApiBody({ type: RemoveFamilyMemberDto })
+  @ApiNoContentResponse({ description: "Member removed." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    example: { code: "FORBIDDEN", message: "Family Owner required" },
+  })
+  @ApiNotFoundResponse(notFound)
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    example: {
+      code: "REQUEST_ID_CONFLICT",
+      message: "Request ID was used with a different payload",
+    },
+  })
+  async remove(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Param("userId", ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: RemoveFamilyMemberDto
+  ): Promise<void> {
+    await this.removeMember.execute({
+      profileId: request.userId,
+      familyId,
+      targetUserId: userId,
+      requestId: body.requestId,
+    });
   }
 }

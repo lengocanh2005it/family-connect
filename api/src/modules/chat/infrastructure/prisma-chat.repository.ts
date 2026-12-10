@@ -1,5 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import { NotFoundError } from "../../../shared/domain-error.js";
+import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import {
+  directPairKey,
+  freshDirectPairKey,
+} from "../domain/direct-pair-key.js";
 import {
   ChatRepository,
   ConversationRecord,
@@ -63,19 +71,185 @@ export class PrismaChatRepository extends ChatRepository {
     super();
   }
 
-  async findOrCreateGroup(familyId: string): Promise<ConversationRecord> {
-    // INSERT ... ON CONFLICT DO NOTHING: a racing insert waits for the winner,
-    // then the read below sees the committed row.
-    await this.prisma.conversation.createMany({
-      data: { family_id: familyId, type: "GROUP", group_family_id: familyId },
-      skipDuplicates: true,
-    });
-    return toConversation(
-      await this.prisma.conversation.findUniqueOrThrow({
+  async findOrCreateGroup(
+    familyId: string,
+    profileId: string
+  ): Promise<ConversationRecord> {
+    // Serialize with leave/remove/rejoin and recheck membership under the locks.
+    return this.prisma.$transaction(async (tx) => {
+      const [family] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE
+      `;
+      if (!family) throw new NotFoundError("Not found");
+      await tx.$queryRaw`
+        SELECT id FROM profiles WHERE id = ${profileId}::uuid FOR UPDATE
+      `;
+      const membership = await tx.familyMember.findUnique({
+        where: {
+          family_id_user_id: { family_id: familyId, user_id: profileId },
+        },
+        select: { status: true },
+      });
+      if (membership?.status !== "ACTIVE") {
+        throw new NotFoundError("Not found");
+      }
+
+      await tx.conversation.createMany({
+        data: { family_id: familyId, type: "GROUP", group_family_id: familyId },
+        skipDuplicates: true,
+      });
+      const conversation = await tx.conversation.findUniqueOrThrow({
         where: { group_family_id: familyId },
         select: conversationFields,
-      })
-    );
+      });
+      await tx.conversationMember.upsert({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: conversation.id,
+            user_id: profileId,
+          },
+        },
+        create: { conversation_id: conversation.id, user_id: profileId },
+        update: { left_at: null },
+      });
+      return toConversation(conversation);
+    });
+  }
+
+  async findOrCreateDirect(
+    familyId: string,
+    userA: string,
+    userB: string
+  ): Promise<ConversationRecord> {
+    const baseKey = directPairKey(userA, userB);
+    const pairFilter = {
+      OR: [
+        { direct_pair_key: baseKey },
+        { direct_pair_key: { startsWith: `${baseKey}:` } },
+      ],
+    };
+    const a = userA.toLowerCase();
+    const b = userB.toLowerCase();
+    // Serialized with Family lifecycle (#30 review): lock the Family row
+    // first, then both Profiles in UUID order, so concurrent first calls
+    // (and concurrent calls after archival) converge on one thread instead
+    // of racing the pair-key unique constraint or creating two fresh ones.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE
+      `;
+      for (const userId of [a, b].sort()) {
+        await tx.$queryRaw`
+          SELECT id FROM profiles WHERE id = ${userId}::uuid FOR UPDATE
+        `;
+      }
+      // Authorization (#30 review): both Profiles must be ACTIVE members of
+      // this Family, checked under the locks above so a concurrent
+      // leave/remove cannot interleave. The protected not-found leaks no
+      // membership state to outsiders.
+      const activeMembers = await tx.familyMember.findMany({
+        where: {
+          family_id: familyId,
+          user_id: { in: [a, b] },
+          status: "ACTIVE",
+        },
+        select: { user_id: true },
+      });
+      if (activeMembers.length !== 2) {
+        throw new NotFoundError("Not found");
+      }
+      const candidates = await tx.conversation.findMany({
+        where: { family_id: familyId, type: "DIRECT", ...pairFilter },
+        select: {
+          ...conversationFields,
+          members: { select: { user_id: true, left_at: true } },
+        },
+        orderBy: { created_at: "desc" },
+      });
+      const open = candidates.find((c) =>
+        [a, b].every((u) =>
+          c.members.some((m) => m.user_id === u && m.left_at === null)
+        )
+      );
+      if (open) return toConversation(open);
+
+      const key =
+        candidates.length > 0
+          ? freshDirectPairKey(userA, userB, randomUUID())
+          : baseKey;
+      const created = await tx.conversation.create({
+        data: {
+          family_id: familyId,
+          type: "DIRECT",
+          direct_pair_key: key,
+          members: {
+            create: [{ user_id: a }, { user_id: b }],
+          },
+        },
+        select: conversationFields,
+      });
+      return toConversation(created);
+    });
+  }
+
+  async markLeftForFamily(
+    context: TransactionContext,
+    familyId: string,
+    userId: string,
+    leftAt: Date
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.conversationMember.updateMany({
+      where: {
+        user_id: userId,
+        left_at: null,
+        conversation: { family_id: familyId },
+      },
+      data: { left_at: leftAt },
+    });
+    const group = await tx.conversation.findUnique({
+      where: { group_family_id: familyId },
+      select: { id: true },
+    });
+    if (group) {
+      await tx.conversationMember.upsert({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: group.id,
+            user_id: userId,
+          },
+        },
+        create: {
+          conversation_id: group.id,
+          user_id: userId,
+          left_at: leftAt,
+        },
+        update: { left_at: leftAt },
+      });
+    }
+  }
+
+  async restoreGroupMembership(
+    context: TransactionContext,
+    familyId: string,
+    profileId: string
+  ): Promise<void> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    const group = await tx.conversation.findUnique({
+      where: { group_family_id: familyId },
+      select: { id: true },
+    });
+    if (!group) return;
+    await tx.conversationMember.upsert({
+      where: {
+        conversation_id_user_id: {
+          conversation_id: group.id,
+          user_id: profileId,
+        },
+      },
+      create: { conversation_id: group.id, user_id: profileId },
+      update: { left_at: null },
+    });
   }
 
   async findConversation(id: string): Promise<ConversationRecord | null> {

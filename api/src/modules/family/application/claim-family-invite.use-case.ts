@@ -11,6 +11,7 @@ import {
   normalizeFamilyInviteToken,
 } from "./family-invite-token.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
+import { MembershipReactivationPort } from "./membership-reactivation.port.js";
 import type { MyFamily } from "./family-management.repository.js";
 import {
   AlreadyInFamilyError,
@@ -36,6 +37,7 @@ class InviteClaimConflict extends ConflictError {
 export class ClaimFamilyInviteUseCase {
   constructor(
     private readonly invites: FamilyInviteRepository,
+    private readonly reactivation: MembershipReactivationPort,
     private readonly transactions: TransactionRunner,
     private readonly clock: Clock
   ) {}
@@ -45,10 +47,22 @@ export class ClaimFamilyInviteUseCase {
     try {
       return await this.transactions.run<{ joined: boolean; family: MyFamily }>(
         async (tx) => {
+          // Global lock order matches Family lifecycle (#30 review): Family row
+          // first, then the Profile, then the invite row. Discovering the Family
+          // id needs only an unlocked read; locking it before the Profile is
+          // what prevents invite-claim and leave/remove/dissolve deadlocks.
+          const familyId = await this.invites.findInviteFamilyId(tx, tokenHash);
+          if (!familyId) throw new NotFoundError("Not found");
+          if (!(await this.invites.lockFamilyForClaim(tx, familyId))) {
+            throw new NotFoundError("Not found");
+          }
           await this.invites.lockProfile(tx, profileId);
-          const invite = await this.invites.lockInviteForClaim(tx, tokenHash);
+          const invite = await this.invites.lockInviteForClaim(
+            tx,
+            tokenHash,
+            familyId
+          );
           if (!invite) throw new NotFoundError("Not found");
-          const { familyId } = invite;
 
           if (invite.usedAt) {
             if (invite.claimedBy !== profileId)
@@ -93,6 +107,7 @@ export class ClaimFamilyInviteUseCase {
           if (!joined) {
             throw new InviteClaimConflict("ALREADY_FAMILY_MEMBER");
           }
+          await this.reactivation.reactivate(tx, familyId, profileId);
 
           await this.invites.markInviteUsed(
             tx,

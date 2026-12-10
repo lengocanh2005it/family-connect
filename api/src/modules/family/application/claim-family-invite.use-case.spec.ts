@@ -1,6 +1,7 @@
 import type { Clock } from "../../../shared/clock.js";
 import type { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { ClaimFamilyInviteUseCase } from "./claim-family-invite.use-case.js";
+import { MembershipReactivationPort } from "./membership-reactivation.port.js";
 import type {
   FamilyInviteForClaim,
   FamilyInviteRepository,
@@ -19,8 +20,11 @@ const invite: FamilyInviteForClaim = {
 it("refuses another Family before inserting membership or consuming the invite", async () => {
   let inserted = false;
   let markedUsed = false;
+  const lockOrder: string[] = [];
   const repository: FamilyInviteRepository = {
-    async lockProfile() {},
+    async lockProfile() {
+      lockOrder.push("profile");
+    },
     async findActiveMembershipFamilyId() {
       return "family-a";
     },
@@ -28,7 +32,16 @@ it("refuses another Family before inserting membership or consuming the invite",
       return "OWNER";
     },
     async insertInvite() {},
+    async findInviteFamilyId() {
+      lockOrder.push("discover");
+      return invite.familyId;
+    },
+    async lockFamilyForClaim() {
+      lockOrder.push("family");
+      return true;
+    },
     async lockInviteForClaim() {
+      lockOrder.push("invite");
       return invite;
     },
     async readClaimFamily() {
@@ -53,7 +66,15 @@ it("refuses another Family before inserting membership or consuming the invite",
   const clock: Clock = {
     now: () => new Date("2026-12-05T00:00:00Z"),
   };
-  const useCase = new ClaimFamilyInviteUseCase(repository, transactions, clock);
+  const reactivation = new (class extends MembershipReactivationPort {
+    async reactivate() {}
+  })();
+  const useCase = new ClaimFamilyInviteUseCase(
+    repository,
+    reactivation,
+    transactions,
+    clock
+  );
 
   await expect(
     useCase.execute("profile-a", "0123456789ABCDEF")
@@ -63,4 +84,6 @@ it("refuses another Family before inserting membership or consuming the invite",
   });
   expect(inserted).toBe(false);
   expect(markedUsed).toBe(false);
+  // Family-first global lock order (#30 review): discover, family, profile, invite.
+  expect(lockOrder).toEqual(["discover", "family", "profile", "invite"]);
 });

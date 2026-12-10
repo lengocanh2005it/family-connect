@@ -57,6 +57,13 @@ function setup() {
     async findForActiveMember() {
       return null;
     },
+    async lockFamily() {
+      return false;
+    },
+    async lockProfile() {},
+    async findActiveMembershipRole() {
+      return null;
+    },
   });
   return {
     members,

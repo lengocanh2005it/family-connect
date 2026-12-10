@@ -12,8 +12,8 @@ import {
   FamilySummary,
 } from "../../family/application/family.repository.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import type { FamilyRole } from "../../family/application/family-management.repository.js";
 import {
-  FamilyMemberRecord,
   LocationShareRepository,
   SampleRecord,
   ShareRecord,
@@ -79,6 +79,23 @@ export class FakeFamilyRepository extends FamilyRepository {
     if (!members || !members.has(profileId)) return Promise.resolve(null);
     return Promise.resolve({ id: familyId, name: `Family-${familyId}` });
   }
+
+  lockFamily(_tx: TransactionContext, familyId: string): Promise<boolean> {
+    return Promise.resolve(this._members.has(familyId));
+  }
+
+  lockProfile(_tx: TransactionContext, _profileId: string): Promise<void> {
+    return Promise.resolve();
+  }
+
+  findActiveMembershipRole(
+    _tx: TransactionContext,
+    familyId: string,
+    profileId: string
+  ): Promise<FamilyRole | null> {
+    const members = this._members.get(familyId);
+    return Promise.resolve(members?.has(profileId) ? "MEMBER" : null);
+  }
 }
 
 // ── FakeLocationShareRepository ───────────────────────────────────────────
@@ -86,21 +103,10 @@ export class FakeFamilyRepository extends FamilyRepository {
 export class FakeLocationShareRepository extends LocationShareRepository {
   private readonly _byId: Map<string, ShareRecord> = new Map();
   private readonly _byCommandId: Map<string, ShareRecord> = new Map();
-  /** familyId → Set of active memberIds (mirrors FakeFamilyRepository) */
-  private readonly _familyMembers: Map<string, Set<string>> = new Map();
-
   /** samples: keyed by `${shareId}::${clientSampleId}` */
   private readonly _samplesByClientId: Map<string, SampleRecord> = new Map();
   /** latest sample per shareId */
   private readonly _latestSampleByShare: Map<string, SampleRecord> = new Map();
-
-  /** Seed a family member into the repo for listActiveFamilyMembers. */
-  addFamilyMember(familyId: string, userId: string): void {
-    if (!this._familyMembers.has(familyId)) {
-      this._familyMembers.set(familyId, new Set());
-    }
-    this._familyMembers.get(familyId)!.add(userId);
-  }
 
   findByCommandId(commandId: string): Promise<ShareRecord | null> {
     return Promise.resolve(this._byCommandId.get(commandId) ?? null);
@@ -198,11 +204,6 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     return Promise.resolve(updated);
   }
 
-  listActiveFamilyMembers(familyId: string): Promise<FamilyMemberRecord[]> {
-    const set = this._familyMembers.get(familyId) ?? new Set<string>();
-    return Promise.resolve([...set].map((userId) => ({ userId })));
-  }
-
   // ── Sample methods ──────────────────────────────────────────────────────
 
   upsertSample(data: {
@@ -273,6 +274,42 @@ export class FakeLocationShareRepository extends LocationShareRepository {
       result.push({ share, latestSample });
     }
     return Promise.resolve(result);
+  }
+
+  async revokeActiveSharesForMember(
+    _tx: TransactionContext,
+    familyId: string,
+    ownerUserId: string,
+    revokedAt: Date
+  ): Promise<void> {
+    for (const [id, share] of this._byId) {
+      if (
+        share.familyId === familyId &&
+        share.ownerUserId === ownerUserId &&
+        share.state === "ACTIVE" &&
+        share.revokedAt === null
+      ) {
+        const updated = { ...share, state: "STOPPED", revokedAt };
+        this._byId.set(id, updated);
+        this._byCommandId.set(share.commandId, updated);
+      }
+    }
+  }
+
+  async removeMemberFromRecipients(
+    _tx: TransactionContext,
+    familyId: string,
+    recipientUserId: string
+  ): Promise<void> {
+    for (const [id, share] of this._byId) {
+      if (share.familyId !== familyId) continue;
+      const updated = {
+        ...share,
+        recipients: share.recipients.filter((r) => r !== recipientUserId),
+      };
+      this._byId.set(id, updated);
+      this._byCommandId.set(share.commandId, updated);
+    }
   }
 
   /** Test helper: directly insert a pre-built record (bypass create logic). */

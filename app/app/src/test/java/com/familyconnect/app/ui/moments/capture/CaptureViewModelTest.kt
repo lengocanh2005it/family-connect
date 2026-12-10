@@ -96,6 +96,9 @@ class CaptureViewModelTest {
         override suspend fun create(name: String, requestId: String) = error("unused")
         override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> = ApiResult.Success(families)
         override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
+        override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
+        override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
+        override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")
     }
 
     private val store = FakePhotoStore()

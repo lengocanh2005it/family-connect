@@ -18,6 +18,9 @@
  *          so the owner or author check alone cannot pass the test,
  *       4. a random id that does not exist gets that same 404.
  *     Add `leaverAllowed: "reason"` only when step 3 must not apply.
+ *     Add `actor: "owner"` when the valid control caller must be the Family
+ *     Owner (or the fixture author/share owner); steps 1 and 3 then use the
+ *     Owner token and deactivate the Owner, keeping outsider checks intact.
  *   - `{ exempt: "reason" }` for a route with no Family resource in it.
  * Need a new kind of id? Add it to `Ids`, build it in `arrangeTwoFamilies` and
  * give it a random value in `guessedIds`.
@@ -39,6 +42,8 @@ import {
 
 interface Ids {
   familyId: string;
+  /** An active Member of Family A (transfer/remove target). */
+  memberId: string;
   /** An active location share owned by Family A's Owner. */
   shareId: string;
   /** Family A's group conversation. */
@@ -63,6 +68,12 @@ type RouteEntry =
   | { exempt: string }
   | {
       request: (ids: Ids) => ClientRequest;
+      /**
+       * Whose token the control and leaver steps use. Defaults to the active
+       * Member; routes whose valid caller must be the Family Owner (or the
+       * fixture author/share owner, who is the Owner) set "owner".
+       */
+      actor?: "member" | "owner";
       /** Why a Member who left Family A may still call it (checked as 2xx). */
       leaverAllowed?: string;
     };
@@ -115,6 +126,7 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/members` }),
   },
   "POST /v1/families/:id/invites": {
+    actor: "owner",
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/invites`,
       body: {},
@@ -122,6 +134,27 @@ const ROUTES: Record<string, RouteEntry> = {
   },
   "GET /v1/families/:id/locations": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/locations` }),
+  },
+  "POST /v1/families/:id/leave": {
+    actor: "owner",
+    request: ({ familyId, memberId }) => ({
+      path: `/v1/families/${familyId}/leave`,
+      body: { requestId: crypto.randomUUID(), transferToUserId: memberId },
+    }),
+  },
+  "POST /v1/families/:id/dissolve": {
+    actor: "owner",
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/dissolve`,
+      body: { requestId: crypto.randomUUID() },
+    }),
+  },
+  "DELETE /v1/families/:id/members/:userId": {
+    actor: "owner",
+    request: ({ familyId, memberId }) => ({
+      path: `/v1/families/${familyId}/members/${memberId}`,
+      body: { requestId: crypto.randomUUID() },
+    }),
   },
   "POST /v1/shares": {
     request: ({ familyId }) => ({
@@ -134,12 +167,14 @@ const ROUTES: Record<string, RouteEntry> = {
     }),
   },
   "PATCH /v1/shares/:id": {
+    actor: "owner",
     request: ({ shareId }) => ({
       path: `/v1/shares/${shareId}`,
       body: { visibilityMode: "FAMILY" },
     }),
   },
   "PUT /v1/shares/:id/location": {
+    actor: "owner",
     request: ({ shareId }) => ({
       path: `/v1/shares/${shareId}/location`,
       body: {
@@ -153,6 +188,7 @@ const ROUTES: Record<string, RouteEntry> = {
     }),
   },
   "POST /v1/shares/:id/stop": {
+    actor: "owner",
     request: ({ shareId }) => ({ path: `/v1/shares/${shareId}/stop` }),
     leaverAllowed:
       "Only revokes access, so it leaks nothing; the share owner can always stop. Leaving also stops the leaver's shares (W2-N5).",
@@ -192,12 +228,14 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/moments` }),
   },
   "PATCH /v1/moments/:id": {
+    actor: "owner",
     request: ({ momentId }) => ({
       path: `/v1/moments/${momentId}`,
       body: { caption: "Edited caption" },
     }),
   },
   "DELETE /v1/moments/:id": {
+    actor: "owner",
     request: ({ momentId }) => ({ path: `/v1/moments/${momentId}` }),
   },
   "POST /v1/moments/:id/comments": {
@@ -210,12 +248,14 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ momentId }) => ({ path: `/v1/moments/${momentId}/comments` }),
   },
   "PATCH /v1/comments/:id": {
+    actor: "owner",
     request: ({ commentId }) => ({
       path: `/v1/comments/${commentId}`,
       body: { body: "Edited comment" },
     }),
   },
   "DELETE /v1/comments/:id": {
+    actor: "owner",
     request: ({ commentId }) => ({ path: `/v1/comments/${commentId}` }),
   },
 };
@@ -260,6 +300,7 @@ function routeKeys(routes: RouteRecord[]): string[] {
 function guessedIds(): Ids {
   return {
     familyId: crypto.randomUUID(),
+    memberId: crypto.randomUUID(),
     shareId: crypto.randomUUID(),
     conversationId: crypto.randomUUID(),
     momentId: crypto.randomUUID(),
@@ -333,10 +374,12 @@ describe("Route security table (T12)", () => {
    */
   async function arrangeTwoFamilies() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
-    const family = await createFamily(api.prisma, { owner });
+    const member = await createUser(api.prisma, { displayName: "Member A" });
+    const family = await createFamily(api.prisma, { owner, members: [member] });
     const outsider = await createUser(api.prisma, { displayName: "Owner B" });
     await createFamily(api.prisma, { owner: outsider });
-    const memberToken = await loginAs(api.url, owner);
+    const ownerToken = await loginAs(api.url, owner);
+    const memberToken = await loginAs(api.url, member);
 
     const share = await api.prisma.locationShare.create({
       data: {
@@ -349,7 +392,7 @@ describe("Route security table (T12)", () => {
     const conversation = await api.prisma.conversation.create({
       data: { family_id: family.id, type: "GROUP", group_family_id: family.id },
     });
-    const upload = await send("POST", memberToken, {
+    const upload = await send("POST", ownerToken, {
       path: `/v1/families/${family.id}/media`,
       form: photoForm,
     });
@@ -370,19 +413,24 @@ describe("Route security table (T12)", () => {
     return {
       ids: {
         familyId: family.id,
+        memberId: member.id,
         shareId: share.id,
         conversationId: conversation.id,
         momentId: moment.id,
         commentId: comment.id,
         mediaId: media.id,
       } satisfies Ids,
+      ownerToken,
       memberToken,
       outsiderToken: await loginAs(api.url, outsider),
-      /** Ends the Owner's membership; their token and resources stay. */
-      leaveFamily: () =>
+      /** Ends the given actor's membership; their token and resources stay. */
+      leaveFamily: (actor: "owner" | "member" = "member") =>
         api.prisma.familyMember.update({
           where: {
-            family_id_user_id: { family_id: family.id, user_id: owner.id },
+            family_id_user_id: {
+              family_id: family.id,
+              user_id: actor === "owner" ? owner.id : member.id,
+            },
           },
           data: { status: "INACTIVE" },
         }),
@@ -395,15 +443,23 @@ describe("Route security table (T12)", () => {
 
   describe.each(sensitive)(
     "$route",
-    ({ method, pattern, request, leaverAllowed }) => {
+    ({ method, pattern, request, actor, leaverAllowed }) => {
+      const controlActor = actor ?? "member";
+      const tokenOf = (a: Awaited<ReturnType<typeof arrangeTwoFamilies>>) =>
+        controlActor === "owner" ? a.ownerToken : a.memberToken;
+
       it("builds a request for this route", () => {
         const { path } = request(guessedIds());
         expect(matchesPattern(pattern, path)).toBe(true);
       });
 
-      it("lets an active Member of Family A through (control)", async () => {
-        const { ids, memberToken } = await arrangeTwoFamilies();
-        const response = await send(method, memberToken, request(ids));
+      it(`lets the active ${controlActor === "owner" ? "Owner" : "Member"} of Family A through (control)`, async () => {
+        const arranged = await arrangeTwoFamilies();
+        const response = await send(
+          method,
+          tokenOf(arranged),
+          request(arranged.ids)
+        );
         expect(response.status).toBeLessThan(300);
       });
 
@@ -418,25 +474,29 @@ describe("Route security table (T12)", () => {
       // only the Family check can turn this into a 404.
       if (leaverAllowed) {
         it(`still serves a Member who left Family A: ${leaverAllowed}`, async () => {
-          const { ids, memberToken, leaveFamily } = await arrangeTwoFamilies();
-          await leaveFamily();
-          const response = await send(method, memberToken, request(ids));
+          const arranged = await arrangeTwoFamilies();
+          await arranged.leaveFamily(controlActor);
+          const response = await send(
+            method,
+            tokenOf(arranged),
+            request(arranged.ids)
+          );
           expect(response.status).toBeLessThan(300);
         });
       } else {
         it("hides Family A from a Member who left it", async () => {
-          const { ids, memberToken, leaveFamily } = await arrangeTwoFamilies();
-          await leaveFamily();
+          const arranged = await arrangeTwoFamilies();
+          await arranged.leaveFamily(controlActor);
           await expectOutsider404(
-            await send(method, memberToken, request(ids))
+            await send(method, tokenOf(arranged), request(arranged.ids))
           );
         });
       }
 
       it("answers a guessed id with the same 404", async () => {
-        const { memberToken } = await arrangeTwoFamilies();
+        const arranged = await arrangeTwoFamilies();
         await expectOutsider404(
-          await send(method, memberToken, request(guessedIds()))
+          await send(method, tokenOf(arranged), request(guessedIds()))
         );
       });
     }

@@ -1,24 +1,25 @@
 import { Logger } from "@nestjs/common";
 import {
-  ConnectedSocket,
-  MessageBody,
   OnGatewayConnection,
-  SubscribeMessage,
+  OnGatewayDisconnect,
   WebSocketGateway,
 } from "@nestjs/websockets";
 import type { WebSocket } from "ws";
+import { RealtimeHub } from "../application/realtime-hub.js";
 import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
 
 /**
- * Spike gateway (W1-B3): proves a JWT-authenticated WebSocket on Fastify + ESM.
- * The real hint gateway (rooms per family, membership checks) is W2-B2.
+ * Server-to-client hints (contract: docs/contracts/realtime-hints.md). The adapter
+ * has already checked the token; here the socket joins the rooms its profile may
+ * hear. The client sends nothing: no message handlers, so anything it sends is ignored.
  */
 @WebSocketGateway({ path: "/v1/realtime" })
-export class HintsGateway implements OnGatewayConnection {
+export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(HintsGateway.name);
-  private readonly userIdBySocket = new WeakMap<WebSocket, string>();
 
-  handleConnection(client: WebSocket, request: AuthenticatedRequest) {
+  constructor(private readonly hub: RealtimeHub) {}
+
+  async handleConnection(client: WebSocket, request: AuthenticatedRequest) {
     // The adapter only lets authenticated upgrades through; this guards against a
     // misconfigured adapter (e.g. the default WsAdapter) silently accepting everyone.
     if (!request.identity) {
@@ -28,18 +29,18 @@ export class HintsGateway implements OnGatewayConnection {
       client.close(1008, "Unauthorized");
       return;
     }
-    this.userIdBySocket.set(client, request.identity.userId);
+    try {
+      if (await this.hub.connect(client, request.identity.userId)) {
+        client.send(JSON.stringify({ event: "ready" }));
+      }
+    } catch (error) {
+      this.logger.error(`Could not load realtime rooms: ${String(error)}`);
+      this.hub.disconnect(client);
+      client.close(1011, "Rooms unavailable");
+    }
   }
 
-  @SubscribeMessage("echo")
-  echo(@ConnectedSocket() client: WebSocket, @MessageBody() data: unknown) {
-    return {
-      event: "hint",
-      data: {
-        type: "echo",
-        userId: this.userIdBySocket.get(client),
-        echo: data,
-      },
-    };
+  handleDisconnect(client: WebSocket) {
+    this.hub.disconnect(client);
   }
 }

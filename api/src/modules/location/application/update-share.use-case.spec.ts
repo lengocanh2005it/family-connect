@@ -16,6 +16,8 @@ import {
   FakeLocationShareRepository,
   FakeTransactionRunner,
 } from "./fakes.js";
+import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { FamilyRepository } from "../../family/application/family.repository.js";
 import { UpdateShareUseCase } from "./update-share.use-case.js";
 
 const FAMILY_ID = "fam-1";
@@ -39,7 +41,6 @@ describe("UpdateShareUseCase", () => {
     const { familyRepo, familyAccess } = buildFakeAccessPolicy();
     for (const memberId of [OWNER_ID, MEMBER_A, MEMBER_B, MEMBER_C]) {
       familyRepo.addMember(FAMILY_ID, memberId);
-      shares.addFamilyMember(FAMILY_ID, memberId);
     }
 
     useCase = new UpdateShareUseCase(clock, familyAccess, shares, transactions);
@@ -349,5 +350,64 @@ describe("UpdateShareUseCase", () => {
         visibilityMode: "FAMILY",
       })
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("locks every target Profile before locking and updating the share", async () => {
+    const shareId = seedActiveShare({ visibilityMode: "FAMILY" });
+    const events: string[] = [];
+    const families = new (class extends FamilyRepository {
+      findForActiveMember() {
+        return Promise.resolve({ id: FAMILY_ID, name: "Family" });
+      }
+      async lockFamily() {
+        events.push("family");
+        return true;
+      }
+      async lockProfile(_tx: never, profileId: string) {
+        events.push(`profile:${profileId}`);
+      }
+      async findActiveMembershipRole(
+        _tx: never,
+        _familyId: string,
+        profileId: string
+      ) {
+        events.push(`membership:${profileId}`);
+        return "MEMBER" as const;
+      }
+    })();
+    const access = new FamilyAccessPolicy(families);
+    const findByIdForUpdate = shares.findByIdForUpdate.bind(shares);
+    shares.findByIdForUpdate = async (id, tx) => {
+      events.push("share-lock");
+      return findByIdForUpdate(id, tx);
+    };
+    const updateRecipients = shares.updateRecipients.bind(shares);
+    shares.updateRecipients = async (data, tx) => {
+      events.push("share-update");
+      return updateRecipients(data, tx);
+    };
+    const useCaseWithLockTrace = new UpdateShareUseCase(
+      clock,
+      access,
+      shares,
+      transactions
+    );
+
+    await useCaseWithLockTrace.execute({
+      callerId: OWNER_ID,
+      shareId,
+      visibilityMode: "RECIPIENTS",
+      recipients: [MEMBER_A],
+    });
+
+    expect(events).toEqual([
+      "family",
+      `profile:${MEMBER_A}`,
+      `profile:${OWNER_ID}`,
+      `membership:${MEMBER_A}`,
+      `membership:${OWNER_ID}`,
+      "share-lock",
+      "share-update",
+    ]);
   });
 });

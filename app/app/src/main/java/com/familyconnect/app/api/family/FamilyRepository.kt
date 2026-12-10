@@ -17,6 +17,7 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.Path
 
@@ -35,10 +36,22 @@ internal data class FamilyMember(val userId: String, val displayName: String, va
 @Serializable
 internal data class CreateFamilyRequest(val name: String, val requestId: String)
 
+@Serializable
+internal data class LeaveFamilyRequest(val requestId: String, val transferToUserId: String? = null)
+
+@Serializable
+internal data class DissolveFamilyRequest(val requestId: String)
+
+@Serializable
+internal data class RemoveFamilyMemberRequest(val requestId: String)
+
 internal interface FamilyRepository {
     suspend fun create(name: String, requestId: String): ApiResult<Family>
     suspend fun list(networkOnly: Boolean = false): ApiResult<List<MyFamily>>
     suspend fun members(familyId: String, refresh: Boolean = false): ApiResult<List<FamilyMember>>
+    suspend fun leave(familyId: String, requestId: String, transferToUserId: String? = null): ApiResult<Unit>
+    suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit>
+    suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit>
 }
 
 internal interface FamilyService {
@@ -50,6 +63,19 @@ internal interface FamilyService {
 
     @GET("v1/families/{id}/members")
     suspend fun members(@Path("id") familyId: String): Response<List<FamilyMember>>
+
+    @POST("v1/families/{id}/leave")
+    suspend fun leave(@Path("id") familyId: String, @Body request: LeaveFamilyRequest): Response<Unit>
+
+    @POST("v1/families/{id}/dissolve")
+    suspend fun dissolve(@Path("id") familyId: String, @Body request: DissolveFamilyRequest): Response<Unit>
+
+    @HTTP(method = "DELETE", path = "v1/families/{id}/members/{userId}", hasBody = true)
+    suspend fun removeMember(
+        @Path("id") familyId: String,
+        @Path("userId") userId: String,
+        @Body request: RemoveFamilyMemberRequest,
+    ): Response<Unit>
 }
 
 internal class RetrofitFamilyRepository(
@@ -113,5 +139,23 @@ internal class RetrofitFamilyRepository(
             },
             purge = { purger.purgeFamily(familyId) },
         )
+    }
+
+    override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> {
+        val result = json.apiCall(Unit) { service.leave(familyId, LeaveFamilyRequest(requestId, transferToUserId)) }
+        if (result is ApiResult.Success) purger.purgeFamily(familyId)
+        return result
+    }
+
+    override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> {
+        val result = json.apiCall(Unit) { service.dissolve(familyId, DissolveFamilyRequest(requestId)) }
+        if (result is ApiResult.Success) purger.purgeFamily(familyId)
+        return result
+    }
+
+    override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> {
+        val result = json.apiCall(Unit) { service.removeMember(familyId, userId, RemoveFamilyMemberRequest(requestId)) }
+        if (result is ApiResult.Success) policy.purge { dao.deleteMetadata(CacheKeys.members(familyId)) }
+        return result
     }
 }

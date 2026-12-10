@@ -199,6 +199,55 @@ class RetrofitFamilyRepositoryTest {
         assertEquals(ApiResult.Failure(ApiError.Network), settings.families())
     }
 
+    @Test fun confirmedLeaveAndDissolvePurgeTheFamiliesOfflineData() = runTest {
+        val actions: List<suspend () -> ApiResult<Unit>> = listOf(
+            { repository.leave(FAMILY, "leave-id") },
+            { repository.dissolve(FAMILY, "dissolve-id") },
+        )
+        for (action in actions) {
+            repository.list(networkOnly = true)
+            repository.members(FAMILY, refresh = true)
+            dao.insertMessages(listOf(CachedMessageEntity("conv", "c-1", FAMILY, "m-1", "u", "TEXT", "hi", "2026-12-01T00:00:00Z")))
+
+            assertEquals(ApiResult.Success(Unit), action())
+
+            assertTrue(dao.families().isEmpty())
+            assertTrue(dao.members(FAMILY).isEmpty())
+            assertTrue(dao.messageRows.isEmpty())
+            assertNull(dao.metadata(CacheKeys.members(FAMILY)))
+        }
+        assertEquals(listOf(FAMILY, FAMILY), purger.purgedFamilies)
+    }
+
+    @Test fun confirmedRemoveInvalidatesTheRosterAndFetchesTheNewMembers() = runTest {
+        repository.list()
+        repository.members(FAMILY)
+        service.members = listOf(OWNER_A)
+
+        assertEquals(ApiResult.Success(Unit), repository.removeMember(FAMILY, MEMBER_B.userId, "remove-id"))
+
+        assertNull(dao.metadata(CacheKeys.members(FAMILY)))
+        assertEquals(listOf(OWNER_A), repository.members(FAMILY).successValue())
+        assertEquals(2, service.memberCalls)
+        assertEquals(1, dao.families().size)
+        assertTrue(purger.purgedFamilies.isEmpty())
+    }
+
+    @Test fun failedFamilyActionsKeepTheOfflineCache() = runTest {
+        repository.list()
+        repository.members(FAMILY)
+        service.lifecycleStatus = 500
+
+        assertTrue(repository.leave(FAMILY, "leave-id") is ApiResult.Failure)
+        assertTrue(repository.dissolve(FAMILY, "dissolve-id") is ApiResult.Failure)
+        assertTrue(repository.removeMember(FAMILY, MEMBER_B.userId, "remove-id") is ApiResult.Failure)
+
+        assertEquals(1, dao.families().size)
+        assertEquals(2, dao.members(FAMILY).size)
+        assertEquals(clock.nowMs, dao.metadata(CacheKeys.members(FAMILY))?.lastFetchedAtEpochMs)
+        assertTrue(purger.purgedFamilies.isEmpty())
+    }
+
     private class FakeFamilyService : FamilyService {
         var families = listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.OWNER))
         var members = listOf(OWNER_A, MEMBER_B)
@@ -207,6 +256,7 @@ class RetrofitFamilyRepositoryTest {
         var listCalls = 0
         var listStatus = 200
         var memberCalls = 0
+        var lifecycleStatus = 204
 
         override suspend fun create(request: CreateFamilyRequest) = Response.success(Family("family-2", request.name))
 
@@ -222,6 +272,16 @@ class RetrofitFamilyRepositoryTest {
             if (offline) throw IOException("Synthetic offline")
             if (memberStatus != 200) return Response.error(memberStatus, "{}".toResponseBody("application/json".toMediaType()))
             return Response.success(members)
+        }
+
+        override suspend fun leave(familyId: String, request: LeaveFamilyRequest) = lifecycleResponse()
+        override suspend fun dissolve(familyId: String, request: DissolveFamilyRequest) = lifecycleResponse()
+        override suspend fun removeMember(familyId: String, userId: String, request: RemoveFamilyMemberRequest) = lifecycleResponse()
+
+        private fun lifecycleResponse(): Response<Unit> = if (lifecycleStatus == 204) {
+            Response.success(204, Unit)
+        } else {
+            Response.error(lifecycleStatus, "{}".toResponseBody("application/json".toMediaType()))
         }
     }
 

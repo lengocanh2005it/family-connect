@@ -7,91 +7,318 @@ import { WsAdapter } from "@nestjs/platform-ws";
 import { Test } from "@nestjs/testing";
 import WebSocket from "ws";
 import { AppModule } from "../src/app.module.js";
-import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
-import { useRealtimeAdapter } from "../src/modules/realtime/realtime.setup.js";
+import { FamilyCleanupWorker } from "../src/modules/family/infrastructure/family-cleanup.worker.js";
+import { HintPublisher } from "../src/modules/realtime/application/hint-publisher.js";
+import {
+  clientHeaders,
+  createFamily,
+  createUser,
+  loginAs,
+  startTestApp,
+  type TestApp,
+  type TestFamily,
+  type TestUser,
+} from "./support/index.js";
 import { handshakeStatus } from "./ws-handshake.js";
 
-const SECRET = "e2e-secret-not-real";
+type Frame = { event: string; data?: Record<string, unknown> };
+
+/** A connected client that records every frame and waits for the next one. */
+class HintClient {
+  readonly frames: Frame[] = [];
+  private waiters: Array<() => void> = [];
+
+  private constructor(readonly ws: WebSocket) {
+    ws.on("message", (raw) => {
+      this.frames.push(JSON.parse(raw.toString()) as Frame);
+      for (const wake of this.waiters.splice(0)) wake();
+    });
+  }
+
+  /** Opens a socket and resolves once the server has sent `ready`. */
+  static async open(wsUrl: string, token: string): Promise<HintClient> {
+    const ws = new WebSocket(wsUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const client = new HintClient(ws);
+    await new Promise((resolve, reject) =>
+      ws.once("open", resolve).once("error", reject)
+    );
+    await client.next((frame) => frame.event === "ready");
+    return client;
+  }
+
+  async next(match: (frame: Frame) => boolean): Promise<Frame> {
+    for (;;) {
+      const found = this.frames.find(match);
+      if (found) return found;
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    }
+  }
+
+  hints() {
+    return this.frames.filter((f) => f.event === "hint").map((f) => f.data!);
+  }
+
+  close() {
+    this.ws.close();
+  }
+}
+
+const occurredAt = new Date("2026-12-02T08:30:00.000Z");
 
 describe("WebSocket /v1/realtime", () => {
-  let app: NestFastifyApplication;
+  let t: TestApp;
   let wsUrl: string;
-  let profileId: string;
-  let sessionId: string;
-  let prisma: PrismaService;
-  const signer = new JwtService({ secret: SECRET });
-  const previousSecret = process.env.JWT_SECRET;
+  let hints: HintPublisher;
+  let alice: TestUser;
+  let mallory: TestUser;
+  let family: TestFamily;
+  let otherFamily: TestFamily;
+  const open: HintClient[] = [];
 
   beforeAll(async () => {
-    process.env.JWT_SECRET = SECRET;
-    const mod = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = mod.createNestApplication<NestFastifyApplication>(
-      new FastifyAdapter()
-    );
-    useRealtimeAdapter(app);
-    await app.listen(0, "127.0.0.1");
-    wsUrl = (await app.getUrl()).replace(/^http/, "ws") + "/v1/realtime";
-    prisma = app.get(PrismaService);
+    t = await startTestApp({ env: { FAMILY_CLEANUP_WORKER: "off" } });
+    wsUrl = t.url.replace(/^http/, "ws") + "/v1/realtime";
+    hints = t.app.get(HintPublisher);
   });
 
   // The e2e harness empties the database before each test, so seed per test.
   beforeEach(async () => {
-    profileId = crypto.randomUUID();
-    const profile = await prisma.profile.create({
-      data: {
-        id: profileId,
-        email: `${profileId}@example.test`,
-        display_name: "Realtime fixture",
-        password_hash: "fixture-only",
-        auth_sessions: {
-          create: { expires_at: new Date(Date.now() + 900_000) },
+    alice = await createUser(t.prisma);
+    mallory = await createUser(t.prisma);
+    family = await createFamily(t.prisma, { owner: alice });
+    otherFamily = await createFamily(t.prisma, { owner: mallory });
+  });
+
+  afterEach(() => {
+    for (const client of open.splice(0)) client.close();
+  });
+
+  afterAll(() => t?.close());
+
+  async function connect(user: TestUser) {
+    const client = await HintClient.open(wsUrl, await loginAs(t.url, user));
+    open.push(client);
+    return client;
+  }
+
+  const momentHint = (familyId: string) => ({
+    type: "moment.created" as const,
+    familyId,
+    momentId: crypto.randomUUID(),
+    occurredAt,
+  });
+
+  /**
+   * Sends a notification hint to the user's own sockets and waits for it. Frames
+   * on one socket arrive in order, so anything published before this marker that
+   * was going to arrive has arrived.
+   */
+  async function flush(user: TestUser, client: HintClient) {
+    const notificationId = crypto.randomUUID();
+    await hints.publishToProfiles([user.id], {
+      type: "notification.created",
+      notificationId,
+      occurredAt,
+    });
+    await client.next((f) => f.data?.notificationId === notificationId);
+  }
+
+  async function groupConversationId(user: TestUser, familyId: string) {
+    const res = await fetch(
+      `${t.url}/v1/families/${familyId}/conversations/group`,
+      {
+        headers: {
+          ...clientHeaders,
+          Authorization: `Bearer ${await loginAs(t.url, user)}`,
         },
-      },
-      include: { auth_sessions: true },
-    });
-    sessionId = profile.auth_sessions[0]!.id;
+      }
+    );
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { id: string }).id;
+  }
+
+  it("sends ready once the socket is in its rooms", async () => {
+    const client = await connect(alice);
+    expect(client.frames).toEqual([{ event: "ready" }]);
   });
 
-  afterAll(async () => {
-    await app?.close();
-    if (previousSecret === undefined) delete process.env.JWT_SECRET;
-    else process.env.JWT_SECRET = previousSecret;
-  });
+  it("sends a family hint with ids only to the family, not to another family", async () => {
+    const member = await connect(alice);
+    const outsider = await connect(mallory);
+    const hint = momentHint(family.id);
+    // A careless caller passes content along; only the ids may reach the wire.
+    const careless = { ...hint, caption: "Beach day", lat: 10.762622 };
 
-  it("accepts a valid JWT and answers echo with a hint", async () => {
-    const token = await signer.signAsync(
-      { sub: profileId, sid: sessionId },
-      { expiresIn: 60 }
-    );
-    const ws = new WebSocket(wsUrl, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    await new Promise((resolve, reject) =>
-      ws.once("open", resolve).once("error", reject)
-    );
+    await hints.publishToFamily(careless);
+    await flush(mallory, outsider);
 
-    const reply = new Promise<unknown>((resolve) =>
-      ws.once("message", (raw) => resolve(JSON.parse(raw.toString())))
-    );
-    ws.send(JSON.stringify({ event: "echo", data: { ping: 1 } }));
-
-    expect(await reply).toEqual({
+    expect(await member.next((f) => f.event === "hint")).toEqual({
       event: "hint",
-      data: { type: "echo", userId: profileId, echo: { ping: 1 } },
+      data: {
+        v: 1,
+        type: "moment.created",
+        familyId: family.id,
+        momentId: hint.momentId,
+        occurredAt: "2026-12-02T08:30:00.000Z",
+      },
     });
-    ws.close();
+    expect(outsider.hints().map((h) => h.type)).toEqual([
+      "notification.created",
+    ]);
+  });
+
+  it("sends a conversation hint to its members, not to another family", async () => {
+    const conversationId = await groupConversationId(alice, family.id);
+    const member = await connect(alice);
+    const outsider = await connect(mallory);
+    const messageId = crypto.randomUUID();
+
+    await hints.publishToConversation({
+      type: "message.created",
+      familyId: family.id,
+      conversationId,
+      messageId,
+      occurredAt,
+    });
+    // Claiming the outsider's family does not reach the outsider either.
+    await hints.publishToConversation({
+      type: "message.created",
+      familyId: otherFamily.id,
+      conversationId,
+      messageId,
+      occurredAt,
+    });
+    await flush(mallory, outsider);
+    await flush(alice, member);
+
+    expect(member.hints().map((h) => h.messageId)).toEqual([
+      messageId,
+      undefined,
+    ]);
+    expect(outsider.hints().map((h) => h.type)).toEqual([
+      "notification.created",
+    ]);
+  });
+
+  it("stops family and conversation hints once the membership is inactive", async () => {
+    const bob = await createUser(t.prisma);
+    await t.prisma.familyMember.create({
+      data: { family_id: family.id, user_id: bob.id, role: "MEMBER" },
+    });
+    const conversationId = await groupConversationId(bob, family.id);
+    const client = await connect(bob);
+    const message = () => ({
+      type: "message.created" as const,
+      familyId: family.id,
+      conversationId,
+      messageId: crypto.randomUUID(),
+      occurredAt,
+    });
+    await hints.publishToConversation(message());
+    await client.next((f) => f.data?.type === "message.created");
+
+    await t.prisma.familyMember.update({
+      where: { family_id_user_id: { family_id: family.id, user_id: bob.id } },
+      data: { status: "INACTIVE" },
+    });
+    await hints.publishToFamily(momentHint(family.id));
+    await hints.publishToConversation(message());
+    await flush(bob, client);
+
+    expect(client.hints().map((h) => h.type)).toEqual([
+      "message.created",
+      "notification.created",
+    ]);
+  });
+
+  it("ignores anything the client sends", async () => {
+    const client = await connect(alice);
+    client.ws.send(JSON.stringify({ event: "join", data: otherFamily.id }));
+    client.ws.send("not json");
+
+    await flush(alice, client);
+
+    expect(client.ws.readyState).toBe(WebSocket.OPEN);
+    expect(client.frames.map((f) => f.event)).toEqual(["ready", "hint"]);
+  });
+
+  it("keeps family and conversation hints after rejoin when an old eviction task runs", async () => {
+    const bob = await createUser(t.prisma);
+    await t.prisma.familyMember.create({
+      data: { family_id: family.id, user_id: bob.id, role: "MEMBER" },
+    });
+    const conversationId = await groupConversationId(bob, family.id);
+    const previous = await connect(bob);
+    const memberHeaders = {
+      ...clientHeaders,
+      Authorization: `Bearer ${await loginAs(t.url, bob)}`,
+      "Content-Type": "application/json",
+    };
+    const left = await fetch(`${t.url}/v1/families/${family.id}/leave`, {
+      method: "POST",
+      headers: memberHeaders,
+      body: JSON.stringify({ requestId: crypto.randomUUID() }),
+    });
+    expect(left.status).toBe(204);
+    previous.close();
+
+    const invite = await fetch(`${t.url}/v1/families/${family.id}/invites`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${await loginAs(t.url, alice)}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    });
+    expect(invite.status).toBe(201);
+    const { token } = (await invite.json()) as { token: string };
+    const joined = await fetch(`${t.url}/v1/invites/claim`, {
+      method: "POST",
+      headers: memberHeaders,
+      body: JSON.stringify({ token }),
+    });
+    expect(joined.status).toBe(201);
+    const rejoined = await connect(bob);
+
+    await expect(t.app.get(FamilyCleanupWorker).processDue()).resolves.toBe(1);
+    expect(
+      await t.prisma.familyCleanupTask.count({
+        where: {
+          family_id: family.id,
+          user_id: bob.id,
+          kind: "REALTIME_EVICT",
+          completed_at: { not: null },
+        },
+      })
+    ).toBe(1);
+    await hints.publishToFamily(momentHint(family.id));
+    await hints.publishToConversation({
+      type: "message.created",
+      familyId: family.id,
+      conversationId,
+      messageId: crypto.randomUUID(),
+      occurredAt,
+    });
+    await flush(bob, rejoined);
+
+    expect(rejoined.hints().map((hint) => hint.type)).toEqual([
+      "moment.created",
+      "message.created",
+      "notification.created",
+    ]);
   });
 
   it("refuses the upgrade without a token", async () => {
     expect(await handshakeStatus(wsUrl, {})).toBe(401);
   });
 
-  it("refuses the upgrade with an invalid JWT", async () => {
+  it("refuses the upgrade with a forged JWT", async () => {
     const forged = await new JwtService({ secret: "other-secret" }).signAsync({
-      sub: profileId,
-      sid: sessionId,
+      sub: alice.id,
+      sid: crypto.randomUUID(),
       exp: Math.floor(Date.now() / 1000) + 60,
     });
     expect(
@@ -100,9 +327,11 @@ describe("WebSocket /v1/realtime", () => {
   });
 
   it("refuses the upgrade with an expired JWT", async () => {
-    const expired = await signer.signAsync({
-      sub: profileId,
-      sid: sessionId,
+    const expired = await new JwtService({
+      secret: process.env.JWT_SECRET!,
+    }).signAsync({
+      sub: alice.id,
+      sid: crypto.randomUUID(),
       exp: Math.floor(Date.now() / 1000) - 60,
     });
     expect(
@@ -110,10 +339,30 @@ describe("WebSocket /v1/realtime", () => {
     ).toBe(401);
   });
 
+  it("refuses the upgrade once the Auth Session is signed out", async () => {
+    const login = await fetch(`${t.url}/v1/auth/login`, {
+      method: "POST",
+      headers: { ...clientHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: alice.email, password: alice.password }),
+    });
+    const { accessToken, refreshToken } = (await login.json()) as {
+      accessToken: string;
+      refreshToken: string;
+    };
+    const logout = await fetch(`${t.url}/v1/auth/logout`, {
+      method: "POST",
+      headers: { ...clientHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+    expect(logout.status).toBe(204);
+
+    expect(
+      await handshakeStatus(wsUrl, { Authorization: `Bearer ${accessToken}` })
+    ).toBe(401);
+  });
+
   it("keeps REST working on the same port", async () => {
-    const res = await fetch(
-      wsUrl.replace(/^ws/, "http").replace("/v1/realtime", "/health")
-    );
+    const res = await fetch(`${t.url}/health`);
     expect(res.status).toBe(200);
   });
 });
@@ -124,7 +373,7 @@ describe("HintsGateway without JwtWsAdapter", () => {
   const previousSecret = process.env.JWT_SECRET;
 
   beforeAll(async () => {
-    process.env.JWT_SECRET = SECRET;
+    process.env.JWT_SECRET = "e2e-secret-not-real";
     const mod = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();

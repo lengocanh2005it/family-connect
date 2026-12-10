@@ -22,6 +22,7 @@ import {
   FakeClock,
   FakeIdGenerator,
   FakeLocationShareRepository,
+  FakeTransactionRunner,
   buildFakeAccessPolicy,
 } from "./fakes.js";
 
@@ -44,13 +45,14 @@ function buildUseCase(
   familyRepo.addMember(FAMILY_ID, MEMBER_A);
   familyRepo.addMember(FAMILY_ID, MEMBER_B);
 
-  // Mirror memberships in shareRepo for recipient validation
-  shareRepo.addFamilyMember(FAMILY_ID, CALLER_ID);
-  shareRepo.addFamilyMember(FAMILY_ID, MEMBER_A);
-  shareRepo.addFamilyMember(FAMILY_ID, MEMBER_B);
-
   const ids = new FakeIdGenerator();
-  return new StartShareUseCase(clock, ids, familyAccess, shareRepo);
+  return new StartShareUseCase(
+    clock,
+    ids,
+    familyAccess,
+    shareRepo,
+    new FakeTransactionRunner()
+  );
 }
 
 function expiresAtIn(ms: number, from: Date = NOW): string {
@@ -243,8 +245,6 @@ describe("StartShareUseCase", () => {
     })();
 
     // Seed family members
-    racingRepo.addFamilyMember(FAMILY_ID, CALLER_ID);
-
     // Pre-seed the raced record so the second findByCommandId finds it
     racingRepo._seed(racedRecord);
 
@@ -256,7 +256,8 @@ describe("StartShareUseCase", () => {
       clock,
       new FakeIdGenerator(),
       fa,
-      racingRepo
+      racingRepo,
+      new FakeTransactionRunner()
     );
 
     const result = await racingUseCase.execute({
@@ -331,7 +332,6 @@ describe("StartShareUseCase", () => {
       }
     })();
 
-    racingRepo.addFamilyMember(FAMILY_ID, CALLER_ID);
     // Pre-seed user A's record (the race winner)
     racingRepo._seed(userARecord);
 
@@ -342,7 +342,8 @@ describe("StartShareUseCase", () => {
       clock,
       new FakeIdGenerator(),
       fa,
-      racingRepo
+      racingRepo,
+      new FakeTransactionRunner()
     );
 
     // User B (CALLER_ID) should get 404, not user A's share

@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module } from "@nestjs/common";
 import { FamilyModule } from "../family/family.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
@@ -34,7 +34,7 @@ import {
  *   • SharedModule (Global) provides Clock + IdGenerator
  */
 @Module({
-  imports: [FamilyModule, PrismaModule, AuthModule],
+  imports: [forwardRef(() => FamilyModule), PrismaModule, AuthModule],
   controllers: [
     LocationSharesController,
     FamilyLocationsController,
@@ -55,5 +55,6 @@ import {
       useClass: PrismaLocationShareRepository,
     },
   ],
+  exports: [LocationShareRepository],
 })
 export class LocationModule {}

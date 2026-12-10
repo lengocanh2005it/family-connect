@@ -1,12 +1,22 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module.js";
+import { ChatModule } from "../chat/chat.module.js";
+import { LocationModule } from "../location/location.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { Clock, SystemClock } from "../../shared/clock.js";
 import { ClaimFamilyInviteUseCase } from "./application/claim-family-invite.use-case.js";
 import { CreateFamilyInviteUseCase } from "./application/create-family-invite.use-case.js";
 import { FamilyAccessPolicy } from "./application/family-access.policy.js";
 import { FamilyInviteRepository } from "./application/family-invite.repository.js";
+import { FamilyLifecycleRepository } from "./application/family-lifecycle.repository.js";
+import {
+  DissolveFamilyUseCase,
+  LeaveFamilyUseCase,
+  RemoveFamilyMemberUseCase,
+} from "./application/family-lifecycle.use-cases.js";
 import { FamilyManagementRepository } from "./application/family-management.repository.js";
+import { MembershipRevocationPort } from "./application/membership-revocation.port.js";
+import { MembershipReactivationPort } from "./application/membership-reactivation.port.js";
 import {
   CreateFamilyUseCase,
   ListFamilyMembersUseCase,
@@ -15,11 +25,18 @@ import {
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
+import { MembershipRevocationCoordinator } from "./infrastructure/membership-revocation.coordinator.js";
 import { FamilyController } from "./presentation/family.controller.js";
 import { InvitesController } from "./presentation/invites.controller.js";
 
 @Module({
-  imports: [AuthModule, PrismaModule],
+  // Location/Chat import FamilyModule for FamilyAccessPolicy; forwardRef breaks the cycle.
+  imports: [
+    AuthModule,
+    PrismaModule,
+    forwardRef(() => LocationModule),
+    forwardRef(() => ChatModule),
+  ],
   controllers: [FamilyController, InvitesController],
   providers: [
     FamilyAccessPolicy,
@@ -29,11 +46,28 @@ import { InvitesController } from "./presentation/invites.controller.js";
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
     ClaimFamilyInviteUseCase,
+    LeaveFamilyUseCase,
+    DissolveFamilyUseCase,
+    RemoveFamilyMemberUseCase,
     { provide: Clock, useClass: SystemClock },
     { provide: FamilyRepository, useClass: PrismaFamilyRepository },
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
     { provide: FamilyInviteRepository, useExisting: FamilyRepository },
+    { provide: FamilyLifecycleRepository, useExisting: FamilyRepository },
+    MembershipRevocationCoordinator,
+    {
+      provide: MembershipRevocationPort,
+      useExisting: MembershipRevocationCoordinator,
+    },
+    {
+      provide: MembershipReactivationPort,
+      useExisting: MembershipRevocationCoordinator,
+    },
   ],
-  exports: [FamilyAccessPolicy],
+  exports: [
+    FamilyAccessPolicy,
+    FamilyLifecycleRepository,
+    ListMyFamiliesUseCase,
+  ],
 })
 export class FamilyModule {}

@@ -23,6 +23,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "../../../shared/domain-error.js";
+import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import {
   LocationShareRepository,
@@ -52,7 +53,8 @@ export class StartShareUseCase {
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
     private readonly familyAccess: FamilyAccessPolicy,
-    private readonly shares: LocationShareRepository
+    private readonly shares: LocationShareRepository,
+    private readonly transactions: TransactionRunner
   ) {}
 
   async execute(cmd: StartShareCommand): Promise<ShareRecord> {
@@ -68,50 +70,51 @@ export class StartShareUseCase {
       return { ...existing, state: getShareStatus(existing, this.clock.now()) };
     }
 
-    // ── 2. Membership check (throws NotFoundError for outsiders) ───────────
-    await this.familyAccess.getFamilyForActiveMember(
-      cmd.callerId,
-      cmd.familyId
-    );
-
-    // ── 3. Recipient validation ────────────────────────────────────────────
-    let visibilityMode: "FAMILY" | "RECIPIENTS" = "FAMILY";
-    let resolvedRecipients: string[] = [];
-
-    if (cmd.recipients && cmd.recipients.length > 0) {
-      visibilityMode = "RECIPIENTS";
-      const members = await this.shares.listActiveFamilyMembers(cmd.familyId);
-      const memberSet = new Set(members.map((m) => m.userId));
-
-      const unknownRecipients = cmd.recipients.filter((r) => !memberSet.has(r));
-      if (unknownRecipients.length > 0) {
-        throw new NotFoundError(
-          `Recipients not in family: ${unknownRecipients.join(", ")}`
-        );
-      }
-
-      // Deduplicate to prevent duplicate (share_id, recipient_user_id) rows on insert.
-      resolvedRecipients = [...new Set(cmd.recipients)];
-    }
-
-    // ── 4. Expiry for new shares ──────────────────────────────────────────
-    const now = this.clock.now();
-    const expiresAt = new Date(cmd.expiresAt);
-    if (Number.isNaN(expiresAt.getTime()) || expiresAt <= now) {
-      throw new ValidationError();
-    }
-
-    // ── 5. Persist ─────────────────────────────────────────────────────────
+    // ── 2-5. Membership, recipients, expiry and persist, serialized with
+    // Family lifecycle (#30 review): lock the Family row first and re-check
+    // ACTIVE membership inside the transaction, so a concurrent leave/remove
+    // either commits first (caller is then inactive → 404, nothing created)
+    // or waits, and its revocation stops the share created here. Recipient
+    // validation reads under the same Family lock, so membership writes in
+    // this Family cannot commit mid-validation. ──
     try {
-      return await this.shares.create({
-        id: this.ids.next(),
-        familyId: cmd.familyId,
-        ownerUserId: cmd.callerId,
-        commandId: cmd.commandId,
-        expiresAt,
-        startedAt: now,
-        visibilityMode,
-        recipients: resolvedRecipients,
+      return await this.transactions.run(async (tx) => {
+        await this.familyAccess.requireActiveMembersInTransaction(
+          tx,
+          cmd.familyId,
+          [cmd.callerId, ...(cmd.recipients ?? [])]
+        );
+
+        let visibilityMode: "FAMILY" | "RECIPIENTS" = "FAMILY";
+        let resolvedRecipients: string[] = [];
+
+        if (cmd.recipients && cmd.recipients.length > 0) {
+          visibilityMode = "RECIPIENTS";
+          // Deduplicate to prevent duplicate (share_id, recipient_user_id) rows on insert.
+          resolvedRecipients = [
+            ...new Set(cmd.recipients.map((id) => id.toLowerCase())),
+          ];
+        }
+
+        const now = this.clock.now();
+        const expiresAt = new Date(cmd.expiresAt);
+        if (Number.isNaN(expiresAt.getTime()) || expiresAt <= now) {
+          throw new ValidationError();
+        }
+
+        return this.shares.create(
+          {
+            id: this.ids.next(),
+            familyId: cmd.familyId,
+            ownerUserId: cmd.callerId,
+            commandId: cmd.commandId,
+            expiresAt,
+            startedAt: now,
+            visibilityMode,
+            recipients: resolvedRecipients,
+          },
+          tx
+        );
       });
     } catch (err: unknown) {
       // Race condition: another concurrent request already inserted the same
