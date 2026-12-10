@@ -18,4 +18,5 @@ COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 "${COMPOSE[@]}" up -d --wait --wait-timeout 120 db
 "${COMPOSE[@]}" run --rm --no-deps migrate
 "${COMPOSE[@]}" up -d --wait --wait-timeout 180 api
+"${COMPOSE[@]}" exec -T api node scripts/smoke.mjs http://localhost:3000
 "${COMPOSE[@]}" ps

@@ -25,6 +25,7 @@ jobs:
       - name: Check deployment configuration
         run: |
           bash -n deploy/deploy.sh deploy/backup.sh deploy/migrate-media-to-blob.sh
+          node --check api/scripts/smoke.mjs
           node --check api/scripts/migrate-local-media-to-blob.mjs
           node --check api/scripts/backup-blob-media.mjs
           for stack in prod sandbox shared; do

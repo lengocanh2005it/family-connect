@@ -1,0 +1,25 @@
+name: uptime
+
+# Checks https://<UPTIME_DOMAIN>/health every 15 minutes. A failed run is the
+# alert (GitHub emails the workflow's last editor; watch the Actions tab or add
+# a team channel). Set the domain once with:
+#   gh variable set UPTIME_DOMAIN --body api.ngocanh2005it.site
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    if: vars.UPTIME_DOMAIN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: GET /health
+        env:
+          DOMAIN: ${{ vars.UPTIME_DOMAIN }}
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 10 "https://$DOMAIN/health"
