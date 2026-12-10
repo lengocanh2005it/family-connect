@@ -46,6 +46,7 @@ interface Ids {
   memberId: string;
   /** An active location share owned by Family A's Owner. */
   shareId: string;
+  placeId: string;
   /** Family A's group conversation. */
   conversationId: string;
   /** A Moment posted by Family A's Owner. */
@@ -134,6 +135,57 @@ const ROUTES: Record<string, RouteEntry> = {
   },
   "GET /v1/families/:id/locations": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/locations` }),
+  },
+  "POST /v1/families/:id/places": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/places`,
+      body: {
+        name: "New place",
+        lat: 0,
+        lon: 0,
+        radius: 100,
+        visibility: "SHARED",
+      },
+    }),
+  },
+  "GET /v1/families/:id/places": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/places`,
+    }),
+  },
+  "GET /v1/families/:id/places/:placeId": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+    }),
+  },
+  "PATCH /v1/families/:id/places/:placeId": {
+    actor: "owner",
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+      body: { name: "Updated place" },
+    }),
+  },
+  "DELETE /v1/families/:id/places/:placeId": {
+    actor: "owner",
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+    }),
+  },
+  "POST /v1/families/:id/checkins": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/checkins`,
+      body: {
+        placeId,
+        requestId: crypto.randomUUID(),
+        type: "IN",
+        source: "MANUAL",
+      },
+    }),
+  },
+  "GET /v1/families/:id/checkins": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/checkins`,
+    }),
   },
   "POST /v1/families/:id/leave": {
     actor: "owner",
@@ -311,6 +363,7 @@ function guessedIds(): Ids {
     familyId: crypto.randomUUID(),
     memberId: crypto.randomUUID(),
     shareId: crypto.randomUUID(),
+    placeId: crypto.randomUUID(),
     conversationId: crypto.randomUUID(),
     momentId: crypto.randomUUID(),
     commentId: crypto.randomUUID(),
@@ -398,6 +451,17 @@ describe("Route security table (T12)", () => {
         expires_at: inOneHour(),
       },
     });
+    const place = await api.prisma.savedPlace.create({
+      data: {
+        family_id: family.id,
+        created_by: owner.id,
+        name: "Fixture place",
+        lat: 0,
+        lon: 0,
+        radius: 100,
+        visibility: "SHARED",
+      },
+    });
     const conversation = await api.prisma.conversation.create({
       data: { family_id: family.id, type: "GROUP", group_family_id: family.id },
     });
@@ -424,6 +488,7 @@ describe("Route security table (T12)", () => {
         familyId: family.id,
         memberId: member.id,
         shareId: share.id,
+        placeId: place.id,
         conversationId: conversation.id,
         momentId: moment.id,
         commentId: comment.id,
