@@ -2,10 +2,12 @@ import { ApiProperty } from "@nestjs/swagger";
 import { IsISO8601, IsNumber, Matches, Max, Min } from "class-validator";
 
 /**
- * An ISO-8601 time that names its zone. Without `Z` or an offset, the server
- * would read it in its own zone and store the wrong moment for good.
+ * An RFC 3339 time that names its zone. Without `Z` or an offset, the server
+ * would read it in its own zone and store the wrong moment for good. Other
+ * ISO-8601 shapes (week dates, no separators) are refused: `Date` cannot read them.
  */
-const WITH_ZONE = /(Z|[+-]\d{2}:\d{2})$/;
+const RFC_3339 =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 /**
  * A location taken once on the sender's phone (F18), in requests and
@@ -45,12 +47,14 @@ export class LocationSnapshotDto {
 
   @ApiProperty({
     description:
-      "When the phone took the fix: ISO-8601 with `Z` or an offset such as `+07:00` in a request, always UTC (`Z`, milliseconds) in a response.",
+      "When the phone took the fix: RFC 3339 with `Z` or an offset such as `+07:00` in a request, always UTC (`Z`, milliseconds) in a response.",
     format: "date-time",
-    pattern: WITH_ZONE.source,
+    pattern: RFC_3339.source,
     example: "2026-12-01T08:59:00.000Z",
   })
   @IsISO8601({ strict: true })
-  @Matches(WITH_ZONE, { message: "capturedAt must end in Z or an offset" })
+  @Matches(RFC_3339, {
+    message: "capturedAt must be a full date and time ending in Z or an offset",
+  })
   capturedAt!: string;
 }

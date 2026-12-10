@@ -85,6 +85,16 @@ describe("SendMessageDto with a LOCATION snapshot", () => {
       "a capture time that is not a date",
       { location: { ...location, capturedAt: "yesterday" } },
     ],
+    // ISO-8601 shapes that `new Date()` cannot read; only RFC 3339 gets in.
+    ...[
+      "2026-W49-2T08:59:00Z",
+      "2026-12-01T08Z",
+      "20261201T085900Z",
+      "2026-12-01T08:59:00,5Z",
+    ].map((capturedAt): [string, object] => [
+      `the capture time ${capturedAt}`,
+      { location: { ...location, capturedAt } },
+    ]),
   ])("rejects %s", async (_case, fields) => {
     await expect(
       validateBody({ clientMessageId, type: "LOCATION", ...fields })

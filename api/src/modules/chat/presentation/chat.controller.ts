@@ -163,7 +163,7 @@ export class ChatController {
   @Post("conversations/:id/messages")
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: "Send a text message",
+    summary: "Send a message",
     description:
       "Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A WebSocket hint tells other members to refetch.",
   })
