@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -108,5 +109,18 @@ class InboxBadgeViewModelTest {
 
         assertEquals(1, repo.unreadCalls)
         assertEquals(5, vm.count.value)
+    }
+
+    @Test
+    fun steadyHintsDoNotPostponeTheRefetch() = runTest(dispatcher) {
+        InboxBadgeViewModel(repo, hints)
+        runCurrent()
+
+        repeat(10) {
+            hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "m-$it"))
+            advanceTimeBy(HINT_DEBOUNCE_MS / 2)
+        }
+
+        assertTrue("refetched ${repo.unreadCalls} times", repo.unreadCalls >= 3)
     }
 }

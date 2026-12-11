@@ -10,9 +10,6 @@ import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.moments.MomentPageDto
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
-import com.familyconnect.app.core.realtime.FakeRealtimeHints
-import com.familyconnect.app.core.realtime.HINT_DEBOUNCE_MS
-import com.familyconnect.app.core.realtime.RealtimeEvent
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.model.ReactionSummary
@@ -35,7 +32,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -64,7 +60,6 @@ class FeedViewModelTest {
     private val families = FakeFamilies(ApiResult.Success(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER))))
     private val saved = SavedStateHandle()
     private val outbox = FakeOutbox()
-    private val hints = FakeRealtimeHints()
 
     private class FakeOutbox : MomentOutbox {
         val items = MutableStateFlow<List<OutboxMoment>>(emptyList())
@@ -116,7 +111,7 @@ class FeedViewModelTest {
     @Test
     fun aFailedPostIsVisibleAfterReopeningTheFeedAndCanBeRetriedOnce() = runTest(dispatcher) {
         outbox.items.value = listOf(OutboxMoment("r-1", "Saved caption", OutboxState.FAILED, "Update the app", true))
-        val vm = FeedViewModel(saved, fakeRepo(), families, outbox, hints)
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
         advanceUntilIdle()
         assertEquals("Update the app", vm.pendingPosts.value.single().failureReason)
         assertTrue(vm.pendingPosts.value.single().canRetry)
@@ -136,7 +131,7 @@ class FeedViewModelTest {
     fun removingAFailedPostUpdatesTheListWithoutDeletingARemoteMoment() = runTest(dispatcher) {
         outbox.items.value = listOf(OutboxMoment("r-1", null, OutboxState.FAILED, "Photo missing", false))
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
         vm.retryPendingPost("r-1")
         vm.discardPendingPost("r-1")
@@ -151,7 +146,7 @@ class FeedViewModelTest {
     fun workerDeliveryRemovesThePendingCardAndRefreshesTheFeed() = runTest(dispatcher) {
         outbox.items.value = listOf(OutboxMoment("r-1", "Caption", OutboxState.QUEUED, null, false))
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
         outbox.items.value = listOf(OutboxMoment("r-1", "Caption", OutboxState.SENT, null, false))
         advanceUntilIdle()
@@ -164,7 +159,7 @@ class FeedViewModelTest {
         outbox.items.value = listOf(OutboxMoment("r-1", "Offline", OutboxState.FAILED, "Try later", true))
         val repo = fakeRepo()
         repo.refreshError = ApiError.Network
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
         assertTrue(vm.state.value is FeedUiState.Error)
         assertEquals("r-1", vm.pendingPosts.value.single().requestId)
@@ -175,7 +170,7 @@ class FeedViewModelTest {
     fun aFailedRecoveryActionKeepsTheSavedPostAndExplainsTheFailure() = runTest(dispatcher) {
         outbox.items.value = listOf(OutboxMoment("r-1", null, OutboxState.FAILED, "Try later", true))
         outbox.succeeds = false
-        val vm = FeedViewModel(saved, fakeRepo(), families, outbox, hints)
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
         advanceUntilIdle()
         vm.messages.test {
             vm.retryPendingPost("r-1")
@@ -189,7 +184,7 @@ class FeedViewModelTest {
     @Test
     fun initialLoadingTransitionsToContentWhenMomentsExist() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
 
         vm.state.test {
             assertTrue(awaitItem() is FeedUiState.Loading)
@@ -205,7 +200,7 @@ class FeedViewModelTest {
     @Test
     fun initialLoadingTransitionsToEmptyWhenFamilyHasNoMoments() = runTest(dispatcher) {
         val repo = fakeRepo(pages = mapOf(null to (emptyList<Moment>() to null)))
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
 
         vm.state.test {
             assertTrue(awaitItem() is FeedUiState.Loading)
@@ -220,7 +215,7 @@ class FeedViewModelTest {
     fun noFamilyShowsEmptyNoticeWithoutCallingMoments() = runTest(dispatcher) {
         families.result = ApiResult.Success(emptyList())
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         val empty = vm.state.value as FeedUiState.Empty
@@ -231,7 +226,7 @@ class FeedViewModelTest {
     @Test
     fun loadMoreAppendsOlderPageAndStopsWhenNextCursorIsNull() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.loadMore()
@@ -251,7 +246,7 @@ class FeedViewModelTest {
     fun networkErrorTransitionsToErrorAndRetryRecoversToContent() = runTest(dispatcher) {
         val repo = fakeRepo()
         repo.refreshError = ApiError.Network
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
 
         vm.state.test {
             assertTrue(awaitItem() is FeedUiState.Loading)
@@ -273,7 +268,7 @@ class FeedViewModelTest {
     @Test
     fun refreshRemovesMissingMomentAndExplainsWhenAllPostsWereFetched() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -289,7 +284,7 @@ class FeedViewModelTest {
     @Test
     fun postedMomentRequestTriggersReload() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         saved[FeedViewModel.REFRESH_ARG] = true
@@ -302,7 +297,7 @@ class FeedViewModelTest {
 
     @Test
     fun toggleLikeAddsThenRemovesCallerReaction() = runTest(dispatcher) {
-        val vm = FeedViewModel(saved, fakeRepo(), families, outbox, hints)
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
         advanceUntilIdle()
         val target = vm.state.value.moments.first()
         val before = target.reactions.total
@@ -320,7 +315,7 @@ class FeedViewModelTest {
 
     @Test
     fun exposesMyProfileIdForOwnerMenus() = runTest(dispatcher) {
-        val vm = FeedViewModel(saved, fakeRepo(), families, outbox, hints)
+        val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
         advanceUntilIdle()
 
         assertEquals(ME, vm.state.value.myProfileId)
@@ -330,7 +325,7 @@ class FeedViewModelTest {
     @Test
     fun deleteRemovesTheMomentAndConfirms() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -349,7 +344,7 @@ class FeedViewModelTest {
     fun deleteAlreadyGone404RemovesMomentAndNotifiesUser() = runTest(dispatcher) {
         val repo = fakeRepo()
         repo.deleteError = ApiError.Unexpected(404, null)
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -369,7 +364,7 @@ class FeedViewModelTest {
             mapOf(null to MomentPageDto(listOf(momentDto("new"), momentDto("old")), nextCursor = null)),
         )
         service.deleteStatus = 403
-        val vm = FeedViewModel(saved, momentsRepository(service), families, outbox, hints)
+        val vm = FeedViewModel(saved, momentsRepository(service), families, outbox)
         advanceUntilIdle()
 
         vm.messages.test {
@@ -389,7 +384,7 @@ class FeedViewModelTest {
         repo.refresh("family-1")
         families.result = ApiResult.Success(emptyList())
 
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
 
         val empty = vm.state.value as FeedUiState.Empty
@@ -402,7 +397,7 @@ class FeedViewModelTest {
     @Test
     fun revokedFamilyIsClearedAndTheNextRefreshChecksMembershipsAgain() = runTest(dispatcher) {
         val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
+        val vm = FeedViewModel(saved, repo, families, outbox)
         advanceUntilIdle()
         repo.refreshError = ApiError.Unexpected(404, null)
         vm.refresh()
@@ -416,23 +411,5 @@ class FeedViewModelTest {
         advanceUntilIdle()
         val empty = vm.state.value as FeedUiState.Empty
         assertTrue(empty.noFamily)
-    }
-
-    @Test
-    fun aMomentHintRefetchesTheFeedOncePerBurstAndShowsWhatTheServerLists() = runTest(dispatcher) {
-        val repo = fakeRepo()
-        val vm = FeedViewModel(saved, repo, families, outbox, hints)
-        advanceUntilIdle()
-        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "m-1"))
-        advanceTimeBy(HINT_DEBOUNCE_MS * 3)
-        assertEquals(1, repo.refreshCalls.size)
-
-        repo.pages = mapOf(null to (listOf(testMoment("newest"), testMoment("new"), testMoment("old")) to null))
-        repeat(3) { hints.events.emit(RealtimeEvent.MomentCreated("family-1", "a-hint-id-that-is-not-in-the-feed")) }
-        advanceTimeBy(HINT_DEBOUNCE_MS + 1)
-        advanceUntilIdle()
-
-        assertEquals(2, repo.refreshCalls.size)
-        assertEquals(listOf("newest", "new", "old"), (vm.state.value as FeedUiState.Content).moments.map { it.id })
     }
 }
