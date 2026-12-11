@@ -44,6 +44,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
+/** Page size requested from the comments endpoint, sent explicitly instead of relying on the server default. */
+private const val COMMENTS_PAGE_SIZE = 20
+
 @Singleton
 internal class MomentsRepositoryImpl @Inject constructor(
     private val service: MomentsService,
@@ -200,7 +203,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
         }
 
     override suspend fun loadComments(momentId: String, cursor: String?): ApiResult<CommentPage> =
-        when (val result = sessionCall { service.comments(momentId, cursor) }) {
+        when (val result = sessionCall { service.comments(momentId, cursor, COMMENTS_PAGE_SIZE) }) {
             is ApiResult.Failure -> result.also { dropIfGone(momentId, it.error) }
             is ApiResult.Success -> ApiResult.Success(CommentPage(result.value.items.map(CommentDto::toComment), result.value.nextCursor))
         }
