@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -228,7 +229,11 @@ internal fun MomentActions(
     onComments: () -> Unit,
     padding: PaddingValues = PaddingValues(horizontal = AppSpacing.medium, vertical = AppSpacing.small),
 ) {
-    Row(Modifier.fillMaxWidth().padding(padding), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(padding),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         ReactionType.entries.forEach { type ->
             val selected = moment.reactions.myReaction == type
             val count = moment.reactions.counts[type] ?: 0
@@ -241,7 +246,12 @@ internal fun MomentActions(
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(reactionEmoji(type), style = MaterialTheme.typography.bodyLarge)
+                Icon(
+                    painterResource(reactionIconRes(type, selected)),
+                    contentDescription = reactionName(type),
+                    modifier = Modifier.size(22.dp),
+                    tint = reactionColor(type),
+                )
                 if (count > 0) {
                     Text(
                         "$count",
@@ -254,21 +264,16 @@ internal fun MomentActions(
                 }
             }
         }
-        Spacer(Modifier.width(AppSpacing.tiny))
+        Spacer(Modifier.weight(1f))
         CountAction(Lucide.MessageCircle, "Comments", moment.commentCount, onComments)
     }
 }
 
-private fun reactionEmoji(type: ReactionType): String = when (type) {
-    ReactionType.LIKE -> "👍"
-    ReactionType.LOVE -> "❤️"
-    ReactionType.HAHA -> "😆"
-    ReactionType.WOW -> "😮"
-    ReactionType.SAD -> "😢"
-}
+private fun reactionName(type: ReactionType): String =
+    type.name.lowercase().replaceFirstChar { it.uppercase() }
 
 private fun reactionLabel(type: ReactionType, count: Int): String {
-    val name = type.name.lowercase().replaceFirstChar { it.uppercase() }
+    val name = reactionName(type)
     return if (count > 0) "$name reaction, $count" else "$name reaction"
 }
 
@@ -285,8 +290,8 @@ private fun CountAction(icon: ImageVector, label: String, count: Int, onClick: (
         Modifier.clip(AppShapes.small).clickable(onClickLabel = label, onClick = onClick).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (count > 0) Text("$count", Modifier.padding(end = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         Icon(icon, label, Modifier.size(24.dp), tint = tint)
-        if (count > 0) Text("$count", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 
