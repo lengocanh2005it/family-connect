@@ -151,7 +151,7 @@ const mutations = [
   {
     name: "actor-scope (share commandId owner check)",
     file: "src/modules/location/application/start-share.use-case.ts",
-    find: `      if (existing.ownerUserId !== cmd.callerId) {`,
+    find: `    if (share.ownerUserId !== cmd.callerId) {`,
     replacement: `      if (false) {`,
     occurrence: "first",
     args: [
