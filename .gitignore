@@ -19,6 +19,7 @@ captures/
 # tools
 .serena/
 .codex/
+.claude/worktrees/
 
 # os
 .DS_Store
