@@ -45,7 +45,7 @@ A token that is already expired on the upgrade gets HTTP `401`, as in the first 
 
 When `POST /v1/auth/logout` ends an Auth Session, the server closes every open socket of that session with `4001` `Session ended` straight after the logout commits, and those sockets receive no more hints from that moment. Sockets of the same profile's other sessions (other devices) stay open. The close code is the same as for token expiry on purpose: the client does the same thing, and only the refresh tells it whether it is still signed in. The reason text is for logs; do not branch on it.
 
-A socket whose handshake is racing the logout can, rarely, open just after it. That socket is still closed when its access token expires, and it cannot be reopened, because the upgrade then gets `401`.
+A socket whose handshake is racing the logout is covered too: the server checks the session once more after the upgrade, before `ready`, and closes the socket with `4001` `Session ended` if it has ended. Such a socket never receives `ready` or a hint, and a new upgrade gets `401`.
 
 Backoff: start at 1 s, double up to 60 s, add jitter, reset after a connection has stayed open for 60 s. Refetch after every `ready`.
 

@@ -6,6 +6,7 @@ import {
 } from "@nestjs/websockets";
 import type { WebSocket } from "ws";
 import { Clock } from "../../../shared/clock.js";
+import { AccessTokenVerifier } from "../../auth/application/access-token.js";
 import { AuthSessionEvents } from "../../auth/application/auth-session-events.js";
 import { RealtimeHub } from "../application/realtime-hub.js";
 import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
@@ -43,11 +44,12 @@ export class HintsGateway
   constructor(
     private readonly hub: RealtimeHub,
     private readonly clock: Clock,
-    private readonly sessions: AuthSessionEvents
+    private readonly sessionEvents: AuthSessionEvents,
+    private readonly verifier: AccessTokenVerifier
   ) {}
 
   onModuleInit() {
-    this.stopListening = this.sessions.onSessionEnded((sessionId) => {
+    this.stopListening = this.sessionEvents.onSessionEnded((sessionId) => {
       for (const [client, held] of [...this.authorized]) {
         if (held.sessionId === sessionId) this.expel(client, "Session ended");
       }
@@ -75,6 +77,18 @@ export class HintsGateway
       expiry: this.expelWhenTokenExpires(client, expiresAt),
     });
     try {
+      // A logout may have been committed, and announced, after the handshake
+      // checked the session but before this socket was registered above. From
+      // here on an announcement finds the socket, so one more check closes the gap.
+      const stillValid = await this.verifier.authenticate(
+        request.headers.authorization
+      );
+      // Closed or expelled while the check ran: nothing left to do.
+      if (!this.authorized.has(client)) return;
+      if (!stillValid) {
+        this.expel(client, "Session ended");
+        return;
+      }
       // False means the socket was closed or expelled while its rooms loaded.
       if (!(await this.hub.connect(client, userId))) return;
       // The token may have expired during the load with its timer yet to run:
@@ -85,7 +99,7 @@ export class HintsGateway
       }
       client.send(JSON.stringify({ event: "ready" }));
     } catch (error) {
-      this.logger.error(`Could not load realtime rooms: ${String(error)}`);
+      this.logger.error(`Could not open realtime socket: ${String(error)}`);
       this.forget(client);
       this.hub.disconnect(client);
       client.close(1011, "Rooms unavailable");
@@ -114,7 +128,12 @@ export class HintsGateway
     this.forget(client);
     // Stop hints now; the close handshake may take a while to complete.
     this.hub.disconnect(client);
-    client.close(CLOSE_UNAUTHORIZED, reason);
+    try {
+      client.close(CLOSE_UNAUTHORIZED, reason);
+    } catch (error) {
+      // Already out of its rooms; one bad socket must not spare the others.
+      this.logger.warn(`Could not close an expelled socket: ${String(error)}`);
+    }
   }
 
   private forget(client: WebSocket) {

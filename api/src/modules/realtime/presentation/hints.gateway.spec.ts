@@ -1,5 +1,9 @@
 import { jest } from "@jest/globals";
 import type { WebSocket } from "ws";
+import {
+  AccessTokenVerifier,
+  type AuthenticatedAccess,
+} from "../../auth/application/access-token.js";
 import { AuthSessionEvents } from "../../auth/application/auth-session-events.js";
 import { RealtimeAccess } from "../application/realtime-access.js";
 import { RealtimeHub } from "../application/realtime-hub.js";
@@ -24,6 +28,17 @@ class NoFamilies extends RealtimeAccess {
   }
 }
 
+/** Stands for the session check: sessions in `ended` no longer authenticate. */
+class FakeVerifier extends AccessTokenVerifier {
+  ended = new Set<string>();
+  async authenticate(authorization?: string) {
+    const identity = JSON.parse(authorization ?? "null") as
+      (Omit<AuthenticatedAccess, "expiresAt"> & { expiresAt: string }) | null;
+    if (!identity || this.ended.has(identity.sessionId)) return null;
+    return { ...identity, expiresAt: new Date(identity.expiresAt) };
+  }
+}
+
 class FakeSocket {
   frames: Array<{ event: string }> = [];
   closes: Array<[number, string]> = [];
@@ -32,40 +47,73 @@ class FakeSocket {
   }
   close(code: number, reason: string) {
     this.closes.push([code, reason]);
+    if (this.failsToClose) throw new Error("socket already destroyed");
   }
+  failsToClose = false;
 }
 
 describe("HintsGateway token expiry and sign-out", () => {
   let hub: RealtimeHub;
   let sessions: AuthSessionEvents;
+  let verifier: FakeVerifier;
   let gateway: HintsGateway;
 
   beforeEach(() => {
     jest.useFakeTimers();
     hub = new RealtimeHub(new NoFamilies());
     sessions = new AuthSessionEvents();
-    gateway = new HintsGateway(hub, { now: () => new Date() }, sessions);
+    verifier = new FakeVerifier();
+    gateway = new HintsGateway(
+      hub,
+      { now: () => new Date() },
+      sessions,
+      verifier
+    );
     gateway.onModuleInit();
   });
 
   afterEach(() => {
+    // A held rooms load that was never reached must not leak into the next test.
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
   /** Starts a connection; `connected` settles once its rooms have loaded. */
   function open(lifetimeMs = TOKEN_LIFETIME_MS, sessionId = SESSION) {
     const socket = new FakeSocket();
+    const identity = {
+      userId: PROFILE,
+      sessionId,
+      expiresAt: new Date(Date.now() + lifetimeMs),
+    };
     const connected = gateway.handleConnection(
       socket as unknown as WebSocket,
       {
-        identity: {
-          userId: PROFILE,
-          sessionId,
-          expiresAt: new Date(Date.now() + lifetimeMs),
-        },
+        identity,
+        // The fake verifier reads the identity back from the header.
+        headers: { authorization: JSON.stringify(identity) },
       } as AuthenticatedRequest
     );
     return { socket, connected };
+  }
+
+  /**
+   * Makes the next rooms load wait. `started` settles once the gateway is in
+   * that load; `release` lets it finish.
+   */
+  function holdRoomsLoad() {
+    let release!: () => void;
+    let begin!: () => void;
+    const started = new Promise<void>((resolve) => (begin = resolve));
+    jest
+      .spyOn(NoFamilies.prototype, "listFamilyIds")
+      .mockImplementationOnce(() => {
+        begin();
+        return new Promise<string[]>(
+          (resolve) => (release = () => resolve([]))
+        );
+      });
+    return { started, release: () => release() };
   }
 
   async function connect(lifetimeMs?: number, sessionId?: string) {
@@ -127,17 +175,13 @@ describe("HintsGateway token expiry and sign-out", () => {
   });
 
   it("closes without ready when the token expires while the rooms load", async () => {
-    let release!: (ids: string[]) => void;
-    jest
-      .spyOn(NoFamilies.prototype, "listFamilyIds")
-      .mockReturnValueOnce(
-        new Promise<string[]>((resolve) => (release = resolve))
-      );
+    const rooms = holdRoomsLoad();
     const { socket, connected } = open(1000);
+    await rooms.started;
 
     // The clock passes the deadline, but the timer has not run yet.
     jest.setSystemTime(Date.now() + 1000);
-    release([]);
+    rooms.release();
     await connected;
 
     expect(socket.closes).toEqual([[4001, "Token expired"]]);
@@ -177,16 +221,12 @@ describe("HintsGateway token expiry and sign-out", () => {
   });
 
   it("leaves no timer behind when the client disconnects while its rooms load", async () => {
-    let release!: (ids: string[]) => void;
-    jest
-      .spyOn(NoFamilies.prototype, "listFamilyIds")
-      .mockReturnValueOnce(
-        new Promise<string[]>((resolve) => (release = resolve))
-      );
+    const rooms = holdRoomsLoad();
     const { socket, connected } = open();
+    await rooms.started;
 
     disconnect(socket);
-    release([]);
+    rooms.release();
     await connected;
 
     expect(jest.getTimerCount()).toBe(0);
@@ -219,20 +259,54 @@ describe("HintsGateway token expiry and sign-out", () => {
   });
 
   it("closes a socket whose session is signed out while its rooms load", async () => {
-    let release!: (ids: string[]) => void;
-    jest
-      .spyOn(NoFamilies.prototype, "listFamilyIds")
-      .mockReturnValueOnce(
-        new Promise<string[]>((resolve) => (release = resolve))
-      );
+    const rooms = holdRoomsLoad();
     const { socket, connected } = open();
+    await rooms.started;
 
     sessions.sessionEnded(SESSION);
-    release([]);
+    rooms.release();
     await connected;
 
     expect(socket.closes).toEqual([[4001, "Session ended"]]);
     expect(socket.frames).toEqual([]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("closes a socket whose session was signed out between the handshake and the connect", async () => {
+    // The handshake saw an active session; the logout committed, and was
+    // announced, before this socket was known to the gateway.
+    verifier.ended.add(SESSION);
+
+    const socket = await connect();
+    await notify();
+
+    expect(socket.closes).toEqual([[4001, "Session ended"]]);
+    expect(socket.frames).toEqual([]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("refuses the socket when the session cannot be checked", async () => {
+    jest
+      .spyOn(verifier, "authenticate")
+      .mockRejectedValueOnce(new Error("database down"));
+
+    const socket = await connect();
+
+    expect(socket.closes).toEqual([[1011, "Rooms unavailable"]]);
+    expect(socket.frames).toEqual([]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("closes a session's other sockets even when one of them fails to close", async () => {
+    const broken = await connect();
+    const healthy = await connect();
+    broken.failsToClose = true;
+
+    sessions.sessionEnded(SESSION);
+    await notify();
+
+    expect(healthy.closes).toEqual([[4001, "Session ended"]]);
+    expect(broken.frames.map((f) => f.event)).toEqual(["ready"]);
     expect(jest.getTimerCount()).toBe(0);
   });
 
