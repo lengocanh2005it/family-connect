@@ -570,7 +570,11 @@ export class PrismaFamilyRepository
     });
   }
 
-  async findMembersForActiveMember(familyId: string, profileId: string) {
+  async findMembersForActiveMember(
+    familyId: string,
+    profileId: string,
+    now: Date
+  ) {
     const members = await this.prisma.familyMember.findMany({
       where: {
         family_id: familyId,
@@ -581,15 +585,66 @@ export class PrismaFamilyRepository
       select: {
         user_id: true,
         role: true,
+        status_text: true,
+        status_emoji: true,
+        status_expires_at: true,
         profile: { select: { display_name: true } },
       },
     });
     // An authorized requester has an active row in this same result.
     if (members.length === 0) return null;
-    return members.map(({ user_id, role, profile }) => ({
-      userId: user_id,
-      displayName: profile.display_name,
-      role,
-    }));
+    return members.map(
+      ({
+        user_id,
+        role,
+        profile,
+        status_text,
+        status_emoji,
+        status_expires_at,
+      }) => {
+        const active = status_expires_at !== null && status_expires_at > now;
+        return {
+          userId: user_id,
+          displayName: profile.display_name,
+          role,
+          statusText: active ? status_text : null,
+          statusEmoji: active ? status_emoji : null,
+          statusExpiresAt: active ? status_expires_at.toISOString() : null,
+        };
+      }
+    );
+  }
+
+  async setMemberStatus(
+    context: TransactionContext,
+    familyId: string,
+    userId: string,
+    status: {
+      statusText: string;
+      statusEmoji: string | null;
+      statusExpiresAt: Date;
+    }
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: userId } },
+      data: {
+        status_text: status.statusText,
+        status_emoji: status.statusEmoji,
+        status_expires_at: status.statusExpiresAt,
+      },
+    });
+  }
+
+  async clearMemberStatus(
+    context: TransactionContext,
+    familyId: string,
+    userId: string
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: userId } },
+      data: { status_text: null, status_emoji: null, status_expires_at: null },
+    });
   }
 }

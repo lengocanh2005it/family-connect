@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Req,
   Res,
   UseGuards,
@@ -50,6 +51,10 @@ import {
   ListFamilyMembersUseCase,
   ListMyFamiliesUseCase,
 } from "../application/family-management.use-cases.js";
+import {
+  ClearMemberStatusUseCase,
+  SetMemberStatusUseCase,
+} from "../application/member-status.use-cases.js";
 import { CreateFamilyDto } from "./dto/create-family.dto.js";
 import {
   DissolveFamilyDto,
@@ -66,6 +71,10 @@ import {
   FamilyResponseDto,
   MyFamilyDto,
 } from "./dto/family-response.dto.js";
+import {
+  MemberStatusDto,
+  SetMemberStatusDto,
+} from "./dto/member-status.dto.js";
 
 type AuthenticatedRequest = { userId: string; body?: unknown };
 const badRequest = {
@@ -114,7 +123,9 @@ export class FamilyController {
     private readonly revokeInvite: RevokeFamilyInviteUseCase,
     private readonly leaveFamily: LeaveFamilyUseCase,
     private readonly dissolveFamily: DissolveFamilyUseCase,
-    private readonly removeMember: RemoveFamilyMemberUseCase
+    private readonly removeMember: RemoveFamilyMemberUseCase,
+    private readonly setMemberStatus: SetMemberStatusUseCase,
+    private readonly clearMemberStatus: ClearMemberStatusUseCase
   ) {}
 
   @Post()
@@ -301,6 +312,47 @@ export class FamilyController {
     @Req() request: AuthenticatedRequest
   ) {
     return this.listMembers.execute(request.userId, familyId);
+  }
+
+  @Put(":id/members/me/status")
+  @ApiOperation({
+    summary: "Set the caller's own quick status",
+    description:
+      "Replaces the caller's status wholesale. The server computes statusExpiresAt from ttlSeconds. A retry recomputes the expiry. Outsider or inactive membership returns 404.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiBody({ type: SetMemberStatusDto })
+  @ApiOkResponse({ type: MemberStatusDto })
+  @ApiBadRequestResponse(badRequest)
+  @ApiNotFoundResponse(notFound)
+  setStatus(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: SetMemberStatusDto
+  ) {
+    return this.setMemberStatus.execute(request.userId, familyId, {
+      text: body.text,
+      emoji: body.emoji ?? null,
+      ttlSeconds: body.ttlSeconds,
+    });
+  }
+
+  @Delete(":id/members/me/status")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Clear the caller's own quick status",
+    description:
+      "Idempotent for active members: clearing an absent status still returns 204. Outsider or inactive membership returns 404.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiNoContentResponse({ description: "Status cleared (or already absent)." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiNotFoundResponse(notFound)
+  async clearStatus(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest
+  ): Promise<void> {
+    await this.clearMemberStatus.execute(request.userId, familyId);
   }
 
   @Post(":id/leave")

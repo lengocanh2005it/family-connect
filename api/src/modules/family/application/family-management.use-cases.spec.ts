@@ -42,11 +42,13 @@ function setup() {
         ? [...families.values()].map((family) => ({ ...family, role: "OWNER" }))
         : [];
     },
-    async findMembersForActiveMember(_familyId, profileId) {
+    async findMembersForActiveMember(_familyId, profileId, _now) {
       return members.some(({ userId }) => userId === profileId)
         ? members
         : null;
     },
+    async setMemberStatus() {},
+    async clearMemberStatus() {},
   };
   const transactions: TransactionRunner = {
     async run(work) {
@@ -69,7 +71,9 @@ function setup() {
     members,
     create: new CreateFamilyUseCase(repository, transactions, access),
     list: new ListMyFamiliesUseCase(repository),
-    roster: new ListFamilyMembersUseCase(repository, access),
+    roster: new ListFamilyMembersUseCase(repository, access, {
+      now: () => new Date(),
+    }),
     clearMembership() {
       activeFamilyId = null;
     },
@@ -127,6 +131,9 @@ it("returns a roster to an active member and gives the standard error to an outs
     userId: command.profileId,
     displayName: "Owner",
     role: "OWNER",
+    statusText: null,
+    statusEmoji: null,
+    statusExpiresAt: null,
   });
   await expect(roster.execute(command.profileId, "family")).resolves.toEqual(
     members

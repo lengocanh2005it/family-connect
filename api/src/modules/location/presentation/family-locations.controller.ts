@@ -40,6 +40,9 @@ function toMemberDto(m: MemberLocationResult): MemberLocationDto {
   dto.freshness = m.freshness;
   dto.accuracyLow = m.accuracyLow;
   dto.batteryPct = m.batteryPct;
+  dto.statusText = m.statusText;
+  dto.statusEmoji = m.statusEmoji;
+  dto.statusExpiresAt = m.statusExpiresAt;
   return dto;
 }
 
