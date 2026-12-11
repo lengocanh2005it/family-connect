@@ -13,6 +13,7 @@ import {
 } from "../src/modules/auth/application/auth.use-cases.js";
 import { AuthController } from "../src/modules/auth/presentation/auth.controller.js";
 import { ClaimFamilyInviteUseCase } from "../src/modules/family/application/claim-family-invite.use-case.js";
+import { PreviewFamilyInviteUseCase } from "../src/modules/family/application/preview-family-invite.use-case.js";
 import { InvitesController } from "../src/modules/family/presentation/invites.controller.js";
 import { parseTrustProxy } from "../src/shared/client-ip.js";
 import { RateLimiter } from "../src/shared/rate-limiter.js";
@@ -42,6 +43,7 @@ async function startApp(
         LogoutUseCase,
         RefreshUseCase,
         ClaimFamilyInviteUseCase,
+        PreviewFamilyInviteUseCase,
       ].map((provide) => ({ provide, useValue: {} })),
       {
         provide: AccessTokenVerifier,
@@ -97,6 +99,7 @@ describe("HTTP rate limits", () => {
     ["auth/login", "RATE_LIMIT_LOGIN_IP", 400],
     ["auth/register", "RATE_LIMIT_REGISTER_IP", 400],
     ["invites/claim", "RATE_LIMIT_INVITE_CLAIM_IP", 401],
+    ["invites/preview", "RATE_LIMIT_INVITE_PREVIEW_IP", 401],
   ])(
     "blocks requests beyond the IP quota on %s",
     async (path, policy, allowedStatus) => {
@@ -163,6 +166,24 @@ describe("HTTP rate limits", () => {
       "90"
     );
     expect((await claim("bob", "192.0.2.4")).status).toBe(400);
+  });
+
+  it("runs the invite preview IP check before JWT and the Profile check after JWT", async () => {
+    app = await startApp({
+      RATE_LIMIT_INVITE_PREVIEW_IP: "1/30",
+      RATE_LIMIT_INVITE_PREVIEW_PROFILE: "1/90",
+    });
+    const preview = (profile: string, address: string) =>
+      post("invites/preview", {}, address, {
+        authorization: `Bearer ${profile}`,
+      });
+    expect((await preview("invalid", ip)).status).toBe(401);
+    expect((await preview("alice", ip)).headers.get("retry-after")).toBe("30");
+    expect((await preview("alice", otherIp)).status).toBe(400);
+    expect(
+      (await preview("alice", "192.0.2.3")).headers.get("retry-after")
+    ).toBe("90");
+    expect((await preview("bob", "192.0.2.4")).status).toBe(400);
   });
 
   it.each(["", "10.20.0.0/24"])(
