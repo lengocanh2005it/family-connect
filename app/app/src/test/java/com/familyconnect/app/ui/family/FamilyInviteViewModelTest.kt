@@ -16,6 +16,7 @@ import com.familyconnect.app.ui.family.invite.InviteViewModel
 import com.familyconnect.app.ui.family.invite.JoinFamilyState
 import com.familyconnect.app.ui.family.invite.JoinFamilyViewModel
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -148,7 +149,7 @@ class FamilyInviteViewModelTest {
         }
         assertEquals(listOf(TOKEN), repository.previewed)
         assertEquals(listOf(TOKEN), repository.claimed)
-        assertEquals(1, pending.clearCalls)
+        assertEquals(0, pending.clearCalls)
 
         // Re-entering the join screen must not replay the consumed pending token.
         val again = JoinFamilyViewModel(repository, pending)
@@ -171,10 +172,11 @@ class FamilyInviteViewModelTest {
     @Test fun terminalPreviewErrorsClearPendingAndNeverClaim() = runTest {
         val cases = listOf(
             ApiError.Unexpected(410, "INVITE_UNAVAILABLE") to
-                "This code is no longer available. Ask the Family Owner for a new one.",
-            ApiError.Unexpected(404, "NOT_FOUND") to "This code was not found. Check it and try again.",
+                "This invite code is no longer available. Ask the Family Owner for a new one.",
+            ApiError.Unexpected(404, "NOT_FOUND") to
+                "This invite code was not found. Check it and try again.",
             ApiError.Unexpected(409, "INVITE_ALREADY_USED") to
-                "This code was already used. Ask the Family Owner for a new one.",
+                "This invite code was already used. Ask the Family Owner for a new one.",
         )
         for ((error, message) in cases) {
             val repository = FakeInvites().apply { previewResult = ApiResult.Failure(error) }
@@ -189,8 +191,29 @@ class FamilyInviteViewModelTest {
             assertTrue(repository.claimed.isEmpty())
             assertEquals(null, pending.token.value)
             assertEquals("", vm.token.value)
-            assertTrue(pending.clearCalls >= 1)
+            // take() already consumed the pending token; terminal handling must not clear again,
+            // or it would delete a newer link saved while this preview was in flight.
+            assertEquals(0, pending.clearCalls)
         }
+    }
+
+    @Test fun newerLinkSavedDuringPreviewSurvivesTerminalErrorOfOlderLink() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repository = FakeInvites().apply {
+            previewGate = gate
+            previewResult = ApiResult.Failure(ApiError.Unexpected(410, "INVITE_UNAVAILABLE"))
+        }
+        val pending = FakePendingInvites(TOKEN)
+        JoinFamilyViewModel(repository, pending)
+        runCurrent()
+        assertEquals(listOf(TOKEN), repository.previewed)
+        pending.save("AAAAAAAAAAAAAAAA")
+        gate.complete(Unit)
+        runCurrent()
+        // The terminal error belongs to the older link's preview; the newer pending
+        // link saved mid-flight must not be cleared before it gets consumed.
+        assertEquals("AAAAAAAAAAAAAAAA", pending.token.value)
+        assertEquals(0, pending.clearCalls)
     }
 
     @Test fun alreadyInFamilyExplainsThatTheExistingFamilyMustBeOpened() = runTest {
@@ -215,7 +238,10 @@ class FamilyInviteViewModelTest {
             )
         }
         assertEquals(null, pending.token.value)
-        assertTrue(pending.clearCalls >= 1)
+        // ALREADY_IN_FAMILY is not terminal for the invite: it stays unused server-side,
+        // so the previewed token is retained for a retry after leaving the other Family.
+        assertEquals(0, pending.clearCalls)
+        assertEquals(TOKEN, vm.token.value)
     }
 
     @Test fun firstClaimAndHttpRetryBothOpenTheReturnedFamily() = runTest {
@@ -267,6 +293,7 @@ class FamilyInviteViewModelTest {
         val previewed = mutableListOf<String>()
         var claimResult: ApiResult<MyFamily> = ApiResult.Failure(ApiError.Network)
         var previewResult: ApiResult<InvitePreview> = fakePreview("Family B")
+        var previewGate: CompletableDeferred<Unit>? = null
         var createResult: ApiResult<FamilyInvite> =
             ApiResult.Success(FamilyInvite(TOKEN, "2099-01-01T00:00:00.000Z"))
 
@@ -277,6 +304,7 @@ class FamilyInviteViewModelTest {
 
         override suspend fun preview(token: String): ApiResult<InvitePreview> {
             previewed += token
+            previewGate?.await()
             return previewResult
         }
 

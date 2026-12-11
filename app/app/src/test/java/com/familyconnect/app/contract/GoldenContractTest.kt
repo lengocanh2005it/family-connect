@@ -6,6 +6,7 @@ import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyInvite
 import com.familyconnect.app.api.family.FamilyMember
+import com.familyconnect.app.api.family.InvitePreview
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.location.CheckInEvent
 import com.familyconnect.app.api.location.CheckInPage
@@ -70,6 +71,7 @@ class GoldenContractTest {
         "family-members" to ListSerializer(FamilyMember.serializer()),
         "invite-create" to FamilyInvite.serializer(),
         "invite-claim" to MyFamily.serializer(),
+        "invite-preview" to InvitePreview.serializer(),
         "share-create" to ShareResponseDto.serializer(),
         "share-update" to ShareResponseDto.serializer(),
         "family-locations" to FamilyLocationsResponseDto.serializer(),

@@ -65,7 +65,6 @@ internal class JoinFamilyViewModel @Inject constructor(
                 val taken = pendingInvites.take() ?: return@collect
                 val canonical = parseInviteToken(taken)
                 if (canonical == null) {
-                    pendingInvites.clear()
                     return@collect
                 }
                 _token.value = canonical
@@ -107,7 +106,7 @@ internal class JoinFamilyViewModel @Inject constructor(
         val canonical = parseInviteToken(token.value)
         if (canonical == null) {
             _state.value = JoinFamilyState.Error(
-                "Enter a valid 16-character code.",
+                "Enter a valid 16-character invite code.",
                 previous = JoinFamilyState.Editing,
             )
             return
@@ -123,12 +122,10 @@ internal class JoinFamilyViewModel @Inject constructor(
             _state.value = when (val result = repository.claim(ready.token)) {
                 is ApiResult.Success -> {
                     _token.value = ""
-                    pendingInvites.clear()
                     JoinFamilyState.Joined(result.value.id)
                 }
                 is ApiResult.Failure -> {
                     if (result.error.isTerminalInviteError()) {
-                        pendingInvites.clear()
                         _token.value = ""
                     }
                     JoinFamilyState.Error(
@@ -165,11 +162,10 @@ internal class JoinFamilyViewModel @Inject constructor(
                 }
                 is ApiResult.Failure -> {
                     if (result.error.isTerminalInviteError()) {
-                        pendingInvites.clear()
                         _token.value = ""
                     }
                     JoinFamilyState.Error(
-                        result.error.inviteMessage("Couldn’t check this code. Try again."),
+                        result.error.inviteMessage("Couldn’t check this invite code. Try again."),
                         previous = previous,
                     )
                 }
@@ -183,7 +179,8 @@ internal class JoinFamilyViewModel @Inject constructor(
 
     private fun ApiError.isTerminalInviteError(): Boolean {
         val unexpected = this as? ApiError.Unexpected ?: return false
-        return unexpected.status == 404 || unexpected.status == 410 || unexpected.code in TERMINAL_CODES
+        return unexpected.status == 404 || unexpected.status == 410 ||
+            unexpected.code == "INVITE_ALREADY_USED"
     }
 
     private fun ApiError.inviteMessage(
@@ -192,22 +189,21 @@ internal class JoinFamilyViewModel @Inject constructor(
         val unexpected = this as? ApiError.Unexpected
         return when {
             unexpected?.code == "INVITE_ALREADY_USED" ->
-                "This code was already used. Ask the Family Owner for a new one."
+                "This invite code was already used. Ask the Family Owner for a new one."
             unexpected?.code == "ALREADY_IN_FAMILY" ->
                 "You already belong to a Family. Open it from your Family list."
             unexpected?.code == "ALREADY_FAMILY_MEMBER" ->
                 "You already belong to this Family. Open it from your Family list."
             unexpected?.code == "INVITE_UNAVAILABLE" || unexpected?.status == 410 ->
-                "This code is no longer available. Ask the Family Owner for a new one."
+                "This invite code is no longer available. Ask the Family Owner for a new one."
             unexpected?.code == "NOT_FOUND" || unexpected?.status == 404 ->
-                "This code was not found. Check it and try again."
-            this is ApiError.Validation -> "Enter a valid 16-character code."
+                "This invite code was not found. Check it and try again."
+            this is ApiError.Validation -> "Enter a valid 16-character invite code."
             else -> fallback
         }
     }
 
     private companion object {
         const val PENDING_POLL_MS = 300L
-        val TERMINAL_CODES = setOf("INVITE_UNAVAILABLE", "INVITE_ALREADY_USED", "NOT_FOUND", "ALREADY_IN_FAMILY")
     }
 }
