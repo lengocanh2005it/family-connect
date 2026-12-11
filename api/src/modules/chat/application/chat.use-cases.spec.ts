@@ -850,17 +850,20 @@ describe("SendMessageUseCase with a HELP message (F20)", () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it("reaches the family's inbox like any group message, once, not again on a duplicate", async () => {
+  it("gets its own inbox notification about the message, never the collapsed group row, and not again on a duplicate", async () => {
     const { first, sendIt, group, notifications, hints } = await sendHelp(help);
     await sendIt({ ...help });
 
+    // No recipientIds: the whole family but the sender. The entity is the
+    // message, so two help messages are two rows.
     expect(notifications.notify.mock.calls).toEqual([
       [
         {
-          type: "GROUP_MESSAGES",
+          type: "HELP_REQUESTED",
           familyId: FAMILY,
           actorId: ALICE,
-          entityId: group.id,
+          entityId: first.id,
+          parentId: group.id,
           occurredAt: first.createdAt,
         },
       ],

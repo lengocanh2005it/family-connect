@@ -228,7 +228,7 @@ export class ChatController {
   @ApiOperation({
     summary: "Mark a conversation as read (F19)",
     description:
-      "Call it when the caller opens the conversation, and when a message arrives while it is open. Marks the caller's own unread inbox notifications about this conversation read: the collapsed GROUP_MESSAGES row of a group chat, or the DM_RECEIVED rows of a direct conversation. The next group message then starts a new inbox row. Idempotent, and succeeds when there is nothing to read. No request body.",
+      "Call it when the caller opens the conversation, and when a message arrives while it is open. Marks the caller's own unread inbox notifications about this conversation read: the collapsed GROUP_MESSAGES row and the HELP_REQUESTED rows of a group chat, or the DM_RECEIVED rows of a direct conversation. The next group message then starts a new inbox row. Idempotent, and succeeds when there is nothing to read. No request body.",
   })
   @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
   @ApiNoContentResponse({ description: "Marked read." })

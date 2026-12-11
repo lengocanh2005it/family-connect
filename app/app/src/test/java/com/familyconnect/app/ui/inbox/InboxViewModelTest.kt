@@ -188,6 +188,30 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun everyHelpRequestIsItsOwnMarkedRowAndOpensTheFamilyChat() = runTest(dispatcher) {
+        repo.firstPage(
+            notification("h2", type = "HELP_REQUESTED", actor = "Huy", entityId = "message-2", parentId = "conversation-1", at = "2026-12-08T08:00:03.000Z"),
+            notification("g", type = "GROUP_MESSAGES", count = 4, at = "2026-12-08T08:00:02.000Z"),
+            notification("h1", type = "HELP_REQUESTED", actor = null, entityId = "message-1", parentId = "conversation-1", at = "2026-12-08T08:00:01.000Z"),
+        )
+        val vm = InboxViewModel(repo, hints)
+        advanceUntilIdle()
+
+        val items = vm.content().items
+        assertEquals(
+            listOf("Huy asked for help", "4 new messages in the family chat", "A former member asked for help"),
+            items.map { it.title },
+        )
+        assertEquals(listOf("In the family chat", "Latest from Ngọc Anh", "In the family chat"), items.map { it.detail })
+        assertEquals(listOf(true, false, true), items.map { it.isHelp })
+        vm.openEvents.test {
+            vm.open("h2")
+            assertEquals(InboxTarget.GroupChat("family-1"), awaitItem())
+        }
+        assertEquals(listOf("h2"), repo.reads)
+    }
+
+    @Test
     fun eachEventTypeOpensTheScreenThatShowsIt() = runTest(dispatcher) {
         repo.firstPage(
             notification("m", type = "MEMBER_JOINED", entityId = "user-x", parentId = null),

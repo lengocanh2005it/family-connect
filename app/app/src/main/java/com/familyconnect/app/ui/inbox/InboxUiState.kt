@@ -8,6 +8,8 @@ internal data class InboxItem(
     val detail: String?,
     val latestAt: Instant,
     val unread: Boolean,
+    /** A family member asked for help (F20): the row carries its own icon so it stands out. */
+    val isHelp: Boolean = false,
 )
 
 /** The screen a row opens. */

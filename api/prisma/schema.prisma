@@ -316,10 +316,13 @@ enum NotificationEventType {
   CHECKIN_CREATED
   DM_RECEIVED
   GROUP_MESSAGES
+  /// A help message in the family chat (F20): one row per message, never collapsed.
+  HELP_REQUESTED
 }
 
 /// Fixed by the event type: MEMBER_JOINED -> PROFILE, COMMENT_ADDED -> COMMENT,
-/// CHECKIN_CREATED -> CHECKIN, DM_RECEIVED -> MESSAGE, GROUP_MESSAGES -> CONVERSATION.
+/// CHECKIN_CREATED -> CHECKIN, DM_RECEIVED -> MESSAGE, GROUP_MESSAGES -> CONVERSATION,
+/// HELP_REQUESTED -> MESSAGE.
 enum NotificationEntityType {
   PROFILE
   COMMENT

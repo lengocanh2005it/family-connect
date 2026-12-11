@@ -4,15 +4,14 @@ import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.network.ApiResult
-import com.familyconnect.app.core.outbox.MessageOutbox
+import com.familyconnect.app.core.outbox.RoomMessageOutbox
+import com.familyconnect.app.core.outbox.isRetryable
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.core.outbox.SendOutcome
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.map
 
 /**
@@ -38,40 +37,44 @@ internal interface HelpMessages {
      * every retry: the same id is stored once. [location] is the optional snapshot; pass null to send none.
      * A retry must carry the same [text] and [location]: an id that already holds other content is refused with
      * [SendOutcome.Rejected] and the stored message is left as it was, so changed content needs a new id.
-     * [SendOutcome.Rejected] also means nothing was kept, for example when the group chat is not known offline.
+     * Offline the message waits on this phone, also when the family's group chat was never opened: the chat is
+     * then looked up when the message is delivered. [SendOutcome.Rejected] means nothing was kept, for example
+     * when the caller is no longer a member of the family.
      */
     suspend fun send(familyId: String, clientMessageId: String, text: String, location: LocationSnapshotDto?): SendOutcome
 
     /**
      * Delivery state of the message. Null when this phone holds nothing for [clientMessageId]: it was never
-     * queued, it was rejected, the group chat is not known yet, or it was stored more than a day ago (the
+     * queued, it was rejected (also while it waited: a state that goes from WAITING to null was not sent), or it was stored more than a day ago (the
      * outbox forgets sent entries after 24 hours; the message itself stays in the chat history).
      */
-    fun delivery(familyId: String, clientMessageId: String): Flow<HelpDelivery?>
+    fun delivery(clientMessageId: String): Flow<HelpDelivery?>
 }
 
 internal class OutboxHelpMessages @Inject constructor(
-    private val outbox: MessageOutbox,
+    private val outbox: RoomMessageOutbox,
     private val chat: ChatRepository,
 ) : HelpMessages {
     override suspend fun send(familyId: String, clientMessageId: String, text: String, location: LocationSnapshotDto?): SendOutcome =
         when (val group = chat.groupConversation(familyId)) {
+            // Known (also from the cache when offline): the waiting message shows in that chat at once.
             is ApiResult.Success -> outbox.sendHelp(familyId, group.value.id, clientMessageId, text, location)
-            is ApiResult.Failure -> SendOutcome.Rejected(group.error)
+            // Not known and not reachable: keep the message and look the group up when it is delivered.
+            is ApiResult.Failure ->
+                if (group.error.isRetryable) {
+                    outbox.sendHelpToGroup(familyId, clientMessageId, text, location)
+                } else {
+                    SendOutcome.Rejected(group.error)
+                }
         }
 
-    override fun delivery(familyId: String, clientMessageId: String): Flow<HelpDelivery?> = flow {
-        val group = chat.groupConversation(familyId) as? ApiResult.Success ?: return@flow emit(null)
-        emitAll(
-            outbox.messages(group.value.id).map { items ->
-                when (items.firstOrNull { it.clientMessageId == clientMessageId }?.state) {
-                    null -> null
-                    OutboxState.QUEUED, OutboxState.SENDING -> HelpDelivery.WAITING
-                    OutboxState.SENT -> HelpDelivery.STORED
-                    OutboxState.FAILED -> HelpDelivery.FAILED
-                }
-            },
-        )
+    override fun delivery(clientMessageId: String): Flow<HelpDelivery?> = outbox.message(clientMessageId).map { message ->
+        when (message?.state) {
+            null -> null
+            OutboxState.QUEUED, OutboxState.SENDING -> HelpDelivery.WAITING
+            OutboxState.SENT -> HelpDelivery.STORED
+            OutboxState.FAILED -> HelpDelivery.FAILED
+        }
     }.distinctUntilChanged()
 }
 

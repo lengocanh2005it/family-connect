@@ -40,13 +40,11 @@ private class FakeChat : ChatRepository {
     override suspend fun markRead(conversationId: String): ApiResult<Unit> = error("unused")
 
     override suspend fun myUserId(): ApiResult<String> = error("unused")
-    private var cached: ApiResult<ConversationDto>? = null
+    /** True when the group chat was opened before: the real repository then answers from its cache offline. */
+    var groupCached = false
 
-    /** Cache-first like the real repository: a conversation seen online is still known offline. */
-    override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> {
-        if (online) cached = conversation
-        return cached ?: ApiResult.Failure(ApiError.Network)
-    }
+    override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> =
+        if (online || groupCached) conversation else ApiResult.Failure(ApiError.Network)
     override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> =
@@ -83,14 +81,14 @@ class HelpMessagesTest {
 
         assertTrue(outcome is SendOutcome.Sent)
         assertEquals(listOf(Triple("h-1", "Please call me", here)), chat.posts)
-        assertEquals(HelpDelivery.STORED, help.delivery("family-1", "h-1").first())
+        assertEquals(HelpDelivery.STORED, help.delivery("h-1").first())
     }
 
     @Test
     fun withoutNetworkTheMessageWaitsAndIsStoredOnceAfterReconnecting() = runTest {
         help.send("family-1", "h-1", "Please call me", null)
         chat.online = false
-        help.delivery("family-1", "h-2").test {
+        help.delivery("h-2").test {
             assertNull(awaitItem())
 
             assertEquals(SendOutcome.Queued, help.send("family-1", "h-2", "Still here", null))
@@ -104,11 +102,55 @@ class HelpMessagesTest {
     }
 
     @Test
-    fun offlineBeforeTheGroupChatWasEverLoadedNothingIsKeptAndTheCallerIsTold() = runTest {
+    fun offlineBeforeTheGroupChatWasEverLoadedTheMessageWaitsAndIsStoredOnceAfterReconnecting() = runTest {
         chat.online = false
 
-        assertEquals(SendOutcome.Rejected(ApiError.Network), help.send("family-1", "h-1", "Please call me", null))
+        assertEquals(SendOutcome.Queued, help.send("family-1", "h-1", "Please call me", here))
+        assertEquals(SendOutcome.Queued, help.send("family-1", "h-1", "Please call me", here))
+        assertEquals(HelpDelivery.WAITING, help.delivery("h-1").first())
+        assertEquals(1, dao.rows.value.size)
+
+        chat.online = true
+        assertTrue(outbox.flush())
+        assertTrue(outbox.flush())
+
+        assertEquals(listOf(Triple("h-1", "Please call me", here)), chat.posts)
+        assertEquals(HelpDelivery.STORED, help.delivery("h-1").first())
+        assertEquals("conv-1", dao.rows.value.getValue("h-1").targetId)
+    }
+
+    @Test
+    fun offlineWithTheGroupChatAlreadyKnownTheWaitingMessageShowsInThatChat() = runTest {
+        chat.online = false
+        chat.groupCached = true
+
+        assertEquals(SendOutcome.Queued, help.send("family-1", "h-1", "Please call me", null))
+
+        val pending = outbox.messages("conv-1").first().single()
+        assertEquals("Please call me" to true, pending.body to pending.isHelp)
+        assertEquals(HelpDelivery.WAITING, help.delivery("h-1").first())
+    }
+
+    @Test
+    fun aMemberWithoutAccessToTheFamilyIsToldAtOnceAndNothingIsKept() = runTest {
+        chat.conversation = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
+
+        assertEquals(SendOutcome.Rejected(ApiError.Unexpected(404, "NOT_FOUND")), help.send("family-1", "h-1", "Please call me", null))
         assertTrue(dao.rows.value.isEmpty())
+        assertTrue(chat.posts.isEmpty())
+    }
+
+    @Test
+    fun aMemberRemovedWhileTheMessageWaitedHasItDroppedNotPosted() = runTest {
+        chat.online = false
+        help.send("family-1", "h-1", "Please call me", null)
+        chat.online = true
+        chat.conversation = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
+
+        assertTrue(outbox.flush())
+
+        assertTrue(chat.posts.isEmpty())
+        assertNull(help.delivery("h-1").first())
     }
 
     @Test
@@ -131,11 +173,11 @@ class HelpMessagesTest {
         chat.online = false
         help.send("family-1", "h-1", "Please call me", null)
         repeat(RoomMessageOutbox.MAX_ATTEMPTS) { outbox.flush() }
-        assertEquals(HelpDelivery.FAILED, help.delivery("family-1", "h-1").first())
+        assertEquals(HelpDelivery.FAILED, help.delivery("h-1").first())
 
         chat.online = true
         assertTrue(help.send("family-1", "h-1", "Please call me", null) is SendOutcome.Sent)
-        assertEquals(HelpDelivery.STORED, help.delivery("family-1", "h-1").first())
+        assertEquals(HelpDelivery.STORED, help.delivery("h-1").first())
     }
 
     @Test
@@ -154,7 +196,7 @@ class HelpMessagesTest {
         assertTrue(otherLocation is SendOutcome.Rejected && otherLocation.error is ApiError.Validation)
         assertEquals(stored, dao.rows.value.getValue("h-1"))
         assertEquals(listOf("h-0"), chat.posts.map { it.first })
-        assertEquals(HelpDelivery.FAILED, help.delivery("family-1", "h-1").first())
+        assertEquals(HelpDelivery.FAILED, help.delivery("h-1").first())
     }
 
     @Test
@@ -163,7 +205,7 @@ class HelpMessagesTest {
 
         assertEquals(SendOutcome.Rejected(ApiError.Unexpected(404, "NOT_FOUND")), help.send("family-1", "h-1", "Please call me", here))
         assertTrue(dao.rows.value.isEmpty())
-        assertNull(help.delivery("family-1", "h-1").first())
+        assertNull(help.delivery("h-1").first())
     }
 
     @Test

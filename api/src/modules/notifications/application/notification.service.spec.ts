@@ -145,3 +145,27 @@ it("returns the rows it created or collapsed into, and none for a deduplicated r
   const first = await port.notify(group);
   expect(await port.notify(group)).toEqual(first);
 });
+
+it("gives every help message a row of its own: a replay adds nothing and another message never collapses into it", async () => {
+  const { repository, port } = setup();
+  for (const entityId of ["message-1", "message-2", "message-1"]) {
+    await port.notify({
+      type: "HELP_REQUESTED",
+      familyId: family,
+      actorId: "bao",
+      entityId,
+      parentId: "conversation-1",
+    });
+  }
+  const anh = repository.rows.filter((r) => r.recipientId === "anh");
+  expect(anh).toEqual([
+    expect.objectContaining({
+      eventType: "HELP_REQUESTED",
+      entityType: "MESSAGE",
+      entityId: "message-1",
+      parentId: "conversation-1",
+      count: 1,
+    }),
+    expect.objectContaining({ entityId: "message-2", count: 1 }),
+  ]);
+});

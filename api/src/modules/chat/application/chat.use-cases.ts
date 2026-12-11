@@ -6,7 +6,10 @@ import {
   ValidationError,
 } from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
-import { NotificationPort } from "../../notifications/application/notification.port.js";
+import {
+  NotificationPort,
+  NotifyCommand,
+} from "../../notifications/application/notification.port.js";
 import { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import {
   decodeMessageCursor,
@@ -202,26 +205,9 @@ export class SendMessageUseCase {
       })
     );
     await attempt("notification", async () => {
-      const event = { familyId: conversation.familyId, occurredAt };
       // The port drops the actor and anyone who is not an active family member.
       const notified = await this.notifications.notify(
-        conversation.type === "DIRECT"
-          ? {
-              ...event,
-              type: "DM_RECEIVED",
-              actorId: message.senderId,
-              entityId: message.id,
-              parentId: conversation.id,
-              recipientIds: (
-                await this.chat.activeMemberIds(conversation.id)
-              ).filter((id) => id !== message.senderId),
-            }
-          : {
-              ...event,
-              type: "GROUP_MESSAGES",
-              actorId: message.senderId,
-              entityId: conversation.id,
-            }
+        await this.notifyCommandFor(conversation, message)
       );
       await Promise.all(
         notified.map(({ recipientId, notificationId }) =>
@@ -233,6 +219,35 @@ export class SendMessageUseCase {
         )
       );
     });
+  }
+
+  /** What the inbox is told about a stored message. */
+  private async notifyCommandFor(
+    conversation: ConversationRecord,
+    message: MessageRecord
+  ): Promise<NotifyCommand> {
+    const event = {
+      familyId: conversation.familyId,
+      actorId: message.senderId,
+      occurredAt: message.createdAt,
+    };
+    const aboutMessage = { entityId: message.id, parentId: conversation.id };
+    if (conversation.type === "DIRECT") {
+      return {
+        ...event,
+        ...aboutMessage,
+        type: "DM_RECEIVED",
+        recipientIds: (await this.chat.activeMemberIds(conversation.id)).filter(
+          (id) => id !== message.senderId
+        ),
+      };
+    }
+    // A help message keeps a row of its own for the whole family, so it never
+    // disappears into "5 new messages" (F20). HELP is group-only (see execute).
+    if (message.type === "HELP") {
+      return { ...event, ...aboutMessage, type: "HELP_REQUESTED" };
+    }
+    return { ...event, type: "GROUP_MESSAGES", entityId: conversation.id };
   }
 }
 
