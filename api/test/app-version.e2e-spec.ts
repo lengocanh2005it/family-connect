@@ -135,4 +135,16 @@ describe("minimum app version on the real Auth routes", () => {
     const response = await fetch(`${api.url}/health`, { headers: oldBuild });
     expect(response.status).toBe(200);
   });
+
+  // An invite link opens in a browser, which sends no client headers at all,
+  // and Android fetches assetlinks.json the same way to verify App Links.
+  it("serves the /join invite page to a browser", async () => {
+    const response = await fetch(`${api.url}/join`);
+    expect(response.status).toBe(200);
+  });
+
+  it("serves assetlinks.json without client headers", async () => {
+    const response = await fetch(`${api.url}/.well-known/assetlinks.json`);
+    expect(response.status).toBe(200);
+  });
 });
