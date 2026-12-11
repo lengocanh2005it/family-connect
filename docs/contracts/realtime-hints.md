@@ -29,11 +29,17 @@ Family rooms are fixed when the socket connects: a family joined later is picked
 | When | What the client sees | What the client does |
 |---|---|---|
 | Missing, forged or expired token, or the Auth Session has ended | HTTP `401` on the upgrade; no socket opens | Refresh the token (`POST /v1/auth/refresh`) once, then reconnect. If refresh fails, the user is signed out. |
-| The access token expires while connected (not yet sent; follows W2-B2) | Close `4001` `Token expired` | Refresh the token, then reconnect. |
-| The Auth Session is signed out while connected (not yet sent; follows W2-B2) | Close `4001` `Session ended` | Same as above: the refresh fails, so the user is signed out on this device. |
+| The access token expires while connected | Close `4001` `Token expired` | Refresh the token (`POST /v1/auth/refresh`), then reconnect. |
+| The Auth Session is signed out while connected | Nothing at the moment of logout: the server has no signal for it yet. The socket is closed with `4001` `Token expired` when its access token expires, at most 15 minutes later. | Same as above: the refresh fails, so the user is signed out on this device. |
 | The server could not load the socket's rooms | Close `1011` | Reconnect with backoff. |
 | The server restarts | Close `1001`, or the connection drops | Reconnect with backoff. |
 | Server misconfiguration (no identity on the socket) | Close `1008` | Reconnect with backoff; report it. |
+
+### Token expiry (`4001`)
+
+The server reads the deadline from the `exp` claim of the access token used on the upgrade and closes the socket at that moment (never before; a few milliseconds after). From the deadline on, the socket receives no more hints, even if the close handshake is slow. The access token never outlives its Auth Session, so a session that reaches its own end closes the socket the same way.
+
+A token that is already expired on the upgrade gets HTTP `401`, as in the first row; `4001` is only for a socket that was open. The client treats both the same way: refresh once, then reconnect with the new token. A new socket gets a new deadline; a refresh does not extend the deadline of a socket that is already open, so expect one `4001` per access token lifetime (15 minutes) on a long-lived connection. Hints sent between the close and the next `ready` are lost, as on any reconnect, so refetch after `ready`.
 
 Backoff: start at 1 s, double up to 60 s, add jitter, reset after a connection has stayed open for 60 s. Refetch after every `ready`.
 

@@ -61,7 +61,8 @@ function setup() {
   );
   const hasher = { hash: async (raw: string) => `hash:${raw}`, verify };
   const codec: AccessTokenCodec = {
-    sign: (identity) => JSON.stringify(identity),
+    sign: (identity, issuedAt, expiresIn) =>
+      JSON.stringify({ ...identity, expiresAt: issuedAt + expiresIn }),
     verify: (token) => JSON.parse(token),
   };
   const clock = { now: () => new Date(time) };
@@ -130,7 +131,11 @@ describe("Auth use cases", () => {
     });
     await expect(
       service.authenticate(`Bearer ${replacement.accessToken}`)
-    ).resolves.toEqual({ userId: "profile" });
+    ).resolves.toEqual({
+      userId: "profile",
+      // The token's own deadline, for callers that hold a connection open.
+      expiresAt: new Date(Date.parse("2026-11-28T10:00:00Z") + 30 * day),
+    });
     advance(5 * seconds);
     await expect(
       service.refresh(replacement.refreshToken)
@@ -153,6 +158,6 @@ describe("Auth use cases", () => {
     });
     await expect(
       service.authenticate(`Bearer ${other.accessToken}`)
-    ).resolves.toEqual({ userId: "profile" });
+    ).resolves.toMatchObject({ userId: "profile" });
   });
 });

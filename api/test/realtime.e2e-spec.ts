@@ -427,6 +427,32 @@ describe("WebSocket /v1/realtime", () => {
     ).toBe(401);
   });
 
+  it("closes an open socket with 4001 when its access token expires", async () => {
+    // A real Auth Session, re-signed with the test app's random secret so the
+    // token lives about two seconds instead of fifteen minutes.
+    const jwt = new JwtService({ secret: process.env.JWT_SECRET! });
+    const { sid } = jwt.decode<{ sid: string }>(await loginAs(t.url, alice));
+    const exp = Math.floor(Date.now() / 1000) + 2;
+    const shortLived = await jwt.signAsync({ sub: alice.id, sid, exp });
+
+    const client = await HintClient.open(wsUrl, shortLived);
+    open.push(client);
+    const closed = new Promise<{ code: number; reason: string; at: number }>(
+      (resolve) =>
+        client.ws.once("close", (code, reason) =>
+          resolve({ code, reason: reason.toString(), at: Date.now() })
+        )
+    );
+    await hints.publishToFamily(momentHint(family.id));
+    await flush(alice, client);
+    expect(client.hints()).toHaveLength(2);
+
+    const { code, reason, at } = await closed;
+    expect({ code, reason }).toEqual({ code: 4001, reason: "Token expired" });
+    // Not early: the token was still valid until `exp`.
+    expect(at).toBeGreaterThanOrEqual(exp * 1000);
+  });
+
   it("refuses the upgrade once the Auth Session is signed out", async () => {
     const login = await fetch(`${t.url}/v1/auth/login`, {
       method: "POST",
