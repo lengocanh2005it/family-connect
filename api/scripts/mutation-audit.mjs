@@ -9,6 +9,10 @@
  *   $env:DATABASE_URL = "postgresql://family:family@localhost:5432/familyconnect"
  *   node scripts/mutation-audit.mjs
  *
+ * Without a database, run only the unit-test mutations:
+ *   $env:MUTATION_FILTER = "family-access"
+ *   node scripts/mutation-audit.mjs
+ *
  * Every mutated source is restored byte-for-byte, including existing edits.
  */
 import { spawnSync } from "node:child_process";
@@ -159,6 +163,48 @@ const mutations = [
       "belongs to a different user",
     ],
   },
+  {
+    name: "family-access (active-membership check in transaction)",
+    file: "src/modules/family/application/family-access.policy.ts",
+    find: `      if (role === null) throw new NotFoundError("Not found");`,
+    replacement: `      void role;`,
+    args: [
+      "run",
+      "test",
+      "--",
+      "src/modules/family/application/family-access.policy.spec.ts",
+      "-t",
+      "rejects the whole operation when any requested Profile is inactive",
+    ],
+  },
+  {
+    name: "family-access (scoped query must be non-null)",
+    file: "src/modules/family/application/family-access.policy.ts",
+    find: `    if (resource === null) throw new NotFoundError("Not found");`,
+    replacement: `    if (resource === undefined) throw new NotFoundError("Not found");`,
+    args: [
+      "run",
+      "test",
+      "--",
+      "src/modules/family/application/family-access.policy.spec.ts",
+      "-t",
+      "answers 404 when the scoped query finds nothing",
+    ],
+  },
+  {
+    name: "realtime (per-delivery membership re-check)",
+    file: "src/modules/realtime/application/realtime-hub.ts",
+    find: `      mayRead: (profileId) => this.access.canReadFamily(profileId, familyId),`,
+    replacement: `      mayRead: async () => true,`,
+    args: [
+      "run",
+      "test",
+      "--",
+      "src/modules/realtime/application/realtime-hub.spec.ts",
+      "-t",
+      "stops a family's hints, and leaves its rooms, once the membership ends",
+    ],
+  },
 ];
 
 const reports = mkdtempSync(join(tmpdir(), "issue30-mutation-"));
@@ -203,8 +249,12 @@ function runTest(mutation) {
 }
 
 let survived = 0;
+// Optional substring filter, e.g. MUTATION_FILTER=family-access to run the
+// DB-free unit mutations without a PostgreSQL instance.
+const filter = process.env.MUTATION_FILTER;
 try {
   for (const mutation of mutations) {
+    if (filter && !mutation.name.includes(filter)) continue;
     const path = join(apiRoot, mutation.file);
     const original = readFileSync(path, "utf8");
     const normalized = original.replaceAll("\r\n", "\n");

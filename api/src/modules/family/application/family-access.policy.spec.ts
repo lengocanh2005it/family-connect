@@ -47,6 +47,49 @@ it("locks the Family then distinct Profile rows in UUID order before membership 
   ]);
 });
 
+it("returns the Family when the scoped query finds an active membership", async () => {
+  const repository = new (class extends FamilyRepository {
+    findForActiveMember(): Promise<FamilySummary | null> {
+      return Promise.resolve({ id: familyId, name: "Test family" });
+    }
+    async lockFamily() {
+      return true;
+    }
+    async lockProfile() {}
+    async findActiveMembershipRole(): Promise<FamilyRole | null> {
+      return "MEMBER";
+    }
+  })();
+  const policy = new FamilyAccessPolicy(repository);
+
+  await expect(
+    policy.getFamilyForActiveMember(memberA, familyId)
+  ).resolves.toEqual({ id: familyId, name: "Test family" });
+});
+
+it("answers 404 when the scoped query finds nothing (inactive membership or missing Family)", async () => {
+  const repository = new (class extends FamilyRepository {
+    findForActiveMember(): Promise<FamilySummary | null> {
+      return Promise.resolve(null);
+    }
+    async lockFamily() {
+      return true;
+    }
+    async lockProfile() {}
+    async findActiveMembershipRole(): Promise<FamilyRole | null> {
+      return null;
+    }
+  })();
+  const policy = new FamilyAccessPolicy(repository);
+
+  await expect(
+    policy.getFamilyForActiveMember(memberA, familyId)
+  ).rejects.toBeInstanceOf(NotFoundError);
+  await expect(
+    policy.requireAccessible(Promise.resolve(null))
+  ).rejects.toBeInstanceOf(NotFoundError);
+});
+
 it("rejects the whole operation when any requested Profile is inactive", async () => {
   const repository = new (class extends FamilyRepository {
     findForActiveMember(): Promise<FamilySummary | null> {
