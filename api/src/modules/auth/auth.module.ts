@@ -7,6 +7,7 @@ import {
   AccessTokenVerifier,
 } from "./application/access-token.js";
 import { AuthRepository } from "./application/auth.repository.js";
+import { AuthSessionEvents } from "./application/auth-session-events.js";
 import {
   LoginUseCase,
   LogoutUseCase,
@@ -37,6 +38,7 @@ import { OwnProfileController } from "./presentation/own-profile.controller.js";
   controllers: [AuthController, OwnProfileController],
   providers: [
     JwtAuthGuard,
+    AuthSessionEvents,
     RegisterUseCase,
     LoginUseCase,
     RefreshUseCase,
@@ -49,6 +51,6 @@ import { OwnProfileController } from "./presentation/own-profile.controller.js";
     { provide: OwnProfileRepository, useExisting: AuthRepository },
     { provide: PasswordHasher, useClass: Argon2PasswordHasher },
   ],
-  exports: [AccessTokenVerifier, JwtAuthGuard],
+  exports: [AccessTokenVerifier, AuthSessionEvents, JwtAuthGuard],
 })
 export class AuthModule {}

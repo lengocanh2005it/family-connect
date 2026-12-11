@@ -1,4 +1,5 @@
 import { forwardRef, Module } from "@nestjs/common";
+import { AuthModule } from "../auth/auth.module.js";
 import { ChatModule } from "../chat/chat.module.js";
 import { FamilyModule } from "../family/family.module.js";
 import { HintPublisher } from "./application/hint-publisher.js";
@@ -9,7 +10,11 @@ import { ModuleRealtimeAccess } from "./infrastructure/module-realtime-access.js
 import { HintsGateway } from "./presentation/hints.gateway.js";
 
 @Module({
-  imports: [forwardRef(() => FamilyModule), forwardRef(() => ChatModule)],
+  imports: [
+    AuthModule,
+    forwardRef(() => FamilyModule),
+    forwardRef(() => ChatModule),
+  ],
   providers: [
     RealtimeHub,
     ModuleRealtimeAccess,

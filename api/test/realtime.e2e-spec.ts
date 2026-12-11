@@ -64,6 +64,28 @@ describe("WebSocket /v1/realtime", () => {
     return client;
   }
 
+  const postJson = (path: string, body: unknown) =>
+    fetch(`${t.url}${path}`, {
+      method: "POST",
+      headers: { ...clientHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  /** Like `loginAs`, but keeps the refresh token so the session can be ended. */
+  async function logIn(user: TestUser) {
+    const { email, password } = user;
+    const response = await postJson("/v1/auth/login", { email, password });
+    return (await response.json()) as {
+      accessToken: string;
+      refreshToken: string;
+    };
+  }
+
+  async function logOut(refreshToken: string) {
+    const response = await postJson("/v1/auth/logout", { refreshToken });
+    expect(response.status).toBe(204);
+  }
+
   const momentHint = (familyId: string) => ({
     type: "moment.created" as const,
     familyId,
@@ -410,22 +432,31 @@ describe("WebSocket /v1/realtime", () => {
     expect(at).toBeGreaterThanOrEqual(exp * 1000);
   }, 20_000);
 
+  it("closes a signed-out session's open sockets with 4001 at once, and no others", async () => {
+    const { accessToken, refreshToken } = await logIn(alice);
+    const signedOut = await HintClient.open(wsUrl, accessToken);
+    const otherDevice = await connect(alice);
+    const otherProfile = await connect(mallory);
+    open.push(signedOut);
+    const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+      signedOut.ws.once("close", (code, reason) =>
+        resolve({ code, reason: reason.toString() })
+      )
+    );
+
+    await logOut(refreshToken);
+
+    // The access token has fifteen minutes left: only the logout can close it.
+    expect(await closed).toEqual({ code: 4001, reason: "Session ended" });
+    await flush(alice, otherDevice);
+    await flush(mallory, otherProfile);
+    expect(otherDevice.ws.readyState).toBe(WebSocket.OPEN);
+    expect(otherProfile.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
   it("refuses the upgrade once the Auth Session is signed out", async () => {
-    const login = await fetch(`${t.url}/v1/auth/login`, {
-      method: "POST",
-      headers: { ...clientHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: alice.email, password: alice.password }),
-    });
-    const { accessToken, refreshToken } = (await login.json()) as {
-      accessToken: string;
-      refreshToken: string;
-    };
-    const logout = await fetch(`${t.url}/v1/auth/logout`, {
-      method: "POST",
-      headers: { ...clientHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
-    expect(logout.status).toBe(204);
+    const { accessToken, refreshToken } = await logIn(alice);
+    await logOut(refreshToken);
 
     expect(
       await handshakeStatus(wsUrl, { Authorization: `Bearer ${accessToken}` })
