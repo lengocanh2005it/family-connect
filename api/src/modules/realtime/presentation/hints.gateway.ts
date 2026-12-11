@@ -86,14 +86,18 @@ export class HintsGateway
       // Closed or expelled while the check ran: nothing left to do.
       if (!this.authorized.has(client)) return;
       if (!stillValid) {
-        this.expel(client, "Session ended");
+        // The auth port refuses an expired token as well as an ended session.
+        this.expel(
+          client,
+          this.hasExpired(expiresAt) ? "Token expired" : "Session ended"
+        );
         return;
       }
       // False means the socket was closed or expelled while its rooms loaded.
       if (!(await this.hub.connect(client, userId))) return;
       // The token may have expired during the load with its timer yet to run:
       // expel now, so the socket is never ready and no hint slips through.
-      if (expiresAt.getTime() <= this.clock.now().getTime()) {
+      if (this.hasExpired(expiresAt)) {
         this.expel(client, "Token expired");
         return;
       }
@@ -121,6 +125,10 @@ export class HintsGateway
     // An open socket's deadline must not keep a stopping process alive.
     timer.unref();
     return timer;
+  }
+
+  private hasExpired(expiresAt: Date) {
+    return expiresAt.getTime() <= this.clock.now().getTime();
   }
 
   /** The socket's credentials are no longer valid: the client must refresh. */

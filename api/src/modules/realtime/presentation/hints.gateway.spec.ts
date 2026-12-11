@@ -28,14 +28,18 @@ class NoFamilies extends RealtimeAccess {
   }
 }
 
-/** Stands for the session check: sessions in `ended` no longer authenticate. */
+/**
+ * Stands for the auth port: like the real one, it refuses an expired token and
+ * a session that has ended (`ended`).
+ */
 class FakeVerifier extends AccessTokenVerifier {
   ended = new Set<string>();
   async authenticate(authorization?: string) {
     const identity = JSON.parse(authorization ?? "null") as
       (Omit<AuthenticatedAccess, "expiresAt"> & { expiresAt: string }) | null;
     if (!identity || this.ended.has(identity.sessionId)) return null;
-    return { ...identity, expiresAt: new Date(identity.expiresAt) };
+    const expiresAt = new Date(identity.expiresAt);
+    return expiresAt.getTime() > Date.now() ? { ...identity, expiresAt } : null;
   }
 }
 
@@ -278,6 +282,35 @@ describe("HintsGateway token expiry and sign-out", () => {
     verifier.ended.add(SESSION);
 
     const socket = await connect();
+    await notify();
+
+    expect(socket.closes).toEqual([[4001, "Session ended"]]);
+    expect(socket.frames).toEqual([]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("closes a socket whose session is signed out while the session check runs", async () => {
+    // Pins the order: the socket must be known to the gateway before the check
+    // starts. This check read an active session; the logout is announced while
+    // it is still in flight, so only the announcement can close the socket.
+    let finishCheck!: () => void;
+    let begin!: () => void;
+    const checking = new Promise<void>((resolve) => (begin = resolve));
+    const stillActive = verifier.authenticate.bind(verifier);
+    jest
+      .spyOn(verifier, "authenticate")
+      .mockImplementationOnce(async (authorization) => {
+        const identity = await stillActive(authorization);
+        begin();
+        await new Promise<void>((resolve) => (finishCheck = resolve));
+        return identity;
+      });
+    const { socket, connected } = open();
+    await checking;
+
+    sessions.sessionEnded(SESSION);
+    finishCheck();
+    await connected;
     await notify();
 
     expect(socket.closes).toEqual([[4001, "Session ended"]]);
