@@ -5,6 +5,7 @@ import {
 } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 import { configureApp } from "../src/configure-app.js";
+import { clientHeaders, startTestApp, type TestApp } from "./support/index.js";
 
 @Controller()
 class VersionProbeController {
@@ -77,5 +78,61 @@ describe("minimum app version", () => {
 
   it("keeps /health version-neutral", async () => {
     expect((await fetch(`${url}/health`)).status).toBe(200);
+  });
+});
+
+// Section 6.7.4: an old build must still be able to refresh and log out, so it
+// can reach the update screen with a valid session or leave cleanly. The
+// exemption sits on the real handlers, so the probe controllers above cannot
+// show it. auth.e2e-spec covers the full session flow from an old build; here
+// each exemption has its own test, which goes red when that exemption is removed.
+describe("minimum app version on the real Auth routes", () => {
+  let api: TestApp;
+  const oldBuild = {
+    ...clientHeaders,
+    "Content-Type": "application/json",
+    "X-Client-Version": "1.0.0",
+  };
+  // Well-formed (32 bytes, base64url) but matches no Auth Session.
+  const unknownToken = {
+    refreshToken: Buffer.alloc(32, 7).toString("base64url"),
+  };
+
+  beforeAll(async () => {
+    api = await startTestApp({ env: { MIN_SUPPORTED_APP_VERSION: "1.2.0" } });
+  });
+  afterAll(() => api?.close());
+
+  function post(route: string, body: object) {
+    return fetch(`${api.url}/v1/auth/${route}`, {
+      method: "POST",
+      headers: oldBuild,
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("still refuses login from an old build", async () => {
+    const response = await post("login", {
+      email: "old-build@example.test",
+      password: "irrelevant-password",
+    });
+    expect(response.status).toBe(426);
+    expect(await response.json()).toMatchObject({
+      code: "APP_UPDATE_REQUIRED",
+    });
+  });
+
+  // Past the version guard: the token is checked (401), not the build (426).
+  it("lets an old build refresh", async () => {
+    expect((await post("refresh", unknownToken)).status).toBe(401);
+  });
+
+  it("lets an old build log out", async () => {
+    expect((await post("logout", unknownToken)).status).toBe(204);
+  });
+
+  it("answers the real /health for an old build", async () => {
+    const response = await fetch(`${api.url}/health`, { headers: oldBuild });
+    expect(response.status).toBe(200);
   });
 });
