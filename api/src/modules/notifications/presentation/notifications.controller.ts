@@ -23,13 +23,16 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { SyncQueryDto, toSyncPageDto } from "../../../shared/sync.dto.js";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { InboxService } from "../application/inbox.service.js";
+import { SyncNotificationsUseCase } from "../application/sync-notifications.use-case.js";
 import type { InboxRow } from "../application/notification.repository.js";
 import {
   DEFAULT_INBOX_LIMIT,
   ListNotificationsQueryDto,
+  NotificationChangesPageDto,
   NotificationDto,
   NotificationPageDto,
   UnreadCountDto,
@@ -79,7 +82,10 @@ const toDto = (row: InboxRow): NotificationDto => ({
 @UseGuards(JwtAuthGuard)
 @Controller("notifications")
 export class NotificationsController {
-  constructor(private readonly inbox: InboxService) {}
+  constructor(
+    private readonly inbox: InboxService,
+    private readonly syncNotifications: SyncNotificationsUseCase
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -103,6 +109,29 @@ export class NotificationsController {
       query.cursor
     );
     return { items: page.items.map(toDto), nextCursor: page.nextCursor };
+  }
+
+  @Get("changes")
+  @ApiOperation({
+    summary: "Sync the caller's inbox rows changed since a cursor",
+    description:
+      "Offline catch-up (F21, docs/contracts/sync.md). Oldest change first. A new row, a read and a collapsed GROUP_MESSAGES count are changes. A row the inbox no longer lists (its target was deleted, or the caller left the family) comes back only as a tombstone, without content; after a rejoin the family's rows come back as changes. Without `since`: every row GET /notifications lists and no tombstones.",
+  })
+  @ApiOkResponse({ type: NotificationChangesPageDto })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description:
+      "VALIDATION_FAILED, or SYNC_CURSOR_INVALID (malformed, or another user's or route's cursor): drop the cursor and sync again without `since`.",
+    example: { code: "SYNC_CURSOR_INVALID", message: "Invalid sync cursor" },
+  })
+  async changes(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: SyncQueryDto
+  ): Promise<NotificationChangesPageDto> {
+    return toSyncPageDto(
+      await this.syncNotifications.execute(req.userId, query),
+      toDto
+    );
   }
 
   @Get("unread-count")

@@ -12,7 +12,7 @@ import {
   type UpdateMomentData,
 } from "../application/moment.repository.js";
 
-const momentInclude = {
+export const momentInclude = {
   author: {
     select: {
       id: true,
@@ -46,7 +46,7 @@ type PrismaMomentWithRelations = Prisma.MomentGetPayload<{
   include: typeof momentInclude;
 }>;
 
-function mapMoment(raw: PrismaMomentWithRelations): MomentRecord {
+export function mapMoment(raw: PrismaMomentWithRelations): MomentRecord {
   return {
     id: raw.id,
     familyId: raw.family_id,

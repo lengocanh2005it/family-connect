@@ -16,7 +16,8 @@ export class PrismaMessageChangesRepository extends MessageChangesRepository {
   async listChanges(
     conversationId: string,
     after: SyncPosition | null,
-    limit: number
+    limit: number,
+    memberSince: Date
   ): Promise<MessageChange[]> {
     const rows = await this.prisma.message.findMany({
       where: {
@@ -27,6 +28,10 @@ export class PrismaMessageChangesRepository extends MessageChangesRepository {
                 { updated_at: { gt: after.updatedAt } },
                 { updated_at: after.updatedAt, id: { gt: after.id } },
               ],
+              NOT: {
+                deleted_at: { not: null },
+                updated_at: { lt: memberSince },
+              },
             }
           : { deleted_at: null }),
       },

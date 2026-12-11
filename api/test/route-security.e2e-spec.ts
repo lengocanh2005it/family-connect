@@ -343,6 +343,11 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/families/:id/moments": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/moments` }),
   },
+  "GET /v1/families/:id/moments/changes": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/moments/changes`,
+    }),
+  },
   "PATCH /v1/moments/:id": {
     actor: "owner",
     request: ({ momentId }) => ({
@@ -377,6 +382,10 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/notifications": {
     exempt:
       "The caller's own inbox, id from the JWT; other users' rows and left Families are covered in notifications.e2e-spec.ts.",
+  },
+  "GET /v1/notifications/changes": {
+    exempt:
+      "The caller's own inbox, id from the JWT; other users' rows, cursors and left Families are covered in sync-notifications.e2e-spec.ts.",
   },
   "GET /v1/notifications/unread-count": {
     exempt: "Counts the caller's own inbox, id from the JWT.",

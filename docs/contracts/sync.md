@@ -10,8 +10,8 @@ truth for field types; this page explains how to use the routes.
 |---|---|---|---|---|
 | Family members | `GET /v1/families/{id}/members/changes` | live | `FamilyMemberDto` (`userId`, `displayName`, `role`) | `userId` |
 | Messages | `GET /v1/conversations/{id}/messages/changes` | live | `MessageResponseDto` | message `id` |
-| Moments | `GET /v1/families/{id}/moments/changes` | planned (follow-up, moments module) | moment DTO of `GET /families/{id}/moments` | moment `id` |
-| Notifications | `GET /v1/notifications/changes` | planned (follow-up, after W3-B1) | notification DTO of `GET /notifications` | notification `id` |
+| Moments | `GET /v1/families/{id}/moments/changes` | live | `MomentResponseDto` (as `GET /families/{id}/moments`) | moment `id` |
+| Notifications | `GET /v1/notifications/changes` | live | `NotificationDto` (as `GET /notifications`) | notification `id` |
 
 Every route takes the same query and returns the same envelope:
 
@@ -34,7 +34,8 @@ change with a query parameter.
 ## Client algorithm
 
 Keep one cursor per stream in `sync_metadata`, keyed by route and ID (for
-example `members:<familyId>`, `messages:<conversationId>`).
+example `members:<familyId>`, `messages:<conversationId>`,
+`moments:<familyId>`, and one `notifications` cursor per signed-in profile).
 
 ```
 cursor = sync_metadata[stream]          // null on first sync
@@ -111,6 +112,29 @@ SYNC_CURSOR_INVALID`; an outsider gets `404` whatever cursor it sends.
 - **Messages are sent as history sends them.** A `LOCATION` message carries
   its `location` snapshot and a null `body`, exactly as in
   `GET /conversations/{id}/messages`.
+- **Moments.** Access: active family member, like the feed. An edit and a
+  changed comment count are changes; a deleted moment is a tombstone. An
+  author's rename or new avatar does not resend their moments: take the
+  name from the members stream.
+- **Notifications.** The stream is the caller's own inbox (the profile from
+  the token), so there is no `404`; another profile's cursor is rejected
+  with `400 SYNC_CURSOR_INVALID`. A new row, a read and a collapsed `GROUP_MESSAGES`
+  count are changes. A row the inbox no longer lists is a tombstone: its
+  comment, moment or message was deleted, the owner module reported the
+  entity deleted, or the caller left or was removed from the row's family.
+  After a rejoin that family's rows come back as changes. While the caller
+  is out of a family, later deletions there do not reach them. A family
+  that is dissolved deletes its rows without tombstones: when a family
+  disappears from `GET /families`, drop its cached notifications too. An
+  actor's rename does not resend their rows: take the name from the members
+  stream.
+- **Nothing from before you joined.** The members, messages and moments
+  streams never send a tombstone for something removed before the caller's
+  current membership began (the join, or the last rejoin), whatever
+  position the cursor holds: the cursor is unsigned, so the server does not
+  trust it for this. After joining or rejoining a family, sync its streams
+  without `since`: a cursor kept from an earlier membership would miss what
+  was deleted while the caller was out.
 - **Not realtime.** WebSocket hints still tell an open screen to refetch;
   sync is for catching up after being offline.
 
@@ -128,14 +152,9 @@ SYNC_CURSOR_INVALID`; an outsider gets `404` whatever cursor it sends.
 3. A use case that checks access first, then calls `SyncCursors.read` with
    its stream name and the port; the controller maps the page with
    `toSyncPageDto` (`api/src/shared/sync.dto.ts`).
-
-Follow-ups for the planned routes:
-
-- **Moments** (stream `moments:<familyId>`): `moments.updated_at` is
-  stamped by Prisma `@updatedAt` from the API clock at microsecond
-  precision. Move it to the trigger and `TIMESTAMPTZ(3)` in the moments
-  module's own migration. Deleted moments already use `deleted_at`.
-- **Notifications** (stream `notifications:<recipientId>`): needs
-  `updated_at`, and a soft delete for a notification whose target was
-  removed. A read or a collapsed `GROUP_MESSAGES` count change is an update
-  (a change, not a tombstone).
+4. If the list route hides a row because of another table (a deleted target,
+   a lost membership), a trigger on that table must touch the row's
+   `updated_at`, so the row is read again and sent as a tombstone
+   (migration `20261212_sync_moments_notifications`). A hard delete of the
+   other row (a profile, or a conversation outside a family dissolution)
+   has no trigger today, because nothing in the API does one.

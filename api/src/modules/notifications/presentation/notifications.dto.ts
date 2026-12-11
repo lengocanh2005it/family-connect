@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
+import { SyncPageDto } from "../../../shared/sync.dto.js";
 import {
   IsInt,
   IsOptional,
@@ -147,4 +148,12 @@ export class UnreadCountDto {
       "Unread inbox rows (a collapsed group chat row counts once), for the navigation badge.",
   })
   count!: number;
+}
+
+export class NotificationChangesPageDto extends SyncPageDto {
+  @ApiProperty({
+    type: [NotificationDto],
+    description: "New or changed inbox rows: upsert by `id`.",
+  })
+  changes!: NotificationDto[];
 }

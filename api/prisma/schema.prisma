@@ -203,6 +203,9 @@ model FamilyMember {
   /// Sync cursor key (W3-B6). A trigger stamps it from the database clock on
   /// every insert and update, and when the member's display name changes.
   updated_at        DateTime           @default(now()) @db.Timestamptz(3)
+  /// When the current active membership began (W3-B6): the join, or the last
+  /// rejoin. Stamped by a trigger. Sync never sends a deletion older than it.
+  active_since      DateTime           @default(now()) @db.Timestamptz(3)
   family            Family             @relation(fields: [family_id], references: [id], onDelete: Cascade)
   profile           Profile            @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
@@ -349,12 +352,19 @@ model Notification {
   /// "<event_type>:<entity_id>". Unique per recipient. Cleared when a collapsed
   /// GROUP_MESSAGES row is read, so the next message opens a new row.
   dedup_key    String?
+  /// Sync cursor key (W3-B6). A trigger stamps it from the database clock on
+  /// every insert and update, and when the row's visibility changes (its
+  /// target is deleted, or the recipient leaves or rejoins the family).
+  updated_at   DateTime               @default(now()) @db.Timestamptz(3)
+  /// Set when the owner module reports the entity deleted (entityDeleted).
+  deleted_at   DateTime?              @db.Timestamptz(6)
   recipient    Profile                @relation("NotificationRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
   actor        Profile?               @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
   family       Family                 @relation(fields: [family_id], references: [id], onDelete: Cascade)
 
   @@unique([recipient_id, dedup_key])
   @@index([recipient_id, latest_at(sort: Desc), id(sort: Desc)])
+  @@index([recipient_id, updated_at, id])
   @@index([family_id])
   @@index([entity_id])
   @@index([parent_id])
@@ -475,7 +485,10 @@ model Moment {
   lon         Float?
   moment_at   DateTime        @default(now()) @db.Timestamptz(6)
   created_at  DateTime        @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime        @updatedAt @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6). A trigger stamps it from the database clock on
+  /// every insert and update (a soft delete and a comment count change
+  /// included), whatever value the caller sends.
+  updated_at  DateTime        @updatedAt @db.Timestamptz(3)
   deleted_at  DateTime?       @db.Timestamptz(6)
   family      Family          @relation(fields: [family_id], references: [id], onDelete: Cascade)
   author      Profile         @relation(fields: [author_id], references: [id], onDelete: Cascade)
@@ -484,6 +497,7 @@ model Moment {
 
   @@unique([author_id, request_id])
   @@index([family_id, deleted_at, created_at])
+  @@index([family_id, updated_at, id])
   @@index([author_id])
   @@map("moments")
 }

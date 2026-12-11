@@ -7,7 +7,13 @@ import {
   type TestApp,
   type TestUser,
 } from "./support/index.js";
-import { getChanges, startSyncTestApp, sync } from "./support/sync.js";
+import {
+  getChanges,
+  rewoundCursor,
+  startSyncTestApp,
+  sync,
+  tick,
+} from "./support/sync.js";
 
 type MessageBody = { id: string; body: string | null };
 
@@ -306,5 +312,25 @@ describe("Message sync: GET /v1/conversations/:id/messages/changes (W3-B6)", () 
         `/conversations/${fresh}/messages/changes`
       )
     ).toMatchObject({ changes: [], tombstones: [] });
+  });
+
+  it("hides messages deleted before the caller joined, also from a rewound cursor", async () => {
+    const live = await send("still here");
+    await softDelete(await send("deleted before Dave joined"));
+    await tick();
+    const dave = await createUser(api.prisma, { displayName: "Dave" });
+    await api.prisma.familyMember.create({
+      data: { family_id: familyId, user_id: dave.id, role: "MEMBER" },
+    });
+    const daveToken = await loginAs(api.url, dave);
+    const since = rewoundCursor(`messages:${conversationId}`);
+
+    const joined = await sync<MessageBody>(api, daveToken, path, { since });
+    expect(joined.changes.map((m) => m.id)).toEqual([live]);
+    expect(joined.tombstones).toEqual([]);
+
+    await softDelete(live);
+    const later = await sync<MessageBody>(api, daveToken, path, { since });
+    expect(later.tombstones.map((t) => t.id)).toEqual([live]);
   });
 });

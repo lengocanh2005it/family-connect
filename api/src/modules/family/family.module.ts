@@ -33,10 +33,12 @@ import {
   ClearMemberStatusUseCase,
   SetMemberStatusUseCase,
 } from "./application/member-status.use-cases.js";
+import { ActiveMembershipReader } from "./application/active-membership.reader.js";
 import { MemberChangesRepository } from "./application/member-changes.repository.js";
 import { SyncMembersUseCase } from "./application/sync-members.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
 import { MembershipRevocationCoordinator } from "./infrastructure/membership-revocation.coordinator.js";
+import { PrismaActiveMembershipReader } from "./infrastructure/prisma-active-membership.reader.js";
 import { PrismaMemberChangesRepository } from "./infrastructure/prisma-member-changes.repository.js";
 import { FamilyController } from "./presentation/family.controller.js";
 import { InvitesController } from "./presentation/invites.controller.js";
@@ -86,8 +88,13 @@ import { MemberChangesController } from "./presentation/member-changes.controlle
       provide: MemberChangesRepository,
       useClass: PrismaMemberChangesRepository,
     },
+    {
+      provide: ActiveMembershipReader,
+      useClass: PrismaActiveMembershipReader,
+    },
   ],
   exports: [
+    ActiveMembershipReader,
     FamilyAccessPolicy,
     FamilyLifecycleRepository,
     ListMyFamiliesUseCase,

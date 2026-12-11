@@ -171,7 +171,7 @@ describe("NotificationPort with PostgreSQL", () => {
     ]);
   });
 
-  it("deletes notifications for a deleted entity or parent", async () => {
+  it("soft-deletes notifications for a deleted entity or parent, releasing the dedup key", async () => {
     const moment = crypto.randomUUID();
     await port.notify({
       type: "COMMENT_ADDED",
@@ -182,7 +182,15 @@ describe("NotificationPort with PostgreSQL", () => {
     });
     const transactions = new PrismaTransactionRunner(prisma);
     await transactions.run((tx) => port.entityDeleted(moment, tx));
-    expect(await rows()).toEqual([]);
+    // Kept as tombstones for GET /notifications/changes (W3-B6).
+    const kept = await rows();
+    expect(kept.length).toBeGreaterThan(0);
+    for (const row of kept) {
+      expect(row).toMatchObject({
+        deleted_at: expect.any(Date),
+        dedup_key: null,
+      });
+    }
   });
 
   describe("inbox", () => {
