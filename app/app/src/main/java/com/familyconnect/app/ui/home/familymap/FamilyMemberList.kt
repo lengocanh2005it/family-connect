@@ -28,6 +28,7 @@ import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import java.util.Locale
@@ -81,6 +82,7 @@ private fun MemberRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
     ) {
+        val now = LocalNow.current
         val dimmed = Modifier.alpha(if (pin.freshness == Freshness.NOT_SHARING) DIMMED_ALPHA else 1f)
         AppAvatar(pin.displayName, dimmed.size(RowLeadingSize))
         Column(dimmed.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -92,7 +94,7 @@ private fun MemberRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = pin.statusLine(),
+                text = pin.statusLine(now),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -104,7 +106,7 @@ private fun MemberRow(
                 }
             }
         }
-        FreshnessBadge(pin.freshness)
+        FreshnessBadge(pin.freshnessAt(now))
     }
 }
 

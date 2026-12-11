@@ -235,7 +235,7 @@ internal class RoomMessageOutbox @Inject constructor(
                     }
                     result is ApiResult.Failure && result.error.isRetryable -> {
                         if (item.attemptCount >= MAX_ATTEMPTS) {
-                            dao.finish(key, OutboxState.FAILED, "Not sent after $MAX_ATTEMPTS attempts. Tap to retry.", now)
+                            dao.finish(key, OutboxState.FAILED, "Gave up after $MAX_ATTEMPTS attempts.", now)
                             SendOutcome.Failed
                         } else {
                             dao.finish(key, OutboxState.QUEUED, result.error.toString(), now)

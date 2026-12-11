@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.chat
 
+import com.familyconnect.app.ui.common.components.OfflineBanner
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -78,6 +79,7 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
             Text(vm.title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider()
+        OfflineBanner(Modifier.padding(horizontal = AppSpacing.medium, vertical = AppSpacing.small))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // The reason stays on screen after the toast times out (toast-usage.md: persistent issue).
             (state as? ChatUiState.Error)?.let {

@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home
 
+import com.familyconnect.app.ui.common.components.OfflineBanner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -37,6 +38,8 @@ import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.formatting.LocalNow
+import com.familyconnect.app.ui.common.formatting.rememberTickingNow
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.home.familymap.FamilyButton
@@ -102,7 +105,8 @@ internal fun HomeScreen(
         if (shouldCenterPlace && place?.hasCoordinates == true) familyVm.select(null)
     }
     val routeState by routeVm.state.collectAsStateWithLifecycle()
-    val members = (familyState as? FamilyMapUiState.Content)?.members.orEmpty()
+    val now = rememberTickingNow()
+    val members = (familyState as? FamilyMapUiState.Content)?.members.orEmpty().map { it.at(now) }
     val selectedMember = members.firstOrNull { it.userId == selectedUserId }
     val liveCount = members.count { it.freshness == Freshness.FRESH }
     val audience = activeShare?.let { share ->
@@ -143,193 +147,196 @@ internal fun HomeScreen(
         }
     } else emptyList()
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
-        OpenStreetMap(
-            vm = vm,
-            location = location,
-            modifier = Modifier.fillMaxSize(),
-            members = members,
-            selectedUserId = selectedUserId,
-            onMemberClick = { if (it != null || !isMeasuring) familyVm.select(it) },
-            measurePath = measurePath,
-            measureDashed = routeState !is MemberRouteUiState.Ready,
-            onMapErrorChange = { mapRetry = it },
-            photoPlace = place?.let { p -> p.lat?.let { lat -> p.lon?.let { lon -> LatLng(lat, lon) } } },
-            shouldCenterPhotoPlace = shouldCenterPlace && selectedUserId == null && measurePath.isEmpty(),
-            onPhotoPlaceCentered = onPlaceCentered,
-        )
-        Column(
-            Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular, bottom = 40.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+    CompositionLocalProvider(LocalNow provides now) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
+            OpenStreetMap(
+                vm = vm,
+                location = location,
+                modifier = Modifier.fillMaxSize(),
+                members = members,
+                selectedUserId = selectedUserId,
+                onMemberClick = { if (it != null || !isMeasuring) familyVm.select(it) },
+                measurePath = measurePath,
+                measureDashed = routeState !is MemberRouteUiState.Ready,
+                onMapErrorChange = { mapRetry = it },
+                photoPlace = place?.let { p -> p.lat?.let { lat -> p.lon?.let { lon -> LatLng(lat, lon) } } },
+                shouldCenterPhotoPlace = shouldCenterPlace && selectedUserId == null && measurePath.isEmpty(),
+                onPhotoPlaceCentered = onPlaceCentered,
+            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular, bottom = 40.dp),
             ) {
                 Row(
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LocationChip(vm, modifier = Modifier.weight(1f, fill = false))
-                    ShareLocationButton(
-                        visible = canShare || isSharing || isShareBusy,
-                        onClick = { if (isSharing) vm.stopSharing() else onShareLocation() },
-                        modifier = Modifier.padding(start = AppSpacing.small),
-                        isSharing = isSharing,
-                        isBusy = isShareBusy,
-                    )
-                }
-                Row(
-                    modifier = Modifier.padding(start = AppSpacing.medium),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
-                ) {
-                    InboxButton(unread = inboxUnread, onClick = onInbox)
-                    AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
-                        Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
-                    }
-                }
-            }
-            val accuracyMeters = location?.takeIf { it.hasAccuracy() }?.accuracy?.toInt()
-            val showsSharingPill = activeShare != null && !activeShare.stopPending && audience != null
-            AnimatedVisibility(
-                visible = showsSharingPill,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                if (activeShare != null && audience != null) {
-                    SharingNowPill(
-                        audience = audience,
-                        expiresAt = activeShare.expiresAt,
-                        accuracyMeters = accuracyMeters,
-                        onClick = onShareRecipients,
-                        modifier = Modifier.padding(top = AppSpacing.small),
-                    )
-                }
-            }
-            when {
-                sharingState is LocationSharingState.RestoreFailed -> SharingStatusNotice(
-                    message = "Couldn't check your sharing status.",
-                    onRetry = vm::retryRestoreShare,
-                )
-                activeShare?.stopPending == true -> SharingStatusNotice(
-                    message = activeShare.warningMessage ?: "Couldn't stop sharing. Tap Stop again to retry.",
-                    onRetry = null,
-                )
-                activeShare?.publishError != null && activeShare.warningMessage != null -> SharingStatusNotice(
-                    message = activeShare.warningMessage,
-                    onRetry = if (activeShare.publishError == PublishErrorKind.Uncertain && activeShare.pendingSample != null) {
-                        vm::retryPendingSample
-                    } else null,
-                )
-            }
-            AnimatedVisibility(
-                visible = accuracyMeters != null && !showsSharingPill,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                val meters = accuracyMeters ?: 0
-                Surface(
-                    modifier = Modifier.padding(top = AppSpacing.small),
-                    shape = AppShapes.pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    Text(
-                        text = "±$meters m",
-                        modifier = Modifier
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .clearAndSetSemantics { contentDescription = "Location accuracy: plus or minus $meters meters" },
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-            locationStatus?.takeUnless { isLocating }?.let {
-                Surface(
-                    modifier = Modifier.padding(top = AppSpacing.small).widthIn(max = 280.dp),
-                    shape = AppShapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f, fill = false),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Lucide.LocateOff, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Text(text = it, style = MaterialTheme.typography.labelSmall)
+                        LocationChip(vm, modifier = Modifier.weight(1f, fill = false))
+                        ShareLocationButton(
+                            visible = canShare || isSharing || isShareBusy,
+                            onClick = { if (isSharing) vm.stopSharing() else onShareLocation() },
+                            modifier = Modifier.padding(start = AppSpacing.small),
+                            isSharing = isSharing,
+                            isBusy = isShareBusy,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.padding(start = AppSpacing.medium),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+                    ) {
+                        InboxButton(unread = inboxUnread, onClick = onInbox)
+                        AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
+                            Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
+                OfflineBanner(Modifier.padding(top = AppSpacing.small))
+                val accuracyMeters = location?.takeIf { it.hasAccuracy() }?.accuracy?.toInt()
+                val showsSharingPill = activeShare != null && !activeShare.stopPending && audience != null
+                AnimatedVisibility(
+                    visible = showsSharingPill,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    if (activeShare != null && audience != null) {
+                        SharingNowPill(
+                            audience = audience,
+                            expiresAt = activeShare.expiresAt,
+                            accuracyMeters = accuracyMeters,
+                            onClick = onShareRecipients,
+                            modifier = Modifier.padding(top = AppSpacing.small),
+                        )
+                    }
+                }
+                when {
+                    sharingState is LocationSharingState.RestoreFailed -> SharingStatusNotice(
+                        message = "Couldn't check your sharing status.",
+                        onRetry = vm::retryRestoreShare,
+                    )
+                    activeShare?.stopPending == true -> SharingStatusNotice(
+                        message = activeShare.warningMessage ?: "Couldn't stop sharing. Tap Stop again to retry.",
+                        onRetry = null,
+                    )
+                    activeShare?.publishError != null && activeShare.warningMessage != null -> SharingStatusNotice(
+                        message = activeShare.warningMessage,
+                        onRetry = if (activeShare.publishError == PublishErrorKind.Uncertain && activeShare.pendingSample != null) {
+                            vm::retryPendingSample
+                        } else null,
+                    )
+                }
+                AnimatedVisibility(
+                    visible = accuracyMeters != null && !showsSharingPill,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    val meters = accuracyMeters ?: 0
+                    Surface(
+                        modifier = Modifier.padding(top = AppSpacing.small),
+                        shape = AppShapes.pill,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) {
+                        Text(
+                            text = "±$meters m",
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .clearAndSetSemantics { contentDescription = "Location accuracy: plus or minus $meters meters" },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+                locationStatus?.takeUnless { isLocating }?.let {
+                    Surface(
+                        modifier = Modifier.padding(top = AppSpacing.small).widthIn(max = 280.dp),
+                        shape = AppShapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Lucide.LocateOff, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Text(text = it, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                val retry = mapRetry
+                if (retry != null) {
+                    MapFallbackPanel(
+                        state = familyState,
+                        selectedUserId = selectedUserId,
+                        onSelect = familyVm::select,
+                        onRetryMap = retry,
+                        onRetryLoad = familyVm::load,
+                        modifier = Modifier.weight(1f, fill = false).padding(top = AppSpacing.small),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                AnimatedContent(
+                    targetState = selectedMember,
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = {
+                        (fadeIn() + slideInVertically { it / 3 }) togetherWith (fadeOut() + slideOutVertically { it / 3 })
+                    },
+                    contentAlignment = Alignment.BottomCenter,
+                    contentKey = { it?.userId },
+                    label = "memberCard",
+                ) { member ->
+                    if (member == null) {
+                        MapActions(
+                            is3D = is3D,
+                            onToggle3D = vm::toggle3D,
+                            canRecenter = location != null,
+                            onRecenter = vm::recenterOnMe,
+                            liveCount = liveCount,
+                            onFamily = { showFamily = true },
+                            onFeed = onFeed,
+                            onMessages = onMessages,
+                            onCamera = onCamera,
+                        )
+                    } else {
+                        MemberCard(
+                            pin = member,
+                            canMeasure = myFix != null && member.showsOnMap,
+                            measuring = measuringUserId == member.userId && measureTarget != null,
+                            route = routeState,
+                            onToggleMeasure = {
+                                measuringUserId = if (measuringUserId == member.userId) null else member.userId
+                            },
+                            onClose = {
+                                measuringUserId = null
+                                familyVm.select(null)
+                            },
+                        )
                     }
                 }
             }
-            val retry = mapRetry
-            if (retry != null) {
-                MapFallbackPanel(
+            if (showFamily) {
+                FamilyMembersSheet(
                     state = familyState,
                     selectedUserId = selectedUserId,
-                    onSelect = familyVm::select,
-                    onRetryMap = retry,
-                    onRetryLoad = familyVm::load,
-                    modifier = Modifier.weight(1f, fill = false).padding(top = AppSpacing.small),
+                    onSelect = {
+                        familyVm.select(it)
+                        showFamily = false
+                    },
+                    onRetry = familyVm::load,
+                    onManage = {
+                        showFamily = false
+                        onManageFamilies()
+                    },
+                    onDismiss = { showFamily = false },
                 )
-            } else {
-                Spacer(Modifier.weight(1f))
             }
-            AnimatedContent(
-                targetState = selectedMember,
-                modifier = Modifier.fillMaxWidth(),
-                transitionSpec = {
-                    (fadeIn() + slideInVertically { it / 3 }) togetherWith (fadeOut() + slideOutVertically { it / 3 })
-                },
-                contentAlignment = Alignment.BottomCenter,
-                contentKey = { it?.userId },
-                label = "memberCard",
-            ) { member ->
-                if (member == null) {
-                    MapActions(
-                        is3D = is3D,
-                        onToggle3D = vm::toggle3D,
-                        canRecenter = location != null,
-                        onRecenter = vm::recenterOnMe,
-                        liveCount = liveCount,
-                        onFamily = { showFamily = true },
-                        onFeed = onFeed,
-                        onMessages = onMessages,
-                        onCamera = onCamera,
-                    )
-                } else {
-                    MemberCard(
-                        pin = member,
-                        canMeasure = myFix != null && member.showsOnMap,
-                        measuring = measuringUserId == member.userId && measureTarget != null,
-                        route = routeState,
-                        onToggleMeasure = {
-                            measuringUserId = if (measuringUserId == member.userId) null else member.userId
-                        },
-                        onClose = {
-                            measuringUserId = null
-                            familyVm.select(null)
-                        },
-                    )
-                }
-            }
-        }
-        if (showFamily) {
-            FamilyMembersSheet(
-                state = familyState,
-                selectedUserId = selectedUserId,
-                onSelect = {
-                    familyVm.select(it)
-                    showFamily = false
-                },
-                onRetry = familyVm::load,
-                onManage = {
-                    showFamily = false
-                    onManageFamilies()
-                },
-                onDismiss = { showFamily = false },
-            )
         }
     }
 }

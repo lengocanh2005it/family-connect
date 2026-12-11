@@ -1,5 +1,6 @@
 package com.familyconnect.app.model
 
+import java.time.Duration
 import java.time.Instant
 
 internal enum class Freshness { FRESH, STALE, UNKNOWN, SHARING_OFF, NOT_SHARING }
@@ -20,7 +21,17 @@ internal data class MemberPin(
 
     val showsOnMap: Boolean get() = hasPosition && (freshness == Freshness.FRESH || freshness == Freshness.STALE)
 
+    fun freshnessAt(now: Instant): Freshness {
+        if (freshness != Freshness.FRESH) return freshness
+        val received = receivedAt ?: return freshness
+        return if (Duration.between(received, now) > FRESH_WINDOW) Freshness.STALE else Freshness.FRESH
+    }
+
+    fun at(now: Instant): MemberPin = freshnessAt(now).let { if (it == freshness) this else copy(freshness = it) }
+
     companion object {
         const val LOW_ACCURACY_METERS = 100f
+
+        val FRESH_WINDOW: Duration = Duration.ofMinutes(2)
     }
 }
