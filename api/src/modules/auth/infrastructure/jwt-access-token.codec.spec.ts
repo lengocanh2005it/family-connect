@@ -20,7 +20,7 @@ describe("JWT access tokens", () => {
     const token = codec.sign(identity, now, 60);
     expect(codec.verify(token, now + 59)).toEqual({
       ...identity,
-      expiresAt: now + 60,
+      expiresAtSeconds: now + 60,
     });
     expect(codec.verify(token, now + 60)).toBeNull();
   });

@@ -37,7 +37,7 @@ Family rooms are fixed when the socket connects: a family joined later is picked
 
 ### Token expiry (`4001`)
 
-The server reads the deadline from the `exp` claim of the access token used on the upgrade and closes the socket at that moment (never before; a few milliseconds after). From the deadline on, the socket receives no more hints, even if the close handshake is slow. The access token never outlives its Auth Session, so a session that reaches its own end closes the socket the same way.
+The server reads the deadline from the `exp` claim of the access token used on the upgrade and closes the socket at that moment, not earlier. From the deadline on, the socket receives no more hints, even if the close handshake is slow. The access token never outlives its Auth Session, so a session that reaches its own end closes the socket the same way.
 
 A token that is already expired on the upgrade gets HTTP `401`, as in the first row; `4001` is only for a socket that was open. The client treats both the same way: refresh once, then reconnect with the new token. A new socket gets a new deadline; a refresh does not extend the deadline of a socket that is already open, so expect one `4001` per access token lifetime (15 minutes) on a long-lived connection. Hints sent between the close and the next `ready` are lost, as on any reconnect, so refetch after `ready`.
 

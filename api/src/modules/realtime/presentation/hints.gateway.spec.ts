@@ -46,9 +46,10 @@ describe("HintsGateway token expiry", () => {
     jest.useRealTimers();
   });
 
-  async function connect(lifetimeMs = TOKEN_LIFETIME_MS) {
+  /** Starts a connection; `connected` settles once its rooms have loaded. */
+  function open(lifetimeMs = TOKEN_LIFETIME_MS) {
     const socket = new FakeSocket();
-    await gateway.handleConnection(
+    const connected = gateway.handleConnection(
       socket as unknown as WebSocket,
       {
         identity: {
@@ -57,6 +58,12 @@ describe("HintsGateway token expiry", () => {
         },
       } as AuthenticatedRequest
     );
+    return { socket, connected };
+  }
+
+  async function connect(lifetimeMs?: number) {
+    const { socket, connected } = open(lifetimeMs);
+    await connected;
     return socket;
   }
 
@@ -99,6 +106,16 @@ describe("HintsGateway token expiry", () => {
     expect(socket.closes).toEqual([[4001, "Token expired"]]);
   });
 
+  it("does not close early when the deadline is beyond the longest timer", async () => {
+    // Node runs a timer longer than 2^31 - 1 ms after 1 ms instead.
+    const fortyDays = 40 * 86_400_000;
+    const socket = await connect(fortyDays);
+
+    jest.advanceTimersByTime(TOKEN_LIFETIME_MS);
+
+    expect(socket.closes).toEqual([]);
+  });
+
   it("leaves no timer behind once the client disconnects", async () => {
     const socket = await connect();
     expect(jest.getTimerCount()).toBe(1);
@@ -138,20 +155,11 @@ describe("HintsGateway token expiry", () => {
       .mockReturnValueOnce(
         new Promise<string[]>((resolve) => (release = resolve))
       );
-    const socket = new FakeSocket();
-    const connecting = gateway.handleConnection(
-      socket as unknown as WebSocket,
-      {
-        identity: {
-          userId: PROFILE,
-          expiresAt: new Date(Date.now() + TOKEN_LIFETIME_MS),
-        },
-      } as AuthenticatedRequest
-    );
+    const { socket, connected } = open();
 
     disconnect(socket);
     release([]);
-    await connecting;
+    await connected;
 
     expect(jest.getTimerCount()).toBe(0);
     expect(socket.frames).toEqual([]);

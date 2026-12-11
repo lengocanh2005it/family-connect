@@ -37,7 +37,7 @@ export class JwtAccessTokenCodec extends AccessTokenCodec {
         isUUID(sid, "4") &&
         typeof exp === "number" &&
         Number.isSafeInteger(exp)
-        ? { userId: sub, sessionId: sid, expiresAt: exp }
+        ? { userId: sub, sessionId: sid, expiresAtSeconds: exp }
         : null;
     } catch {
       return null;

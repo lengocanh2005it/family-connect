@@ -11,6 +11,8 @@ import type { AuthenticatedRequest } from "./jwt-ws.adapter.js";
 
 /** Close code for "your access token is no longer valid: refresh, then reconnect". */
 const CLOSE_TOKEN_EXPIRED = 4001;
+/** The longest delay `setTimeout` accepts; a longer one would fire after 1 ms. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Server-to-client hints (contract: docs/contracts/realtime-hints.md). The adapter
@@ -62,7 +64,10 @@ export class HintsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private closeWhenTokenExpires(client: WebSocket, expiresAt: Date) {
     // A token that expired since the handshake gets a zero delay: closed at once.
-    const delay = Math.max(0, expiresAt.getTime() - this.clock.now().getTime());
+    // Access tokens live minutes, so the upper bound is only a guard: past it the
+    // socket closes early and the client refreshes, which is the safe direction.
+    const remaining = expiresAt.getTime() - this.clock.now().getTime();
+    const delay = Math.min(Math.max(0, remaining), MAX_TIMER_MS);
     const timer = setTimeout(() => {
       this.expiryTimers.delete(client);
       // Stop hints now; the close handshake may take a while to complete.

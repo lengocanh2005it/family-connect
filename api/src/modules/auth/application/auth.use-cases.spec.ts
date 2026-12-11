@@ -62,7 +62,10 @@ function setup() {
   const hasher = { hash: async (raw: string) => `hash:${raw}`, verify };
   const codec: AccessTokenCodec = {
     sign: (identity, issuedAt, expiresIn) =>
-      JSON.stringify({ ...identity, expiresAt: issuedAt + expiresIn }),
+      JSON.stringify({
+        ...identity,
+        expiresAtSeconds: issuedAt + expiresIn,
+      }),
     verify: (token) => JSON.parse(token),
   };
   const clock = { now: () => new Date(time) };

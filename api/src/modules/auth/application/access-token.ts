@@ -3,8 +3,8 @@ export interface AccessIdentity {
   sessionId: string;
 }
 
-/** A token that passed verification, with its `exp` claim in epoch seconds. */
-export type VerifiedAccessToken = AccessIdentity & { expiresAt: number };
+/** A token that passed verification, with its `exp` claim (epoch seconds). */
+export type VerifiedAccessToken = AccessIdentity & { expiresAtSeconds: number };
 
 export abstract class AccessTokenVerifier {
   /**
