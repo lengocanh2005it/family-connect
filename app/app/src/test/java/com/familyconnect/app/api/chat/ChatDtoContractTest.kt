@@ -50,6 +50,21 @@ class ChatDtoContractTest {
         )
     }
 
+    /** Tolerant reader (06-api-versioning.md, 6.7.3): the gate lets the server add message types. */
+    @Test fun aMessageTypeThisVersionDoesNotKnowDecodesAndDoesNotFailThePage() {
+        val page = json.decodeFromString(
+            MessagePageDto.serializer(),
+            """{"items":[""" +
+                """{"id":"m-3","conversationId":"g-1","senderId":"u-1","clientMessageId":"c-3","type":"FUTURE_TYPE","body":null,""" +
+                """"location":null,"futureField":{"any":1},"createdAt":"2026-12-01T09:01:00.000Z"},""" +
+                """{"id":"m-2","conversationId":"g-1","senderId":"u-1","clientMessageId":"c-2","type":"TEXT","body":"hi","createdAt":"2026-12-01T09:00:00.000Z"}""" +
+                """],"nextCursor":null}""",
+        )
+
+        assertEquals(listOf("FUTURE_TYPE", "TEXT"), page.items.map { it.type })
+        assertEquals(listOf(null, "hi"), page.items.map { it.body })
+    }
+
     @Test fun aDirectConversationDecodesItsPeer() {
         val dto = json.decodeFromString(
             DirectConversationDto.serializer(),

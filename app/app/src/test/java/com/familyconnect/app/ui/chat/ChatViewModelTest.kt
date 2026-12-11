@@ -877,6 +877,8 @@ class ChatViewModelTest {
         repo.pages[null] = ApiResult.Success(
             MessagePageDto(
                 listOf(
+                    MessageDto("4", "conv-1", OTHER, "c-4", "FUTURE_TYPE", null, "2026-12-01T10:03:00Z"),
+                    MessageDto("3", "conv-1", OTHER, "c-3", "TEXT", "still readable", "2026-12-01T10:02:00Z"),
                     MessageDto("2", "conv-1", OTHER, "c-2", "PHOTO", null, "2026-12-01T10:01:00Z"),
                     MessageDto("1", "conv-1", OTHER, "c-1", "LOCATION", null, "2026-12-01T10:00:00Z"),
                 ),
@@ -887,7 +889,12 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf("📍 Shared a location", "This message needs a newer version of the app."),
+            listOf(
+                "📍 Shared a location",
+                "This message needs a newer version of the app.",
+                "still readable",
+                "This message needs a newer version of the app.",
+            ),
             vm.content().messages.map { it.text },
         )
     }
