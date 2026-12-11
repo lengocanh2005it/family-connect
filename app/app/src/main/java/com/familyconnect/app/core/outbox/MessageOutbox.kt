@@ -48,7 +48,10 @@ internal data class HelpPayload(val body: String, val location: LocationSnapshot
 internal interface MessageOutbox {
     suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome
 
-    /** Queues and sends a HELP message (F20) with the same retry and idempotency as [send]. */
+    /**
+     * Queues and sends a HELP message (F20) with the same retry and idempotency as [send]. An id that already
+     * holds another text or location is refused with [SendOutcome.Rejected] and the stored entry stays as it was.
+     */
     suspend fun sendHelp(
         familyId: String,
         conversationId: String,
@@ -91,10 +94,15 @@ internal class RoomMessageOutbox @Inject constructor(
         val owner = session.userId() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val now = clock.millis()
         var alreadySent: MessageDto? = null
+        var changed = false
         val persisted = withContext(NonCancellable) {
             policy.writeIfCurrent(epoch) {
                 val existing = dao.find(clientMessageId)
                 when {
+                    // A help message keeps what the user confirmed: the same id never carries other content,
+                    // as on the server (409). A text retry is not checked: the chat resends the bubble's text.
+                    kind == OutboxEntity.KIND_HELP && existing != null && (existing.kind != kind || existing.payload != payload) ->
+                        changed = true
                     existing?.state == OutboxState.SENT && existing.ownerUserId == owner -> alreadySent = existing.sentMessage()
                     existing == null -> dao.insert(
                         OutboxEntity(
@@ -108,6 +116,7 @@ internal class RoomMessageOutbox @Inject constructor(
             }
         }
         if (!persisted) return SendOutcome.Rejected(ApiError.Unauthorized)
+        if (changed) return SendOutcome.Rejected(ApiError.Validation("This id already holds another help message."))
         alreadySent?.let { return SendOutcome.Sent(it) }
         return attempt(clientMessageId, epoch, session) ?: if (policy.epoch() == epoch) {
             SendOutcome.Queued

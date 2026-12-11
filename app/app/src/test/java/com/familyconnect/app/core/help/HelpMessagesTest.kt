@@ -137,6 +137,25 @@ class HelpMessagesTest {
     }
 
     @Test
+    fun aResendWithOtherTextOrLocationUnderTheSameIdIsRefusedAndTheStoredOneIsKept() = runTest {
+        help.send("family-1", "h-0", "Earlier", null)
+        chat.online = false
+        help.send("family-1", "h-1", "Please call me", null)
+        repeat(RoomMessageOutbox.MAX_ATTEMPTS) { outbox.flush() }
+        val stored = dao.rows.value.getValue("h-1")
+        chat.online = true
+
+        val otherText = help.send("family-1", "h-1", "Never mind", null)
+        val otherLocation = help.send("family-1", "h-1", "Please call me", here)
+
+        assertTrue(otherText is SendOutcome.Rejected && otherText.error is ApiError.Validation)
+        assertTrue(otherLocation is SendOutcome.Rejected && otherLocation.error is ApiError.Validation)
+        assertEquals(stored, dao.rows.value.getValue("h-1"))
+        assertEquals(listOf("h-0"), chat.posts.map { it.first })
+        assertEquals(HelpDelivery.FAILED, help.delivery("family-1", "h-1").first())
+    }
+
+    @Test
     fun aMemberWhoLostAccessGetsARejectionAndNothingIsKept() = runTest {
         chat.rejection = ApiError.Unexpected(404, "NOT_FOUND")
 

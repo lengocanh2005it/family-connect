@@ -24,7 +24,7 @@ internal enum class HelpDelivery {
     WAITING,
     STORED,
 
-    /** Retries ran out or the app must be updated. Sending again with the same id starts over. */
+    /** Retries ran out or the app must be updated. Sending the same text and location again with the same id starts over. */
     FAILED,
 }
 
@@ -36,7 +36,9 @@ internal interface HelpMessages {
     /**
      * Queues and sends the message. Create [clientMessageId] once per confirmed message and reuse it for
      * every retry: the same id is stored once. [location] is the optional snapshot; pass null to send none.
-     * [SendOutcome.Rejected] means nothing was kept, for example when the group chat is not known offline.
+     * A retry must carry the same [text] and [location]: an id that already holds other content is refused with
+     * [SendOutcome.Rejected] and the stored message is left as it was, so changed content needs a new id.
+     * [SendOutcome.Rejected] also means nothing was kept, for example when the group chat is not known offline.
      */
     suspend fun send(familyId: String, clientMessageId: String, text: String, location: LocationSnapshotDto?): SendOutcome
 
