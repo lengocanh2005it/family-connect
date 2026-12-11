@@ -13,6 +13,7 @@ import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.core.realtime.RealtimeClient
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.SignOutResult
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -27,6 +28,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
     @Inject internal lateinit var moments: MomentsRepository
+    @Inject internal lateinit var realtime: RealtimeClient
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +58,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // The realtime socket is open only while the app is on screen; reconnecting on return sends
+    // "ready", and open screens refetch on it. A rotation keeps the socket.
+    override fun onStart() {
+        super.onStart()
+        realtime.setForeground(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) realtime.setForeground(false)
     }
 }
 
