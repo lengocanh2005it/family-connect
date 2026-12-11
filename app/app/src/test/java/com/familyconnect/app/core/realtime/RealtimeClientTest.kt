@@ -5,6 +5,8 @@ import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.AccessTokenProvider
 import com.familyconnect.app.core.session.SessionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -210,6 +212,57 @@ class RealtimeClientTest {
         advance(120_000)
         assertEquals(1, tokens.refreshed.size)
         assertEquals(3, connector.opened.size)
+    }
+
+    @Test
+    fun aRefusalAfterAnOutageRefreshesAgain() = runTest {
+        // Refreshed once, then the server was unreachable long enough for the new token to expire.
+        client()
+        connector.last.listener.onFailure(httpStatus = 401)
+        runCurrent()
+        connector.last.drop()
+        advance(1_000)
+        connector.last.listener.onFailure(httpStatus = 401)
+        runCurrent()
+        assertEquals(2, tokens.refreshed.size)
+        assertEquals("token-3", connector.last.token)
+    }
+
+    @Test
+    fun aSocketOfAReplacedSessionPassesNothingOnAndIsReplaced() = runTest {
+        val client = client()
+        val old = connector.last
+        old.listener.onOpen()
+        tokens.token = AccessToken("new-session", sessionId = 2, generation = 0)
+
+        client.events.test {
+            old.listener.onText(NOTIFICATION)
+            runCurrent()
+            expectNoEvents()
+        }
+        assertTrue(old.closed)
+        assertEquals("new-session", connector.last.token)
+    }
+
+    @Test
+    fun aSlowScreenLosesNoEvents() = runTest {
+        val client = client()
+        val received = mutableListOf<RealtimeEvent>()
+        backgroundScope.launch {
+            client.events.collect {
+                delay(10)
+                received += it
+            }
+        }
+        runCurrent()
+        connector.last.listener.onOpen()
+
+        repeat(200) { connector.last.listener.onText(NOTIFICATION) }
+        connector.last.listener.onText(READY)
+        advance(5_000)
+
+        assertEquals(201, received.size)
+        assertEquals(RealtimeEvent.Resync, received.last())
     }
 
     @Test

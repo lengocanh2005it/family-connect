@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 /** Hints from the realtime socket, for any screen that shows server data. Subscribe while the screen is open. */
@@ -82,23 +83,28 @@ internal class RealtimeClient(
 
     private suspend fun stayConnected() {
         val backoff = ReconnectBackoff(jitter)
-        // One refresh per refusal streak: a token the server still refuses after a refresh waits for the backoff.
+        // One refresh per run of refusals: a token the server still refuses after a refresh waits for the
+        // backoff. Any other outcome ends the run, so a token that expires later is refreshed again.
         var mayRefresh = true
         while (true) {
             val token = tokens.current() ?: return
             var openedAt: Long? = null
             var unauthorized = false
-            connection(token.value).collect { signal ->
+            // A sign-in that replaced this session without a sign-out in between: drop its socket, pass nothing on.
+            connection(token.value).takeWhile { tokens.current()?.sessionId == token.sessionId }.collect { signal ->
                 when (signal) {
                     SocketSignal.Opened -> {
                         openedAt = now()
                         mayRefresh = true
                     }
-                    is SocketSignal.Text -> parseRealtimeFrame(signal.text)?.let { _events.tryEmit(it) }
+                    is SocketSignal.Text -> parseRealtimeFrame(signal.text)?.let { _events.emit(it) }
                     is SocketSignal.Ended -> unauthorized = signal.unauthorized
                 }
             }
+            // The session was replaced or ended: go round at once, to its token or to a stop.
+            if (tokens.current()?.sessionId != token.sessionId) continue
             if (openedAt?.let { now() - it >= STABLE_AFTER_MS } == true) backoff.reset()
+            if (!unauthorized) mayRefresh = true
             if (unauthorized && mayRefresh) {
                 mayRefresh = false
                 try {
