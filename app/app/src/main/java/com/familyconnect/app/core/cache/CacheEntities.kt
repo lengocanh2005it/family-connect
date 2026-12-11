@@ -42,6 +42,7 @@ internal data class CachedMessageEntity(
     val type: String,
     val body: String?,
     val createdAt: String,
+    val locationJson: String? = null,
 )
 
 @Entity(tableName = "cached_profile")

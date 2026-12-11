@@ -19,7 +19,7 @@ import com.familyconnect.app.core.outbox.OutboxEntity
         SyncMetadataEntity::class,
         OutboxEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 internal abstract class FamilyConnectDatabase : RoomDatabase() {
@@ -36,6 +36,12 @@ internal abstract class FamilyConnectDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_outbox_familyId ON sync_outbox (familyId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_outbox_state ON sync_outbox (state)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_outbox_targetId ON sync_outbox (targetId)")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_messages ADD COLUMN locationJson TEXT")
             }
         }
 

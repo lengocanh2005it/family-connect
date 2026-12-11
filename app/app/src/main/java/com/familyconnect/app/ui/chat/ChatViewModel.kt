@@ -4,15 +4,19 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.chat.ChatRepository
+import com.familyconnect.app.api.chat.LOCATION
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.MessageOutbox
 import com.familyconnect.app.core.outbox.OutboxMessage
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.core.outbox.SendOutcome
+import com.familyconnect.app.core.outbox.isRetryable
 import com.familyconnect.app.core.network.valueOr
 import com.familyconnect.app.core.realtime.RealtimeEvent
 import com.familyconnect.app.core.realtime.RealtimeHints
@@ -22,6 +26,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Same limit as `MESSAGE_BODY_MAX_LENGTH` in the API's send-message DTO. */
 internal const val MESSAGE_MAX_LENGTH = 4000
@@ -46,6 +52,8 @@ internal sealed interface ChatUiState {
         val members: MemberNames = MemberNames.Unavailable,
         /** A direct conversation names no senders: the only other one is in the title. */
         val isDirect: Boolean = false,
+        val capturingSnapshot: Boolean = false,
+        val mapSnapshot: LocationSnapshotDto? = null,
     ) : ChatUiState {
         /** Group chats name senders next to an avatar column; a DM has one other sender, in the title. */
         val showsSenders: Boolean get() = !isDirect
@@ -75,6 +83,7 @@ internal class ChatViewModel @Inject constructor(
     private val families: FamilyRepository,
     private val outbox: MessageOutbox,
     private val hints: RealtimeHints,
+    private val fixes: LocationFixSource,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     private val peerUserId: String? = savedState["peer"]
@@ -322,11 +331,89 @@ internal class ChatViewModel @Inject constructor(
         deliver(UUID.randomUUID().toString(), text)
     }
 
+    fun openSnapshot(clientMessageId: String) {
+        val content = _state.value as? ChatUiState.Content ?: return
+        val location = content.messages.firstOrNull { it.clientMessageId == clientMessageId }?.location ?: return
+        _state.value = content.copy(mapSnapshot = location)
+    }
+
+    fun closeSnapshot() {
+        val content = _state.value as? ChatUiState.Content ?: return
+        _state.value = content.copy(mapSnapshot = null)
+    }
+
+    fun sendSnapshot(precise: Boolean?) {
+        val conversation = openConversation ?: return
+        val content = _state.value as? ChatUiState.Content ?: return
+        if (content.isDirect || content.capturingSnapshot) return
+        if (precise == null) {
+            showLocationPermissionNotice()
+            return
+        }
+        _state.value = content.copy(capturingSnapshot = true)
+        viewModelScope.launch {
+            val fix = try {
+                withTimeoutOrNull(8_000) { fixes.current(precise) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: SecurityException) {
+                showLocationPermissionNotice()
+                return@launch
+            } catch (_: Exception) {
+                null
+            } finally {
+                _state.update { if (it is ChatUiState.Content) it.copy(capturingSnapshot = false) else it }
+            }
+            val accuracy = fix?.accuracyMeters?.toDouble()
+            val capturedAt = fix?.capturedAt
+            if (fix == null || capturedAt == null || fix.latitude !in -90.0..90.0 || fix.longitude !in -180.0..180.0 ||
+                accuracy == null || !accuracy.isFinite() || accuracy < 0
+            ) {
+                events.trySend(ChatNotice("Couldn't get your location. Turn on Location and try again."))
+                return@launch
+            }
+            val id = UUID.randomUUID().toString()
+            val snapshot = LocationSnapshotDto(fix.latitude, fix.longitude, accuracy, capturedAt.toString())
+            deliverSnapshot(conversation, unsent(id, "Shared a location", MessageStatus.PENDING, conversation.myUserId).copy(location = snapshot))
+        }
+    }
+
+    private fun showLocationPermissionNotice() {
+        events.trySend(ChatNotice("Allow location permission in Settings to share your current location."))
+    }
+
+    private fun deliverSnapshot(conversation: OpenConversation, message: ChatMessage) {
+        val snapshot = requireNotNull(message.location)
+        mergeIntoContent(listOf(message.copy(status = MessageStatus.PENDING)))
+        viewModelScope.launch {
+            when (val result = repository.sendSnapshot(conversation.id, message.clientMessageId, snapshot)) {
+                is ApiResult.Success -> {
+                    sentIds += result.value.id
+                    mergeIntoContent(listOf(result.value.toModel(conversation.myUserId)))
+                }
+                is ApiResult.Failure -> {
+                    if (result.error.isRetryable) {
+                        mergeIntoContent(listOf(message.copy(status = MessageStatus.FAILED)))
+                    } else {
+                        _state.update { current ->
+                            if (current is ChatUiState.Content) current.copy(messages = current.messages.filterNot {
+                                it.id == null && it.clientMessageId == message.clientMessageId
+                            }) else current
+                        }
+                        notify(result.error)
+                    }
+                }
+            }
+        }
+    }
+
     /** Resends a failed message with the same clientMessageId, so the server stores it once. */
     fun retrySend(clientMessageId: String) {
         val content = _state.value as? ChatUiState.Content ?: return
         val failed = content.messages.firstOrNull { it.clientMessageId == clientMessageId && it.status == MessageStatus.FAILED } ?: return
-        deliver(failed.clientMessageId, failed.text)
+        val conversation = openConversation ?: return
+        if (failed.location != null) deliverSnapshot(conversation, failed)
+        else deliver(failed.clientMessageId, failed.text)
     }
 
     private fun deliver(clientMessageId: String, text: String) {
@@ -407,7 +494,7 @@ private fun helpText(body: String) = "Asked for help: $body"
 private fun MessageDto.displayText(): String = when (type) {
     "TEXT" -> body.orEmpty()
     "HELP" -> helpText(body.orEmpty())
-    "LOCATION" -> "📍 Shared a location"
+    LOCATION -> "📍 Shared a location"
     else -> "This message needs a newer version of the app."
 }
 
@@ -419,6 +506,7 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     createdAt = Instant.parse(createdAt),
     status = MessageStatus.SENT,
     senderId = senderId,
+    location = location.takeIf { type == LOCATION },
 )
 
 private fun OutboxMessage.toModel(myUserId: String) = unsent(

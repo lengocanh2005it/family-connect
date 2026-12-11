@@ -49,6 +49,8 @@ private class FakeChat : ChatRepository {
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> =
         error("a help message is never posted as plain text")
+    override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> = error("unused")
+
     override suspend fun sendHelp(
         conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
     ): ApiResult<MessageDto> {

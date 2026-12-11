@@ -44,7 +44,7 @@ internal interface CacheModule {
         @Singleton
         fun database(@ApplicationContext context: Context): FamilyConnectDatabase =
             Room.databaseBuilder(context, FamilyConnectDatabase::class.java, FamilyConnectDatabase.NAME)
-                .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3)
+                .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3, FamilyConnectDatabase.MIGRATION_3_4)
                 .build()
 
         @Provides
