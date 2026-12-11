@@ -18,6 +18,7 @@ type InboxItem = {
   parentId?: string;
   actorId?: string;
   count: number;
+  readAt?: string | null;
 };
 
 describe("A sent message reaches the inbox and the sockets (F19, #28)", () => {
@@ -260,6 +261,62 @@ describe("A sent message reaches the inbox and the sockets (F19, #28)", () => {
     expect(await api.prisma.notification.count()).toBe(0);
     expect(await hintsOf(bob)).toEqual([]);
     expect(await hintsOf(alice)).toEqual([]);
+  });
+
+  const markRead = (p: Person, conversationId: string) =>
+    call(p.token, `/conversations/${conversationId}/read`, {});
+
+  it("marks the group row read when the chat is opened, so the next message starts a new row", async () => {
+    const { alice, bob, carol, groupId } = await family();
+    await send(alice, groupId, text());
+    await send(alice, groupId, text());
+
+    expect((await markRead(bob, groupId)).status).toBe(204);
+    // Reading again changes nothing.
+    expect((await markRead(bob, groupId)).status).toBe(204);
+    await send(alice, groupId, text());
+
+    expect(await inbox(bob)).toEqual([
+      expect.objectContaining({ count: 1, readAt: null }),
+      expect.objectContaining({ count: 2, readAt: expect.any(String) }),
+    ]);
+    // Bob read his own row only.
+    expect(await inbox(carol)).toEqual([
+      expect.objectContaining({ count: 3, readAt: null }),
+    ]);
+  });
+
+  it("marks the DM rows read when the DM is opened", async () => {
+    const { alice, bob, home } = await family();
+    const dmId = await openDm(alice, bob, home.id);
+    await send(alice, dmId, text());
+    await send(alice, dmId, text());
+
+    expect((await markRead(bob, dmId)).status).toBe(204);
+
+    const unread = await call(bob.token, "/notifications/unread-count");
+    expect(await unread.json()).toEqual({ count: 0 });
+  });
+
+  it("hides the read route from another family, a family member outside the DM and a member who left", async () => {
+    const { alice, bob, carol, mallory, home, groupId } = await family();
+    const dmId = await openDm(alice, bob, home.id);
+    await send(alice, groupId, text());
+    await send(alice, dmId, text());
+
+    await expectOutsider404(await markRead(mallory, groupId));
+    await expectOutsider404(await markRead(mallory, dmId));
+    await expectOutsider404(await markRead(carol, dmId));
+    await leave(bob, home.id);
+    await expectOutsider404(await markRead(bob, groupId));
+    await expectOutsider404(await markRead(bob, dmId));
+
+    expect(
+      await api.prisma.notification.count({ where: { read_at: null } })
+    ).toBe(3);
+    expect(
+      await api.prisma.notification.count({ where: { read_at: { not: null } } })
+    ).toBe(0);
   });
 
   it("refuses an outsider's send and notifies nobody", async () => {

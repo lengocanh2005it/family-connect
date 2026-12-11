@@ -23,6 +23,7 @@ import {
   ConversationAccessPolicy,
   GetGroupConversationUseCase,
   ListMessagesUseCase,
+  MarkConversationReadUseCase,
   SendMessageUseCase,
 } from "./chat.use-cases.js";
 
@@ -242,6 +243,7 @@ function setup() {
     getGroup: new GetGroupConversationUseCase(chat, policy),
     send: sendUseCase(chat, access, { notifications, hints }),
     list: new ListMessagesUseCase(chat, access),
+    markRead: new MarkConversationReadUseCase(access, notifications),
   };
 }
 
@@ -766,5 +768,33 @@ describe("SendMessageUseCase announces a new message (F19, #28)", () => {
     expect(chat.messages).toEqual([message]);
     // The message hint does not depend on the notification.
     expect(hints.publishToConversation).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MarkConversationReadUseCase (F19)", () => {
+  it("marks the caller's inbox rows about the conversation read, by its stored id", async () => {
+    const { getGroup, markRead, notifications } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    await markRead.execute(ALICE, group.id.toUpperCase());
+
+    expect(notifications.conversationRead.mock.calls).toEqual([
+      [ALICE, group.id],
+    ]);
+  });
+
+  it("hides the conversation from an outsider and from a member who left, and reads nothing", async () => {
+    const { getGroup, markRead, notifications, families } = setup();
+    const group = await getGroup.execute(ALICE, FAMILY);
+
+    await expect(markRead.execute(OUTSIDER, group.id)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+    families.active.delete(`${FAMILY}:${ALICE}`);
+    await expect(markRead.execute(ALICE, group.id)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+
+    expect(notifications.conversationRead).not.toHaveBeenCalled();
   });
 });

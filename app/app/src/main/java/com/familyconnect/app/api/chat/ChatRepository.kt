@@ -66,6 +66,8 @@ internal interface ChatRepository {
     suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto>
     suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean = false): ApiResult<MessagePageDto>
     suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken? = null): ApiResult<MessageDto>
+    /** Marks the caller's inbox notifications about the conversation read (F19). Idempotent. */
+    suspend fun markRead(conversationId: String): ApiResult<Unit>
 }
 
 internal interface ChatService {
@@ -87,6 +89,9 @@ internal interface ChatService {
 
     @POST("v1/conversations/{id}/messages")
     suspend fun send(@Path("id") conversationId: String, @Body request: SendMessageRequest, @Tag session: AccessToken?): Response<MessageDto>
+
+    @POST("v1/conversations/{id}/read")
+    suspend fun markRead(@Path("id") conversationId: String): Response<Unit>
 }
 
 internal class RetrofitChatRepository(
@@ -161,6 +166,8 @@ internal class RetrofitChatRepository(
             purge = { purger.purgeFamily(familyId) },
         )
     }
+
+    override suspend fun markRead(conversationId: String) = json.apiCall(empty = Unit) { service.markRead(conversationId) }
 
     private suspend fun olderMessages(conversationId: String, familyId: String, cursor: String): ApiResult<MessagePageDto> {
         val epoch = policy.epoch()
