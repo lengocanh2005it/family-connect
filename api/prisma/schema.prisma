@@ -42,7 +42,7 @@ model Profile {
   deletion_requests         DataDeletionRequest[]
 
   saved_places SavedPlace[]
-  checkins Checkin[]
+  checkins     Checkin[]
 
   @@map("profiles")
 }
@@ -111,21 +111,21 @@ model RefreshToken {
 }
 
 model Family {
-  id              String                @id @default(uuid()) @db.Uuid
-  name            String
-  created_at      DateTime              @default(now()) @db.Timestamptz(6)
-  family_members  FamilyMember[]
-  create_requests FamilyCreateRequest[]
+  id                 String                   @id @default(uuid()) @db.Uuid
+  name               String
+  created_at         DateTime                 @default(now()) @db.Timestamptz(6)
+  family_members     FamilyMember[]
+  create_requests    FamilyCreateRequest[]
   lifecycle_commands FamilyLifecycleCommand[]
-  family_invites  FamilyInvite[]
-  location_shares LocationShare[]
-  notifications   Notification[]
-  conversations   Conversation[]
-  media_objects   MediaObject[]
-  moments         Moment[]
+  family_invites     FamilyInvite[]
+  location_shares    LocationShare[]
+  notifications      Notification[]
+  conversations      Conversation[]
+  media_objects      MediaObject[]
+  moments            Moment[]
 
   saved_places SavedPlace[]
-  checkins Checkin[]
+  checkins     Checkin[]
 
   @@map("families")
 }
@@ -152,15 +152,15 @@ enum FamilyLifecycleAction {
 /// Durable retry record for leave/dissolve. Lives until the Profile is deleted;
 /// family_id is cleared (SetNull) when the Family is dissolved away.
 model FamilyLifecycleCommand {
-  profile_id         String                 @db.Uuid
-  request_id         String                 @db.Uuid
-  action             FamilyLifecycleAction
-  family_id          String?                @db.Uuid
+  profile_id          String                @db.Uuid
+  request_id          String                @db.Uuid
+  action              FamilyLifecycleAction
+  family_id           String?               @db.Uuid
   /// Immutable payload copy of family_id: stays comparable after family_id clears on dissolve.
-  target_family_id   String                 @db.Uuid
+  target_family_id    String                @db.Uuid
   transfer_to_user_id String?               @db.Uuid
-  profile            Profile                @relation(fields: [profile_id], references: [id], onDelete: Cascade)
-  family             Family?                @relation(fields: [family_id], references: [id], onDelete: SetNull)
+  profile             Profile               @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  family              Family?               @relation(fields: [family_id], references: [id], onDelete: SetNull)
 
   @@id([profile_id, request_id])
   @@index([family_id])
@@ -241,23 +241,31 @@ enum LocationVisibilityMode {
 }
 
 model LocationShare {
-  id              String                   @id @default(uuid()) @db.Uuid
-  family_id       String                   @db.Uuid
-  owner_user_id   String                   @db.Uuid
-  state           LocationShareState       @default(ACTIVE)
-  visibility_mode LocationVisibilityMode   @default(FAMILY)
-  /// Idempotency key from POST /shares commandId (Section 7.4, W1-T6)
-  command_id      String                   @unique
-  started_at      DateTime                 @default(now()) @db.Timestamptz(6)
-  expires_at      DateTime                 @db.Timestamptz(6)
-  revoked_at      DateTime?                @db.Timestamptz(6)
+  id               String                   @id @default(uuid()) @db.Uuid
+  family_id        String                   @db.Uuid
+  owner_user_id    String                   @db.Uuid
+  state            LocationShareState       @default(ACTIVE)
+  visibility_mode  LocationVisibilityMode   @default(FAMILY)
+  /// Idempotency key from POST /shares commandId (Section 7.4, W1-T6).
+  /// Legacy globally unique key, retained while previous server versions may
+  /// still run against this database (expand phase, #261). The contract phase
+  /// drops this index once every older server is retired.
+  command_id       String                   @unique
+  /// The same key scoped to its owner. Nullable because previous server
+  /// versions insert rows without it during the expand window; unique with
+  /// owner_user_id (Postgres allows many NULLs, so legacy rows cannot clash).
+  owner_command_id String?
+  started_at       DateTime                 @default(now()) @db.Timestamptz(6)
+  expires_at       DateTime                 @db.Timestamptz(6)
+  revoked_at       DateTime?                @db.Timestamptz(6)
   /// Last accepted sequence. -1 means no sample has been accepted.
-  last_seq        Int                      @default(-1)
-  family          Family                   @relation(fields: [family_id], references: [id], onDelete: Cascade)
-  owner           Profile                  @relation(fields: [owner_user_id], references: [id], onDelete: Cascade)
-  recipients      LocationShareRecipient[]
-  samples         LocationSample[]
+  last_seq         Int                      @default(-1)
+  family           Family                   @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  owner            Profile                  @relation(fields: [owner_user_id], references: [id], onDelete: Cascade)
+  recipients       LocationShareRecipient[]
+  samples          LocationSample[]
 
+  @@unique([owner_user_id, owner_command_id])
   @@index([owner_user_id])
   @@index([family_id])
   @@map("location_shares")

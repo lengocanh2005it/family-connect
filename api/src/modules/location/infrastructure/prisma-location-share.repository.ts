@@ -195,6 +195,9 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           family_id: data.familyId,
           owner_user_id: data.ownerUserId,
           command_id: data.commandId,
+          // Expand phase (#261): dual-write the owner-scoped key. The legacy
+          // global command_id stays the lookup key until the contract phase.
+          owner_command_id: data.commandId,
           expires_at: data.expiresAt,
           started_at: data.startedAt,
           visibility_mode: data.visibilityMode,
