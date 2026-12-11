@@ -9,6 +9,7 @@ import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.core.drafts.DraftStore
 import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
@@ -84,11 +85,14 @@ internal class ChatViewModel @Inject constructor(
     private val outbox: MessageOutbox,
     private val hints: RealtimeHints,
     private val fixes: LocationFixSource,
+    private val drafts: DraftStore,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     private val peerUserId: String? = savedState["peer"]
     val title: String = savedState["name"] ?: "Family chat"
     val draft = savedState.getStateFlow("draft", "")
+    private val draftEpoch = drafts.epoch()
+    private var hasCurrentDraft = false
 
     private val _state = MutableStateFlow<ChatUiState>(ChatUiState.Loading)
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -167,7 +171,18 @@ internal class ChatViewModel @Inject constructor(
     }
 
     fun updateDraft(value: String) {
+        hasCurrentDraft = true
         savedState["draft"] = value
+        openConversation?.let { drafts.saveMessageDraft(draftEpoch, familyId, it.id, value) }
+    }
+
+    private suspend fun restoreDraft(conversation: OpenConversation) {
+        if (!hasCurrentDraft) {
+            val saved = drafts.messageDraft(draftEpoch, conversation.id)
+            if (!hasCurrentDraft) savedState["draft"] = saved.orEmpty().take(MESSAGE_MAX_LENGTH)
+        }
+        hasCurrentDraft = true
+        drafts.saveMessageDraft(draftEpoch, familyId, conversation.id, draft.value)
     }
 
     fun retry() {
@@ -185,7 +200,10 @@ internal class ChatViewModel @Inject constructor(
             } else {
                 repository.directConversation(familyId, peerUserId).valueOr { return@launch failDirect(it) }.id
             }
-            OpenConversation(id, me).also { openConversation = it }
+            OpenConversation(id, me).also {
+                openConversation = it
+                restoreDraft(it)
+            }
         }
         show(conversation, repository.messages(conversation.id, cursor = null).valueOr { return@launch fail(it) })
     }
@@ -262,6 +280,7 @@ internal class ChatViewModel @Inject constructor(
             .filter { it.id == null && it.clientMessageId != resending }
             .map { it.copy(clientMessageId = UUID.randomUUID().toString(), status = MessageStatus.FAILED, failureReason = null) }
         openConversation = moved
+        restoreDraft(moved)
         show(moved, page)
         mergeIntoContent(unsent)
         return Reopen.MOVED

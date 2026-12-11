@@ -8,6 +8,9 @@ import com.familyconnect.app.core.cache.FamilyConnectDatabase
 import com.familyconnect.app.core.cache.RoomCachePurger
 import com.familyconnect.app.core.arrived.ArrivedMessages
 import com.familyconnect.app.core.arrived.OutboxArrivedMessages
+import com.familyconnect.app.core.drafts.DraftDao
+import com.familyconnect.app.core.drafts.DraftStore
+import com.familyconnect.app.core.drafts.RoomDraftStore
 import com.familyconnect.app.core.help.HelpMessages
 import com.familyconnect.app.core.help.OutboxHelpMessages
 import com.familyconnect.app.core.outbox.MessageOutbox
@@ -38,13 +41,14 @@ internal interface CacheModule {
     @Binds fun arrivedMessages(implementation: OutboxArrivedMessages): ArrivedMessages
     @Binds fun helpMessages(implementation: OutboxHelpMessages): HelpMessages
     @Binds fun outboxScheduler(implementation: WorkManagerOutboxScheduler): OutboxScheduler
+    @Binds fun draftStore(implementation: RoomDraftStore): DraftStore
 
     companion object {
         @Provides
         @Singleton
         fun database(@ApplicationContext context: Context): FamilyConnectDatabase =
             Room.databaseBuilder(context, FamilyConnectDatabase::class.java, FamilyConnectDatabase.NAME)
-                .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3, FamilyConnectDatabase.MIGRATION_3_4)
+                .addMigrations(*FamilyConnectDatabase.MIGRATIONS)
                 .build()
 
         @Provides
@@ -52,5 +56,8 @@ internal interface CacheModule {
 
         @Provides
         fun outboxDao(database: FamilyConnectDatabase): OutboxDao = database.outboxDao()
+
+        @Provides
+        fun draftDao(database: FamilyConnectDatabase): DraftDao = database.draftDao()
     }
 }

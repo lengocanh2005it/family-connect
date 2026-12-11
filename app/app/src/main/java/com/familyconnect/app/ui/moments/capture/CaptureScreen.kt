@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,8 +101,14 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
         }
     }
 
+    fun leave() {
+        vm.discardDraft()
+        onBack()
+    }
+    BackHandler(onBack = ::leave)
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-        AppHeader(title = "New moment", onBack = onBack)
+        AppHeader(title = "New moment", onBack = ::leave)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = AppSpacing.medium).padding(top = AppSpacing.small, bottom = AppSpacing.regular),
@@ -154,6 +161,7 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
         CaptureControls(
             photoCount = state.photos.size,
             posting = state.isPosting || posted,
+            canConfirm = state.hasUnconfirmedPost,
             onTakePhoto = { takePhoto() },
             onPost = { vm.post(placeName) },
         )
@@ -197,6 +205,7 @@ private fun PostStatus(post: PostState) {
 private fun CaptureControls(
     photoCount: Int,
     posting: Boolean,
+    canConfirm: Boolean,
     onTakePhoto: () -> Unit,
     onPost: () -> Unit,
 ) {
@@ -208,7 +217,7 @@ private fun CaptureControls(
         Box(Modifier.weight(1f))
         ShutterButton(label = if (hasPhoto) "Add photo" else "Take photo", onClick = onTakePhoto)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            AppButton(text = "Post", onClick = onPost, enabled = hasPhoto, isLoading = posting, size = AppButtonSize.Medium)
+            AppButton(text = "Post", onClick = onPost, enabled = hasPhoto || canConfirm, isLoading = posting, size = AppButtonSize.Medium)
         }
     }
 }

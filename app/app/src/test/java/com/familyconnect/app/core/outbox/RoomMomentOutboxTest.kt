@@ -13,6 +13,7 @@ import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.CachedMessageEntity
 import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.FamilyConnectDatabase
+import com.familyconnect.app.core.drafts.FakeDraftDao
 import com.familyconnect.app.core.cache.RoomCachePurger
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import dagger.Lazy
@@ -90,11 +91,13 @@ class RoomMomentOutboxTest {
         override suspend fun refresh(expired: AccessToken) = token
     }
     private val cache = FakeCacheDao()
+    private val drafts = FakeDraftDao()
     private val cachedMoments = mockk<MomentsRepository>(relaxed = true)
     private var activeMoments: MomentsRepository = cachedMoments
     private val database = mockk<FamilyConnectDatabase> {
         every { outboxDao() } returns dao
         every { cacheDao() } returns cache
+        every { draftDao() } returns drafts
     }
     private val purger = RoomCachePurger(database, policy, Lazy { activeMoments }, scheduler, photos, Json)
     private val moments = RoomMomentOutbox(dao, uploads, photos, encoder, scheduler, clock, policy, tokens, Json, purger)

@@ -13,6 +13,7 @@ import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.core.drafts.FakeDraftStore
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.network.AccessToken
@@ -184,14 +185,17 @@ class ChatViewModelTest {
     private val repo = FakeChatRepository()
     private val family = FakeMembers()
     private val outbox = FakeOutbox(repo)
+    private val drafts = FakeDraftStore()
     private val hints = FakeHints()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(fixes: LocationFixSource = LocationFixSource { error("Unexpected location request") }) =
-        ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox, hints, fixes)
+    private fun viewModel(
+        saved: SavedStateHandle = SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")),
+        fixes: LocationFixSource = LocationFixSource { error("Unexpected location request") },
+    ) = ChatViewModel(saved, repo, family, outbox, hints, fixes, drafts)
 
     @Test
     fun aSnapshotRetriesWithTheSameFixAndIdThenAppearsOnceInChat() = runTest(dispatcher) {
@@ -332,6 +336,64 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertTrue(vm.state.value is ChatUiState.Content)
+    }
+
+    @Test
+    fun theMessageDraftSurvivesAKilledApp() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.updateDraft("Half a thought")
+        assertEquals("Half a thought", drafts.messages["conv-1"])
+
+        val restored = viewModel()
+        advanceUntilIdle()
+        assertEquals("Half a thought", restored.draft.value)
+
+        restored.send()
+        advanceUntilIdle()
+        assertEquals(null, drafts.messages["conv-1"])
+    }
+
+    @Test
+    fun anOlderHandleDoesNotOverwriteTheNewerMessageDraft() = runTest(dispatcher) {
+        val saved = SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home"))
+        val vm = viewModel(saved)
+        advanceUntilIdle()
+        vm.updateDraft("Before background")
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateDraft("Latest durable edit")
+
+        val restored = viewModel(oldHandle)
+        advanceUntilIdle()
+
+        assertEquals("Latest durable edit", restored.draft.value)
+        assertEquals("Latest durable edit", drafts.messages["conv-1"])
+    }
+
+    @Test
+    fun clearingTheDraftWhileItLoadsDoesNotRestoreOldText() = runTest(dispatcher) {
+        drafts.messages["conv-1"] = "Stored text"
+        val gate = CompletableDeferred<Unit>()
+        drafts.messageReadGate = gate
+        val vm = viewModel()
+        runCurrent()
+        vm.updateDraft("New text")
+        vm.updateDraft("")
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("", vm.draft.value)
+        assertEquals(null, drafts.messages["conv-1"])
+    }
+
+    @Test
+    fun textTypedBeforeTheChatOpensIsSavedAsTheDraft() = runTest(dispatcher) {
+        drafts.messages["conv-1"] = "Old"
+        val vm = viewModel()
+        vm.updateDraft("New")
+        advanceUntilIdle()
+        assertEquals("New", vm.draft.value)
+        assertEquals("New", drafts.messages["conv-1"])
     }
 
     @Test
@@ -975,6 +1037,7 @@ class ChatViewModelTest {
         outbox,
         hints,
         LocationFixSource { error("Unexpected location request") },
+        drafts,
     )
 
     @Test

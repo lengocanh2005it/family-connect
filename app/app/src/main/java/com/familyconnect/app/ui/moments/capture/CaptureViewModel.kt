@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.moments.CreateMomentRequest
 import com.familyconnect.app.api.moments.MomentUploadRepository
+import com.familyconnect.app.core.drafts.DraftPhoto
+import com.familyconnect.app.core.drafts.DraftStore
+import com.familyconnect.app.core.drafts.MomentDraft
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.media.CapturePhotoStore
@@ -45,6 +48,7 @@ internal class CaptureViewModel @Inject constructor(
     private val uploads: MomentUploadRepository,
     private val families: FamilyRepository,
     private val outbox: MomentOutbox,
+    private val drafts: DraftStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(restore())
     val state = _state.asStateFlow()
@@ -52,6 +56,16 @@ internal class CaptureViewModel @Inject constructor(
     private var postJob: Job? = null
     private var isHandingOff = false
     private var isCleared = false
+
+    private val draftEpoch = drafts.epoch()
+    private var draftReady = savedState.get<String>(PENDING_REQUEST) != null
+    private var draftChangedWhileLoading = false
+    private var discarded = false
+    private val draftRestoreJob: Job?
+
+    init {
+        draftRestoreJob = if (!draftReady) viewModelScope.launch { restoreDraft() } else null
+    }
 
     fun preparePhoto(retake: Boolean = false): String? {
         val current = _state.value
@@ -193,24 +207,26 @@ internal class CaptureViewModel @Inject constructor(
     fun dismissMessage() = update { it.copy(message = null) }
 
     fun post(detectedPlaceName: String?) {
-        val current = _state.value
-        val photos = current.photos.takeIf { it.isNotEmpty() } ?: return
-        if (current.isPosting || current.post == PostState.Posted || current.post == PostState.Queued) return
-        val pending = savedState.get<String>(PENDING_REQUEST)?.let {
-            Json.decodeFromString(CreateMomentRequest.serializer(), it)
-        }
-        val requestId = savedState.get<String>(REQUEST_ID) ?: UUID.randomUUID().toString().also { savedState[REQUEST_ID] = it }
-        val attached = current.place as? PlaceState.Attached
-        val request = pending ?: CreateMomentRequest(
-            requestId = requestId,
-            caption = current.caption.trim().ifEmpty { null },
-            placeName = (current.customPlaceName ?: detectedPlaceName)?.trim()?.ifEmpty { null }?.take(PLACE_NAME_MAX_LENGTH)?.takeIf { attached != null },
-            lat = attached?.fix?.latitude,
-            lon = attached?.fix?.longitude,
-            momentAt = Instant.ofEpochMilli(photos.first().takenAtMillis).toString(),
-        )
-        update { it.copy(post = PostState.Uploading(0f), message = null) }
+        if (postJob?.isActive == true) return
         postJob = viewModelScope.launch {
+            draftRestoreJob?.join()
+            val current = _state.value
+            val pending = savedState.get<String>(PENDING_REQUEST)?.let {
+                Json.decodeFromString(CreateMomentRequest.serializer(), it)
+            }
+            val photos = current.photos.takeIf { it.isNotEmpty() || pending != null } ?: return@launch
+            if (current.isPosting || current.post == PostState.Posted || current.post == PostState.Queued) return@launch
+            val requestId = savedState.get<String>(REQUEST_ID) ?: UUID.randomUUID().toString().also { savedState[REQUEST_ID] = it }
+            val attached = current.place as? PlaceState.Attached
+            val request = pending ?: CreateMomentRequest(
+                requestId = requestId,
+                caption = current.caption.trim().ifEmpty { null },
+                placeName = (current.customPlaceName ?: detectedPlaceName)?.trim()?.ifEmpty { null }?.take(PLACE_NAME_MAX_LENGTH)?.takeIf { attached != null },
+                lat = attached?.fix?.latitude,
+                lon = attached?.fix?.longitude,
+                momentAt = Instant.ofEpochMilli(photos.first().takenAtMillis).toString(),
+            )
+            update { it.copy(post = PostState.Uploading(0f), message = null) }
             val outcome = if (pending != null) {
                 createMoment(checkNotNull(savedState[FAMILY_ID]), photos, pending)
             } else submit(photos, request)
@@ -218,15 +234,22 @@ internal class CaptureViewModel @Inject constructor(
         }
     }
 
+    fun discardDraft() {
+        discarded = true
+        drafts.clearMomentDraft(draftEpoch)
+    }
+
     override fun onCleared() {
         isCleared = true
-        if (!isHandingOff) deleteUnqueuedPhotos()
+        savedState.get<String>(PENDING_URI)?.let(photoStore::delete)
+        if (!isHandingOff && !keepsDraft()) deleteUnqueuedPhotos()
     }
+
+    private fun keepsDraft() = !discarded && _state.value.post != PostState.Posted
 
     private fun deleteUnqueuedPhotos() {
         if (savedState.get<Boolean>(HANDED_OFF) == true) return
         _state.value.photos.forEach { photoStore.delete(it.uri) }
-        savedState.get<String>(PENDING_URI)?.let(photoStore::delete)
     }
 
     private suspend fun submit(photos: List<CapturedPhoto>, request: CreateMomentRequest): PostState {
@@ -268,6 +291,7 @@ internal class CaptureViewModel @Inject constructor(
         // Persist the exact submission before sending: a lost response must retry the same payload.
         savedState[PENDING_REQUEST] = Json.encodeToString(CreateMomentRequest.serializer(), request)
         update { it.copy(post = PostState.Creating, hasUnconfirmedPost = true) }
+        if (!drafts.flush()) return PostState.Failed("Unable to save this post on your phone. Free up some storage, then tap Post to try again.")
         return when (val created = uploads.createMoment(familyId, request)) {
             is ApiResult.Success -> {
                 savedState[PENDING_REQUEST] = null
@@ -276,7 +300,10 @@ internal class CaptureViewModel @Inject constructor(
             }
             is ApiResult.Failure -> {
                 val error = created.error
-                if (error == ApiError.Network) return queue(familyId, photos, request)
+                if (error == ApiError.Network) {
+                    val queueable = request.mediaIds == null || request.mediaIds.size == photos.size
+                    return if (queueable) queue(familyId, photos, request) else PostState.Failed(failureMessage(error))
+                }
                 val status = (error as? ApiError.Unexpected)?.status
                 if (error is ApiError.Validation || error == ApiError.Unauthorized || status in listOf(400, 403, 404, 413, 422)) {
                     savedState[PENDING_REQUEST] = null
@@ -311,7 +338,7 @@ internal class CaptureViewModel @Inject constructor(
             }
         } finally {
             isHandingOff = false
-            if (isCleared) deleteUnqueuedPhotos()
+            if (isCleared && !keepsDraft()) deleteUnqueuedPhotos()
         }
     }
 
@@ -370,6 +397,7 @@ internal class CaptureViewModel @Inject constructor(
     }
 
     private inline fun update(transform: (CaptureUiState) -> CaptureUiState) {
+        if (!draftReady) draftChangedWhileLoading = true
         persist(_state.updateAndGet(transform))
     }
 
@@ -388,6 +416,68 @@ internal class CaptureViewModel @Inject constructor(
         savedState[FIX_LON] = attached?.fix?.longitude
         savedState[FIX_ACCURACY] = attached?.fix?.accuracyMeters
         savedState[CUSTOM_PLACE_NAME] = state.customPlaceName.takeIf { attached != null }
+        saveDraft(state)
+    }
+
+    private fun saveDraft(state: CaptureUiState) {
+        if (!draftReady || discarded) return
+        val finished = state.post == PostState.Posted || state.post == PostState.Queued || savedState.get<Boolean>(HANDED_OFF) == true
+        val empty = state.photos.isEmpty() && state.caption.isBlank() && savedState.get<String>(PENDING_REQUEST) == null
+        if (finished || empty) return drafts.clearMomentDraft(draftEpoch)
+        drafts.saveMomentDraft(
+            draftEpoch,
+            MomentDraft(
+                photos = state.photos.map { photo ->
+                    DraftPhoto(photo.uri, photo.takenAtMillis, photo.rotation, photo.crop?.let { listOf(it.left, it.top, it.width, it.height) })
+                },
+                selected = state.selected,
+                caption = state.caption,
+                placeWasOn = state.place != PlaceState.Off,
+                familyId = savedState.get<String>(FAMILY_ID),
+                requestId = savedState.get<String>(REQUEST_ID),
+                pendingRequest = savedState.get<String>(PENDING_REQUEST),
+                uploadedMedia = uploadedMedia(),
+            ),
+        )
+    }
+
+    private suspend fun restoreDraft() {
+        val draft = drafts.momentDraft(draftEpoch)
+        draftReady = true
+        val current = _state.value
+        val untouched = !draftChangedWhileLoading && current.post == PostState.Idle && savedState.get<Boolean>(HANDED_OFF) != true
+        val unconfirmedOnlyInDraft = draft?.pendingRequest != null && !current.hasUnconfirmedPost &&
+            current.post == PostState.Idle && savedState.get<Boolean>(HANDED_OFF) != true
+        if (draft == null || !(untouched || unconfirmedOnlyInDraft) || discarded) return saveDraft(current)
+        val photos = draft.photos.filter { photoStore.exists(it.uri) }.map { photo ->
+            CapturedPhoto(photo.uri, photo.takenAtMillis, photo.rotation, photo.crop?.takeIf { it.size == 4 }?.let { PhotoCrop(it[0], it[1], it[2], it[3]) })
+        }
+        val pending = draft.pendingRequest?.let {
+            runCatching { Json.decodeFromString(CreateMomentRequest.serializer(), it) }.getOrNull()
+        }
+        if (photos.isEmpty() && draft.caption.isBlank() && pending == null) return drafts.clearMomentDraft(draftEpoch)
+        savedState[FAMILY_ID] = draft.familyId
+        savedState[REQUEST_ID] = draft.requestId.takeIf { pending != null || photos.size == draft.photos.size }
+        savedState[PENDING_REQUEST] = pending?.let { Json.encodeToString(CreateMomentRequest.serializer(), it) }
+        saveMedia(draft.uploadedMedia.filterKeys { uri -> photos.any { it.uri == uri } })
+        val pendingFix = if (pending?.lat != null && pending.lon != null) LocationFix(pending.lat, pending.lon, null) else null
+        val place = pendingFix?.let { PlaceState.Attached(it, precise = false) } ?: PlaceState.Off
+        update {
+            it.copy(
+                photos = photos,
+                selected = draft.selected.coerceIn(0, (photos.size - 1).coerceAtLeast(0)),
+                caption = draft.caption.take(CAPTION_MAX_LENGTH),
+                place = place,
+                customPlaceName = pending?.placeName.takeIf { pendingFix != null },
+                hasUnconfirmedPost = pending != null,
+                post = if (pending != null) PostState.Failed("This moment may already be posted. Tap Post to confirm it.") else PostState.Idle,
+                message = when {
+                    pending == null && draft.placeWasOn -> "Draft restored without its location. Turn on Add location to share where it was taken."
+                    photos.size < draft.photos.size -> "Draft restored. Some photos are no longer on this device."
+                    else -> null
+                },
+            )
+        }
     }
 
     private fun restore(): CaptureUiState {

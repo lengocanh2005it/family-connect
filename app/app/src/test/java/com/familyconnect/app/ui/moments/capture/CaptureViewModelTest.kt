@@ -11,6 +11,7 @@ import com.familyconnect.app.api.moments.CreateMomentRequest
 import com.familyconnect.app.api.moments.CreatedMoment
 import com.familyconnect.app.api.moments.MomentUploadRepository
 import com.familyconnect.app.api.moments.UploadedMedia
+import com.familyconnect.app.core.drafts.FakeDraftStore
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.media.CapturePhotoStore
@@ -107,7 +108,10 @@ class CaptureViewModelTest {
             return ApiResult.Success(UploadedMedia("media-${uploads.size}"))
         }
 
+        var beforeCreate: () -> Unit = {}
+
         override suspend fun createMoment(familyId: String, request: CreateMomentRequest, session: AccessToken?): ApiResult<CreatedMoment> {
+            beforeCreate()
             creates += familyId to request
             return createResults.removeFirstOrNull() ?: ApiResult.Success(CreatedMoment("moment-1"))
         }
@@ -128,9 +132,10 @@ class CaptureViewModelTest {
     private val uploads = FakeUploads()
     private val families = FakeFamilies(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER)))
     private val outbox = FakeOutbox()
+    private val drafts = FakeDraftStore()
 
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
-        CaptureViewModel(saved, store, location, clock, encoder, uploads, families, outbox)
+        CaptureViewModel(saved, store, location, clock, encoder, uploads, families, outbox, drafts)
 
     private fun CaptureViewModel.withPhoto() = apply {
         preparePhoto()
@@ -239,6 +244,7 @@ class CaptureViewModelTest {
         val owner = ViewModelStore().apply { put("capture", vm) }
         vm.post(null)
         runCurrent()
+        vm.discardDraft()
         owner.clear()
         runCurrent()
         assertTrue(store.deleted.isEmpty())
@@ -257,6 +263,7 @@ class CaptureViewModelTest {
         val owner = ViewModelStore().apply { put("capture", vm) }
         vm.post(null)
         runCurrent()
+        vm.discardDraft()
         owner.clear()
         gate.complete(Unit)
         advanceUntilIdle()
@@ -532,6 +539,291 @@ class CaptureViewModelTest {
         advanceUntilIdle()
         vm.disableLocation()
         assertEquals(PlaceState.Off, vm.state.value.place)
+    }
+
+    @Test
+    fun aKilledAppRestoresTheMomentDraftWithoutItsPlace() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        vm.enableLocation(precise = true)
+        vm.updateCaption("Picnic")
+        vm.rotatePhoto()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.place is PlaceState.Attached)
+
+        val restored = viewModel()
+        advanceUntilIdle()
+
+        val state = restored.state.value
+        assertEquals(listOf("content://test/photo1.jpg"), state.photos.map { it.uri })
+        assertEquals(90, state.photo!!.rotation)
+        assertEquals("Picnic", state.caption)
+        assertEquals(PlaceState.Off, state.place)
+        assertNotNull(state.message)
+        restored.post(null)
+        advanceUntilIdle()
+        val (_, request) = uploads.creates.single()
+        assertNull(request.lat)
+        assertNull(request.lon)
+        assertNull(request.placeName)
+    }
+
+    @Test
+    fun anOlderHandleDoesNotOverwriteNewerDraftEdits() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        vm.updateCaption("Before background")
+        advanceUntilIdle()
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateCaption("Latest durable edit")
+        vm.rotatePhoto()
+        vm.withPhoto()
+        advanceUntilIdle()
+        val latestDraft = drafts.moment
+
+        val restored = viewModel(oldHandle)
+        advanceUntilIdle()
+
+        assertEquals("Latest durable edit", restored.state.value.caption)
+        assertEquals(vm.state.value.photos, restored.state.value.photos)
+        assertEquals(vm.state.value.selected, restored.state.value.selected)
+        assertEquals(latestDraft, drafts.moment)
+    }
+
+    @Test
+    fun editsMadeWhileRestoringAnOlderHandleAreKept() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateCaption("Stored edit")
+        advanceUntilIdle()
+
+        val restored = viewModel(oldHandle)
+        restored.updateCaption("New interaction")
+        advanceUntilIdle()
+
+        assertEquals("New interaction", restored.state.value.caption)
+        assertEquals("New interaction", drafts.moment!!.caption)
+    }
+
+    @Test
+    fun aRestoredDraftDropsPhotosThatAreGone() = runTest(dispatcher) {
+        viewModel().withPhoto().withPhoto().also { it.updateCaption("Two") }
+        advanceUntilIdle()
+        store.deleted += "content://test/photo1.jpg"
+
+        val restored = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("content://test/photo2.jpg"), restored.state.value.photos.map { it.uri })
+        assertEquals("Two", restored.state.value.caption)
+    }
+
+    @Test
+    fun anUnconfirmedPostIsRestoredWithItsPlaceAndTheSameRequest() = runTest(dispatcher) {
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Unexpected(500, null)))
+        val vm = viewModel().withPhoto()
+        vm.enableLocation(precise = true)
+        advanceUntilIdle()
+        vm.post("Park")
+        advanceUntilIdle()
+        val first = uploads.creates.single().second
+
+        val restored = viewModel()
+        advanceUntilIdle()
+
+        assertTrue(restored.state.value.hasUnconfirmedPost)
+        assertTrue(restored.state.value.place is PlaceState.Attached)
+        restored.post(null)
+        advanceUntilIdle()
+        assertEquals(first, uploads.creates.last().second)
+        assertEquals(PostState.Posted, restored.state.value.post)
+        assertNull(drafts.moment)
+    }
+
+    @Test
+    fun postingWaitsForRestorationAndPersistsTheExactSubmission() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateCaption("Latest durable edit")
+        val gate = CompletableDeferred<Unit>()
+        drafts.momentReadGate = gate
+        drafts.holdWrites = true
+        var savedAtSend: String? = null
+        uploads.beforeCreate = { savedAtSend = drafts.moment?.pendingRequest }
+
+        val restored = viewModel(oldHandle)
+        restored.post(null)
+        restored.post(null)
+        runCurrent()
+        val sentWhileRestoring = uploads.creates.size
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(0, sentWhileRestoring)
+        val request = uploads.creates.single().second
+        assertEquals("Latest durable edit", request.caption)
+        assertNotNull(savedAtSend)
+        assertEquals(request, kotlinx.serialization.json.Json.decodeFromString(CreateMomentRequest.serializer(), savedAtSend!!))
+    }
+
+    @Test
+    fun postingDuringRestorationDoesNotSendIfSavingFails() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        drafts.momentReadGate = gate
+        drafts.failMomentWrites = true
+        val restored = viewModel(saved)
+
+        restored.post(null)
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(uploads.creates.isEmpty())
+        assertTrue(restored.state.value.post is PostState.Failed)
+    }
+
+    @Test
+    fun anUnconfirmedPostIsSavedBeforeItIsSent() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        drafts.holdWrites = true
+        var savedAtSend: String? = null
+        uploads.beforeCreate = { savedAtSend = drafts.moment?.pendingRequest }
+        vm.post(null)
+        advanceUntilIdle()
+
+        assertNotNull(savedAtSend)
+    }
+
+    @Test
+    fun aPostIsNotSentUntilItsDraftIsSaved() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        drafts.failMomentWrites = true
+        vm.post(null)
+        advanceUntilIdle()
+        assertTrue(uploads.creates.isEmpty())
+        assertTrue(vm.state.value.post is PostState.Failed)
+
+        drafts.failMomentWrites = false
+        vm.post(null)
+        advanceUntilIdle()
+        assertEquals(1, uploads.creates.size)
+        assertEquals(PostState.Posted, vm.state.value.post)
+    }
+
+    @Test
+    fun aHandleSavedBeforeThePostTakesTheUnconfirmedPostFromTheDraft() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val beforePost = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Unexpected(500, null)))
+        vm.post(null)
+        advanceUntilIdle()
+        val first = uploads.creates.single().second
+
+        val restored = viewModel(beforePost)
+        advanceUntilIdle()
+        assertTrue(restored.state.value.hasUnconfirmedPost)
+        assertFalse(restored.state.value.canEdit)
+
+        restored.post(null)
+        advanceUntilIdle()
+        assertEquals(listOf(first, first), uploads.creates.map { it.second })
+        assertEquals(PostState.Posted, restored.state.value.post)
+    }
+
+    @Test
+    fun aPurgeStopsAnOpenScreenFromSavingItsDraft() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        drafts.moment = null
+        drafts.currentEpoch++
+        vm.updateCaption("After logout")
+
+        assertNull(drafts.moment)
+        assertTrue(viewModel().also { advanceUntilIdle() }.state.value.photos.isEmpty())
+    }
+
+    @Test
+    fun anUnconfirmedPostWhosePhotosAreGoneIsConfirmedWithTheSameRequest() = runTest(dispatcher) {
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Unexpected(500, null)))
+        viewModel().withPhoto().also { advanceUntilIdle() }.post(null)
+        advanceUntilIdle()
+        val first = uploads.creates.single().second
+        store.deleted += "content://test/photo1.jpg"
+
+        val restored = viewModel()
+        advanceUntilIdle()
+        assertTrue(restored.state.value.photos.isEmpty())
+        assertTrue(restored.state.value.hasUnconfirmedPost)
+
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Network))
+        restored.post(null)
+        advanceUntilIdle()
+        assertTrue(outbox.queued.isEmpty())
+        assertTrue(restored.state.value.post is PostState.Failed)
+
+        restored.post(null)
+        advanceUntilIdle()
+        assertEquals(listOf(first, first, first), uploads.creates.map { it.second })
+        assertEquals(PostState.Posted, restored.state.value.post)
+        assertNull(drafts.moment)
+    }
+
+    @Test
+    fun leavingWithBackDiscardsTheDraftAndItsPhotos() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        assertNotNull(drafts.moment)
+        val owner = ViewModelStore().apply { put("capture", vm) }
+
+        vm.discardDraft()
+        owner.clear()
+
+        assertNull(drafts.moment)
+        assertEquals(listOf("content://test/photo1.jpg"), store.deleted)
+        assertTrue(viewModel().also { advanceUntilIdle() }.state.value.photos.isEmpty())
+    }
+
+    @Test
+    fun clearingWithoutBackKeepsTheDraftPhotos() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        ViewModelStore().apply { put("capture", vm) }.clear()
+
+        assertTrue(store.deleted.isEmpty())
+        assertNotNull(drafts.moment)
+    }
+
+    @Test
+    fun postingOrQueueingClearsTheDraft() = runTest(dispatcher) {
+        viewModel().withPhoto().also { advanceUntilIdle() }.post(null)
+        advanceUntilIdle()
+        assertNull(drafts.moment)
+
+        uploads.uploadFailures.addLast(ApiResult.Failure(ApiError.Network))
+        viewModel().withPhoto().also { advanceUntilIdle() }.post(null)
+        advanceUntilIdle()
+        assertEquals(1, outbox.queued.size)
+        assertNull(drafts.moment)
+    }
+
+    @Test
+    fun anOpenScreenIsNotReplacedByTheDraft() = runTest(dispatcher) {
+        viewModel().withPhoto()
+        advanceUntilIdle()
+        val saved = SavedStateHandle()
+        val restored = viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        assertEquals(1, restored.state.value.photos.size)
     }
 
     @Test
