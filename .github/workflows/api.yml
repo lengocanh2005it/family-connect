@@ -98,4 +98,11 @@ jobs:
           node dist/export-openapi.js "${RUNNER_TEMP}/openapi-base.json"
       - name: oasdiff breaking
         working-directory: ${{ runner.temp }}
-        run: oasdiff breaking openapi-base.json openapi-pr.json --fail-on ERR --color never
+        # api/oasdiff-severity-levels.txt lowers one check to a warning:
+        # response-property-enum-value-added. docs/srs/06-api-versioning.md
+        # 6.7.2 lists a new enum value as non-breaking, because clients map
+        # unknown enum values to an UNKNOWN case (6.7.3). Every other check
+        # stays an error. The file cannot hold comments (oasdiff rejects them).
+        run: >-
+          oasdiff breaking openapi-base.json openapi-pr.json --fail-on ERR --color never
+          --severity-levels "${GITHUB_WORKSPACE}/pr/api/oasdiff-severity-levels.txt"
