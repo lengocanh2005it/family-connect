@@ -142,7 +142,7 @@ class MomentHttpClientTest {
         val page = (repository.loadComments("a", "c=0") as ApiResult.Success).value
         assertEquals("Great photo!", page.items.single().text)
         assertEquals("c=1", page.nextCursor)
-        server.takeRequest().let { assertEquals("GET" to "/v1/moments/a/comments?cursor=c%3D0", it.method to it.path) }
+        server.takeRequest().let { assertEquals("GET" to "/v1/moments/a/comments?cursor=c%3D0&limit=20", it.method to it.path) }
 
         assertTrue(repository.addComment("a", " Great photo! ") is ApiResult.Success)
         server.takeRequest().let {
