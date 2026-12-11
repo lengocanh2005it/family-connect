@@ -3,6 +3,7 @@ package com.familyconnect.app.core.outbox
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.DirectConversationDto
 import com.familyconnect.app.api.chat.ConversationDto
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.core.cache.CachePolicy
@@ -45,7 +46,7 @@ internal class FakeOutboxDao : OutboxDao {
     }
     override suspend fun queued() = rows.value.values.filter { it.state == OutboxState.QUEUED }.sortedBy { it.createdAtEpochMs }
     override fun messages(conversationId: String): Flow<List<OutboxEntity>> =
-        rows.map { all -> all.values.filter { it.targetId == conversationId } }
+        rows.map { all -> all.values.filter { it.kind != OutboxEntity.KIND_MOMENT && it.targetId == conversationId } }
     override fun moments(familyId: String): Flow<List<OutboxEntity>> = rows.map { all ->
         all.values.filter { it.kind == OutboxEntity.KIND_MOMENT && it.familyId == familyId }.sortedBy { it.createdAtEpochMs }
     }
@@ -88,6 +89,13 @@ private class SendingChat : ChatRepository {
     var beforeSend: suspend () -> Unit = {}
     var result: (String) -> ApiResult<MessageDto> = { ApiResult.Failure(ApiError.Network) }
     val sent = mutableListOf<Pair<String, String>>()
+    val helpSent = mutableListOf<Triple<String, String, LocationSnapshotDto?>>()
+    override suspend fun sendHelp(
+        conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
+    ): ApiResult<MessageDto> {
+        helpSent += Triple(clientMessageId, body, location)
+        return result(clientMessageId)
+    }
 
     override suspend fun myUserId(): ApiResult<String> = error("unused")
     override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = error("unused")
@@ -262,6 +270,35 @@ class RoomMessageOutboxTest {
         assertEquals(SendOutcome.Rejected(ApiError.Validation("too long")), outcome)
         assertNull(dao.rows.value["c-1"])
         assertEquals(1, scheduler.scheduled)
+    }
+
+    @Test
+    fun anOfflineHelpMessageIsSentOnceWithTheSameIdTextAndLocationWhenTheNetworkReturns() = runTest {
+        val here = LocationSnapshotDto(10.5, 106.5, 12.5, "2026-12-09T09:59:00Z")
+
+        assertEquals(SendOutcome.Queued, outbox.sendHelp("family-1", "conv-1", "h-1", "Please call me", here))
+        assertEquals(SendOutcome.Queued, outbox.sendHelp("family-1", "conv-1", "h-1", "Please call me", here))
+        assertEquals(1, dao.rows.value.size)
+        val pending = outbox.messages("conv-1").first().single()
+        assertEquals("Please call me" to OutboxState.QUEUED, pending.body to pending.state)
+
+        chat.helpSent.clear()
+        chat.result = ::stored
+        assertTrue(outbox.flush())
+        assertTrue(outbox.flush())
+
+        assertEquals(listOf(Triple("h-1", "Please call me", here)), chat.helpSent)
+        assertTrue(chat.sent.isEmpty())
+        assertEquals(OutboxState.SENT, outbox.messages("conv-1").first().single().state)
+    }
+
+    @Test
+    fun aHelpMessageWithoutALocationIsSentWithoutOne() = runTest {
+        chat.result = ::stored
+
+        assertTrue(outbox.sendHelp("family-1", "conv-1", "h-1", "Please call me", null) is SendOutcome.Sent)
+
+        assertEquals(listOf(Triple("h-1", "Please call me", null)), chat.helpSent)
     }
 
     @Test

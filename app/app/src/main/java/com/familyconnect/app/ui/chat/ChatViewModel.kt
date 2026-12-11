@@ -369,9 +369,10 @@ private fun unsent(clientMessageId: String, text: String, status: MessageStatus,
 private fun List<MessageDto>.toModels(conversation: OpenConversation) =
     mergeMessages(emptyList(), map { it.toModel(conversation.myUserId) })
 
-/** TEXT shows its body. Other types get a line, never an empty bubble, until the app shows them. */
+/** TEXT shows its body, HELP its body marked as a request for help. Other types get a line, never an empty bubble, until the app shows them. */
 private fun MessageDto.displayText(): String = when (type) {
     "TEXT" -> body.orEmpty()
+    "HELP" -> "Asked for help: ${body.orEmpty()}"
     "LOCATION" -> "📍 Shared a location"
     else -> "This message needs a newer version of the app."
 }

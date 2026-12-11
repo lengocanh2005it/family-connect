@@ -45,6 +45,10 @@ class FeatureViewModelTest {
         override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
         override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
         override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> = error("unused")
+        override suspend fun sendHelp(
+            conversationId: String, clientMessageId: String, body: String,
+            location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
+        ): ApiResult<MessageDto> = error("unused")
     }
     private val repository = object : AuthRepository {
         override suspend fun register(email: String, password: String, displayName: String): ApiResult<RegisteredProfile> = error("unused")

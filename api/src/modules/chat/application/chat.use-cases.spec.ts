@@ -162,9 +162,12 @@ class FakeChat extends ChatRepository {
         ...fields,
         id: `00000000-0000-4000-8000-${String(this.tick).padStart(12, "0")}`,
         type: content.type,
-        body: content.type === "TEXT" ? content.body : null,
+        body: content.type === "LOCATION" ? null : content.body,
         // A copy, like a database row: later edits to the input change nothing.
-        location: content.type === "LOCATION" ? { ...content.location } : null,
+        location:
+          content.type !== "TEXT" && content.location
+            ? { ...content.location }
+            : null,
         // Two messages share each timestamp so the id tie-break is exercised.
         createdAt: new Date(Math.ceil(this.tick / 2) * 1000),
       };
@@ -766,5 +769,86 @@ describe("SendMessageUseCase announces a new message (F19, #28)", () => {
     expect(chat.messages).toEqual([message]);
     // The message hint does not depend on the notification.
     expect(hints.publishToConversation).toHaveBeenCalledTimes(1);
+
+describe("SendMessageUseCase with a HELP message (F20)", () => {
+  const snapshot = {
+    lat: 10.762622,
+    lon: 106.660172,
+    accuracy: 12.5,
+    capturedAt: new Date("2026-12-01T08:59:00.000Z"),
+  };
+  type Help = { body: string; location: typeof snapshot | null };
+  const help: Help = { body: "Please call me", location: snapshot };
+
+  async function sendHelp(content: Help, callerId = ALICE) {
+    const ctx = setup();
+    const group = await ctx.getGroup.execute(ALICE, FAMILY);
+    const sendIt = (what: Help, caller = callerId) =>
+      ctx.send.execute({
+        callerId: caller,
+        conversationId: group.id,
+        clientMessageId: "cmid-help",
+        content: { type: "HELP", ...what },
+      });
+    return { ...ctx, group, sendIt, first: await sendIt(content) };
+  }
+
+  it("stores the text with the location snapshot as sent", async () => {
+    const { first } = await sendHelp(help);
+
+    expect(first).toMatchObject({ type: "HELP", ...help });
+  });
+
+  it("stores the text alone when no location is attached", async () => {
+    const { first } = await sendHelp({ ...help, location: null });
+
+    expect(first).toMatchObject({
+      type: "HELP",
+      body: "Please call me",
+      location: null,
+    });
+  });
+
+  it("returns the stored message on a duplicate send", async () => {
+    const { first, sendIt, chat } = await sendHelp(help);
+
+    await expect(sendIt({ ...help })).resolves.toEqual(first);
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  it.each<[string, Help]>([
+    ["another text", { ...help, body: "Never mind" }],
+    ["a moved location", { ...help, location: { ...snapshot, lat: 10.8 } }],
+    ["the location removed", { ...help, location: null }],
+  ])("rejects a resend with %s", async (_case, changed) => {
+    const { sendIt, chat } = await sendHelp(help);
+
+    await expect(sendIt(changed)).rejects.toBeInstanceOf(
+      ClientMessageIdReusedError
+    );
+    expect(chat.messages).toHaveLength(1);
+    expect(chat.messages[0]).toMatchObject(help);
+  });
+
+  it("rejects a resend that adds a location to a message stored without one", async () => {
+    const { sendIt } = await sendHelp({ ...help, location: null });
+
+    await expect(sendIt(help)).rejects.toBeInstanceOf(
+      ClientMessageIdReusedError
+    );
+  });
+
+  it("rejects a location captured more than 5 minutes in the future", async () => {
+    const future = new Date(NOW.getTime() + 5 * 60 * 1000 + 1);
+
+    await expect(
+      sendHelp({ ...help, location: { ...snapshot, capturedAt: future } })
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("gives an outsider the same not-found and stores nothing", async () => {
+    await expect(sendHelp(help, OUTSIDER)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
   });
 });

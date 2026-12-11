@@ -2,6 +2,7 @@ package com.familyconnect.app.core.outbox
 
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.api.chat.ChatRepository
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.isNotFound
@@ -20,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 internal sealed interface SendOutcome {
@@ -37,8 +39,21 @@ internal data class OutboxMessage(
     val failureReason: String? = null,
 )
 
+/** What a queued HELP message carries: stored whole, so a retry sends exactly what the user confirmed. */
+@Serializable
+internal data class HelpPayload(val body: String, val location: LocationSnapshotDto? = null)
+
 internal interface MessageOutbox {
     suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome
+
+    /** Queues and sends a HELP message (F20) with the same retry and idempotency as [send]. */
+    suspend fun sendHelp(
+        familyId: String,
+        conversationId: String,
+        clientMessageId: String,
+        body: String,
+        location: LocationSnapshotDto?,
+    ): SendOutcome
     fun messages(conversationId: String): Flow<List<OutboxMessage>>
 }
 
@@ -58,7 +73,17 @@ internal class RoomMessageOutbox @Inject constructor(
     private val json: Json,
     private val moments: MomentDelivery,
 ) : MessageOutbox {
-    override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome {
+    override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String) =
+        enqueue(OutboxEntity.KIND_MESSAGE, familyId, conversationId, clientMessageId, body)
+
+    override suspend fun sendHelp(
+        familyId: String, conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?,
+    ) = enqueue(
+        OutboxEntity.KIND_HELP, familyId, conversationId, clientMessageId,
+        json.encodeToString(HelpPayload.serializer(), HelpPayload(body, location)),
+    )
+
+    private suspend fun enqueue(kind: String, familyId: String, conversationId: String, clientMessageId: String, payload: String): SendOutcome {
         val epoch = policy.epoch()
         val session = tokens.current() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val owner = session.userId() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
@@ -69,7 +94,7 @@ internal class RoomMessageOutbox @Inject constructor(
                 when {
                     existing == null -> dao.insert(
                         OutboxEntity(
-                            clientMessageId, OutboxEntity.KIND_MESSAGE, familyId, conversationId, body,
+                            clientMessageId, kind, familyId, conversationId, payload,
                             OutboxState.QUEUED, 0, null, now, now, appVersion = BuildConfig.VERSION_NAME, ownerUserId = owner,
                         ),
                     )
@@ -91,12 +116,15 @@ internal class RoomMessageOutbox @Inject constructor(
             val owner = tokens.current()?.userId()
             items.filter { it.ownerUserId == owner }.map {
                 OutboxMessage(
-                    it.idempotencyKey, it.payload, it.state,
+                    it.idempotencyKey, it.help()?.body ?: it.payload, it.state,
                     it.sentMessageJson?.let { raw -> json.decodeFromString(MessageDto.serializer(), raw) },
                     it.lastError.takeIf { _ -> it.state == OutboxState.FAILED },
                 )
             }
         }
+
+    private fun OutboxEntity.help(): HelpPayload? =
+        if (kind == OutboxEntity.KIND_HELP) json.decodeFromString(HelpPayload.serializer(), payload) else null
 
     suspend fun flush(): Boolean {
         val epoch = policy.epoch()
@@ -130,7 +158,12 @@ internal class RoomMessageOutbox @Inject constructor(
             if (item.kind == OutboxEntity.KIND_MOMENT) {
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
-            val result = chat.send(item.targetId, item.idempotencyKey, item.payload, session)
+            val help = item.help()
+            val result = if (help == null) {
+                chat.send(item.targetId, item.idempotencyKey, item.payload, session)
+            } else {
+                chat.sendHelp(item.targetId, item.idempotencyKey, help.body, help.location, session)
+            }
             var outcome: SendOutcome? = null
             policy.writeIfCurrent(epoch) {
                 val now = clock.millis()

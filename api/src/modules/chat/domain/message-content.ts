@@ -1,7 +1,10 @@
 /**
- * What a chat message carries (F16, F18). A LOCATION message holds a fixed
+ * What a chat message carries (F16, F18, F20). A LOCATION message holds a fixed
  * snapshot taken once on the sender's phone: it is stored as sent, never
- * updated, and never turns into live tracking (T09).
+ * updated, and never turns into live tracking (T09). A HELP message is a
+ * request for help a member writes to the family, with the same kind of
+ * snapshot when the sender attaches one. It is an ordinary message, not an
+ * emergency service.
  */
 export type LocationSnapshot = {
   lat: number;
@@ -13,7 +16,17 @@ export type LocationSnapshot = {
 
 export type TextContent = { type: "TEXT"; body: string };
 export type LocationContent = { type: "LOCATION"; location: LocationSnapshot };
-export type MessageContent = TextContent | LocationContent;
+export type HelpContent = {
+  type: "HELP";
+  body: string;
+  location: LocationSnapshot | null;
+};
+export type MessageContent = TextContent | LocationContent | HelpContent;
+
+/** The snapshot a message carries, whatever its type; null when it has none. */
+export function snapshotOf(content: MessageContent): LocationSnapshot | null {
+  return content.type === "TEXT" ? null : content.location;
+}
 export type MessageType = MessageContent["type"];
 
 /**

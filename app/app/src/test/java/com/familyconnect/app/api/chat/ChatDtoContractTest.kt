@@ -17,7 +17,37 @@ class ChatDtoContractTest {
     @Test fun aMessageDecodesWhetherLocationIsAbsentNullOrPresent() {
         assertEquals(expected, decode(""))
         assertEquals(expected, decode(""""location":null,"""))
-        assertEquals(expected, decode(""""location":{"latitude":10.0,"longitude":106.0},"""))
+        assertEquals(
+            expected.copy(location = LocationSnapshotDto(10.0, 106.0, 5.0, "2026-11-27T02:04:00.000Z")),
+            decode(""""location":{"lat":10.0,"lon":106.0,"accuracy":5.0,"capturedAt":"2026-11-27T02:04:00.000Z"},"""),
+        )
+    }
+
+    @Test fun aHelpMessageDecodesItsTextAndLocationSnapshot() {
+        val dto = json.decodeFromString(
+            MessageDto.serializer(),
+            """{"id":"m-2","conversationId":"g-1","senderId":"u-1","clientMessageId":"c-2","type":"HELP","body":"Please call me",""" +
+                """"location":{"lat":10.5,"lon":106.5,"accuracy":12.5,"capturedAt":"2026-12-01T08:59:00.000Z"},"createdAt":"2026-12-01T09:00:00.000Z"}""",
+        )
+
+        assertEquals("HELP", dto.type)
+        assertEquals("Please call me", dto.body)
+        assertEquals(LocationSnapshotDto(10.5, 106.5, 12.5, "2026-12-01T08:59:00.000Z"), dto.location)
+    }
+
+    @Test fun aTextRequestKeepsItsOldShapeAndAHelpRequestAddsTypeAndLocation() {
+        val encode = { request: SendMessageRequest -> json.encodeToString(SendMessageRequest.serializer(), request) }
+
+        assertEquals("""{"clientMessageId":"c-1","body":"hi"}""", encode(SendMessageRequest("c-1", "hi")))
+        assertEquals(
+            """{"clientMessageId":"c-2","body":"Please call me","type":"HELP"}""",
+            encode(SendMessageRequest("c-2", "Please call me", "HELP")),
+        )
+        assertEquals(
+            """{"clientMessageId":"c-3","body":"Please call me","type":"HELP",""" +
+                """"location":{"lat":10.5,"lon":106.5,"accuracy":12.5,"capturedAt":"2026-12-01T08:59:00Z"}}""",
+            encode(SendMessageRequest("c-3", "Please call me", "HELP", LocationSnapshotDto(10.5, 106.5, 12.5, "2026-12-01T08:59:00Z"))),
+        )
     }
 
     @Test fun aDirectConversationDecodesItsPeer() {

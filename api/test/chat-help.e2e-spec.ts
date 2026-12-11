@@ -1,0 +1,181 @@
+import {
+  clientHeaders,
+  createFamily,
+  createUser,
+  expectOutsider404,
+  loginAs,
+  startTestApp,
+  type TestApp,
+} from "./support/index.js";
+
+// F20 help messages: a request for help a member writes to the family. It is
+// an ordinary chat message with the family's access rules and idempotent send.
+describe("Help messages (F20)", () => {
+  let api: TestApp;
+
+  beforeAll(async () => {
+    api = await startTestApp();
+  });
+
+  afterAll(async () => {
+    await api?.close();
+  });
+
+  const call = (token: string, path: string, body?: unknown) =>
+    fetch(`${api.url}/v1${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  const snapshot = {
+    lat: 10.762622,
+    lon: 106.660172,
+    accuracy: 12.5,
+    capturedAt: "2026-12-01T08:59:00.000Z",
+  };
+  const help = (fields: object = {}) => ({
+    clientMessageId: crypto.randomUUID(),
+    type: "HELP",
+    body: "Please call me",
+    ...fields,
+  });
+  const history = async (token: string, messages: string) =>
+    ((await (await call(token, messages)).json()) as { items: unknown[] })
+      .items;
+
+  /** Alice and Bob share a family and its group chat; Mallory owns another. */
+  async function groupChat() {
+    const [alice, bob, mallory] = await Promise.all(
+      ["Alice", "Bob", "Mallory"].map((displayName) =>
+        createUser(api.prisma, { displayName })
+      )
+    );
+    const home = await createFamily(api.prisma, {
+      owner: alice!,
+      members: [bob!],
+    });
+    await createFamily(api.prisma, { owner: mallory! });
+    const [aliceToken, bobToken, malloryToken] = await Promise.all(
+      [alice!, bob!, mallory!].map((user) => loginAs(api.url, user))
+    );
+    const group = (await (
+      await call(aliceToken!, `/families/${home.id}/conversations/group`)
+    ).json()) as { id: string };
+    return {
+      messages: `/conversations/${group.id}/messages`,
+      leave: `/families/${home.id}/leave`,
+      aliceToken: aliceToken!,
+      bobToken: bobToken!,
+      malloryToken: malloryToken!,
+    };
+  }
+
+  // One test for both shapes: each groupChat() logs three users in, and the
+  // login rate limit allows only so many per suite.
+  it("delivers the text to the family, with and without a location snapshot", async () => {
+    const { messages, aliceToken, bobToken } = await groupChat();
+
+    const withLocation = await call(
+      aliceToken,
+      messages,
+      help({ location: snapshot })
+    );
+    const textOnly = await call(aliceToken, messages, help({ body: "Thanks" }));
+
+    expect([withLocation.status, textOnly.status]).toEqual([201, 201]);
+    const stored = { type: "HELP", body: "Please call me", location: snapshot };
+    expect(await withLocation.json()).toMatchObject(stored);
+    expect(await history(bobToken, messages)).toEqual([
+      expect.objectContaining({ type: "HELP", body: "Thanks", location: null }),
+      expect.objectContaining(stored),
+    ]);
+  });
+
+  it("stores one message for a duplicate send, also when the duplicates race", async () => {
+    const { messages, aliceToken } = await groupChat();
+    const message = help({ location: snapshot });
+
+    const responses = await Promise.all(
+      Array.from({ length: 4 }, () => call(aliceToken, messages, message))
+    );
+    const retry = await call(aliceToken, messages, message);
+
+    expect([...responses, retry].map((r) => r.status)).toEqual(
+      Array(5).fill(201)
+    );
+    const ids = await Promise.all(
+      [...responses, retry].map(
+        async (r) => ((await r.json()) as { id: string }).id
+      )
+    );
+    expect(new Set(ids).size).toBe(1);
+    expect(await history(aliceToken, messages)).toHaveLength(1);
+  });
+
+  it("answers 409 when the same clientMessageId carries another text or location", async () => {
+    const { messages, aliceToken } = await groupChat();
+    const message = help({ location: snapshot });
+    expect((await call(aliceToken, messages, message)).status).toBe(201);
+
+    const changed = [
+      { ...message, body: "Never mind" },
+      { ...message, location: { ...snapshot, lat: 10.8 } },
+      { ...message, location: null },
+      { ...message, type: "TEXT" },
+    ];
+    for (const body of changed) {
+      const response = await call(aliceToken, messages, body);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        code: "CLIENT_MESSAGE_ID_REUSED",
+      });
+    }
+    expect(await history(aliceToken, messages)).toEqual([
+      expect.objectContaining({ body: "Please call me", location: snapshot }),
+    ]);
+  });
+
+  it("rejects a help message without text, or with a location from the future", async () => {
+    const { messages, aliceToken } = await groupChat();
+    const inTenMinutes = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+    const blank = await call(aliceToken, messages, help({ body: " " }));
+    const future = await call(
+      aliceToken,
+      messages,
+      help({ location: { ...snapshot, capturedAt: inTenMinutes } })
+    );
+
+    expect([blank.status, future.status]).toEqual([400, 400]);
+    expect(await history(aliceToken, messages)).toEqual([]);
+  });
+
+  it("hides the family's help messages from a user of another family", async () => {
+    const { messages, aliceToken, malloryToken } = await groupChat();
+    await call(aliceToken, messages, help({ location: snapshot }));
+
+    await expectOutsider404(await call(malloryToken, messages));
+    await expectOutsider404(
+      await call(malloryToken, messages, help({ location: snapshot }))
+    );
+    expect(await history(aliceToken, messages)).toHaveLength(1);
+  });
+
+  it("stops a member who left the family from sending or reading help messages", async () => {
+    const { messages, leave, aliceToken, bobToken } = await groupChat();
+    expect((await call(bobToken, messages, help())).status).toBe(201);
+    const left = await call(bobToken, leave, {
+      requestId: crypto.randomUUID(),
+    });
+    expect(left.ok).toBe(true);
+
+    await expectOutsider404(await call(bobToken, messages, help()));
+    await expectOutsider404(await call(bobToken, messages));
+    expect(await history(aliceToken, messages)).toHaveLength(1);
+  });
+});

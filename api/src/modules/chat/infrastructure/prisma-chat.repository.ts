@@ -16,9 +16,10 @@ import {
   NewMessage,
   StoredMessage,
 } from "../application/chat.repository.js";
-import type {
-  LocationSnapshot,
-  MessageType,
+import {
+  snapshotOf,
+  type LocationSnapshot,
+  type MessageType,
 } from "../domain/message-content.js";
 
 const conversationFields = {
@@ -322,6 +323,7 @@ export class PrismaChatRepository extends ChatRepository {
 
   async insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
     const { content } = message;
+    const snapshot = snapshotOf(content);
     // Same pattern as the group: UNIQUE(sender_id, client_message_id) decides,
     // so a stored message, and its snapshot, is never overwritten (T09).
     const { count } = await this.prisma.message.createMany({
@@ -330,10 +332,8 @@ export class PrismaChatRepository extends ChatRepository {
         sender_id: message.senderId,
         client_message_id: message.clientMessageId,
         type: content.type,
-        body: content.type === "TEXT" ? content.body : null,
-        ...(content.type === "LOCATION" && {
-          location_snapshot: toStoredSnapshot(content.location),
-        }),
+        body: content.type === "LOCATION" ? null : content.body,
+        ...(snapshot && { location_snapshot: toStoredSnapshot(snapshot) }),
       },
       skipDuplicates: true,
     });
