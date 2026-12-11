@@ -319,6 +319,12 @@ const ROUTES: Record<string, RouteEntry> = {
       body: { clientMessageId: crypto.randomUUID(), body: "Synthetic text" },
     }),
   },
+  "POST /v1/conversations/:id/read": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/read`,
+      body: {},
+    }),
+  },
   "POST /v1/families/:id/media": {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/media`,

@@ -220,6 +220,27 @@ export class SendMessageUseCase {
   }
 }
 
+/**
+ * The caller opened the conversation: their inbox rows about it become read
+ * (F19). A read group row is closed, so the next message starts a new one.
+ */
+@Injectable()
+export class MarkConversationReadUseCase {
+  constructor(
+    private readonly access: ConversationAccessPolicy,
+    private readonly notifications: NotificationPort
+  ) {}
+
+  async execute(callerId: string, conversationId: string): Promise<void> {
+    // The same check as reading the history; use the stored id (see SendMessage).
+    const conversation = await this.access.requireMember(
+      callerId,
+      conversationId
+    );
+    await this.notifications.conversationRead(callerId, conversation.id);
+  }
+}
+
 export type MessagePage = { items: MessageRecord[]; nextCursor: string | null };
 
 @Injectable()

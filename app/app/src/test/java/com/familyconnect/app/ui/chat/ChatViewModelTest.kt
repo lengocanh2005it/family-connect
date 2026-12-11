@@ -89,6 +89,14 @@ private class FakeChatRepository : ChatRepository {
         return if (refresh && refreshResult != null) refreshResult!!.invoke() else pagesOf[conversationId] ?: pages.getValue(cursor)
     }
 
+    val markedRead = mutableListOf<String>()
+    var markReadResult: ApiResult<Unit> = ApiResult.Success(Unit)
+
+    override suspend fun markRead(conversationId: String): ApiResult<Unit> {
+        markedRead += conversationId
+        return markReadResult
+    }
+
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
         sentTo += conversationId
         sends += clientMessageId to body
@@ -896,5 +904,119 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("1"), vm.content().messages.map { it.id })
+    }
+
+    private fun newestIs(vararg messages: MessageDto) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(messages.toList(), null))
+    }
+
+    @Test
+    fun openingTheChatOnScreenMarksItReadOnce() = runTest(dispatcher) {
+        newestIs(message("1", OTHER, "2026-12-01T10:00:00Z"))
+        val vm = viewModel()
+        vm.setVisible(true)
+        advanceUntilIdle()
+        // Coming back to the screen fetches again; nothing new arrived, so nothing more is read.
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("conv-1"), repo.markedRead)
+    }
+
+    @Test
+    fun aMessageArrivingWhileOnScreenMarksTheChatReadAgain() = runTest(dispatcher) {
+        newestIs(message("1", OTHER, "2026-12-01T10:00:00Z"))
+        val vm = viewModel()
+        vm.setVisible(true)
+        advanceUntilIdle()
+
+        newestIs(message("2", OTHER, "2026-12-01T10:01:00Z"), message("1", OTHER, "2026-12-01T10:00:00Z"))
+        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "2"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("conv-1", "conv-1"), repo.markedRead)
+    }
+
+    @Test
+    fun aMessageArrivingWhileOffScreenIsReadOnlyWhenTheChatComesBack() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        newestIs(message("1", OTHER, "2026-12-01T10:00:00Z"))
+        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "1"))
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), repo.markedRead)
+
+        vm.setVisible(true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("conv-1"), repo.markedRead)
+    }
+
+    @Test
+    fun openingAChatWithNoMessageFromOthersStillReportsItOnce() = runTest(dispatcher) {
+        // The unread message may be older than the page, behind my own sent from another device.
+        newestIs(message("1", ME, "2026-12-01T10:00:00Z"))
+        val vm = viewModel()
+        vm.setVisible(true)
+        advanceUntilIdle()
+        newestIs(message("2", ME, "2026-12-01T10:01:00Z"), message("1", ME, "2026-12-01T10:00:00Z"))
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("conv-1"), repo.markedRead)
+    }
+
+    @Test
+    fun aFetchStillRunningForADirectConversationThatMovedDoesNotMarkTheNewOneRead() = runTest(dispatcher) {
+        repo.pagesOf["dm-1"] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        vm.setVisible(true)
+        advanceUntilIdle()
+        val slowFetch = CompletableDeferred<ApiResult<MessagePageDto>>()
+        repo.refreshResult = { slowFetch.await() }
+        vm.refresh()
+        advanceUntilIdle()
+
+        // The peer left and rejoined: the pair now has a new, empty conversation.
+        repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
+        vm.refresh()
+        advanceUntilIdle()
+        val readBeforeTheOldFetchAnswers = repo.markedRead.toList()
+        slowFetch.complete(ApiResult.Success(MessagePageDto(listOf(message("2", OTHER, "2026-12-01T10:01:00Z")), null)))
+        advanceUntilIdle()
+
+        assertEquals(listOf("dm-1", "dm-2"), readBeforeTheOldFetchAnswers)
+        assertEquals(readBeforeTheOldFetchAnswers, repo.markedRead)
+    }
+
+    @Test
+    fun aFailedMarkReadIsSilentAndTriedAgainOnTheNextFetch() = runTest(dispatcher) {
+        newestIs(message("1", OTHER, "2026-12-01T10:00:00Z"))
+        repo.markReadResult = ApiResult.Failure(ApiError.Network)
+        val vm = viewModel()
+        vm.notices.test {
+            vm.setVisible(true)
+            advanceUntilIdle()
+            repo.markReadResult = ApiResult.Success(Unit)
+            vm.refresh()
+            advanceUntilIdle()
+            vm.refresh()
+            advanceUntilIdle()
+
+            expectNoEvents()
+        }
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
+        assertEquals(listOf("conv-1", "conv-1"), repo.markedRead)
+    }
+
+    @Test
+    fun aDirectConversationIsMarkedReadByItsOwnId() = runTest(dispatcher) {
+        repo.pagesOf["dm-1"] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        vm.setVisible(true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("dm-1"), repo.markedRead)
     }
 }

@@ -14,6 +14,7 @@ import {
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -27,6 +28,7 @@ import {
 import {
   GetGroupConversationUseCase,
   ListMessagesUseCase,
+  MarkConversationReadUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
 import {
@@ -94,7 +96,8 @@ export class ChatController {
     private readonly getGroup: GetGroupConversationUseCase,
     private readonly sendMessages: SendMessageUseCase,
     private readonly listMessagesUseCase: ListMessagesUseCase,
-    private readonly openDirect: OpenDirectConversationUseCase
+    private readonly openDirect: OpenDirectConversationUseCase,
+    private readonly markRead: MarkConversationReadUseCase
   ) {}
 
   /* GET /v1/families/:id/conversations/group */
@@ -206,5 +209,26 @@ export class ChatController {
       items: page.items.map(toMessageDto),
       nextCursor: page.nextCursor,
     };
+  }
+
+  /* POST /v1/conversations/:id/read */
+  @Post("conversations/:id/read")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: "Mark a conversation as read (F19)",
+    description:
+      "Call it when the caller opens the conversation, and when a message arrives while it is open. Marks the caller's own unread inbox notifications about this conversation read: the collapsed GROUP_MESSAGES row of a group chat, or the DM_RECEIVED rows of a direct conversation. The next group message then starts a new inbox row. Idempotent, and succeeds when there is nothing to read. No request body.",
+  })
+  @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
+  @ApiNoContentResponse({ description: "Marked read." })
+  @ApiErrorResponses({
+    ...AUTH_AND_VALIDATION,
+    404: NOT_FOUND,
+  })
+  async markConversationRead(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) conversationId: string
+  ): Promise<void> {
+    await this.markRead.execute(req.userId, conversationId);
   }
 }
