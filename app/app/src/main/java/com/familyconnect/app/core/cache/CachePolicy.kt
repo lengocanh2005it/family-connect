@@ -77,4 +77,5 @@ internal val ApiResult<*>.isNotFound: Boolean
 
 internal val ApiResult<*>.isTransient: Boolean
     get() = this is ApiResult.Failure &&
-        (error == ApiError.Network || (error as? ApiError.Unexpected)?.let { it.status == null || it.status >= 500 } == true)
+        (error == ApiError.Network || error == ApiError.AppUpdateRequired ||
+            (error as? ApiError.Unexpected)?.let { it.status == null || it.status >= 500 } == true)

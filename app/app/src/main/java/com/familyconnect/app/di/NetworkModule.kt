@@ -2,6 +2,7 @@ package com.familyconnect.app.di
 
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.core.network.AccessTokenProvider
+import com.familyconnect.app.core.network.AppUpdateRequiredState
 import com.familyconnect.app.core.network.BearerAuthenticator
 import com.familyconnect.app.core.network.ClientHeadersInterceptor
 import com.familyconnect.app.api.health.HealthApi
@@ -29,14 +30,18 @@ object NetworkModule {
     @Provides
     @Singleton
     @PublicApi
-    fun publicClient(): OkHttpClient = baseClient().build()
+    fun publicClient(updateRequiredState: AppUpdateRequiredState): OkHttpClient =
+        baseClient(updateRequiredState).build()
 
     @Provides
     @Singleton
     @AuthenticatedApi
-    fun authenticatedClient(tokens: AccessTokenProvider): OkHttpClient {
+    fun authenticatedClient(
+        tokens: AccessTokenProvider,
+        updateRequiredState: AppUpdateRequiredState,
+    ): OkHttpClient {
         val bearer = BearerAuthenticator(tokens, BuildConfig.API_BASE_URL.toHttpUrl())
-        return baseClient().addInterceptor(bearer).authenticator(bearer).build()
+        return baseClient(updateRequiredState).addInterceptor(bearer).authenticator(bearer).build()
     }
 
     @Provides
@@ -52,8 +57,9 @@ object NetworkModule {
     @Provides
     fun healthApi(impl: HealthApiImpl): HealthApi = impl
 
-    private fun baseClient(): OkHttpClient.Builder = OkHttpClient.Builder().apply {
-        addInterceptor(ClientHeadersInterceptor(BuildConfig.VERSION_NAME))
+    private fun baseClient(updateRequiredState: AppUpdateRequiredState): OkHttpClient.Builder =
+        OkHttpClient.Builder().apply {
+            addInterceptor(ClientHeadersInterceptor(BuildConfig.VERSION_NAME, updateRequiredState))
         if (BuildConfig.DEBUG) {
             addInterceptor(
                 HttpLoggingInterceptor()

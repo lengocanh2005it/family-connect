@@ -8,12 +8,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.network.AppUpdateRequiredState
 import com.familyconnect.app.ui.auth.LoginScreen
 import com.familyconnect.app.ui.auth.LoginViewModel
 import com.familyconnect.app.ui.auth.RegisterScreen
@@ -21,21 +28,44 @@ import com.familyconnect.app.ui.auth.RegisterViewModel
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.auth.SessionUnavailableScreen
+import com.familyconnect.app.ui.auth.UpdateRequiredScreen
+import com.familyconnect.app.ui.auth.openAppUpdate
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 
 private const val REGISTERED_EMAIL = "registeredEmail"
 
 @Composable
-fun AppNavHost(state: SessionState, onRetry: () -> Unit, pendingInvites: PendingInviteStore) {
-    when (state) {
-        SessionState.Restoring -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-        SessionState.Unavailable -> SessionUnavailableScreen(onRetry)
-        SessionState.SignOutFailed -> SessionUnavailableScreen(
+fun AppNavHost(
+    state: SessionState,
+    onRetry: () -> Unit,
+    pendingInvites: PendingInviteStore,
+    updateRequiredState: AppUpdateRequiredState,
+    onStopSharing: (suspend () -> ApiResult<Unit>)? = null,
+    onLogout: (() -> Unit)? = null,
+) {
+    val updateRequired by updateRequiredState.required.collectAsStateWithLifecycle()
+    var browseCached by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    LaunchedEffect(state) {
+        if (state == SessionState.SignedOut) browseCached = false
+    }
+    when {
+        updateRequired && !browseCached -> UpdateRequiredScreen(
+            currentVersion = BuildConfig.VERSION_NAME,
+            onUpdate = { openAppUpdate(context) },
+            onViewCached = if (state == SessionState.SignedIn) ({ browseCached = true }) else null,
+            onStopSharing = if (state == SessionState.SignedIn) onStopSharing else null,
+            onLogout = if (state == SessionState.SignedIn) onLogout else null,
+        )
+        state == SessionState.Restoring ->
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        state == SessionState.Unavailable -> SessionUnavailableScreen(onRetry)
+        state == SessionState.SignOutFailed -> SessionUnavailableScreen(
             onRetry,
             message = "Cannot delete the saved session. Free up storage and tap Try again to finish signing out. Keep the app open until it completes.",
         )
-        SessionState.SignedIn, SessionState.SignedOut -> SessionNavHost(state == SessionState.SignedIn, pendingInvites)
+        else -> SessionNavHost(state == SessionState.SignedIn, pendingInvites)
     }
 }
 

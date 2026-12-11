@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import com.familyconnect.app.core.location.ProfileSharingControls
+import com.familyconnect.app.core.network.AppUpdateRequiredState
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +34,8 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
+    @Inject internal lateinit var updateRequiredState: AppUpdateRequiredState
+    @Inject internal lateinit var sharingControls: ProfileSharingControls
     @Inject lateinit var pendingInvites: PendingInviteStore
     @Inject internal lateinit var moments: MomentsRepository
     @Inject internal lateinit var realtime: RealtimeClient
@@ -62,6 +66,9 @@ class MainActivity : ComponentActivity() {
                         state = sessionState,
                         onRetry = { authSession.retryRestore() },
                         pendingInvites = pendingInvites,
+                        updateRequiredState = updateRequiredState,
+                        onStopSharing = { sharingControls.stopAllSharing(false) },
+                        onLogout = { authSession.signOut() },
                     )
                 }
             }
