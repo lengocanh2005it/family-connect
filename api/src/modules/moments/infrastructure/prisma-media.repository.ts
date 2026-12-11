@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { FamilyMemberStatus } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
+import { FamilyLifecycleRepository } from "../../family/application/family-lifecycle.repository.js";
 import {
   type CreateMediaObjectInput,
   MediaRepository,
@@ -29,7 +30,10 @@ function toRecord(raw: {
 
 @Injectable()
 export class PrismaMediaRepository extends MediaRepository {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cleanupTasks: FamilyLifecycleRepository
+  ) {
     super();
   }
 
@@ -65,5 +69,83 @@ export class PrismaMediaRepository extends MediaRepository {
       },
     });
     return found ? toRecord(found) : null;
+  }
+
+  async findOrphansCreatedBefore(createdBefore: Date, limit: number) {
+    const rows = await this.prisma.$queryRaw<MediaObjectRecord[]>`
+      SELECT
+        mo.id,
+        mo.family_id AS "familyId",
+        mo.uploader_id AS "uploaderId",
+        mo.storage_path AS "storagePath",
+        mo.mime_type AS "mimeType",
+        mo.size_bytes AS "sizeBytes",
+        mo.created_at AS "createdAt"
+      FROM media_objects mo
+      WHERE mo.created_at < ${createdBefore}
+        AND NOT EXISTS (
+          SELECT 1 FROM moment_media mm WHERE mm.media_id = mo.id
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM messages m WHERE m.attachment_path = mo.storage_path
+        )
+      ORDER BY mo.created_at ASC, mo.id ASC
+      LIMIT ${limit}
+    `;
+    return rows.map((row) => ({
+      ...row,
+      createdAt: new Date(row.createdAt),
+    }));
+  }
+
+  async deleteOrphansCreatedBefore(
+    mediaIds: readonly string[],
+    createdBefore: Date
+  ) {
+    if (mediaIds.length === 0) return 0;
+
+    return this.prisma.$transaction(async (transaction) => {
+      const locked = await transaction.$queryRaw<
+        Array<{ id: string; family_id: string; storage_path: string }>
+      >`
+        SELECT mo.id, mo.family_id, mo.storage_path
+        FROM media_objects mo
+        WHERE mo.id = ANY(${[...mediaIds]}::uuid[])
+          AND mo.created_at < ${createdBefore}
+        FOR UPDATE OF mo
+      `;
+      if (locked.length === 0) return 0;
+
+      const lockedIds = locked.map((row) => row.id);
+      const eligible = await transaction.$queryRaw<
+        Array<{ id: string; family_id: string; storage_path: string }>
+      >`
+        SELECT mo.id, mo.family_id, mo.storage_path
+        FROM media_objects mo
+        WHERE mo.id = ANY(${lockedIds}::uuid[])
+          AND NOT EXISTS (
+            SELECT 1 FROM moment_media mm WHERE mm.media_id = mo.id
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM messages m WHERE m.attachment_path = mo.storage_path
+          )
+      `;
+      if (eligible.length === 0) return 0;
+
+      const ids = eligible.map((row) => row.id);
+      await this.cleanupTasks.createCleanupTasks(
+        transaction as never,
+        eligible.map((row) => ({
+          dedupKey: `media:orphan:${row.id}`,
+          kind: "MEDIA_DELETE" as const,
+          familyId: row.family_id,
+          storagePath: row.storage_path,
+        }))
+      );
+      const { count } = await transaction.mediaObject.deleteMany({
+        where: { id: { in: ids } },
+      });
+      return count;
+    });
   }
 }

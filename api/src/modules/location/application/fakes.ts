@@ -316,6 +316,51 @@ export class FakeLocationShareRepository extends LocationShareRepository {
     }
   }
 
+  async expireDueShares(now: Date, limit: number): Promise<number> {
+    let affected = 0;
+    for (const [id, share] of this._byId) {
+      if (affected >= limit) break;
+      if (
+        share.state !== "ACTIVE" ||
+        share.expiresAt.getTime() > now.getTime()
+      ) {
+        continue;
+      }
+      const updated = { ...share, state: "EXPIRED" };
+      this._byId.set(id, updated);
+      this._byCommandId.set(share.commandId, updated);
+      affected += 1;
+    }
+    return affected;
+  }
+
+  async deleteSamplesReceivedBefore(
+    receivedBefore: Date,
+    limit: number
+  ): Promise<number> {
+    let affected = 0;
+    for (const [key, sample] of this._samplesByClientId) {
+      if (affected >= limit) break;
+      if (sample.receivedAt.getTime() >= receivedBefore.getTime()) continue;
+      this._samplesByClientId.delete(key);
+      if (this._latestSampleByShare.get(sample.shareId)?.id === sample.id) {
+        this._latestSampleByShare.delete(sample.shareId);
+        const remaining = [...this._samplesByClientId.values()]
+          .filter((candidate) => candidate.shareId === sample.shareId)
+          .sort((a, b) => b.seq - a.seq)[0];
+        if (remaining) this._latestSampleByShare.set(sample.shareId, remaining);
+      }
+      affected += 1;
+    }
+    return affected;
+  }
+
+  _sampleIds(): string[] {
+    return [...this._samplesByClientId.values()]
+      .map((sample) => sample.id)
+      .sort((a, b) => a.localeCompare(b));
+  }
+
   /** Test helper: directly insert a pre-built record (bypass create logic). */
   _seed(record: ShareRecord): void {
     this._byId.set(record.id, record);

@@ -97,6 +97,21 @@ A text reply by an active **Family Member** on a non-deleted **Moment** in their
 
 A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage, and access is restricted to active members of the owning family.
 
+**Orphan Media Object**:
+
+A **Media Object** that, at its 24-hour mark from upload, is attached to no **Moment** and referenced by no chat message. Media still referenced by a soft-deleted **Moment** is not an orphan.
+_Avoid_: unattached media, temporary upload
+
+## Location retention
+
+**Location Sample Retention**:
+
+A **LocationSample** is retained for 24 hours from its server receipt time (`receivedAt`), independent of whether its **ShareSession** is still active. Retention deletes only samples older than 24 hours: a sample received exactly 24 hours ago is not yet eligible.
+
+**ShareSession Tombstone**:
+
+The retained **ShareSession** record after expiry or revocation. It keeps the session's metadata and its unique start command ID so a delayed retry of `POST /shares` still resolves to that session instead of creating a new one. A tombstone holds no coordinates by itself.
+
 **Location Viewer**
 
 A current **Family Member** who has permission to view a **Profile**'s location through at least one active **ShareSession**. Permission is independent of whether the member has viewed the location.

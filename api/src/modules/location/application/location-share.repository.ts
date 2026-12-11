@@ -178,4 +178,13 @@ export abstract class LocationShareRepository {
     familyId: string,
     recipientUserId: string
   ): Promise<void>;
+
+  /** Materializes due ACTIVE shares as EXPIRED. Returns the affected count. */
+  abstract expireDueShares(now: Date, limit: number): Promise<number>;
+
+  /** Deletes samples received strictly before `receivedBefore`. Returns the affected count. */
+  abstract deleteSamplesReceivedBefore(
+    receivedBefore: Date,
+    limit: number
+  ): Promise<number>;
 }
