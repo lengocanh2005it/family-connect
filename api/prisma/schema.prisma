@@ -246,8 +246,15 @@ model LocationShare {
   owner_user_id   String                   @db.Uuid
   state           LocationShareState       @default(ACTIVE)
   visibility_mode LocationVisibilityMode   @default(FAMILY)
-  /// Idempotency key from POST /shares commandId (Section 7.4, W1-T6)
+  /// Idempotency key from POST /shares commandId (Section 7.4, W1-T6).
+  /// Legacy globally unique key, retained while previous server versions may
+  /// still run against this database (expand phase, #261). The contract phase
+  /// drops this index once every older server is retired.
   command_id      String                   @unique
+  /// The same key scoped to its owner. Nullable because previous server
+  /// versions insert rows without it during the expand window; unique with
+  /// owner_user_id (Postgres allows many NULLs, so legacy rows cannot clash).
+  owner_command_id String?
   started_at      DateTime                 @default(now()) @db.Timestamptz(6)
   expires_at      DateTime                 @db.Timestamptz(6)
   revoked_at      DateTime?                @db.Timestamptz(6)
@@ -258,6 +265,7 @@ model LocationShare {
   recipients      LocationShareRecipient[]
   samples         LocationSample[]
 
+  @@unique([owner_user_id, owner_command_id])
   @@index([owner_user_id])
   @@index([family_id])
   @@map("location_shares")

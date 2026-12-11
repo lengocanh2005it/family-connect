@@ -109,6 +109,58 @@ describe("Idempotency audit (W3-B5)", () => {
         })
       ).toBe(0);
     });
+
+    it("writes the owner-scoped key alongside the legacy global key", async () => {
+      const { family, token } = await ownerWithFamily();
+      const command = shareCommand(family.id);
+
+      const created = await post(token, "/shares", command);
+      expect(created.status).toBe(201);
+      const body = (await created.json()) as { id: string };
+
+      const rows = await api.prisma.$queryRaw<
+        { command_id: string; owner_command_id: string | null }[]
+      >`
+        SELECT command_id, owner_command_id
+        FROM location_shares
+        WHERE id = ${body.id}::uuid
+      `;
+      expect(rows).toEqual([
+        { command_id: command.commandId, owner_command_id: command.commandId },
+      ]);
+    });
+
+    it("keeps the previous server insert and lookup shape usable on the migrated database", async () => {
+      const a = await ownerWithFamily();
+      const b = await ownerWithFamily();
+      const commandId = crypto.randomUUID();
+      const expiresAt = new Date(Date.now() + 3_600_000);
+
+      // The previous server does not know the owner-scoped column: it writes
+      // only the global key (owner_command_id stays null) and reads back by it.
+      const legacyInsert = (ownerId: string, familyId: string) =>
+        api.prisma.locationShare.create({
+          data: {
+            family_id: familyId,
+            owner_user_id: ownerId,
+            command_id: commandId,
+            owner_command_id: null,
+            expires_at: expiresAt,
+          },
+        });
+      const legacy = await legacyInsert(a.owner.id, a.family.id);
+      expect(
+        await api.prisma.locationShare.findUnique({
+          where: { command_id: commandId },
+        })
+      ).toMatchObject({ id: legacy.id, command_id: commandId });
+
+      // The legacy global unique index still rejects a cross-owner duplicate,
+      // so the previous server's conflict handling keeps working unchanged.
+      await expect(legacyInsert(b.owner.id, b.family.id)).rejects.toMatchObject(
+        { code: "P2002" }
+      );
+    });
   });
 
   describe("POST /v1/families/:id/moments (requestId)", () => {
