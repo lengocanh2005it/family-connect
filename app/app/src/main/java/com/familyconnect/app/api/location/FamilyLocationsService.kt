@@ -19,6 +19,9 @@ internal data class MemberLocationDto(
     val batteryPct: Int? = null,
     val status: String? = null,
     val expiresAt: String? = null,
+    val statusText: String? = null,
+    val statusEmoji: String? = null,
+    val statusExpiresAt: String? = null,
 )
 
 @Serializable

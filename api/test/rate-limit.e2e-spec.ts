@@ -30,6 +30,10 @@ import {
   RevokeFamilyInviteUseCase,
 } from "../src/modules/family/application/list-revoke-family-invites.use-case.js";
 import { PreviewFamilyInviteUseCase } from "../src/modules/family/application/preview-family-invite.use-case.js";
+import {
+  ClearMemberStatusUseCase,
+  SetMemberStatusUseCase,
+} from "../src/modules/family/application/member-status.use-cases.js";
 import { FamilyController } from "../src/modules/family/presentation/family.controller.js";
 import { InvitesController } from "../src/modules/family/presentation/invites.controller.js";
 import { parseTrustProxy } from "../src/shared/client-ip.js";
@@ -81,6 +85,8 @@ async function startApp(
         PreviewFamilyInviteUseCase,
         ListFamilyInvitesUseCase,
         RevokeFamilyInviteUseCase,
+        SetMemberStatusUseCase,
+        ClearMemberStatusUseCase,
       ].map((provide) => ({ provide, useValue: {} })),
       {
         provide: AccessTokenVerifier,
