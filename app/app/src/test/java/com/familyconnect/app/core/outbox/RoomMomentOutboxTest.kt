@@ -435,5 +435,6 @@ class RoomMomentOutboxTest {
             conversationId: String, clientMessageId: String, body: String,
             location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
         ) = error("unused")
+        override suspend fun markRead(conversationId: String) = error("unused")
     }
 }

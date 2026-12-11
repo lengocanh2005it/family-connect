@@ -75,6 +75,7 @@ private class FakeMe : ChatRepository {
     ): ApiResult<MessageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> =
         error("unused")
+    override suspend fun markRead(conversationId: String): ApiResult<Unit> = error("unused")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

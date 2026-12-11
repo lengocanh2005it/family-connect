@@ -5,12 +5,17 @@ import com.familyconnect.app.api.notifications.NotificationDto
 import com.familyconnect.app.api.notifications.NotificationPageDto
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.realtime.FakeRealtimeHints
+import com.familyconnect.app.core.realtime.HINT_DEBOUNCE_MS
+import com.familyconnect.app.core.realtime.RealtimeEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -48,6 +53,7 @@ internal fun notification(
 class InboxViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repo = FakeNotificationsRepository()
+    private val hints = FakeRealtimeHints()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -64,7 +70,7 @@ class InboxViewModelTest {
             notification("k", type = "CHECKIN_CREATED", actor = "Huy"),
             notification("d", type = "DM_RECEIVED", actor = null),
         )
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
 
         vm.state.test {
             assertEquals(InboxUiState.Loading, awaitItem())
@@ -87,7 +93,7 @@ class InboxViewModelTest {
 
     @Test
     fun anEmptyInboxIsEmpty() = runTest(dispatcher) {
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
         assertEquals(InboxUiState.Empty, vm.state.value)
     }
@@ -95,7 +101,7 @@ class InboxViewModelTest {
     @Test
     fun aFailedLoadShowsAnErrorAndRetryRecovers() = runTest(dispatcher) {
         repo.pages[null] = ApiResult.Failure(ApiError.Network)
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
         assertEquals(
             InboxUiState.Error("Couldn't reach the server. Check your connection and try again."),
@@ -114,7 +120,7 @@ class InboxViewModelTest {
     @Test
     fun refreshDuringTheFirstLoadDoesNotRestartIt() = runTest(dispatcher) {
         repo.firstPage(notification("a"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         vm.state.test {
             assertEquals(InboxUiState.Loading, awaitItem())
             vm.refresh()
@@ -130,7 +136,7 @@ class InboxViewModelTest {
         repo.pages["p2"] = ApiResult.Success(
             NotificationPageDto(listOf(notification("a", at = "2026-12-08T08:00:01.000Z"), notification("z", at = "2026-12-07T08:00:00.000Z")), null),
         )
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
         assertTrue(vm.content().canLoadMore)
 
@@ -149,7 +155,7 @@ class InboxViewModelTest {
             next = "p2",
         )
         repo.pages["p2"] = ApiResult.Success(NotificationPageDto(listOf(notification("old", at = "2026-12-01T08:00:00.000Z")), null))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
         vm.loadMore()
         advanceUntilIdle()
@@ -170,7 +176,7 @@ class InboxViewModelTest {
     @Test
     fun openingARowMarksItReadAndOpensItsTarget() = runTest(dispatcher) {
         repo.firstPage(notification("c", type = "COMMENT_ADDED", entityId = "comment-1", parentId = "moment-1"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.openEvents.test {
@@ -189,7 +195,7 @@ class InboxViewModelTest {
             notification("d", type = "DM_RECEIVED", entityId = "message-1", parentId = "conversation-2"),
             notification("k", type = "CHECKIN_CREATED", entityId = "checkin-1", parentId = null),
         )
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.openEvents.test {
@@ -207,7 +213,7 @@ class InboxViewModelTest {
     @Test
     fun aDirectMessageFromADeletedProfileIsReadAndSaysNoLongerAvailable() = runTest(dispatcher) {
         repo.firstPage(notification("d", type = "DM_RECEIVED", actor = null, parentId = "conversation-2"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.notices.test {
@@ -223,7 +229,7 @@ class InboxViewModelTest {
     fun aDeletedTargetIsRemovedWithAMessageAndNothingOpens() = runTest(dispatcher) {
         repo.firstPage(notification("gone"), notification("kept", at = "2026-12-07T08:00:00.000Z"))
         repo.readResult = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.notices.test {
@@ -238,7 +244,7 @@ class InboxViewModelTest {
     fun anUnreachableServerStillOpensTheTargetAndKeepsTheRowUnread() = runTest(dispatcher) {
         repo.firstPage(notification("g", type = "GROUP_MESSAGES"))
         repo.readResult = ApiResult.Failure(ApiError.Network)
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.openEvents.test {
@@ -251,7 +257,7 @@ class InboxViewModelTest {
     @Test
     fun aSecondTapWhileOpeningIsIgnored() = runTest(dispatcher) {
         repo.firstPage(notification("c"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.openEvents.test {
@@ -267,7 +273,7 @@ class InboxViewModelTest {
     @Test
     fun anUnknownTypeSaysToUpdateTheApp() = runTest(dispatcher) {
         repo.firstPage(notification("new", type = "SOMETHING_NEW"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.notices.test {
@@ -280,7 +286,7 @@ class InboxViewModelTest {
     @Test
     fun markAllReadClearsEveryUnreadRow() = runTest(dispatcher) {
         repo.firstPage(notification("a"), notification("b", readAt = "2026-12-08T09:00:00.000Z"), notification("c"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
         assertTrue(vm.content().hasUnread)
 
@@ -295,7 +301,7 @@ class InboxViewModelTest {
     @Test
     fun aSecondMarkAllReadWhileOneIsInFlightIsIgnored() = runTest(dispatcher) {
         repo.firstPage(notification("a"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.markAllRead()
@@ -309,7 +315,7 @@ class InboxViewModelTest {
     fun aFailedMarkAllReadKeepsTheRowsUnreadAndOffersRetry() = runTest(dispatcher) {
         repo.firstPage(notification("a"))
         repo.readAllResult = ApiResult.Failure(ApiError.Network)
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.notices.test {
@@ -328,7 +334,7 @@ class InboxViewModelTest {
     @Test
     fun refreshDropsRowsTheServerNoLongerLists() = runTest(dispatcher) {
         repo.firstPage(notification("gone", at = "2026-12-08T08:00:02.000Z"), notification("kept", at = "2026-12-08T08:00:01.000Z"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         repo.firstPage(notification("kept", at = "2026-12-08T08:00:01.000Z"))
@@ -342,7 +348,7 @@ class InboxViewModelTest {
     fun refreshAfterPagingDropsStaleRowsInsideTheFirstPageAndKeepsOlderPages() = runTest(dispatcher) {
         repo.firstPage(notification("gone", at = "2026-12-08T08:00:03.000Z"), notification("b", at = "2026-12-08T08:00:02.000Z"), next = "p2")
         repo.pages["p2"] = ApiResult.Success(NotificationPageDto(listOf(notification("old", at = "2026-12-01T08:00:00.000Z")), null))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
         vm.loadMore()
         advanceUntilIdle()
@@ -357,7 +363,7 @@ class InboxViewModelTest {
     @Test
     fun aRefreshThatStartedBeforeMarkAllReadDoesNotBringBackUnreadRows() = runTest(dispatcher) {
         repo.firstPage(notification("a"))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         val gate = CompletableDeferred<Unit>()
@@ -377,7 +383,7 @@ class InboxViewModelTest {
     fun theOlderPageSpinnerSurvivesOpeningARow() = runTest(dispatcher) {
         repo.firstPage(notification("a"), next = "p2")
         repo.pages["p2"] = ApiResult.Success(NotificationPageDto(listOf(notification("z", at = "2026-12-01T08:00:00.000Z")), null))
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         val gate = CompletableDeferred<Unit>()
@@ -397,7 +403,7 @@ class InboxViewModelTest {
     fun anExpiredSessionShowsAMessageInsteadOfOpening() = runTest(dispatcher) {
         repo.firstPage(notification("a"))
         repo.readResult = ApiResult.Failure(ApiError.Unauthorized)
-        val vm = InboxViewModel(repo)
+        val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
 
         vm.notices.test {
@@ -405,5 +411,64 @@ class InboxViewModelTest {
             assertEquals("Your session has expired. Sign in again.", awaitItem().text)
         }
         vm.openEvents.test { expectNoEvents() }
+    }
+
+    @Test
+    fun aHintRefetchesTheListInPlaceWithoutASpinner() = runTest(dispatcher) {
+        repo.firstPage(notification("g", type = "GROUP_MESSAGES", count = 1))
+        val vm = InboxViewModel(repo, hints)
+        advanceUntilIdle()
+
+        vm.state.test {
+            assertEquals("1 new message in the family chat", (awaitItem() as InboxUiState.Content).items.single().title)
+            repo.firstPage(notification("g", type = "GROUP_MESSAGES", count = 2))
+            hints.events.emit(RealtimeEvent.NotificationCreated("a-hint-id-that-is-not-a-row"))
+            advanceTimeBy(HINT_DEBOUNCE_MS + 1)
+            assertEquals("2 new messages in the family chat", (awaitItem() as InboxUiState.Content).items.single().title)
+
+            repo.firstPage(notification("d", type = "DM_RECEIVED"), notification("g", type = "GROUP_MESSAGES", count = 2))
+            hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "m-1"))
+            advanceTimeBy(HINT_DEBOUNCE_MS + 1)
+            assertEquals(listOf("d", "g"), (awaitItem() as InboxUiState.Content).items.map { it.id })
+        }
+    }
+
+    @Test
+    fun aBurstOfHintsIsOneListRequestAndOtherHintsAreNone() = runTest(dispatcher) {
+        val vm = InboxViewModel(repo, hints)
+        advanceUntilIdle()
+        val before = repo.listCalls
+
+        hints.events.emit(RealtimeEvent.MomentCreated("family-1", "moment-1"))
+        hints.events.emit(RealtimeEvent.LocationUpdated("family-1", "profile-1"))
+        advanceTimeBy(HINT_DEBOUNCE_MS * 3)
+        assertEquals(before, repo.listCalls)
+
+        repeat(5) {
+            hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "m-$it"))
+            hints.events.emit(RealtimeEvent.NotificationCreated("n-1"))
+            advanceTimeBy(HINT_DEBOUNCE_MS / 10)
+        }
+        advanceTimeBy(HINT_DEBOUNCE_MS + 1)
+        assertEquals(before + 1, repo.listCalls)
+        assertEquals(InboxUiState.Empty, vm.state.value)
+    }
+
+    @Test
+    fun aHintDuringAListRequestRefetchesOnceThatRequestEnds() = runTest(dispatcher) {
+        repo.firstPage(notification("old"))
+        val vm = InboxViewModel(repo, hints)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>().also { repo.listGate = it }
+        vm.refresh()
+        runCurrent()
+
+        repo.firstPage(notification("new"), notification("old"))
+        hints.events.emit(RealtimeEvent.NotificationCreated("n-1"))
+        advanceTimeBy(HINT_DEBOUNCE_MS + 1)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("new", "old"), vm.content().items.map { it.id })
     }
 }

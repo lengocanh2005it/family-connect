@@ -37,6 +37,8 @@ private class FakeChat : ChatRepository {
     var rejection: ApiError? = null
     val posts = mutableListOf<Triple<String, String, LocationSnapshotDto?>>()
 
+    override suspend fun markRead(conversationId: String): ApiResult<Unit> = error("unused")
+
     override suspend fun myUserId(): ApiResult<String> = error("unused")
     private var cached: ApiResult<ConversationDto>? = null
 

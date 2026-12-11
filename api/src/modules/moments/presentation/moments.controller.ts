@@ -105,6 +105,7 @@ function toMomentDto(record: MomentRecord): MomentResponseDto {
     })),
     commentCount: record.commentCount,
     reactionCounts: record.reactionCounts,
+    myReaction: null,
   };
 }
 

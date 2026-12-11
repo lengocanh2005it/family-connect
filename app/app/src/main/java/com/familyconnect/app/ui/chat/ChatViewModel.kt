@@ -97,6 +97,9 @@ internal class ChatViewModel @Inject constructor(
     private var outboxItems = emptyList<OutboxMessage>()
     private var observedOutboxIds = emptySet<String>()
     private val sentIds = HashSet<String>()
+    private var visible = false
+    /** What the server was last told is read: the open conversation and its newest message from someone else. */
+    private var readUpTo: Pair<String, String?>? = null
 
     init {
         load()
@@ -126,6 +129,31 @@ internal class ChatViewModel @Inject constructor(
             if (result !is ApiResult.Success) return@launch
             members = MemberNames.Loaded(result.value.associate { it.userId to it.displayName })
             _state.update { if (it is ChatUiState.Content) it.copy(members = members) else it }
+        }
+    }
+
+    /** The screen is in front ([visible]) or not; only a chat the user can see counts as read. */
+    fun setVisible(visible: Boolean) {
+        this.visible = visible
+        markReadIfNeeded()
+    }
+
+    /**
+     * Tells the server the chat is read (F19) so its inbox row closes: once when the chat is
+     * first on screen, then for each newer message from someone else. A failure is silent: the
+     * next successful fetch or return to the screen tries again, and the inbox can still be
+     * marked read by hand.
+     */
+    private fun markReadIfNeeded() {
+        if (!visible) return
+        val conversation = openConversation ?: return
+        val shown = (_state.value as? ChatUiState.Content)?.messages.orEmpty()
+        val newest = shown.lastOrNull { it.id != null && !it.isMine }?.id
+        val target = conversation.id to newest
+        if (readUpTo == target) return
+        readUpTo = target
+        viewModelScope.launch {
+            if (repository.markRead(conversation.id) is ApiResult.Failure && readUpTo == target) readUpTo = null
         }
     }
 
@@ -163,6 +191,7 @@ internal class ChatViewModel @Inject constructor(
         )
         watchOutbox(conversation)
         showOutbox(conversation, outboxItems)
+        markReadIfNeeded()
     }
 
     private fun watchOutbox(conversation: OpenConversation) {
@@ -259,6 +288,8 @@ internal class ChatViewModel @Inject constructor(
             }
             // A sender seen for the first time in this page may have joined since the last fetch.
             loadMembersIfNeeded()
+            // A fetch that outlived a DM's move to a new conversation says nothing about the new one.
+            if (conversation.id == openConversation?.id) markReadIfNeeded()
         }
     }
 

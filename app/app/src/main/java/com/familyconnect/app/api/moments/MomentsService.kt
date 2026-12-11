@@ -8,6 +8,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -39,6 +40,7 @@ internal data class MomentDto(
     val media: List<MomentMediaDto>,
     val commentCount: Int,
     val reactionCounts: Map<String, Int>,
+    val myReaction: String? = null,
 )
 
 @Serializable
@@ -60,6 +62,15 @@ internal data class CommentPageDto(val items: List<CommentDto>, val nextCursor: 
 
 @Serializable
 internal data class CommentBodyDto(val body: String)
+
+@Serializable
+internal data class ReactionBodyDto(val type: String)
+
+@Serializable
+internal data class ReactionStateDto(
+    val reactionCounts: Map<String, Int> = emptyMap(),
+    val myReaction: String? = null,
+)
 
 internal interface MomentsService {
     @GET("v1/families/{id}/moments")
@@ -90,4 +101,10 @@ internal interface MomentsService {
 
     @DELETE("v1/comments/{id}")
     suspend fun deleteComment(@Path("id") commentId: String): Response<Unit>
+
+    @PUT("v1/moments/{id}/reaction")
+    suspend fun setReaction(@Path("id") momentId: String, @Body body: ReactionBodyDto): Response<ReactionStateDto>
+
+    @DELETE("v1/moments/{id}/reaction")
+    suspend fun removeReaction(@Path("id") momentId: String): Response<ReactionStateDto>
 }

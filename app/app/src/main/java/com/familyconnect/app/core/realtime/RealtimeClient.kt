@@ -39,7 +39,7 @@ internal interface RealtimeSocketListener {
     fun onOpen()
     fun onText(text: String)
 
-    /** The server closed the socket with [code]: `1001` on restart, `1011` or `1008` on a server fault, `4001` when the token expired. */
+    /** The server closed the socket with [code]: `1001` on restart, `1011` or `1008` on a server fault, `4001` when the token expired or the session was signed out. */
     fun onClosed(code: Int)
 
     /** The handshake was refused with [httpStatus], or the connection dropped (`null`). */

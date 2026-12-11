@@ -49,6 +49,7 @@ class FeatureViewModelTest {
             conversationId: String, clientMessageId: String, body: String,
             location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
         ): ApiResult<MessageDto> = error("unused")
+        override suspend fun markRead(conversationId: String): ApiResult<Unit> = error("unused")
     }
     private val repository = object : AuthRepository {
         override suspend fun register(email: String, password: String, displayName: String): ApiResult<RegisteredProfile> = error("unused")

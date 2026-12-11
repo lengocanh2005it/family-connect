@@ -199,6 +199,14 @@ class RetrofitChatRepositoryTest {
         assertTrue(dao.messageRows.isEmpty())
     }
 
+    @Test fun markReadPostsToTheConversationAndReportsARefusal() = runTest {
+        assertEquals(ApiResult.Success(Unit), repository().markRead(CONVERSATION))
+        assertEquals(listOf(CONVERSATION), service.readCalls)
+
+        service.status = 404
+        assertTrue(repository().markRead(CONVERSATION) is ApiResult.Failure)
+    }
+
     private class FakeChatService : ChatService {
         var offline = false
         var status = 200
@@ -231,6 +239,13 @@ class RetrofitChatRepositoryTest {
             val sent = MessageDto("m-3", conversationId, "me", request.clientMessageId, "TEXT", request.body, "2026-12-01T00:03:00Z")
             newest = listOf(sent) + newest
             return Response.success(sent)
+        }
+
+        val readCalls = mutableListOf<String>()
+        override suspend fun markRead(conversationId: String): Response<Unit> {
+            readCalls += conversationId
+            // A 204 has no body.
+            return if (status == 200) Response.success(204, null as Unit?) else error(status)
         }
 
         private fun <T> error(status: Int): Response<T> = Response.error(status, "{}".toResponseBody("application/json".toMediaType()))

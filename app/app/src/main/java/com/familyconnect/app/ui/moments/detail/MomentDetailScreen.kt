@@ -108,7 +108,7 @@ internal fun MomentDetailScreen(
                 )
             }
             item { MomentPhoto(current, onPlace) }
-            item { MomentActions(current, onLike = vm::toggleLike, onComments = { inputFocus.requestFocus() }) }
+            item { MomentActions(current, onReaction = vm::toggleReaction, onComments = { inputFocus.requestFocus() }) }
             item { Box(Modifier.padding(horizontal = AppSpacing.regular)) { MomentCaption(current) } }
             item {
                 HorizontalDivider(Modifier.padding(top = AppSpacing.regular))

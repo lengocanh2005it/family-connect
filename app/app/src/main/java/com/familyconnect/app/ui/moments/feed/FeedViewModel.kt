@@ -10,6 +10,7 @@ import com.familyconnect.app.core.outbox.MomentOutbox
 import com.familyconnect.app.core.outbox.OutboxMoment
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.model.Moment
+import com.familyconnect.app.model.ReactionType
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
 import com.familyconnect.app.ui.moments.MomentMessage
@@ -219,7 +220,20 @@ internal class FeedViewModel @Inject constructor(
         }
     }
 
-    fun toggleLike(momentId: String) = repository.toggleLike(momentId)
+    fun toggleReaction(momentId: String, type: ReactionType) {
+        val current = repository.moments.value.firstOrNull { it.id == momentId }?.reactions?.myReaction
+        val target = if (current == type) null else type
+        viewModelScope.launch {
+            val result = repository.setReaction(momentId, target)
+            if (result is ApiResult.Failure) {
+                events.trySend(
+                    MomentMessage(
+                        if (result.error.isGone) MOMENT_GONE_MESSAGE else momentErrorMessage(result.error)
+                    )
+                )
+            }
+        }
+    }
 
     fun deleteMoment(momentId: String) {
         if (deletingId.value != null) return

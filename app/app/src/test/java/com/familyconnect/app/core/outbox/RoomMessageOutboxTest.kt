@@ -110,6 +110,7 @@ private class SendingChat : ChatRepository {
         sent += clientMessageId to body
         return result(clientMessageId)
     }
+    override suspend fun markRead(conversationId: String): ApiResult<Unit> = error("unused")
 }
 
 internal class CountingScheduler : OutboxScheduler {

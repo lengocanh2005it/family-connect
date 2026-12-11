@@ -296,19 +296,19 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun toggleLikeAddsThenRemovesCallerReaction() = runTest(dispatcher) {
+    fun toggleReactionAddsThenRemovesCallerReaction() = runTest(dispatcher) {
         val vm = FeedViewModel(saved, fakeRepo(), families, outbox)
         advanceUntilIdle()
         val target = vm.state.value.moments.first()
         val before = target.reactions.total
 
-        vm.toggleLike(target.id)
+        vm.toggleReaction(target.id, ReactionType.LIKE)
         advanceUntilIdle()
         val liked = vm.state.value.moments.first { it.id == target.id }.reactions
         assertEquals(ReactionType.LIKE, liked.myReaction)
         assertEquals(before + 1, liked.total)
 
-        vm.toggleLike(target.id)
+        vm.toggleReaction(target.id, ReactionType.LIKE)
         advanceUntilIdle()
         assertNull(vm.state.value.moments.first { it.id == target.id }.reactions.myReaction)
     }

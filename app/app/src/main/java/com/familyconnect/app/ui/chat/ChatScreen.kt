@@ -50,8 +50,9 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     }
     // No realtime yet (W3-B3): fetch the newest page whenever the screen comes back.
     LifecycleResumeEffect(vm) {
+        vm.setVisible(true)
         vm.refresh()
-        onPauseOrDispose { }
+        onPauseOrDispose { vm.setVisible(false) }
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
