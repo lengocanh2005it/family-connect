@@ -1,6 +1,7 @@
 package com.familyconnect.app.core.session
 
 import com.familyconnect.app.api.auth.AuthApi
+import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 import com.familyconnect.app.core.session.tokenstore.AuthTokens
 import com.familyconnect.app.core.session.tokenstore.TokenStore
 import com.familyconnect.app.di.SessionScope
@@ -54,6 +55,7 @@ class AuthSession @Inject constructor(
     private val clock: Clock,
     @SessionScope private val scope: CoroutineScope,
     private val cache: SessionCachePurger = SessionCachePurger {},
+    private val pendingInvites: PendingInviteStore? = null,
 ) : AccessTokenProvider {
     private data class Snapshot(
         val sessionId: Long,
@@ -244,6 +246,7 @@ class AuthSession @Inject constructor(
         _state.value = SessionState.Restoring
         try {
             store.clear()
+            pendingInvites?.clear()
             cache.purgeAll()
             snapshot = snapshot.copy(needsClear = false)
             _state.value = SessionState.SignedOut
