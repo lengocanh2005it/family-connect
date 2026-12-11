@@ -63,10 +63,12 @@ internal class RoomMessageOutbox @Inject constructor(
         val session = tokens.current() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val owner = session.userId() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val now = clock.millis()
+        var alreadySent: MessageDto? = null
         val persisted = withContext(NonCancellable) {
             policy.writeIfCurrent(epoch) {
                 val existing = dao.find(clientMessageId)
                 when {
+                    existing?.state == OutboxState.SENT && existing.ownerUserId == owner -> alreadySent = existing.sentMessage()
                     existing == null -> dao.insert(
                         OutboxEntity(
                             clientMessageId, OutboxEntity.KIND_MESSAGE, familyId, conversationId, body,
@@ -79,6 +81,7 @@ internal class RoomMessageOutbox @Inject constructor(
             }
         }
         if (!persisted) return SendOutcome.Rejected(ApiError.Unauthorized)
+        alreadySent?.let { return SendOutcome.Sent(it) }
         return attempt(clientMessageId, epoch, session) ?: if (policy.epoch() == epoch) {
             SendOutcome.Queued
         } else {
@@ -86,17 +89,40 @@ internal class RoomMessageOutbox @Inject constructor(
         }
     }
 
+    /**
+     * Sends to the Family's group conversation without knowing its id yet: the entry is stored first and
+     * the conversation is looked up at delivery time, so it can be queued offline before chat was ever opened.
+     */
+    suspend fun sendToGroup(familyId: String, clientMessageId: String, body: String): SendOutcome =
+        send(familyId, UNRESOLVED_GROUP, clientMessageId, body)
+
     override fun messages(conversationId: String): Flow<List<OutboxMessage>> =
         dao.messages(conversationId).map { items ->
             val owner = tokens.current()?.userId()
-            items.filter { it.ownerUserId == owner }.map {
-                OutboxMessage(
-                    it.idempotencyKey, it.payload, it.state,
-                    it.sentMessageJson?.let { raw -> json.decodeFromString(MessageDto.serializer(), raw) },
-                    it.lastError.takeIf { _ -> it.state == OutboxState.FAILED },
-                )
-            }
+            items.filter { it.ownerUserId == owner }.map { it.toMessage() }
         }
+
+    /** The caller's own outbox entry for [clientMessageId], or null. */
+    fun message(clientMessageId: String): Flow<OutboxMessage?> = dao.observe(clientMessageId).map { item ->
+        item?.takeIf { it.kind == OutboxEntity.KIND_MESSAGE && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
+    }
+
+    private fun OutboxEntity.sentMessage() = sentMessageJson?.let { json.decodeFromString(MessageDto.serializer(), it) }
+
+    private fun OutboxEntity.toMessage() =
+        OutboxMessage(idempotencyKey, payload, state, sentMessage(), lastError.takeIf { state == OutboxState.FAILED })
+
+    /** The conversation of [item]; a group message stored before its conversation was known gets it now. */
+    private suspend fun conversationOf(item: OutboxEntity, epoch: Long): ApiResult<String> {
+        if (item.targetId != UNRESOLVED_GROUP) return ApiResult.Success(item.targetId)
+        return when (val group = chat.groupConversation(item.familyId)) {
+            is ApiResult.Success -> {
+                policy.writeIfCurrent(epoch) { dao.updateTarget(item.idempotencyKey, group.value.id) }
+                ApiResult.Success(group.value.id)
+            }
+            is ApiResult.Failure -> group
+        }
+    }
 
     suspend fun flush(): Boolean {
         val epoch = policy.epoch()
@@ -130,7 +156,10 @@ internal class RoomMessageOutbox @Inject constructor(
             if (item.kind == OutboxEntity.KIND_MOMENT) {
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
-            val result = chat.send(item.targetId, item.idempotencyKey, item.payload, session)
+            val result = when (val conversation = conversationOf(item, epoch)) {
+                is ApiResult.Success -> chat.send(conversation.value, item.idempotencyKey, item.payload, session)
+                is ApiResult.Failure -> conversation
+            }
             var outcome: SendOutcome? = null
             policy.writeIfCurrent(epoch) {
                 val now = clock.millis()
@@ -172,6 +201,9 @@ internal class RoomMessageOutbox @Inject constructor(
         const val MAX_ATTEMPTS = 8
         const val STUCK_SENDING_MS = 60_000L
         const val SENT_RETENTION_MS = 24 * 60 * 60_000L
+
+        /** `targetId` of a group message whose conversation id is not known yet. */
+        const val UNRESOLVED_GROUP = ""
     }
 }
 
