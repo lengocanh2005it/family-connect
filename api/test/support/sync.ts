@@ -9,8 +9,9 @@ export type SyncPageBody<T> = {
 };
 
 /** The app without the settle window, so a cursor stops at the last row sent. */
-export const startSyncTestApp = () =>
+export const startSyncTestApp = (env?: Record<string, string>) =>
   startTestApp({
+    env,
     override: (builder) =>
       builder.overrideProvider(SyncCursors).useFactory({
         factory: (clock: SyncClock) => new SyncCursors(clock, 0),

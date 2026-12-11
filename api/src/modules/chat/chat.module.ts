@@ -12,8 +12,12 @@ import {
   SendMessageUseCase,
 } from "./application/chat.use-cases.js";
 import { OpenDirectConversationUseCase } from "./application/direct-conversation.use-cases.js";
+import { MessageChangesRepository } from "./application/message-changes.repository.js";
+import { SyncMessagesUseCase } from "./application/sync-messages.use-case.js";
 import { PrismaChatRepository } from "./infrastructure/prisma-chat.repository.js";
+import { PrismaMessageChangesRepository } from "./infrastructure/prisma-message-changes.repository.js";
 import { ChatController } from "./presentation/chat.controller.js";
+import { MessageChangesController } from "./presentation/message-changes.controller.js";
 
 /**
  * Chat composition root (F16). Membership comes from FamilyModule's
@@ -28,14 +32,19 @@ import { ChatController } from "./presentation/chat.controller.js";
     forwardRef(() => RealtimeModule),
     PrismaModule,
   ],
-  controllers: [ChatController],
+  controllers: [ChatController, MessageChangesController],
   providers: [
     ConversationAccessPolicy,
     GetGroupConversationUseCase,
     SendMessageUseCase,
     ListMessagesUseCase,
     OpenDirectConversationUseCase,
+    SyncMessagesUseCase,
     { provide: ChatRepository, useClass: PrismaChatRepository },
+    {
+      provide: MessageChangesRepository,
+      useClass: PrismaMessageChangesRepository,
+    },
   ],
   exports: [ChatRepository, ConversationAccessPolicy],
 })
