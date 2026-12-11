@@ -142,6 +142,11 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/families/:id/members": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/members` }),
   },
+  "GET /v1/families/:id/members/changes": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/members/changes`,
+    }),
+  },
   "POST /v1/families/:id/invites": {
     actor: "owner",
     request: ({ familyId }) => ({

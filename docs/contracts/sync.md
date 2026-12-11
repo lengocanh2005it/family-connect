@@ -1,0 +1,133 @@
+# Cursor sync contract (W3-B6, F21)
+
+After being offline, the app asks each resource what changed since its last
+cursor and gets upserts plus tombstones. Swagger (`/docs`) is the source of
+truth for field types; this page explains how to use the routes.
+
+## Routes
+
+| Resource | Route | Status | `changes` item | Tombstone `id` |
+|---|---|---|---|---|
+| Family members | `GET /v1/families/{id}/members/changes` | live | `FamilyMemberDto` (`userId`, `displayName`, `role`) | `userId` |
+| Messages | `GET /v1/conversations/{id}/messages/changes` | next PR (`wi/w3b6-sync-messages`) | `MessageResponseDto` | message `id` |
+| Moments | `GET /v1/families/{id}/moments/changes` | planned (follow-up, moments module) | moment DTO of `GET /families/{id}/moments` | moment `id` |
+| Notifications | `GET /v1/notifications/changes` | planned (follow-up, after W3-B1) | notification DTO of `GET /notifications` | notification `id` |
+
+Every route takes the same query and returns the same envelope:
+
+```
+GET ...?since=<cursor>&limit=100          (both optional; limit 1–500, default 100)
+
+200 {
+  "changes":    [ ... ],                   // upsert by id
+  "tombstones": [ { "id", "deletedAt" } ], // delete locally; no content
+  "nextCursor": "eyJ2IjoxLC...",           // always present
+  "hasMore":    false
+}
+```
+
+These are separate `/changes` routes rather than a `?since=` on the list
+routes, because the response shape differs (`changes` and `tombstones`
+instead of a plain array or a history page), and a Kotlin DTO must not
+change with a query parameter.
+
+## Client algorithm
+
+Keep one cursor per stream in `sync_metadata`, keyed by route and ID (for
+example `members:<familyId>`, `messages:<conversationId>`).
+
+```
+cursor = sync_metadata[stream]          // null on first sync
+do {
+  page = GET route?since=cursor         // omit since when cursor is null
+  in one Room transaction:
+    upsert page.changes by id
+    delete page.tombstones by id        // unknown ids: ignore
+    sync_metadata[stream] = page.nextCursor
+  cursor = page.nextCursor
+} while (page.hasMore)
+```
+
+- Apply pages in order and save the cursor in the same transaction as the
+  rows, so a crash never skips or half-applies a page.
+- Without `since` the server sends a snapshot: every live item and no
+  tombstones. Use it on first open or after a reset. Only that first page
+  replaces the cached list; the following pages (called with `since`) are
+  applied like any other page and may carry tombstones.
+- The same item can arrive twice (see "Guarantees"), and a tombstone can name
+  an item the client never had (removed while the snapshot was read).
+  Upserts and deletes by id, ignoring unknown ids, make both harmless.
+- `404 NOT_FOUND`: the caller is no longer an active member (or the
+  conversation is gone). Delete the cached data of that family or
+  conversation and its cursor (Section 8, "member kicked while offline").
+- `400 SYNC_CURSOR_INVALID`: the cursor is corrupt or belongs to another
+  stream. Drop it and sync again without `since` (a full refetch).
+- `401`: refresh the token and retry the same call.
+- If a route is missing (`404` on a planned route) or sync is cut, fall back
+  to a full refetch of the list route.
+
+## Cursor
+
+The cursor is opaque: never parse, build or compare it on the client.
+
+Server side it is base64url JSON with a version, the stream name and the
+position `(updatedAt, id)` of the last item sent. It is a position, not a
+credential, like the history cursor: access is checked on every call before
+the cursor is read, and the query stays scoped to the stream, so a
+hand-edited cursor can only re-read what the caller may already read. A
+cursor from another stream, or anything that does not decode, is `400
+SYNC_CURSOR_INVALID`; an outsider gets `404` whatever cursor it sends.
+
+## Guarantees
+
+- **Order.** Items come oldest change first, ordered by `(updatedAt, id)`.
+  Rows changed in the same millisecond are split by id, so paging never skips
+  or repeats one of them.
+- **Monotonic.** A stream's cursor never moves backwards.
+- **At least once.** A cursor never goes past the point 5 seconds behind the
+  database clock, so a change committed just after the read is not lost.
+  Changes in those 5 seconds are sent again next time. A full page that
+  reaches into those 5 seconds comes with `hasMore: false`; the rest arrives
+  on the next sync.
+  Limit: a transaction that stamps a row and commits more than 5 seconds
+  later can be missed. Every write to a synced table is a single short
+  statement or transaction today; a long-running batch job on these tables
+  must keep its transactions short, or the client must full-refetch after it.
+- **Tombstones carry no content.** A member who left or was removed
+  (`INACTIVE`) and a deleted message come back only as `{ id, deletedAt }`.
+  A rename comes back as a change of every active membership of that
+  profile; a former family does not see it. A member's `deletedAt` is the
+  time the member left or was removed.
+- **Access follows the live rules.** Members: active family member. Messages:
+  the same `ConversationAccessPolicy` as history. Today that admits only the
+  group conversation (active family member) and returns `404` for a DM; DM
+  sync (active family member and active conversation member) comes with the
+  DM access rules of #274, with no change to this route.
+- **Not realtime.** WebSocket hints still tell an open screen to refetch;
+  sync is for catching up after being offline.
+
+## How a resource plugs in (server)
+
+1. An `updated_at TIMESTAMPTZ(3)` column with an index on
+   `(scope_id, updated_at, id)`, stamped by the `sync_touch_updated_at`
+   trigger function (migration `20261211_family_members_updated_at`; a module's
+   own migration repeats it with `CREATE OR REPLACE` and the same body) on
+   insert and on update of the columns its DTO shows, and a soft delete (`deleted_at` or an inactive status). Hard deletes cannot be
+   synced: they leave nothing to send as a tombstone.
+2. A read port in the module's `application/` (`listChanges(scope, after,
+   limit)`, ordered by `(updated_at, id)`, live rows only when `after` is
+   null) and its Prisma adapter.
+3. A use case that checks access first, then calls `SyncCursors.read` with
+   its stream name and the port; the controller maps the page with
+   `toSyncPageDto` (`api/src/shared/sync.dto.ts`).
+
+Follow-ups for the planned routes:
+
+- **Moments** (stream `moments:<familyId>`): `moments.updated_at` is
+  stamped by Prisma `@updatedAt` from the API clock at microsecond
+  precision. Move it to the trigger and `TIMESTAMPTZ(3)` in the moments
+  module's own migration. Deleted moments already use `deleted_at`.
+- **Notifications** (stream `notifications:<recipientId>`): needs
+  `updated_at`, and a soft delete for a notification whose target was
+  removed. A read or a collapsed `GROUP_MESSAGES` count change is an update
+  (a change, not a tombstone).
