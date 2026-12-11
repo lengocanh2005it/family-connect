@@ -4,7 +4,10 @@
 -- index on command_id stays in place, and rows the previous server inserts
 -- simply leave owner_command_id NULL. New servers dual-write both columns.
 -- A later contract migration drops the legacy global index once every older
--- server version has been retired.
+-- server version has been retired. That migration must first backfill any
+-- owner_command_id left NULL by previous-version inserts during this window
+-- (owner_command_id = command_id), or delayed retries of those tombstones
+-- would stop matching once lookups become owner-scoped.
 ALTER TABLE "location_shares" ADD COLUMN "owner_command_id" TEXT;
 
 UPDATE "location_shares"

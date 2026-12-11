@@ -138,15 +138,17 @@ describe("Idempotency audit (W3-B5)", () => {
 
       // The previous server does not know the owner-scoped column: it writes
       // only the global key (owner_command_id stays null) and reads back by it.
-      const legacy = await api.prisma.locationShare.create({
-        data: {
-          family_id: a.family.id,
-          owner_user_id: a.owner.id,
-          command_id: commandId,
-          owner_command_id: null,
-          expires_at: expiresAt,
-        },
-      });
+      const legacyInsert = (ownerId: string, familyId: string) =>
+        api.prisma.locationShare.create({
+          data: {
+            family_id: familyId,
+            owner_user_id: ownerId,
+            command_id: commandId,
+            owner_command_id: null,
+            expires_at: expiresAt,
+          },
+        });
+      const legacy = await legacyInsert(a.owner.id, a.family.id);
       expect(
         await api.prisma.locationShare.findUnique({
           where: { command_id: commandId },
@@ -155,17 +157,9 @@ describe("Idempotency audit (W3-B5)", () => {
 
       // The legacy global unique index still rejects a cross-owner duplicate,
       // so the previous server's conflict handling keeps working unchanged.
-      await expect(
-        api.prisma.locationShare.create({
-          data: {
-            family_id: b.family.id,
-            owner_user_id: b.owner.id,
-            command_id: commandId,
-            owner_command_id: null,
-            expires_at: expiresAt,
-          },
-        })
-      ).rejects.toMatchObject({ code: "P2002" });
+      await expect(legacyInsert(b.owner.id, b.family.id)).rejects.toMatchObject(
+        { code: "P2002" }
+      );
     });
   });
 
