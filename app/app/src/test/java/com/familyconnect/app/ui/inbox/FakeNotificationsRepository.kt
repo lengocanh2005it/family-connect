@@ -28,7 +28,11 @@ internal class FakeNotificationsRepository : NotificationsRepository {
         listGate?.also { listGate = null }?.await()
         return result
     }
-    override suspend fun unreadCount() = unread
+    var unreadCalls = 0
+    override suspend fun unreadCount(): ApiResult<Int> {
+        unreadCalls++
+        return unread
+    }
     override suspend fun markRead(id: String): ApiResult<Unit> {
         reads += id
         return readResult

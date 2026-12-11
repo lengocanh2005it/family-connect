@@ -6,6 +6,8 @@ import com.familyconnect.app.api.notifications.NotificationDto
 import com.familyconnect.app.api.notifications.NotificationsRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.realtime.RealtimeHints
+import com.familyconnect.app.core.realtime.refetchSignals
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -22,6 +24,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 internal class InboxViewModel @Inject constructor(
     private val repository: NotificationsRepository,
+    hints: RealtimeHints,
 ) : ViewModel() {
     private val _state = MutableStateFlow<InboxUiState>(InboxUiState.Loading)
     val state: StateFlow<InboxUiState> = _state.asStateFlow()
@@ -43,6 +46,13 @@ internal class InboxViewModel @Inject constructor(
 
     init {
         retry()
+        viewModelScope.launch {
+            hints.refetchSignals(::changesInbox).collect {
+                // The request in flight may have read the server before the change, so it is not enough.
+                listJob?.join()
+                refresh()
+            }
+        }
     }
 
     fun retry() {
