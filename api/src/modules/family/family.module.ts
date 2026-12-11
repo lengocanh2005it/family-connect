@@ -6,6 +6,10 @@ import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { Clock, SystemClock } from "../../shared/clock.js";
 import { ClaimFamilyInviteUseCase } from "./application/claim-family-invite.use-case.js";
 import { CreateFamilyInviteUseCase } from "./application/create-family-invite.use-case.js";
+import {
+  ListFamilyInvitesUseCase,
+  RevokeFamilyInviteUseCase,
+} from "./application/list-revoke-family-invites.use-case.js";
 import { FamilyAccessPolicy } from "./application/family-access.policy.js";
 import { FamilyInviteRepository } from "./application/family-invite.repository.js";
 import { FamilyLifecycleRepository } from "./application/family-lifecycle.repository.js";
@@ -45,6 +49,8 @@ import { InvitesController } from "./presentation/invites.controller.js";
     ListFamilyMembersUseCase,
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
+    ListFamilyInvitesUseCase,
+    RevokeFamilyInviteUseCase,
     ClaimFamilyInviteUseCase,
     LeaveFamilyUseCase,
     DissolveFamilyUseCase,

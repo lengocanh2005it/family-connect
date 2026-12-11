@@ -57,6 +57,8 @@ interface Ids {
   mediaId: string;
   /** A notification in Family A for its Owner. */
   notificationId: string;
+  /** An outstanding Family Invite of Family A. */
+  inviteId: string;
 }
 
 interface ClientRequest {
@@ -133,6 +135,18 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/invites`,
       body: {},
+    }),
+  },
+  "GET /v1/families/:id/invites": {
+    actor: "owner",
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/invites`,
+    }),
+  },
+  "POST /v1/families/:id/invites/:inviteId/revoke": {
+    actor: "owner",
+    request: ({ familyId, inviteId }) => ({
+      path: `/v1/families/${familyId}/invites/${inviteId}/revoke`,
     }),
   },
   "GET /v1/families/:id/locations": {
@@ -388,6 +402,7 @@ function guessedIds(): Ids {
     commentId: crypto.randomUUID(),
     mediaId: crypto.randomUUID(),
     notificationId: crypto.randomUUID(),
+    inviteId: crypto.randomUUID(),
   };
 }
 
@@ -513,6 +528,14 @@ describe("Route security table (T12)", () => {
         dedup_key: `GROUP_MESSAGES:${conversation.id}`,
       },
     });
+    const invite = await api.prisma.familyInvite.create({
+      data: {
+        family_id: family.id,
+        created_by: owner.id,
+        token_hash: `route-security-${crypto.randomUUID()}`,
+        expires_at: inOneHour(),
+      },
+    });
 
     return {
       ids: {
@@ -525,6 +548,7 @@ describe("Route security table (T12)", () => {
         commentId: comment.id,
         mediaId: media.id,
         notificationId: notification.id,
+        inviteId: invite.id,
       } satisfies Ids,
       ownerToken,
       memberToken,
