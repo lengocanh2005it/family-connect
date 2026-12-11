@@ -1,21 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-} from "../../../shared/domain-error.js";
+import { ForbiddenError, NotFoundError } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "./family-access.policy.js";
+import { InviteAlreadyUsedError } from "./family-invite-errors.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
-
-class InviteAlreadyUsedError extends ConflictError {
-  override readonly code = "INVITE_ALREADY_USED";
-
-  constructor() {
-    super("Family Invite already used");
-  }
-}
 
 @Injectable()
 export class ListFamilyInvitesUseCase {

@@ -1,27 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
+import { NotFoundError } from "../../../shared/domain-error.js";
 import {
-  ConflictError,
-  GoneError,
-  NotFoundError,
-} from "../../../shared/domain-error.js";
+  InviteAlreadyUsedError,
+  InviteUnavailableError,
+} from "./family-invite-errors.js";
 import {
   hashFamilyInviteToken,
   normalizeFamilyInviteToken,
 } from "./family-invite-token.js";
 import { FamilyInviteRepository } from "./family-invite.repository.js";
-
-class InviteUnavailableError extends GoneError {
-  override readonly code = "INVITE_UNAVAILABLE";
-}
-
-class InviteAlreadyUsedError extends ConflictError {
-  override readonly code = "INVITE_ALREADY_USED";
-
-  constructor() {
-    super("Family Invite already used");
-  }
-}
 
 @Injectable()
 export class PreviewFamilyInviteUseCase {
