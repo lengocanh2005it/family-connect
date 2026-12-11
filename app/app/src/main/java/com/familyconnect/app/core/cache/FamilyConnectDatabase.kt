@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.familyconnect.app.core.drafts.DraftDao
 import com.familyconnect.app.core.drafts.MessageDraftEntity
 import com.familyconnect.app.core.drafts.MomentDraftEntity
+import com.familyconnect.app.ui.context.ContextOutboxDao
 import com.familyconnect.app.core.outbox.OutboxDao
 import com.familyconnect.app.core.outbox.OutboxEntity
 
@@ -23,13 +24,14 @@ import com.familyconnect.app.core.outbox.OutboxEntity
         MomentDraftEntity::class,
         MessageDraftEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 internal abstract class FamilyConnectDatabase : RoomDatabase() {
     abstract fun cacheDao(): CacheDao
     abstract fun outboxDao(): OutboxDao
     abstract fun draftDao(): DraftDao
+    abstract fun contextOutboxDao(): ContextOutboxDao
 
     companion object {
         const val NAME = "family_connect_cache.db"
@@ -55,6 +57,12 @@ internal abstract class FamilyConnectDatabase : RoomDatabase() {
 
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_messages ADD COLUMN locationJson TEXT")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS moment_drafts (id TEXT NOT NULL PRIMARY KEY, familyId TEXT, json TEXT NOT NULL, updatedAtEpochMs INTEGER NOT NULL)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_moment_drafts_familyId ON moment_drafts (familyId)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS message_drafts (conversationId TEXT NOT NULL PRIMARY KEY, familyId TEXT NOT NULL, body TEXT NOT NULL, updatedAtEpochMs INTEGER NOT NULL)")
@@ -62,6 +70,6 @@ internal abstract class FamilyConnectDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }

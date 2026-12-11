@@ -1,11 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
-import {
-  ConflictError,
-  GoneError,
-  NotFoundError,
-} from "../../../shared/domain-error.js";
+import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
+import { InviteUnavailableError } from "./family-invite-errors.js";
 import {
   hashFamilyInviteToken,
   normalizeFamilyInviteToken,
@@ -17,10 +14,6 @@ import {
   AlreadyInFamilyError,
   isActiveFamilyMembershipUniqueError,
 } from "./family-membership-conflict.js";
-
-class InviteUnavailableError extends GoneError {
-  override readonly code = "INVITE_UNAVAILABLE";
-}
 
 const claimConflicts = {
   INVITE_ALREADY_USED: "Family Invite already used",

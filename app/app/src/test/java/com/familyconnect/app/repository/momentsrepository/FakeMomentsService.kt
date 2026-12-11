@@ -8,6 +8,8 @@ import com.familyconnect.app.api.moments.MomentDto
 import com.familyconnect.app.api.moments.MomentMediaDto
 import com.familyconnect.app.api.moments.MomentPageDto
 import com.familyconnect.app.api.moments.MomentsService
+import com.familyconnect.app.api.moments.ReactionBodyDto
+import com.familyconnect.app.api.moments.ReactionStateDto
 import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.ProfileService
 import kotlinx.coroutines.CompletableDeferred
@@ -36,6 +38,9 @@ internal class FakeMomentsService(
     val addedComments = mutableListOf<Pair<String, String>>()
     val editedComments = mutableListOf<Pair<String, String>>()
     val deletedComments = mutableListOf<String>()
+    val reactionCalls = mutableListOf<Pair<String, String?>>()
+    var reactionStatus = 200
+    var reactionGate: CompletableDeferred<Unit>? = null
     var status = 200
     var offline = false
     var updateStatus = 200
@@ -81,7 +86,7 @@ internal class FakeMomentsService(
         return Response.success<Unit>(204, null as Unit?)
     }
 
-    override suspend fun comments(momentId: String, cursor: String?): Response<CommentPageDto> {
+    override suspend fun comments(momentId: String, cursor: String?, limit: Int?): Response<CommentPageDto> {
         commentCalls += momentId to cursor
         if (commentsStatus != 200) return error(commentsStatus)
         val page = commentPages.getValue(cursor)
@@ -108,6 +113,20 @@ internal class FakeMomentsService(
         deleteCommentGate?.await()
         if (deleteCommentStatus != 204) return error(deleteCommentStatus)
         return Response.success<Unit>(204, null as Unit?)
+    }
+
+    override suspend fun setReaction(momentId: String, body: ReactionBodyDto): Response<ReactionStateDto> {
+        reactionCalls += momentId to body.type
+        reactionGate?.await()
+        if (reactionStatus != 200) return error(reactionStatus)
+        return Response.success(ReactionStateDto(mapOf(body.type to 1), body.type))
+    }
+
+    override suspend fun removeReaction(momentId: String): Response<ReactionStateDto> {
+        reactionCalls += momentId to null
+        reactionGate?.await()
+        if (reactionStatus != 200) return error(reactionStatus)
+        return Response.success(ReactionStateDto(emptyMap(), null))
     }
 
     private fun <T> error(code: Int): Response<T> = Response.error(code, "{}".toResponseBody("application/json".toMediaType()))

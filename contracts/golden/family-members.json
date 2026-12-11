@@ -1,0 +1,18 @@
+[
+  {
+    "userId": "00000000-0000-4000-8000-000000000001",
+    "displayName": "Alice",
+    "role": "OWNER",
+    "statusText": null,
+    "statusEmoji": null,
+    "statusExpiresAt": null
+  },
+  {
+    "userId": "00000000-0000-4000-8000-000000000002",
+    "displayName": "Bob",
+    "role": "MEMBER",
+    "statusText": null,
+    "statusEmoji": null,
+    "statusExpiresAt": null
+  }
+]

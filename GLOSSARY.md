@@ -41,6 +41,18 @@ _Avoid_: invite, invitation
 The secret credential attached to a Family Invite and presented when accepting it.
 _Avoid_: code, QR
 
+**Family Invite Link**:
+A shareable way for a Family Owner to offer a Family Invite to a Profile who is not present.
+_Avoid_: join link, invitation link
+
+**Family Invite Preview**:
+The Family and inviting Family Member shown to a Profile with a Family Invite Token before the Profile decides to accept the Family Invite.
+_Avoid_: invite details, invite info
+
+**Outstanding Family Invite**:
+A Family Invite that a Profile can still accept: it has not been used, revoked, or expired.
+_Avoid_: active invite, pending invite
+
 ## ShareSession
 
 A time-limited, revocable commitment by a **Profile** to share their location with selected recipients (or the whole **Family**). Its lifetime is independent of the Profile's **Auth Sessions**.
@@ -71,7 +83,11 @@ A single GPS reading sent by the sharer's device. Contains:
 
 ## FreshnessWindow
 
-The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The adaptive update interval (F29) is designed to stay below 90 s so receivers always see `FRESH`.
+The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **Adaptive Update Interval** is capped at 90 seconds, leaving 30 seconds of margin before an accepted sample becomes stale.
+
+## Adaptive Update Interval
+
+The planned time between location sends in an active session. It depends on movement, battery level, and fix accuracy.
 
 ## ACCURACY_LOW
 
@@ -93,6 +109,21 @@ A text reply by an active **Family Member** on a non-deleted **Moment** in their
 
 A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage, and access is restricted to active members of the owning family.
 
+**Orphan Media Object**:
+
+A **Media Object** that, at its 24-hour mark from upload, is attached to no **Moment** and referenced by no chat message. Media still referenced by a soft-deleted **Moment** is not an orphan.
+_Avoid_: unattached media, temporary upload
+
+## Location retention
+
+**Location Sample Retention**:
+
+A **LocationSample** is retained for 24 hours from its server receipt time (`receivedAt`), independent of whether its **ShareSession** is still active. Retention deletes only samples older than 24 hours: a sample received exactly 24 hours ago is not yet eligible.
+
+**ShareSession Tombstone**:
+
+The retained **ShareSession** record after expiry or revocation. It keeps the session's metadata and its unique start command ID so a delayed retry of `POST /shares` still resolves to that session instead of creating a new one. A tombstone holds no coordinates by itself.
+
 **Location Viewer**
 
 A current **Family Member** who has permission to view a **Profile**'s location through at least one active **ShareSession**. Permission is independent of whether the member has viewed the location.
@@ -104,3 +135,9 @@ A **Profile**'s request for manual deletion of the Profile and its associated pe
 **Family-wide Audience**
 
 The audience rule that grants every current and future active **Family Member** permission to view a **ShareSession** while it remains active.
+
+**Saved Place**:
+A named point with an arrival radius saved by a **Family Member**. A private Saved Place is visible to its creator, while a shared Saved Place is visible to active members of its **Family**.
+
+**Manual Check-in**:
+An explicit record of a **Family Member** arriving at or leaving a **Saved Place**. Verification describes whether the submitted fix establishes **Place Proximity**.

@@ -19,51 +19,8 @@ import {
   type TestFamily,
   type TestUser,
 } from "./support/index.js";
+import { HintClient } from "./support/hint-client.js";
 import { handshakeStatus } from "./ws-handshake.js";
-
-type Frame = { event: string; data?: Record<string, unknown> };
-
-/** A connected client that records every frame and waits for the next one. */
-class HintClient {
-  readonly frames: Frame[] = [];
-  private waiters: Array<() => void> = [];
-
-  private constructor(readonly ws: WebSocket) {
-    ws.on("message", (raw) => {
-      this.frames.push(JSON.parse(raw.toString()) as Frame);
-      for (const wake of this.waiters.splice(0)) wake();
-    });
-  }
-
-  /** Opens a socket and resolves once the server has sent `ready`. */
-  static async open(wsUrl: string, token: string): Promise<HintClient> {
-    const ws = new WebSocket(wsUrl, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const client = new HintClient(ws);
-    await new Promise((resolve, reject) =>
-      ws.once("open", resolve).once("error", reject)
-    );
-    await client.next((frame) => frame.event === "ready");
-    return client;
-  }
-
-  async next(match: (frame: Frame) => boolean): Promise<Frame> {
-    for (;;) {
-      const found = this.frames.find(match);
-      if (found) return found;
-      await new Promise<void>((resolve) => this.waiters.push(resolve));
-    }
-  }
-
-  hints() {
-    return this.frames.filter((f) => f.event === "hint").map((f) => f.data!);
-  }
-
-  close() {
-    this.ws.close();
-  }
-}
 
 const occurredAt = new Date("2026-12-02T08:30:00.000Z");
 
@@ -105,6 +62,28 @@ describe("WebSocket /v1/realtime", () => {
     const client = await HintClient.open(wsUrl, await loginAs(t.url, user));
     open.push(client);
     return client;
+  }
+
+  const postJson = (path: string, body: unknown) =>
+    fetch(`${t.url}${path}`, {
+      method: "POST",
+      headers: { ...clientHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  /** Like `loginAs`, but keeps the refresh token so the session can be ended. */
+  async function logIn(user: TestUser) {
+    const { email, password } = user;
+    const response = await postJson("/v1/auth/login", { email, password });
+    return (await response.json()) as {
+      accessToken: string;
+      refreshToken: string;
+    };
+  }
+
+  async function logOut(refreshToken: string) {
+    const response = await postJson("/v1/auth/logout", { refreshToken });
+    expect(response.status).toBe(204);
   }
 
   const momentHint = (familyId: string) => ({
@@ -427,22 +406,57 @@ describe("WebSocket /v1/realtime", () => {
     ).toBe(401);
   });
 
+  it("closes an open socket with 4001 when its access token expires", async () => {
+    // A real Auth Session, re-signed with the test app's random secret so the
+    // token lives a few seconds instead of fifteen minutes.
+    const jwt = new JwtService({ secret: process.env.JWT_SECRET! });
+    const { sid } = jwt.decode<{ sid: string }>(await loginAs(t.url, alice));
+    const exp = Math.floor(Date.now() / 1000) + 5;
+    const shortLived = await jwt.signAsync({ sub: alice.id, sid, exp });
+
+    const client = await HintClient.open(wsUrl, shortLived);
+    open.push(client);
+    const closed = new Promise<{ code: number; reason: string; at: number }>(
+      (resolve) =>
+        client.ws.once("close", (code, reason) =>
+          resolve({ code, reason: reason.toString(), at: Date.now() })
+        )
+    );
+    await hints.publishToFamily(momentHint(family.id));
+    await flush(alice, client);
+    expect(client.hints()).toHaveLength(2);
+
+    const { code, reason, at } = await closed;
+    expect({ code, reason }).toEqual({ code: 4001, reason: "Token expired" });
+    // Not early: the token was still valid until `exp`.
+    expect(at).toBeGreaterThanOrEqual(exp * 1000);
+  }, 20_000);
+
+  it("closes a signed-out session's open sockets with 4001 at once, and no others", async () => {
+    const { accessToken, refreshToken } = await logIn(alice);
+    const signedOut = await HintClient.open(wsUrl, accessToken);
+    const otherDevice = await connect(alice);
+    const otherProfile = await connect(mallory);
+    open.push(signedOut);
+    const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+      signedOut.ws.once("close", (code, reason) =>
+        resolve({ code, reason: reason.toString() })
+      )
+    );
+
+    await logOut(refreshToken);
+
+    // The access token has fifteen minutes left: only the logout can close it.
+    expect(await closed).toEqual({ code: 4001, reason: "Session ended" });
+    await flush(alice, otherDevice);
+    await flush(mallory, otherProfile);
+    expect(otherDevice.ws.readyState).toBe(WebSocket.OPEN);
+    expect(otherProfile.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
   it("refuses the upgrade once the Auth Session is signed out", async () => {
-    const login = await fetch(`${t.url}/v1/auth/login`, {
-      method: "POST",
-      headers: { ...clientHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: alice.email, password: alice.password }),
-    });
-    const { accessToken, refreshToken } = (await login.json()) as {
-      accessToken: string;
-      refreshToken: string;
-    };
-    const logout = await fetch(`${t.url}/v1/auth/logout`, {
-      method: "POST",
-      headers: { ...clientHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
-    expect(logout.status).toBe(204);
+    const { accessToken, refreshToken } = await logIn(alice);
+    await logOut(refreshToken);
 
     expect(
       await handshakeStatus(wsUrl, { Authorization: `Bearer ${accessToken}` })

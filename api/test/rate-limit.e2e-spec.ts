@@ -13,6 +13,28 @@ import {
 } from "../src/modules/auth/application/auth.use-cases.js";
 import { AuthController } from "../src/modules/auth/presentation/auth.controller.js";
 import { ClaimFamilyInviteUseCase } from "../src/modules/family/application/claim-family-invite.use-case.js";
+import { CreateFamilyInviteUseCase } from "../src/modules/family/application/create-family-invite.use-case.js";
+import {
+  DissolveFamilyUseCase,
+  LeaveFamilyUseCase,
+  RemoveFamilyMemberUseCase,
+} from "../src/modules/family/application/family-lifecycle.use-cases.js";
+import {
+  CreateFamilyUseCase,
+  ListFamilyMembersUseCase,
+  ListMyFamiliesUseCase,
+} from "../src/modules/family/application/family-management.use-cases.js";
+import { GetFamilyUseCase } from "../src/modules/family/application/get-family.use-case.js";
+import {
+  ListFamilyInvitesUseCase,
+  RevokeFamilyInviteUseCase,
+} from "../src/modules/family/application/list-revoke-family-invites.use-case.js";
+import { PreviewFamilyInviteUseCase } from "../src/modules/family/application/preview-family-invite.use-case.js";
+import {
+  ClearMemberStatusUseCase,
+  SetMemberStatusUseCase,
+} from "../src/modules/family/application/member-status.use-cases.js";
+import { FamilyController } from "../src/modules/family/presentation/family.controller.js";
 import { InvitesController } from "../src/modules/family/presentation/invites.controller.js";
 import { parseTrustProxy } from "../src/shared/client-ip.js";
 import { RateLimiter } from "../src/shared/rate-limiter.js";
@@ -31,17 +53,40 @@ async function startApp(
 ): Promise<NestFastifyApplication> {
   const module = await Test.createTestingModule({
     imports: [SharedModule],
-    controllers: [AuthController, InvitesController],
+    controllers: [AuthController, InvitesController, FamilyController],
     providers: [
       {
         provide: RegisterUseCase,
         useValue: { execute: () => ({ id: "test" }) },
       },
+      {
+        provide: CreateFamilyInviteUseCase,
+        useValue: {
+          execute: () => ({
+            token: "test-token",
+            expiresAt: new Date(Date.now() + 900_000),
+          }),
+        },
+      },
+      ...[
+        GetFamilyUseCase,
+        CreateFamilyUseCase,
+        ListMyFamiliesUseCase,
+        ListFamilyMembersUseCase,
+        LeaveFamilyUseCase,
+        DissolveFamilyUseCase,
+        RemoveFamilyMemberUseCase,
+      ].map((provide) => ({ provide, useValue: {} })),
       ...[
         LoginUseCase,
         LogoutUseCase,
         RefreshUseCase,
         ClaimFamilyInviteUseCase,
+        PreviewFamilyInviteUseCase,
+        ListFamilyInvitesUseCase,
+        RevokeFamilyInviteUseCase,
+        SetMemberStatusUseCase,
+        ClearMemberStatusUseCase,
       ].map((provide) => ({ provide, useValue: {} })),
       {
         provide: AccessTokenVerifier,
@@ -97,6 +142,7 @@ describe("HTTP rate limits", () => {
     ["auth/login", "RATE_LIMIT_LOGIN_IP", 400],
     ["auth/register", "RATE_LIMIT_REGISTER_IP", 400],
     ["invites/claim", "RATE_LIMIT_INVITE_CLAIM_IP", 401],
+    ["invites/preview", "RATE_LIMIT_INVITE_PREVIEW_IP", 401],
   ])(
     "blocks requests beyond the IP quota on %s",
     async (path, policy, allowedStatus) => {
@@ -163,6 +209,42 @@ describe("HTTP rate limits", () => {
       "90"
     );
     expect((await claim("bob", "192.0.2.4")).status).toBe(400);
+  });
+
+  it("limits Family Invite creation per Profile after JWT, honoring the env override", async () => {
+    app = await startApp({ RATE_LIMIT_INVITE_CREATE_PROFILE: "2/900" });
+    const create = (profile?: string) =>
+      post(`families/${crypto.randomUUID()}/invites`, {}, ip, {
+        ...(profile ? { authorization: `Bearer ${profile}` } : {}),
+      });
+    expect((await create("alice")).status).toBe(201);
+    expect((await create("alice")).status).toBe(201);
+    const blocked = await create("alice");
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toEqual(throttleBody);
+    expect(blocked.headers.get("retry-after")).toBe("900");
+    // JWT runs before the Profile limiter: unauthenticated is 401, not 429.
+    expect((await create()).status).toBe(401);
+    // The bucket is per Profile, so another Owner is unaffected.
+    expect((await create("bob")).status).toBe(201);
+  });
+
+  it("runs the invite preview IP check before JWT and the Profile check after JWT", async () => {
+    app = await startApp({
+      RATE_LIMIT_INVITE_PREVIEW_IP: "1/30",
+      RATE_LIMIT_INVITE_PREVIEW_PROFILE: "1/90",
+    });
+    const preview = (profile: string, address: string) =>
+      post("invites/preview", {}, address, {
+        authorization: `Bearer ${profile}`,
+      });
+    expect((await preview("invalid", ip)).status).toBe(401);
+    expect((await preview("alice", ip)).headers.get("retry-after")).toBe("30");
+    expect((await preview("alice", otherIp)).status).toBe(400);
+    expect(
+      (await preview("alice", "192.0.2.3")).headers.get("retry-after")
+    ).toBe("90");
+    expect((await preview("bob", "192.0.2.4")).status).toBe(400);
   });
 
   it.each(["", "10.20.0.0/24"])(

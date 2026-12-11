@@ -71,6 +71,28 @@ class FakeMediaRepository extends MediaRepository {
     if (!this.activeMembers.has(`${record.familyId}:${callerId}`)) return null;
     return record;
   }
+
+  async findOrphansCreatedBefore(createdBefore: Date, limit: number) {
+    return [...this.records.values()]
+      .filter((record) => record.createdAt.getTime() < createdBefore.getTime())
+      .slice(0, limit);
+  }
+
+  async deleteOrphansCreatedBefore(
+    mediaIds: readonly string[],
+    createdBefore: Date
+  ) {
+    let deleted = 0;
+    for (const mediaId of mediaIds) {
+      const record = this.records.get(mediaId);
+      if (!record || record.createdAt.getTime() >= createdBefore.getTime()) {
+        continue;
+      }
+      this.records.delete(mediaId);
+      deleted += 1;
+    }
+    return deleted;
+  }
 }
 
 class FakeImageSanitizer extends ImageSanitizerPort {

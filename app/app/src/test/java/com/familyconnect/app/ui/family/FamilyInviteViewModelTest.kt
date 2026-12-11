@@ -5,18 +5,25 @@ import app.cash.turbine.test
 import com.familyconnect.app.api.family.FamilyInvite
 import com.familyconnect.app.api.family.FamilyInviteRepository
 import com.familyconnect.app.api.family.FamilyRole
+import com.familyconnect.app.api.family.InvitePreview
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.family.RetrofitFamilyInviteRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 import com.familyconnect.app.ui.family.invite.InviteState
 import com.familyconnect.app.ui.family.invite.InviteViewModel
 import com.familyconnect.app.ui.family.invite.JoinFamilyState
 import com.familyconnect.app.ui.family.invite.JoinFamilyViewModel
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
@@ -56,66 +63,185 @@ class FamilyInviteViewModelTest {
         }
     }
 
-    @Test fun scanningOnlyFillsTheFormAndTimeoutRetriesTheSameToken() = runTest {
+    @Test fun scanningPreviewsWithoutClaimingAndClaimTimeoutRetriesTheSameToken() = runTest {
         val repository = FakeInvites()
-        val vm = JoinFamilyViewModel(repository)
+        val vm = JoinFamilyViewModel(repository, FakePendingInvites())
         vm.state.test {
             assertEquals(JoinFamilyState.Editing, awaitItem())
             vm.scanned(TOKEN)
             assertEquals(TOKEN, vm.token.value)
+            assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+            val ready = awaitItem() as JoinFamilyState.PreviewReady
+            assertEquals(TOKEN, ready.token)
+            assertEquals("Family B", ready.familyName)
+            assertEquals("Ana", ready.inviterName)
+            assertEquals(Instant.parse("2099-01-01T00:00:00.000Z"), ready.expiresAt)
             assertTrue(repository.claimed.isEmpty())
             vm.join()
             vm.join()
-            assertEquals(JoinFamilyState.Joining, awaitItem())
-            assertTrue(awaitItem() is JoinFamilyState.Error)
+            assertEquals(JoinFamilyState.Joining(ready), awaitItem())
+            val error = awaitItem() as JoinFamilyState.Error
+            assertEquals(ready, error.previous)
             repository.claimResult = ApiResult.Success(MyFamily("family-b", "Family B", FamilyRole.MEMBER))
             vm.join()
-            assertEquals(JoinFamilyState.Joining, awaitItem())
+            assertEquals(JoinFamilyState.Joining(ready), awaitItem())
             assertEquals(JoinFamilyState.Joined("family-b"), awaitItem())
         }
         assertEquals(listOf(TOKEN, TOKEN), repository.claimed)
+        assertEquals(listOf(TOKEN), repository.previewed)
         assertEquals("", vm.token.value)
     }
 
-    @Test fun typedCodeUsesTheSameExplicitClaimAndRejectsForeignQr() = runTest {
+    @Test fun scannedLinkPreviewsTheParsedToken() = runTest {
+        val repository = FakeInvites()
+        val vm = JoinFamilyViewModel(repository, FakePendingInvites())
+        vm.state.test {
+            assertEquals(JoinFamilyState.Editing, awaitItem())
+            vm.scanned("https://sandbox-api.ngocanh2005it.site/join#$TOKEN")
+            assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+            assertEquals(TOKEN, (awaitItem() as JoinFamilyState.PreviewReady).token)
+        }
+        assertEquals(listOf(TOKEN), repository.previewed)
+        assertTrue(repository.claimed.isEmpty())
+    }
+
+    @Test fun typedCodePreviewsBeforeClaimingAndRejectsForeignQr() = runTest {
         val repository = FakeInvites()
         repository.claimResult = ApiResult.Success(MyFamily("family-c", "Family C", FamilyRole.MEMBER))
-        val vm = JoinFamilyViewModel(repository)
+        val vm = JoinFamilyViewModel(repository, FakePendingInvites())
         vm.state.test {
             assertEquals(JoinFamilyState.Editing, awaitItem())
             vm.updateToken(TOKEN)
             vm.scanned("https://example.test")
             assertTrue(awaitItem() is JoinFamilyState.Error)
             assertEquals("", vm.token.value)
-            assertTrue(repository.claimed.isEmpty())
+            assertTrue(repository.claimed.isEmpty() && repository.previewed.isEmpty())
             vm.updateToken(" o123-4567-89ab-cdef ")
             assertEquals(JoinFamilyState.Editing, awaitItem())
             assertTrue(repository.claimed.isEmpty())
+            vm.preview()
+            assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+            val ready = awaitItem() as JoinFamilyState.PreviewReady
+            assertEquals(TOKEN, ready.token)
             vm.join()
-            assertEquals(JoinFamilyState.Joining, awaitItem())
+            assertEquals(JoinFamilyState.Joining(ready), awaitItem())
             assertEquals(JoinFamilyState.Joined("family-c"), awaitItem())
         }
         assertEquals(listOf(TOKEN), repository.claimed)
+        assertEquals(listOf(TOKEN), repository.previewed)
+    }
+
+    @Test fun pendingTokenFromLinkAutoPreviewsAndTapClaimsOnce() = runTest {
+        val repository = FakeInvites().apply { previewResult = fakePreview("Family B") }
+        repository.claimResult = ApiResult.Success(MyFamily("family-b", "Family B", FamilyRole.MEMBER))
+        val pending = FakePendingInvites(TOKEN)
+        val vm = JoinFamilyViewModel(repository, pending)
+        vm.state.test {
+            assertEquals(JoinFamilyState.Editing, awaitItem())
+            assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+            val ready = awaitItem() as JoinFamilyState.PreviewReady
+            assertEquals("Family B", ready.familyName)
+            assertTrue(repository.claimed.isEmpty())
+            assertEquals(null, pending.token.value)
+            vm.join()
+            assertEquals(JoinFamilyState.Joining(ready), awaitItem())
+            assertEquals(JoinFamilyState.Joined("family-b"), awaitItem())
+        }
+        assertEquals(listOf(TOKEN), repository.previewed)
+        assertEquals(listOf(TOKEN), repository.claimed)
+        assertEquals(0, pending.clearCalls)
+
+        // Re-entering the join screen must not replay the consumed pending token.
+        val again = JoinFamilyViewModel(repository, pending)
+        runCurrent()
+        assertEquals(JoinFamilyState.Editing, again.state.value)
+        assertEquals(listOf(TOKEN), repository.previewed)
+    }
+
+    @Test fun newestPendingLinkOverwritesTheOlderOne() = runTest {
+        val repository = FakeInvites()
+        val pending = FakePendingInvites()
+        pending.save("1111111111111111")
+        pending.save(TOKEN)
+        JoinFamilyViewModel(repository, pending)
+        runCurrent()
+        // No Turbine here: the VM auto-previews from the fake store on the test clock.
+        assertEquals(listOf(TOKEN), repository.previewed)
+    }
+
+    @Test fun terminalPreviewErrorsClearPendingAndNeverClaim() = runTest {
+        val cases = listOf(
+            ApiError.Unexpected(410, "INVITE_UNAVAILABLE") to
+                "This invite code is no longer available. Ask the Family Owner for a new one.",
+            ApiError.Unexpected(404, "NOT_FOUND") to
+                "This invite code was not found. Check it and try again.",
+            ApiError.Unexpected(409, "INVITE_ALREADY_USED") to
+                "This invite code was already used. Ask the Family Owner for a new one.",
+        )
+        for ((error, message) in cases) {
+            val repository = FakeInvites().apply { previewResult = ApiResult.Failure(error) }
+            val pending = FakePendingInvites(TOKEN)
+            val vm = JoinFamilyViewModel(repository, pending)
+            vm.state.test {
+                assertEquals(JoinFamilyState.Editing, awaitItem())
+                assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+                assertEquals(JoinFamilyState.Error(message, previous = JoinFamilyState.Editing), awaitItem())
+            }
+            assertEquals(listOf(TOKEN), repository.previewed)
+            assertTrue(repository.claimed.isEmpty())
+            assertEquals(null, pending.token.value)
+            assertEquals("", vm.token.value)
+            // take() already consumed the pending token; terminal handling must not clear again,
+            // or it would delete a newer link saved while this preview was in flight.
+            assertEquals(0, pending.clearCalls)
+        }
+    }
+
+    @Test fun newerLinkSavedDuringPreviewSurvivesTerminalErrorOfOlderLink() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repository = FakeInvites().apply {
+            previewGate = gate
+            previewResult = ApiResult.Failure(ApiError.Unexpected(410, "INVITE_UNAVAILABLE"))
+        }
+        val pending = FakePendingInvites(TOKEN)
+        JoinFamilyViewModel(repository, pending)
+        runCurrent()
+        assertEquals(listOf(TOKEN), repository.previewed)
+        pending.save("AAAAAAAAAAAAAAAA")
+        gate.complete(Unit)
+        runCurrent()
+        // The terminal error belongs to the older link's preview; the newer pending
+        // link saved mid-flight must not be cleared before it gets consumed.
+        assertEquals("AAAAAAAAAAAAAAAA", pending.token.value)
+        assertEquals(0, pending.clearCalls)
     }
 
     @Test fun alreadyInFamilyExplainsThatTheExistingFamilyMustBeOpened() = runTest {
         val repository = FakeInvites().apply {
             claimResult = ApiResult.Failure(ApiError.Unexpected(409, "ALREADY_IN_FAMILY"))
         }
-        val vm = JoinFamilyViewModel(repository)
-        vm.updateToken(TOKEN)
+        val pending = FakePendingInvites(TOKEN)
+        val vm = JoinFamilyViewModel(repository, pending)
         vm.state.test {
             assertEquals(JoinFamilyState.Editing, awaitItem())
+            assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+            val ready = awaitItem() as JoinFamilyState.PreviewReady
             vm.join()
-            assertEquals(JoinFamilyState.Joining, awaitItem())
+            assertEquals(JoinFamilyState.Joining(ready), awaitItem())
             assertEquals(
                 JoinFamilyState.Error(
                     "You already belong to a Family. Open it from your Family list.",
                     returnToFamily = true,
+                    previous = ready,
                 ),
                 awaitItem(),
             )
         }
+        assertEquals(null, pending.token.value)
+        // ALREADY_IN_FAMILY is not terminal for the invite: it stays unused server-side,
+        // so the previewed token is retained for a retry after leaving the other Family.
+        assertEquals(0, pending.clearCalls)
+        assertEquals(TOKEN, vm.token.value)
     }
 
     @Test fun firstClaimAndHttpRetryBothOpenTheReturnedFamily() = runTest {
@@ -131,21 +257,32 @@ class FamilyInviteViewModelTest {
 
             for (status in listOf(201, 200)) {
                 server.enqueue(
+                    MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
+                        .setBody("""{"familyName":"Family B","inviterName":"Ana","expiresAt":"2099-01-01T00:00:00.000Z"}"""),
+                )
+                server.enqueue(
                     MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json")
                         .setBody("""{"id":"family-b","name":"Family B","role":"MEMBER"}"""),
                 )
-                val vm = JoinFamilyViewModel(repository)
+                val pending = FakePendingInvites()
+                val vm = JoinFamilyViewModel(repository, pending)
                 vm.state.test {
                     assertEquals(JoinFamilyState.Editing, awaitItem())
                     vm.scanned(TOKEN)
+                    assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+                    val ready = awaitItem() as JoinFamilyState.PreviewReady
                     vm.join()
-                    assertEquals(JoinFamilyState.Joining, awaitItem())
+                    assertEquals(JoinFamilyState.Joining(ready), awaitItem())
                     assertEquals(JoinFamilyState.Joined("family-b"), awaitItem())
                 }
-                val request = server.takeRequest()
-                assertEquals("POST", request.method)
-                assertEquals("/v1/invites/claim", request.path)
-                assertEquals("""{"token":"$TOKEN"}""", request.body.readUtf8())
+                val previewRequest = server.takeRequest()
+                assertEquals("POST", previewRequest.method)
+                assertEquals("/v1/invites/preview", previewRequest.path)
+                assertEquals("""{"token":"$TOKEN"}""", previewRequest.body.readUtf8())
+                val claimRequest = server.takeRequest()
+                assertEquals("POST", claimRequest.method)
+                assertEquals("/v1/invites/claim", claimRequest.path)
+                assertEquals("""{"token":"$TOKEN"}""", claimRequest.body.readUtf8())
             }
         }
     }
@@ -153,7 +290,10 @@ class FamilyInviteViewModelTest {
     private class FakeInvites : FamilyInviteRepository {
         val invited = mutableListOf<String>()
         val claimed = mutableListOf<String>()
+        val previewed = mutableListOf<String>()
         var claimResult: ApiResult<MyFamily> = ApiResult.Failure(ApiError.Network)
+        var previewResult: ApiResult<InvitePreview> = fakePreview("Family B")
+        var previewGate: CompletableDeferred<Unit>? = null
         var createResult: ApiResult<FamilyInvite> =
             ApiResult.Success(FamilyInvite(TOKEN, "2099-01-01T00:00:00.000Z"))
 
@@ -162,11 +302,38 @@ class FamilyInviteViewModelTest {
             return createResult
         }
 
+        override suspend fun preview(token: String): ApiResult<InvitePreview> {
+            previewed += token
+            previewGate?.await()
+            return previewResult
+        }
+
         override suspend fun claim(token: String): ApiResult<MyFamily> {
             claimed += token
             return claimResult
         }
     }
 
-    private companion object { const val TOKEN = "0123456789ABCDEF" }
+    internal class FakePendingInvites(initial: String? = null) : PendingInviteStore {
+        private val _token = MutableStateFlow(initial)
+        override val token: StateFlow<String?> = _token
+        var clearCalls = 0
+
+        override suspend fun save(token: String) { _token.value = token }
+        override suspend fun clear() {
+            clearCalls++
+            _token.value = null
+        }
+        override suspend fun take(): String? {
+            val value = _token.value
+            _token.value = null
+            return value
+        }
+    }
+
+    private companion object {
+        const val TOKEN = "0123456789ABCDEF"
+        fun fakePreview(familyName: String): ApiResult<InvitePreview> =
+            ApiResult.Success(InvitePreview(familyName, "Ana", "2099-01-01T00:00:00.000Z"))
+    }
 }

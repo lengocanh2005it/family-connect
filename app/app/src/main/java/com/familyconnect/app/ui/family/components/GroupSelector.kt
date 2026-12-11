@@ -12,8 +12,8 @@ import com.familyconnect.app.model.Conversation
 internal fun GroupSelector(groups: List<Conversation>, selectedGroupId: String?, onSelect: (String?) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
         item(key = "all") { GroupChip("All", selectedGroupId == null) { onSelect(null) } }
-        items(groups, key = { it.id }) { group ->
-            GroupChip(group.name, selectedGroupId == group.id) { onSelect(group.id) }
+        items(groups, key = { it.familyId }) { group ->
+            GroupChip(group.name, selectedGroupId == group.familyId) { onSelect(group.familyId) }
         }
     }
 }

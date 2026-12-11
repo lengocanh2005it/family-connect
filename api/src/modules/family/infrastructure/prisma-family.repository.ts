@@ -4,7 +4,10 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type {
   FamilyInviteForClaim,
+  FamilyInviteForRevoke,
+  FamilyInvitePreviewRow,
   FamilyInviteRepository,
+  FamilyInviteSummary,
   NewFamilyInvite,
 } from "../application/family-invite.repository.js";
 import {
@@ -196,6 +199,88 @@ export class PrismaFamilyRepository
     await tx.familyInvite.update({
       where: { id: inviteId },
       data: { used_at: usedAt, claimed_by: profileId },
+    });
+  }
+
+  async readInviteForPreview(
+    tokenHash: string
+  ): Promise<FamilyInvitePreviewRow | null> {
+    const invite = await this.prisma.familyInvite.findUnique({
+      where: { token_hash: tokenHash },
+      select: {
+        created_by: true,
+        expires_at: true,
+        revoked_at: true,
+        used_at: true,
+        family: { select: { name: true } },
+        creator: { select: { display_name: true } },
+      },
+    });
+    if (!invite) return null;
+    return {
+      familyName: invite.family.name,
+      inviterName: invite.creator?.display_name ?? null,
+      createdBy: invite.created_by,
+      expiresAt: invite.expires_at,
+      revokedAt: invite.revoked_at,
+      usedAt: invite.used_at,
+    };
+  }
+
+  async listOutstandingInvites(
+    context: TransactionContext,
+    familyId: string,
+    now: Date
+  ): Promise<FamilyInviteSummary[]> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    const rows = await tx.familyInvite.findMany({
+      where: {
+        family_id: familyId,
+        used_at: null,
+        revoked_at: null,
+        expires_at: { gt: now },
+      },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        created_at: true,
+        expires_at: true,
+        revoked_at: true,
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      revokedAt: row.revoked_at,
+    }));
+  }
+
+  async lockInviteById(
+    context: TransactionContext,
+    inviteId: string,
+    familyId: string
+  ): Promise<FamilyInviteForRevoke | null> {
+    const tx = context as unknown as Prisma.TransactionClient;
+    const [invite] = await tx.$queryRaw<FamilyInviteForRevoke[]>`
+      SELECT id, created_at AS "createdAt", expires_at AS "expiresAt",
+             revoked_at AS "revokedAt", used_at AS "usedAt"
+      FROM family_invites
+      WHERE id = ${inviteId}::uuid AND family_id = ${familyId}::uuid
+      FOR UPDATE
+    `;
+    return invite ?? null;
+  }
+
+  async markInviteRevoked(
+    context: TransactionContext,
+    inviteId: string,
+    revokedAt: Date
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyInvite.update({
+      where: { id: inviteId },
+      data: { revoked_at: revokedAt },
     });
   }
 
@@ -485,7 +570,11 @@ export class PrismaFamilyRepository
     });
   }
 
-  async findMembersForActiveMember(familyId: string, profileId: string) {
+  async findMembersForActiveMember(
+    familyId: string,
+    profileId: string,
+    now: Date
+  ) {
     const members = await this.prisma.familyMember.findMany({
       where: {
         family_id: familyId,
@@ -496,15 +585,66 @@ export class PrismaFamilyRepository
       select: {
         user_id: true,
         role: true,
+        status_text: true,
+        status_emoji: true,
+        status_expires_at: true,
         profile: { select: { display_name: true } },
       },
     });
     // An authorized requester has an active row in this same result.
     if (members.length === 0) return null;
-    return members.map(({ user_id, role, profile }) => ({
-      userId: user_id,
-      displayName: profile.display_name,
-      role,
-    }));
+    return members.map(
+      ({
+        user_id,
+        role,
+        profile,
+        status_text,
+        status_emoji,
+        status_expires_at,
+      }) => {
+        const active = status_expires_at !== null && status_expires_at > now;
+        return {
+          userId: user_id,
+          displayName: profile.display_name,
+          role,
+          statusText: active ? status_text : null,
+          statusEmoji: active ? status_emoji : null,
+          statusExpiresAt: active ? status_expires_at.toISOString() : null,
+        };
+      }
+    );
+  }
+
+  async setMemberStatus(
+    context: TransactionContext,
+    familyId: string,
+    userId: string,
+    status: {
+      statusText: string;
+      statusEmoji: string | null;
+      statusExpiresAt: Date;
+    }
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: userId } },
+      data: {
+        status_text: status.statusText,
+        status_emoji: status.statusEmoji,
+        status_expires_at: status.statusExpiresAt,
+      },
+    });
+  }
+
+  async clearMemberStatus(
+    context: TransactionContext,
+    familyId: string,
+    userId: string
+  ) {
+    const tx = context as unknown as Prisma.TransactionClient;
+    await tx.familyMember.update({
+      where: { family_id_user_id: { family_id: familyId, user_id: userId } },
+      data: { status_text: null, status_emoji: null, status_expires_at: null },
+    });
   }
 }

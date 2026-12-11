@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.api.moments.CommentPageDto
 import com.familyconnect.app.api.moments.MomentPageDto
+import com.familyconnect.app.model.ReactionType
 import com.familyconnect.app.repository.momentsrepository.FakeMomentsService
 import com.familyconnect.app.repository.momentsrepository.MomentsRepositoryImpl
 import com.familyconnect.app.repository.momentsrepository.OTHER
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -331,7 +333,8 @@ class MomentDetailViewModelTest {
     @Test
     fun likeIsSharedWithTheFeed() = runTest {
         val repository = loadedRepository()
-        vm(repository).toggleLike()
+        vm(repository).toggleReaction(ReactionType.LIKE)
+        advanceUntilIdle()
         assertNotNull(repository.moments.value.first { it.id == "m1" }.reactions.myReaction)
     }
     @Test

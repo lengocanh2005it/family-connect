@@ -88,7 +88,7 @@ internal fun FeedScreen(
                             MomentCard(
                                 moment = moment,
                                 onOpen = { onOpenMoment(moment) },
-                                onLike = { vm.toggleLike(moment.id) },
+                                onReaction = { vm.toggleReaction(moment.id, it) },
                                 onComments = { onOpenMoment(moment) },
                                 onPlace = onPlace,
                                 owner = if (moment.isOwnedBy(current.myProfileId)) {

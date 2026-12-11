@@ -34,10 +34,14 @@ android {
         debug {
             val debugUrl = env["API_BASE_URL"] ?: "http://10.0.2.2:3000/"
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
+            buildConfigField("String", "APP_LINK_HOST", "\"sandbox-api.ngocanh2005it.site\"")
+            manifestPlaceholders["APP_LINK_HOST"] = "sandbox-api.ngocanh2005it.site"
         }
         release {
             isMinifyEnabled = false
             buildConfigField("String", "API_BASE_URL", "\"https://api.example.com/\"")
+            buildConfigField("String", "APP_LINK_HOST", "\"api.ngocanh2005it.site\"")
+            manifestPlaceholders["APP_LINK_HOST"] = "api.ngocanh2005it.site"
         }
     }
 
@@ -50,6 +54,16 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // GoldenContractTest decodes the API's golden responses (#158). Declaring the
+    // folder as an input reruns the unit tests when a golden file changes.
+    testOptions {
+        unitTests.all { test ->
+            val golden = rootProject.file("../contracts/golden")
+            test.systemProperty("contracts.golden.dir", golden.absolutePath)
+            test.inputs.dir(golden).withPathSensitivity(PathSensitivity.RELATIVE)
+        }
     }
 }
 

@@ -178,16 +178,61 @@ describe("StartShareUseCase", () => {
       commandId: "cmd-idempotent",
     });
 
-    // Second call – same commandId
+    // Second call – same commandId, same body, sent once the first expiry
+    // would no longer be in the future
+    clock.advance(31 * 60 * 1_000);
     const second = await useCase.execute({
       callerId: CALLER_ID,
       familyId: FAMILY_ID,
-      expiresAt: expiresAtIn(45 * 60 * 1_000), // different expiry ignored
+      expiresAt: expiry,
       commandId: "cmd-idempotent",
     });
 
     expect(second.id).toBe(first.id);
-    expect(second.expiresAt.getTime()).toBe(first.expiresAt.getTime());
+  });
+
+  it.each([
+    ["expiry", { expiresAt: expiresAtIn(45 * 60 * 1_000) }],
+    ["familyId", { familyId: "fam-other" }],
+  ])(
+    "answers COMMAND_ID_CONFLICT when the same commandId comes with another %s",
+    async (_field, change) => {
+      const command = {
+        callerId: CALLER_ID,
+        familyId: FAMILY_ID,
+        expiresAt: expiresAtIn(30 * 60 * 1_000),
+        commandId: "cmd-changed",
+      };
+      await useCase.execute(command);
+
+      await expect(
+        useCase.execute({ ...command, ...change })
+      ).rejects.toMatchObject({ code: "COMMAND_ID_CONFLICT" });
+    }
+  );
+
+  it("throws NotFoundError when the caller replays after losing membership", async () => {
+    const { familyRepo, familyAccess } = buildFakeAccessPolicy();
+    familyRepo.addMember(FAMILY_ID, CALLER_ID);
+    const replaying = new StartShareUseCase(
+      clock,
+      new FakeIdGenerator(),
+      familyAccess,
+      shareRepo,
+      new FakeTransactionRunner()
+    );
+    const command = {
+      callerId: CALLER_ID,
+      familyId: FAMILY_ID,
+      expiresAt: expiresAtIn(30 * 60 * 1_000),
+      commandId: "cmd-left",
+    };
+    await replaying.execute(command);
+    familyRepo.removeMember(FAMILY_ID, CALLER_ID);
+
+    await expect(replaying.execute(command)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
   });
 
   // ── Idempotency: race-condition concurrent duplicate ──────────────────

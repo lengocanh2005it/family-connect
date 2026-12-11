@@ -430,8 +430,17 @@ class RoomMomentOutboxTest {
     private object NoChat : com.familyconnect.app.api.chat.ChatRepository {
         override suspend fun myUserId() = error("unused")
         override suspend fun groupConversation(familyId: String) = error("unused")
+        override suspend fun directConversation(familyId: String, peerUserId: String) = error("unused")
         override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean) = error("unused")
         override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?) =
             error("unused")
+        override suspend fun sendSnapshot(
+            conversationId: String, clientMessageId: String, location: com.familyconnect.app.api.chat.LocationSnapshotDto,
+        ) = error("unused")
+        override suspend fun sendHelp(
+            conversationId: String, clientMessageId: String, body: String,
+            location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
+        ) = error("unused")
+        override suspend fun markRead(conversationId: String) = error("unused")
     }
 }

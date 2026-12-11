@@ -52,10 +52,12 @@ internal fun MessageList(
             Modifier.fillMaxWidth().padding(top = 12.dp),
             leadingIcon = { Icon(Lucide.Search, null) },
         )
-        LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").heightIn(min = 220.dp, max = 420.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+        // A fixed height: rows arrive while the sheet is still sliding in, and a sheet whose content
+        // changes height during that animation can stay hidden (seen on about half the openings).
+        LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").height(360.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
             // While loading or after an error the list is just empty; the overlay or toast says why.
             if (conversations.isEmpty() && query.isNotBlank()) item { Text("No conversations match \"$query\".") }
-            items(conversations, key = { it.id }) { conversation ->
+            items(conversations, key = { it.key }) { conversation ->
                 AppActionCard(onClick = { onChat(conversation) }) {
                     Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
                         AppAvatar(conversation.name, Modifier.size(50.dp))

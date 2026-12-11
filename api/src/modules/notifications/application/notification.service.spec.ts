@@ -117,3 +117,55 @@ it("removes notifications about a deleted entity or its parent", async () => {
     "checkin-1",
   ]);
 });
+
+it("returns the rows it created or collapsed into, and none for a deduplicated replay", async () => {
+  const { repository, port } = setup();
+  const dm = {
+    type: "DM_RECEIVED" as const,
+    familyId: family,
+    actorId: "bao",
+    entityId: "message-1",
+    parentId: "dm-1",
+    recipientIds: ["anh"],
+  };
+  const group = {
+    type: "GROUP_MESSAGES" as const,
+    familyId: family,
+    actorId: "bao",
+    entityId: "group-1",
+    recipientIds: ["anh"],
+  };
+
+  const created = await port.notify(dm);
+  expect(created).toEqual([
+    { recipientId: "anh", notificationId: repository.rows[0].id },
+  ]);
+  expect(await port.notify(dm)).toEqual([]);
+
+  const first = await port.notify(group);
+  expect(await port.notify(group)).toEqual(first);
+});
+
+it("gives every help message a row of its own: a replay adds nothing and another message never collapses into it", async () => {
+  const { repository, port } = setup();
+  for (const entityId of ["message-1", "message-2", "message-1"]) {
+    await port.notify({
+      type: "HELP_REQUESTED",
+      familyId: family,
+      actorId: "bao",
+      entityId,
+      parentId: "conversation-1",
+    });
+  }
+  const anh = repository.rows.filter((r) => r.recipientId === "anh");
+  expect(anh).toEqual([
+    expect.objectContaining({
+      eventType: "HELP_REQUESTED",
+      entityType: "MESSAGE",
+      entityId: "message-1",
+      parentId: "conversation-1",
+      count: 1,
+    }),
+    expect.objectContaining({ entityId: "message-2", count: 1 }),
+  ]);
+});

@@ -81,6 +81,10 @@ class OutboxMigrationTest {
                 sql.execSQL("DROP TABLE moment_drafts")
                 sql.execSQL("DROP TABLE message_drafts")
                 sql.execSQL("DROP TABLE room_master_table")
+                sql.execSQL("DROP TABLE cached_messages")
+                sql.execSQL("CREATE TABLE cached_messages (conversationId TEXT NOT NULL, clientMessageId TEXT NOT NULL, familyId TEXT NOT NULL, serverId TEXT NOT NULL, senderId TEXT NOT NULL, type TEXT NOT NULL, body TEXT, createdAt TEXT NOT NULL, PRIMARY KEY(conversationId, clientMessageId))")
+                sql.execSQL("CREATE INDEX index_cached_messages_conversationId_createdAt ON cached_messages (conversationId, createdAt)")
+                sql.execSQL("CREATE INDEX index_cached_messages_familyId ON cached_messages (familyId)")
                 if (version >= 2) {
                     FamilyConnectDatabase.MIGRATION_1_2.migrate(sql)
                     sql.execSQL("INSERT INTO sync_outbox VALUES ('synthetic-command', 'MESSAGE', 'synthetic-family', 'synthetic-chat', 'synthetic body', 'QUEUED', 3, 'Network', 1, 2)")

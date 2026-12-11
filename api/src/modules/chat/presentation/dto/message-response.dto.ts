@@ -1,4 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
+import type { MessageRecord } from "../../application/chat.repository.js";
+import { LocationSnapshotDto } from "./location-snapshot.dto.js";
 
 /** A stored message. `id` and `createdAt` are assigned by the server. */
 export class MessageResponseDto {
@@ -23,19 +25,28 @@ export class MessageResponseDto {
 
   @ApiProperty({
     description:
-      "Only TEXT for now. PHOTO and LOCATION arrive with F18. Clients must tolerate unknown values.",
-    enum: ["TEXT"],
+      "TEXT, LOCATION or HELP (a request for help to the family, F20; not an emergency service). PHOTO arrives later with F18. Clients must tolerate unknown values.",
+    enum: ["TEXT", "LOCATION", "HELP"],
     example: "TEXT",
   })
   type!: string;
 
   @ApiProperty({
-    description: "Message text. Null for future non-text types.",
+    description:
+      "Message text of a TEXT or HELP message. Null for every other type.",
     type: String,
     nullable: true,
     example: "Dinner at 7?",
   })
   body!: string | null;
+
+  @ApiProperty({
+    description:
+      "The snapshot of a LOCATION message, or of a HELP message sent with one: the values as sent, the capture time as the same instant in UTC, never updated. Null otherwise.",
+    type: LocationSnapshotDto,
+    nullable: true,
+  })
+  location!: LocationSnapshotDto | null;
 
   @ApiProperty({
     description: "Server time (ISO-8601). Order and merge by this and `id`.",
@@ -44,6 +55,21 @@ export class MessageResponseDto {
   })
   createdAt!: string;
 }
+
+/** The one mapping of a stored message, shared by history and sync. */
+export const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
+  id: message.id,
+  conversationId: message.conversationId,
+  senderId: message.senderId,
+  clientMessageId: message.clientMessageId,
+  type: message.type,
+  body: message.body,
+  location: message.location && {
+    ...message.location,
+    capturedAt: message.location.capturedAt.toISOString(),
+  },
+  createdAt: message.createdAt.toISOString(),
+});
 
 /** One page of history, newest message first. */
 export class MessagePageResponseDto {

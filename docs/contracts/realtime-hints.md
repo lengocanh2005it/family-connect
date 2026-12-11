@@ -29,11 +29,23 @@ Family rooms are fixed when the socket connects: a family joined later is picked
 | When | What the client sees | What the client does |
 |---|---|---|
 | Missing, forged or expired token, or the Auth Session has ended | HTTP `401` on the upgrade; no socket opens | Refresh the token (`POST /v1/auth/refresh`) once, then reconnect. If refresh fails, the user is signed out. |
-| The access token expires while connected (not yet sent; follows W2-B2) | Close `4001` `Token expired` | Refresh the token, then reconnect. |
-| The Auth Session is signed out while connected (not yet sent; follows W2-B2) | Close `4001` `Session ended` | Same as above: the refresh fails, so the user is signed out on this device. |
+| The access token expires while connected | Close `4001` `Token expired` | Refresh the token (`POST /v1/auth/refresh`), then reconnect. |
+| The Auth Session is signed out while connected | Close `4001` `Session ended`, as soon as the logout is committed | Same as above: the refresh fails, so the user is signed out on this device. |
 | The server could not load the socket's rooms | Close `1011` | Reconnect with backoff. |
 | The server restarts | Close `1001`, or the connection drops | Reconnect with backoff. |
 | Server misconfiguration (no identity on the socket) | Close `1008` | Reconnect with backoff; report it. |
+
+### Token expiry (`4001`)
+
+The server reads the deadline from the `exp` claim of the access token used on the upgrade and closes the socket at that moment, not earlier. From the deadline on, the socket receives no more hints, even if the close handshake is slow. The access token never outlives its Auth Session, so a session that reaches its own end closes the socket the same way.
+
+A token that is already expired on the upgrade gets HTTP `401`, as in the first row; `4001` is only for a socket that was open. The client treats both the same way: refresh once, then reconnect with the new token. A new socket gets a new deadline; a refresh does not extend the deadline of a socket that is already open, so expect one `4001` per access token lifetime (15 minutes) on a long-lived connection. Hints sent between the close and the next `ready` are lost, as on any reconnect, so refetch after `ready`.
+
+### Sign-out (`4001`)
+
+When `POST /v1/auth/logout` ends an Auth Session, the server closes every open socket of that session with `4001` `Session ended` straight after the logout commits, and those sockets receive no more hints from that moment. Sockets of the same profile's other sessions (other devices) stay open. The close code is the same as for token expiry on purpose: the client does the same thing, and only the refresh tells it whether it is still signed in. The reason text is for logs; do not branch on it.
+
+A socket whose handshake is racing the logout is covered too: the server checks the session once more after the upgrade, before `ready`, and closes the socket with `4001` `Session ended` if it has ended. Such a socket never receives `ready` or a hint, and a new upgrade gets `401`.
 
 Backoff: start at 1 s, double up to 60 s, add jitter, reset after a connection has stayed open for 60 s. Refetch after every `ready`.
 

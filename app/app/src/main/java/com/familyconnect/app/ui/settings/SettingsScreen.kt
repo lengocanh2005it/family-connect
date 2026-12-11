@@ -31,7 +31,15 @@ private data class ConfirmationSpec(
 )
 
 @Composable
-internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onTemplate: (() -> Unit)? = null, onFamilies: () -> Unit = {}) {
+internal fun SettingsScreen(
+    vm: SettingsViewModel,
+    onBack: () -> Unit,
+    onTemplate: (() -> Unit)? = null,
+    onFamilies: () -> Unit = {},
+    onSavedPlaces: ((String) -> Unit)? = null,
+    onCheckIns: ((String) -> Unit)? = null,
+    onContext: (() -> Unit)? = null,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     DisposableEffect(vm, context) {
@@ -45,7 +53,7 @@ internal fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onTemplat
         vm.networkChanged(connected())
         onDispose { manager.unregisterNetworkCallback(callback) }
     }
-    SettingsContent(state, onBack, vm::refresh, vm::updateName, vm::stopAll, vm::requestDeletion, vm::signOut, onFamilies, onTemplate)
+    SettingsContent(state, onBack, vm::refresh, vm::updateName, vm::stopAll, vm::requestDeletion, vm::signOut, onFamilies, onTemplate, onSavedPlaces, onCheckIns, onContext)
 }
 
 @Composable
@@ -59,11 +67,15 @@ internal fun SettingsContent(
     onSignOut: () -> Unit,
     onFamilies: () -> Unit,
     onTemplate: (() -> Unit)? = null,
+    onSavedPlaces: ((String) -> Unit)? = null,
+    onCheckIns: ((String) -> Unit)? = null,
+    onContext: (() -> Unit)? = null,
 ) {
     val content = state as? SettingsUiState.Content ?: SettingsUiState.Content(busy = true)
     var name by rememberSaveable(content.profile?.displayName) { mutableStateOf(content.profile?.displayName.orEmpty()) }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
     AppScreenLayout("Settings and Privacy", onBack) {
+        onContext?.let { item { AppButton("Context", onClick = it) } }
         if (BuildConfig.DEBUG && onTemplate != null) item { AppButton("State demo", onClick = onTemplate) }
         item { Text("Profile", style = MaterialTheme.typography.headlineSmall) }
         item { AppTextField(name, { name = it }, "Display name", enabled = !content.busy) }
@@ -89,6 +101,10 @@ internal fun SettingsContent(
         if (!content.familiesVerified) item { Text("Family membership is unverified. Refresh before managing membership.") }
         content.families.forEach { family ->
             item { Text(if (family.role == FamilyRole.OWNER) "${family.name}: As Owner, transfer ownership or dissolve the Family before leaving." else "${family.name}: As Member, confirm leaving in Family management.") }
+        }
+        content.families.singleOrNull()?.let { family ->
+            onSavedPlaces?.let { open -> item { AppButton("Saved Places", onClick = { open(family.id) }) } }
+            onCheckIns?.let { open -> item { AppButton("Check-in & Timeline", onClick = { open(family.id) }) } }
         }
         item { AppButton("Family management", onClick = onFamilies, enabled = !content.busy) }
         item { Text("Data deletion", style = MaterialTheme.typography.headlineSmall) }

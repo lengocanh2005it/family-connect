@@ -6,7 +6,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -16,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 import com.familyconnect.app.ui.template.TemplateScreen
 import com.familyconnect.app.ui.template.TemplateViewModel
 import com.familyconnect.app.ui.chat.ChatScreen
@@ -31,8 +35,16 @@ import com.familyconnect.app.ui.family.invite.JoinFamilyScreen
 import com.familyconnect.app.ui.family.invite.JoinFamilyViewModel
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
+import com.familyconnect.app.ui.home.places.CheckInScreen
+import com.familyconnect.app.ui.home.places.CheckInViewModel
+import com.familyconnect.app.ui.home.places.SavedPlacesScreen
+import com.familyconnect.app.ui.home.places.SavedPlacesViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
+import com.familyconnect.app.ui.inbox.InboxBadgeViewModel
+import com.familyconnect.app.ui.inbox.InboxScreen
+import com.familyconnect.app.ui.inbox.InboxTarget
+import com.familyconnect.app.ui.inbox.InboxViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.home.share.ForegroundShareUpdates
@@ -51,12 +63,20 @@ import com.familyconnect.app.ui.moments.edit.EditMomentViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
+import com.familyconnect.app.ui.context.ContextScreen
+import com.familyconnect.app.ui.context.ContextViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
 
 @Composable
-internal fun ConnectNavHost() {
+internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
     val nav = rememberNavController()
+    // A pending invite link (opened signed-out or while the app was running) routes to the
+    // join screen once this signed-in graph exists; JoinFamilyViewModel takes the token.
+    val pendingToken by pendingInvites.token.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(pendingToken) {
+        if (pendingToken != null) nav.navigate("join-family") { launchSingleTop = true }
+    }
     fun back() { nav.popBackStack() }
     fun openFamily(familyId: String) {
         nav.navigate("families/${Uri.encode(familyId)}") {
@@ -65,7 +85,8 @@ internal fun ConnectNavHost() {
         }
     }
     fun openChat(conversation: Conversation) {
-        nav.navigate("chat/${Uri.encode(conversation.id)}?name=${Uri.encode(conversation.name)}") {
+        val peer = conversation.peerUserId?.let { "&peer=${Uri.encode(it)}" }.orEmpty()
+        nav.navigate("chat/${Uri.encode(conversation.familyId)}?name=${Uri.encode(conversation.name)}$peer") {
             popUpTo("map")
             launchSingleTop = true
         }
@@ -92,6 +113,10 @@ internal fun ConnectNavHost() {
                     openChat(it)
                 })
             }
+        }
+        composable("inbox") {
+            val vm: InboxViewModel = hiltViewModel()
+            InboxScreen(vm, onBack = ::back, onOpen = { target -> nav.openInboxTarget(target) })
         }
         composable("families") {
             val vm: FamilyDirectoryViewModel = hiltViewModel()
@@ -152,10 +177,12 @@ internal fun ConnectNavHost() {
             )
         }
         composable(
-            "chat/{familyId}?name={name}",
+            "chat/{familyId}?name={name}&peer={peer}",
             arguments = listOf(
                 navArgument("familyId") { type = NavType.StringType },
                 navArgument("name") { type = NavType.StringType; nullable = true },
+                // The other Family Member of a direct conversation; absent for the group chat.
+                navArgument("peer") { type = NavType.StringType; nullable = true },
             ),
         ) {
             val vm: ChatViewModel = hiltViewModel()
@@ -220,9 +247,35 @@ internal fun ConnectNavHost() {
                 TemplateScreen(vm, onBack = ::back)
             }
         }
+        composable(
+            "families/{familyId}/places",
+            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+        ) {
+            val vm: SavedPlacesViewModel = hiltViewModel()
+            SavedPlacesScreen(vm, onBack = ::back)
+        }
+        composable(
+            "families/{familyId}/checkins",
+            arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
+        ) {
+            val vm: CheckInViewModel = hiltViewModel()
+            CheckInScreen(vm, onBack = ::back)
+        }
+        composable("context") {
+            val vm: ContextViewModel = hiltViewModel()
+            ContextScreen(vm, onBack = ::back)
+        }
         composable("settings") {
             val vm: SettingsViewModel = hiltViewModel()
-            SettingsScreen(vm, onBack = ::back, onTemplate = { nav.navigate("state-template") }, onFamilies = { nav.navigate("families") })
+            SettingsScreen(
+                vm,
+                onBack = ::back,
+                onTemplate = { nav.navigate("state-template") },
+                onContext = { nav.navigate("context") },
+                onFamilies = { nav.navigate("families") },
+                onSavedPlaces = { id -> nav.navigate("families/${Uri.encode(id)}/places") { launchSingleTop = true } },
+                onCheckIns = { id -> nav.navigate("families/${Uri.encode(id)}/checkins") { launchSingleTop = true } },
+            )
         }
     }
 
@@ -239,6 +292,12 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
     val placeLon by entry.savedStateHandle.getStateFlow<Double?>(PLACE_LON_KEY, null).collectAsStateWithLifecycle()
     val place = placeLabel?.let { MomentPlace(it, placeLat, placeLon) }
     val shouldCenterPlace by entry.savedStateHandle.getStateFlow(PLACE_PENDING_KEY, false).collectAsStateWithLifecycle()
+    val inboxVm: InboxBadgeViewModel = hiltViewModel(entry)
+    val inboxUnread by inboxVm.count.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(inboxVm, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { inboxVm.refreshWhileVisible() }
+    }
     HomeScreen(
         vm = vm,
         familyVm = familyVm,
@@ -247,6 +306,8 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         shouldCenterPlace = shouldCenterPlace,
         onPlaceCentered = { entry.savedStateHandle[PLACE_PENDING_KEY] = false },
         onSettings = { nav.navigate("settings") },
+        inboxUnread = inboxUnread,
+        onInbox = { nav.navigate("inbox") { launchSingleTop = true } },
         onManageFamilies = { nav.navigate("families") { launchSingleTop = true } },
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
@@ -260,6 +321,21 @@ private const val PLACE_LABEL_KEY = "place"
 private const val PLACE_LAT_KEY = "placeLat"
 private const val PLACE_LON_KEY = "placeLon"
 private const val PLACE_PENDING_KEY = "placePending"
+
+/** Back from a target returns to the Inbox. */
+private fun NavHostController.openInboxTarget(target: InboxTarget) {
+    val route = when (target) {
+        is InboxTarget.FamilyMembers -> "families/${Uri.encode(target.familyId)}"
+        is InboxTarget.Moment -> "moment/${Uri.encode(target.momentId)}?familyId=${Uri.encode(target.familyId)}"
+        is InboxTarget.GroupChat -> "chat/${Uri.encode(target.familyId)}"
+        is InboxTarget.DirectChat -> {
+            val name = target.peerName?.let { "name=${Uri.encode(it)}&" }.orEmpty()
+            "chat/${Uri.encode(target.familyId)}?${name}peer=${Uri.encode(target.peerUserId)}"
+        }
+        is InboxTarget.CheckIns -> "families/${Uri.encode(target.familyId)}/checkins"
+    }
+    navigate(route) { launchSingleTop = true }
+}
 
 private fun NavHostController.navigateToMomentPlace(place: MomentPlace) {
     if (!place.hasCoordinates) return

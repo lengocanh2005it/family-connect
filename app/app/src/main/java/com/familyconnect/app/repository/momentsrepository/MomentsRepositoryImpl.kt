@@ -4,6 +4,8 @@ import com.familyconnect.app.api.moments.CommentBodyDto
 import com.familyconnect.app.api.moments.CommentDto
 import com.familyconnect.app.api.moments.MomentDto
 import com.familyconnect.app.api.moments.MomentsService
+import com.familyconnect.app.api.moments.ReactionBodyDto
+import com.familyconnect.app.api.moments.ReactionStateDto
 import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.ProfileService
 import com.familyconnect.app.core.cache.CacheDao
@@ -44,6 +46,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
+/** Page size requested from the comments endpoint, sent explicitly instead of relying on the server default. */
+private const val COMMENTS_PAGE_SIZE = 20
+
 @Singleton
 internal class MomentsRepositoryImpl @Inject constructor(
     private val service: MomentsService,
@@ -58,6 +63,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
     private val _myProfileId = MutableStateFlow<String?>(null)
     override val myProfileId: StateFlow<String?> = _myProfileId.asStateFlow()
     private val mutex = Mutex()
+    private val reactionInFlight = mutableSetOf<String>()
     private var generation = 0L
     private var familyId: String? = null
     private var nextCursor: String? = null
@@ -159,15 +165,39 @@ internal class MomentsRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun toggleLike(momentId: String) = updateMoment(momentId) { moment ->
-        val mine = moment.reactions.myReaction
-        val counts = moment.reactions.counts.toMutableMap()
-        if (mine == null) {
-            counts[ReactionType.LIKE] = (counts[ReactionType.LIKE] ?: 0) + 1
-            moment.copy(reactions = ReactionSummary(counts, ReactionType.LIKE))
-        } else {
-            counts[mine] = ((counts[mine] ?: 0) - 1).coerceAtLeast(0)
-            moment.copy(reactions = ReactionSummary(counts, null))
+    override suspend fun setReaction(momentId: String, reaction: ReactionType?): ApiResult<Unit> {
+        val added = synchronized(reactionInFlight) { reactionInFlight.add(momentId) }
+        if (!added) return ApiResult.Success(Unit)
+        try {
+            val moment = _moments.value.firstOrNull { it.id == momentId }
+                ?: return ApiResult.Failure(ApiError.Unexpected(404, null))
+            val snapshot = moment.reactions
+            val epoch = policy.epoch()
+            updateMoment(momentId) { it.copy(reactions = snapshot.withReaction(reaction)) }
+            val result = if (reaction == null) {
+                sessionCall { service.removeReaction(momentId) }
+            } else {
+                sessionCall { service.setReaction(momentId, ReactionBodyDto(reaction.name)) }
+            }
+            return when (result) {
+                is ApiResult.Success -> {
+                    result.value?.let { state ->
+                        updateMoment(momentId) { it.copy(reactions = state.toSummary()) }
+                    }
+                    persistFeed(epoch)
+                    ApiResult.Success(Unit)
+                }
+                is ApiResult.Failure -> {
+                    if (result.isNotFound) {
+                        dropIfGone(momentId, result.error)
+                    } else {
+                        updateMoment(momentId) { it.copy(reactions = snapshot) }
+                    }
+                    result
+                }
+            }
+        } finally {
+            synchronized(reactionInFlight) { reactionInFlight.remove(momentId) }
         }
     }
 
@@ -200,7 +230,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
         }
 
     override suspend fun loadComments(momentId: String, cursor: String?): ApiResult<CommentPage> =
-        when (val result = sessionCall { service.comments(momentId, cursor) }) {
+        when (val result = sessionCall { service.comments(momentId, cursor, COMMENTS_PAGE_SIZE) }) {
             is ApiResult.Failure -> result.also { dropIfGone(momentId, it.error) }
             is ApiResult.Success -> ApiResult.Success(CommentPage(result.value.items.map(CommentDto::toComment), result.value.nextCursor))
         }
@@ -326,9 +356,7 @@ internal fun MomentDto.toMoment(): Moment {
         lat != null && lon != null -> MomentPlace("Pinned place", lat, lon)
         else -> null
     }
-    val counts = ReactionType.entries.associateWith { type ->
-        reactionCounts.entries.firstOrNull { it.key.equals(type.name, ignoreCase = true) }?.value ?: 0
-    }
+    val counts = reactionCounts.toReactionCounts()
     return Moment(
         id = id,
         familyId = familyId,
@@ -340,7 +368,12 @@ internal fun MomentDto.toMoment(): Moment {
         momentAt = Instant.parse(momentAt),
         createdAt = Instant.parse(createdAt),
         updatedAt = Instant.parse(updatedAt),
-        reactions = ReactionSummary(counts),
+        reactions = ReactionSummary(
+            counts,
+            myReaction?.let { name ->
+                ReactionType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            },
+        ),
         commentCount = commentCount,
     )
 }
@@ -354,3 +387,23 @@ internal fun CommentDto.toComment() = MomentComment(
     createdAt = Instant.parse(createdAt),
     updatedAt = Instant.parse(updatedAt),
 )
+
+private fun Map<String, Int>.toReactionCounts(): Map<ReactionType, Int> =
+    ReactionType.entries.associateWith { type ->
+        entries.firstOrNull { it.key.equals(type.name, ignoreCase = true) }?.value ?: 0
+    }
+
+private fun ReactionStateDto.toSummary(): ReactionSummary = ReactionSummary(
+    reactionCounts.toReactionCounts(),
+    myReaction?.let { name ->
+        ReactionType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    },
+)
+
+private fun ReactionSummary.withReaction(reaction: ReactionType?): ReactionSummary {
+    if (myReaction == reaction) return this
+    val counts = counts.toMutableMap()
+    myReaction?.let { counts[it] = ((counts[it] ?: 0) - 1).coerceAtLeast(0) }
+    reaction?.let { counts[it] = (counts[it] ?: 0) + 1 }
+    return ReactionSummary(counts, reaction)
+}

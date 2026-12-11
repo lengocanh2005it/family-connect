@@ -31,7 +31,14 @@ internal data class Family(val id: String, val name: String)
 internal data class MyFamily(val id: String, val name: String, val role: FamilyRole)
 
 @Serializable
-internal data class FamilyMember(val userId: String, val displayName: String, val role: FamilyRole)
+internal data class FamilyMember(
+    val userId: String,
+    val displayName: String,
+    val role: FamilyRole,
+    val statusText: String? = null,
+    val statusEmoji: String? = null,
+    val statusExpiresAt: String? = null,
+)
 
 @Serializable
 internal data class CreateFamilyRequest(val name: String, val requestId: String)

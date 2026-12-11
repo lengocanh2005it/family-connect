@@ -1,5 +1,6 @@
 package com.familyconnect.app.core.location
 
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -7,6 +8,7 @@ internal data class LocationFix(
     val latitude: Double,
     val longitude: Double,
     val accuracyMeters: Float?,
+    val capturedAt: Instant? = null,
 )
 
 internal fun interface LocationFixSource {
@@ -23,6 +25,7 @@ internal class FusedLocationFixSource @Inject constructor(
             latitude = location.latitude,
             longitude = location.longitude,
             accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
+            capturedAt = Instant.ofEpochMilli(location.time),
         )
     }
 }

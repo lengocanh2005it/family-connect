@@ -22,7 +22,8 @@ export abstract class AuthRepository {
     replacementHash: string,
     issue: (session: AuthSession) => T
   ): Promise<T | null>;
-  abstract endSession(tokenHash: string): Promise<void>;
+  /** Returns the id of the session this call ended, or null if it ended none. */
+  abstract endSession(tokenHash: string): Promise<string | null>;
   abstract isActive(
     sessionId: string,
     profileId: string,

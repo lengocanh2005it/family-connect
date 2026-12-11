@@ -1,5 +1,10 @@
 package com.familyconnect.app.ui.chat
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,6 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.familyconnect.app.core.location.LocationFix
+import com.familyconnect.app.ui.moments.capture.components.CaptureMiniMap
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,16 +39,27 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
     val toast = LocalAppToastState.current
+    val context = LocalContext.current
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        vm.sendSnapshot(when {
+            grants[ACCESS_FINE_LOCATION] == true -> true
+            grants[ACCESS_COARSE_LOCATION] == true -> false
+            else -> null
+        })
+    }
     LaunchedEffect(vm) {
         vm.notices.collect { notice ->
             toast.show(notice.text, type = AppToastType.Error, action = notice.retry?.let { AppToastAction("Retry", it) })
         }
     }
     // An initial-load failure keeps the empty background and offers Retry in a toast.
-    val loadError = (state as? ChatUiState.Error)?.message
+    val loadError = state as? ChatUiState.Error
     DisposableEffect(loadError) {
         val shown = loadError?.let {
-            toast.show(it, AppToastType.Error, duration = AppToastDuration.Indefinite, action = AppToastAction("Retry", vm::retry))
+            val retry = AppToastAction("Retry", vm::retry).takeIf { _ -> it.canRetry }
+            // Without Retry there is nothing to wait for: let it time out so it stops covering Back.
+            val duration = if (it.canRetry) AppToastDuration.Indefinite else AppToastDuration.Long
+            toast.show(it.message, AppToastType.Error, duration = duration, action = retry)
             toast.currentToast
         }
         // Retry (Loading) or leaving the screen removes this toast, never another screen's.
@@ -46,8 +67,9 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     }
     // No realtime yet (W3-B3): fetch the newest page whenever the screen comes back.
     LifecycleResumeEffect(vm) {
+        vm.setVisible(true)
         vm.refresh()
-        onPauseOrDispose { }
+        onPauseOrDispose { vm.setVisible(false) }
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
@@ -57,14 +79,49 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
         }
         HorizontalDivider()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            (state as? ChatUiState.Content)?.let { MessageTimeline(it, onLoadOlder = vm::loadOlder, onRetry = vm::retrySend) }
+            // The reason stays on screen after the toast times out (toast-usage.md: persistent issue).
+            (state as? ChatUiState.Error)?.let {
+                Text(
+                    it.message,
+                    Modifier.align(Alignment.Center).padding(AppSpacing.large),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            (state as? ChatUiState.Content)?.let {
+                MessageTimeline(it, onLoadOlder = vm::loadOlder, onRetry = vm::retrySend, onOpenSnapshot = vm::openSnapshot)
+            }
         }
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
             AppTextField(draft, vm::updateDraft, "Say hello…", Modifier.weight(1f), singleLine = false, maxLines = 4)
+            (state as? ChatUiState.Content)?.takeUnless { it.isDirect }?.let { content ->
+                AppIconButton(enabled = !content.capturingSnapshot, onClick = {
+                    when {
+                        ContextCompat.checkSelfPermission(context, ACCESS_FINE_LOCATION) == PERMISSION_GRANTED -> vm.sendSnapshot(true)
+                        ContextCompat.checkSelfPermission(context, ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED -> vm.sendSnapshot(false)
+                        else -> locationPermission.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
+                    }
+                }) {
+                    if (content.capturingSnapshot) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else Icon(Lucide.MapPin, "Chia sẻ vị trí hiện tại")
+                }
+            }
             AppIconButton(onClick = vm::send, enabled = draft.isNotBlank() && state is ChatUiState.Content) {
                 Icon(Lucide.Send, "Send message")
             }
         }
+    }
+    (state as? ChatUiState.Content)?.mapSnapshot?.let { snapshot ->
+        AlertDialog(
+            onDismissRequest = vm::closeSnapshot,
+            title = { Text("Shared location") },
+            text = {
+                val fix = LocationFix(snapshot.lat, snapshot.lon, snapshot.accuracy.toFloat())
+                CaptureMiniMap(fix, Modifier.fillMaxWidth().height(300.dp), showStaticPin = true)
+            },
+            confirmButton = { TextButton(onClick = vm::closeSnapshot) { Text("Close") } },
+        )
     }
     AppLoadingOverlay(isLoading = state is ChatUiState.Loading)
 }
@@ -74,6 +131,7 @@ private fun MessageTimeline(
     content: ChatUiState.Content,
     onLoadOlder: () -> Unit,
     onRetry: (String) -> Unit,
+    onOpenSnapshot: (String) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val newest = content.messages.lastOrNull()?.clientMessageId
@@ -88,11 +146,15 @@ private fun MessageTimeline(
             when {
                 content.loadingOlder -> Box(Modifier.fillMaxWidth()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
                 content.canLoadMore -> TextButton(onClick = onLoadOlder, modifier = Modifier.fillMaxWidth()) { Text("Load older messages") }
-                content.messages.isEmpty() -> Text("No messages yet. Say hello to your family.")
+                content.messages.isEmpty() -> Text(if (content.isDirect) "No messages yet. Say hello." else "No messages yet. Say hello to your family.")
             }
         }
         itemsIndexed(content.messages, key = { _, message -> message.clientMessageId }) { index, message ->
-            ChatMessageBubble(message, content.senderAt(index), onRetry = { onRetry(message.clientMessageId) })
+            ChatMessageBubble(
+                message, content.senderAt(index), showsAvatarColumn = content.showsSenders,
+                onRetry = { onRetry(message.clientMessageId) },
+                onOpenSnapshot = { onOpenSnapshot(message.clientMessageId) },
+            )
         }
     }
 }

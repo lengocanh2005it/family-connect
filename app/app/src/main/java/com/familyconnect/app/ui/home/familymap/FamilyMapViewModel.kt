@@ -3,12 +3,16 @@ package com.familyconnect.app.ui.home.familymap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.realtime.RealtimeEvent
+import com.familyconnect.app.core.realtime.RealtimeHints
+import com.familyconnect.app.core.realtime.refetchSignals
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.repository.familymaprepository.FamilyMapRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -27,6 +31,7 @@ internal sealed interface FamilyMapUiState {
 internal class FamilyMapViewModel @Inject constructor(
     private val repository: FamilyMapRepository,
     private val savedState: SavedStateHandle,
+    private val hints: RealtimeHints,
 ) : ViewModel() {
     private val _state = MutableStateFlow<FamilyMapUiState>(FamilyMapUiState.Loading)
     val state = _state.asStateFlow()
@@ -53,7 +58,14 @@ internal class FamilyMapViewModel @Inject constructor(
         }
     }
 
-    suspend fun refreshWhileVisible() {
+    /** Polls, and refetches at once on a `location.updated` hint; the hint itself places no pin. */
+    suspend fun refreshWhileVisible(): Unit = coroutineScope {
+        launch {
+            hints.refetchSignals { it is RealtimeEvent.LocationUpdated }.collect {
+                loadJob?.join()
+                load(showLoading = false)
+            }
+        }
         try {
             while (currentCoroutineContext().isActive) {
                 load(showLoading = false)

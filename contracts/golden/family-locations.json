@@ -1,0 +1,23 @@
+{
+  "familyId": "00000000-0000-4000-8000-000000000001",
+  "serverTime": "2026-01-01T00:00:00.000Z",
+  "members": [
+    {
+      "userId": "00000000-0000-4000-8000-000000000002",
+      "shareId": "00000000-0000-4000-8000-000000000003",
+      "status": "ACTIVE",
+      "expiresAt": "2026-01-01T00:00:00.000Z",
+      "lat": 12.5,
+      "lon": 100.25,
+      "accuracy": 15,
+      "capturedAt": "2026-01-01T00:00:00.000Z",
+      "receivedAt": "2026-01-01T00:00:00.000Z",
+      "freshness": "FRESH",
+      "accuracyLow": false,
+      "batteryPct": 80,
+      "statusText": null,
+      "statusEmoji": null,
+      "statusExpiresAt": null
+    }
+  ]
+}

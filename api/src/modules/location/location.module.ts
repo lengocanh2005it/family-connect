@@ -14,11 +14,18 @@ import { PrismaLocationShareRepository } from "./infrastructure/prisma-location-
 import { PrivacyController } from "./presentation/privacy.controller.js";
 import { PrivacyRepository } from "./application/privacy.repository.js";
 import { PrismaPrivacyRepository } from "./infrastructure/prisma-privacy.repository.js";
+import { LocationRetentionWorker } from "./infrastructure/location-retention.worker.js";
 import {
   GetPrivacyOverviewUseCase,
   RequestDataDeletionUseCase,
   StopAllSharingUseCase,
 } from "./application/privacy.use-cases.js";
+
+import { NotificationsModule } from "../notifications/notifications.module.js";
+import { SavedPlacesService } from "./application/saved-places.service.js";
+import { SavedPlacesRepository } from "./application/saved-places.repository.js";
+import { PrismaSavedPlacesRepository } from "./infrastructure/prisma-saved-places.repository.js";
+import { SavedPlacesController } from "./presentation/saved-places.controller.js";
 
 /**
  * Location module – composition root.
@@ -34,13 +41,21 @@ import {
  *   • SharedModule (Global) provides Clock + IdGenerator
  */
 @Module({
-  imports: [forwardRef(() => FamilyModule), PrismaModule, AuthModule],
+  imports: [
+    forwardRef(() => FamilyModule),
+    PrismaModule,
+    AuthModule,
+    NotificationsModule,
+  ],
   controllers: [
     LocationSharesController,
     FamilyLocationsController,
     PrivacyController,
+    SavedPlacesController,
   ],
   providers: [
+    SavedPlacesService,
+    { provide: SavedPlacesRepository, useClass: PrismaSavedPlacesRepository },
     { provide: PrivacyRepository, useClass: PrismaPrivacyRepository },
     GetPrivacyOverviewUseCase,
     StopAllSharingUseCase,
@@ -54,6 +69,7 @@ import {
       provide: LocationShareRepository,
       useClass: PrismaLocationShareRepository,
     },
+    LocationRetentionWorker,
   ],
   exports: [LocationShareRepository],
 })

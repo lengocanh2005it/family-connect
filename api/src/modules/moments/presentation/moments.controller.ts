@@ -79,7 +79,7 @@ const forbidden = {
   example: { code: "FORBIDDEN", message: "Only the author can modify this" },
 };
 
-function toMomentDto(record: MomentRecord): MomentResponseDto {
+export function toMomentDto(record: MomentRecord): MomentResponseDto {
   return {
     id: record.id,
     familyId: record.familyId,
@@ -105,6 +105,7 @@ function toMomentDto(record: MomentRecord): MomentResponseDto {
     })),
     commentCount: record.commentCount,
     reactionCounts: record.reactionCounts,
+    myReaction: null,
   };
 }
 

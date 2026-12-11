@@ -7,6 +7,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.MomentComment
+import com.familyconnect.app.model.ReactionType
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.COMMENT_MAX_LENGTH
 import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
@@ -92,7 +93,14 @@ internal class MomentDetailViewModel @Inject constructor(
 
     fun isMine(comment: MomentComment): Boolean = comment.authorId == repository.myProfileId.value
 
-    fun toggleLike() = repository.toggleLike(momentId)
+    fun toggleReaction(type: ReactionType) {
+        val current = repository.moments.value.firstOrNull { it.id == momentId }?.reactions?.myReaction
+        val target = if (current == type) null else type
+        viewModelScope.launch {
+            val result = repository.setReaction(momentId, target)
+            if (result is ApiResult.Failure) failed(result.error)
+        }
+    }
 
     fun updateDraft(value: String) {
         savedState[DRAFT_KEY] = value.take(COMMENT_MAX_LENGTH)

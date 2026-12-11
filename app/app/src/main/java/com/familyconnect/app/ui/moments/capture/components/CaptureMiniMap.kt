@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.MapPin
 import com.familyconnect.app.R
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -52,7 +55,7 @@ import org.maplibre.android.maps.Style
 private const val MINI_MAP_ZOOM = 15.5
 
 @Composable
-internal fun CaptureMiniMap(fix: LocationFix, modifier: Modifier = Modifier) {
+internal fun CaptureMiniMap(fix: LocationFix, modifier: Modifier = Modifier, showStaticPin: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current
@@ -122,7 +125,8 @@ internal fun CaptureMiniMap(fix: LocationFix, modifier: Modifier = Modifier) {
                     .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = .48f), CircleShape),
             )
         }
-        LocationDot(Modifier.align(Alignment.Center))
+        if (showStaticPin) Icon(Lucide.MapPin, "Snapshot location", Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.primary)
+        else LocationDot(Modifier.align(Alignment.Center))
         Text(
             "© OpenStreetMap",
             Modifier.align(Alignment.BottomEnd).padding(horizontal = 8.dp, vertical = 4.dp),

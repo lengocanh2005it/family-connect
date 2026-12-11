@@ -52,3 +52,63 @@ jobs:
         run: bun run test:integration
       - name: Build
         run: bun run build
+
+  # Fails the PR on a breaking change to the published OpenAPI document,
+  # compared with the base branch (Section 12.2, W3-B8). Both specs come from
+  # the built app without a database; JWT_SECRET is a dummy value.
+  openapi-breaking:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: openapi-export-dummy-not-a-secret
+      OASDIFF_VERSION: 1.42.0
+      OASDIFF_SHA256: 38e86350eac8a1cb6e0dfe2e87b0fee04ebb44f552e2db693ce7284cbaed9462
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pr
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install oasdiff
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive="oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/${archive}"
+          echo "${OASDIFF_SHA256}  ${archive}" | sha256sum --check
+          mkdir oasdiff && tar -xzf "${archive}" -C oasdiff
+          echo "${RUNNER_TEMP}/oasdiff" >> "$GITHUB_PATH"
+      - name: Export PR spec
+        working-directory: pr/api
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          node dist/export-openapi.js "${RUNNER_TEMP}/openapi-pr.json"
+      - name: Export base spec
+        working-directory: base/api
+        run: |
+          # Only needed until this script is on main; then the base uses its own copy.
+          [ -f src/export-openapi.ts ] || cp ../../pr/api/src/export-openapi.ts src/
+          bun install --frozen-lockfile
+          bun run build
+          node dist/export-openapi.js "${RUNNER_TEMP}/openapi-base.json"
+      - name: oasdiff breaking
+        working-directory: ${{ runner.temp }}
+        # api/oasdiff-severity-levels.txt lowers one check to a warning:
+        # response-property-enum-value-added. docs/srs/06-api-versioning.md
+        # 6.7.2 lists a new enum value as non-breaking, because clients map
+        # unknown enum values to an UNKNOWN case (6.7.3). Every other check
+        # stays an error. The file cannot hold comments (oasdiff rejects them).
+        #
+        # The file is read from the base checkout, so a PR cannot lower its own
+        # gate: a change to it takes effect only after it is merged. The PR copy
+        # is used only when the base has none, which covers the PR that adds it
+        # (the same bootstrap as export-openapi.ts above).
+        run: |
+          levels="${GITHUB_WORKSPACE}/base/api/oasdiff-severity-levels.txt"
+          [ -f "${levels}" ] || levels="${GITHUB_WORKSPACE}/pr/api/oasdiff-severity-levels.txt"
+          oasdiff breaking openapi-base.json openapi-pr.json --fail-on ERR --color never --severity-levels "${levels}"

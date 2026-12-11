@@ -14,6 +14,7 @@ import {
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -22,11 +23,13 @@ import {
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   ConversationRecord,
-  MessageRecord,
+  LocationSnapshot,
+  MessageContent,
 } from "../application/chat.repository.js";
 import {
   GetGroupConversationUseCase,
   ListMessagesUseCase,
+  MarkConversationReadUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
 import {
@@ -42,8 +45,10 @@ import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {
   MessagePageResponseDto,
   MessageResponseDto,
+  toMessageDto,
 } from "./dto/message-response.dto.js";
 import { OpenDirectConversationDto } from "./dto/open-direct-conversation.dto.js";
+import { LocationSnapshotDto } from "./dto/location-snapshot.dto.js";
 import { SendMessageDto } from "./dto/send-message.dto.js";
 
 const AUTH_AND_VALIDATION = {
@@ -72,15 +77,26 @@ const toDirectDto = (
   peerUserId: conversation.peerUserId,
 });
 
-const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
-  id: message.id,
-  conversationId: message.conversationId,
-  senderId: message.senderId,
-  clientMessageId: message.clientMessageId,
-  type: message.type,
-  body: message.body,
-  createdAt: message.createdAt.toISOString(),
+const toSnapshot = (dto: LocationSnapshotDto): LocationSnapshot => ({
+  ...dto,
+  capturedAt: new Date(dto.capturedAt),
 });
+
+/** The validated request as the use case's content; `type` defaults to TEXT. */
+const toContent = (dto: SendMessageDto): MessageContent => {
+  switch (dto.type) {
+    case "LOCATION":
+      return { type: "LOCATION", location: toSnapshot(dto.location!) };
+    case "HELP":
+      return {
+        type: "HELP",
+        body: dto.body!,
+        location: dto.location ? toSnapshot(dto.location) : null,
+      };
+    default:
+      return { type: "TEXT", body: dto.body! };
+  }
+};
 
 @ApiTags("chat")
 @ApiBearerAuth()
@@ -91,7 +107,8 @@ export class ChatController {
     private readonly getGroup: GetGroupConversationUseCase,
     private readonly sendMessages: SendMessageUseCase,
     private readonly listMessagesUseCase: ListMessagesUseCase,
-    private readonly openDirect: OpenDirectConversationUseCase
+    private readonly openDirect: OpenDirectConversationUseCase,
+    private readonly markRead: MarkConversationReadUseCase
   ) {}
 
   /* GET /v1/families/:id/conversations/group */
@@ -146,7 +163,7 @@ export class ChatController {
   @Post("conversations/:id/messages")
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: "Send a text message",
+    summary: "Send a message",
     description:
       "Idempotent on (caller, clientMessageId), across all conversations: a retry returns the stored message with 201 and stores nothing new. The sender is the caller from the token. A WebSocket hint tells other members to refetch.",
   })
@@ -159,7 +176,7 @@ export class ChatController {
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
     404: `${NOT_FOUND} A direct conversation archived by a leave or remove also returns it: open a new one.`,
-    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or with a different body.",
+    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or for a different message, such as another type, another body or another location snapshot.",
   })
   async sendMessage(
     @Req() req: AuthenticatedRequest,
@@ -170,7 +187,7 @@ export class ChatController {
       callerId: req.userId,
       conversationId,
       clientMessageId: dto.clientMessageId,
-      body: dto.body,
+      content: toContent(dto),
     });
     return toMessageDto(message);
   }
@@ -203,5 +220,26 @@ export class ChatController {
       items: page.items.map(toMessageDto),
       nextCursor: page.nextCursor,
     };
+  }
+
+  /* POST /v1/conversations/:id/read */
+  @Post("conversations/:id/read")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: "Mark a conversation as read (F19)",
+    description:
+      "Call it when the caller opens the conversation, and when a message arrives while it is open. Marks the caller's own unread inbox notifications about this conversation read: the collapsed GROUP_MESSAGES row and the HELP_REQUESTED rows of a group chat, or the DM_RECEIVED rows of a direct conversation. The next group message then starts a new inbox row. Idempotent, and succeeds when there is nothing to read. No request body.",
+  })
+  @ApiParam({ name: "id", description: "Conversation ID", format: "uuid" })
+  @ApiNoContentResponse({ description: "Marked read." })
+  @ApiErrorResponses({
+    ...AUTH_AND_VALIDATION,
+    404: NOT_FOUND,
+  })
+  async markConversationRead(
+    @Req() req: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) conversationId: string
+  ): Promise<void> {
+    await this.markRead.execute(req.userId, conversationId);
   }
 }

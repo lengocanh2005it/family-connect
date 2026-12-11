@@ -41,6 +41,9 @@ model Profile {
   stop_all_commands         StopAllSharingCommand[]
   deletion_requests         DataDeletionRequest[]
 
+  saved_places SavedPlace[]
+  checkins Checkin[]
+
   @@map("profiles")
 }
 
@@ -121,6 +124,9 @@ model Family {
   media_objects   MediaObject[]
   moments         Moment[]
 
+  saved_places SavedPlace[]
+  checkins Checkin[]
+
   @@map("families")
 }
 
@@ -194,10 +200,17 @@ model FamilyMember {
   status_text       String?
   status_emoji      String?
   status_expires_at DateTime?          @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6). A trigger stamps it from the database clock on
+  /// every insert and update, and when the member's display name changes.
+  updated_at        DateTime           @default(now()) @db.Timestamptz(3)
+  /// When the current active membership began (W3-B6): the join, or the last
+  /// rejoin. Stamped by a trigger. Sync never sends a deletion older than it.
+  active_since      DateTime           @default(now()) @db.Timestamptz(3)
   family            Family             @relation(fields: [family_id], references: [id], onDelete: Cascade)
   profile           Profile            @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@id([family_id, user_id])
+  @@index([family_id, updated_at, user_id])
   @@map("family_members")
 }
 
@@ -240,8 +253,15 @@ model LocationShare {
   owner_user_id   String                   @db.Uuid
   state           LocationShareState       @default(ACTIVE)
   visibility_mode LocationVisibilityMode   @default(FAMILY)
-  /// Idempotency key from POST /shares commandId (Section 7.4, W1-T6)
+  /// Idempotency key from POST /shares commandId (Section 7.4, W1-T6).
+  /// Legacy globally unique key, retained while previous server versions may
+  /// still run against this database (expand phase, #261). The contract phase
+  /// drops this index once every older server is retired.
   command_id      String                   @unique
+  /// The same key scoped to its owner. Nullable because previous server
+  /// versions insert rows without it during the expand window; unique with
+  /// owner_user_id (Postgres allows many NULLs, so legacy rows cannot clash).
+  owner_command_id String?
   started_at      DateTime                 @default(now()) @db.Timestamptz(6)
   expires_at      DateTime                 @db.Timestamptz(6)
   revoked_at      DateTime?                @db.Timestamptz(6)
@@ -252,6 +272,7 @@ model LocationShare {
   recipients      LocationShareRecipient[]
   samples         LocationSample[]
 
+  @@unique([owner_user_id, owner_command_id])
   @@index([owner_user_id])
   @@index([family_id])
   @@map("location_shares")
@@ -298,10 +319,13 @@ enum NotificationEventType {
   CHECKIN_CREATED
   DM_RECEIVED
   GROUP_MESSAGES
+  /// A help message in the family chat (F20): one row per message, never collapsed.
+  HELP_REQUESTED
 }
 
 /// Fixed by the event type: MEMBER_JOINED -> PROFILE, COMMENT_ADDED -> COMMENT,
-/// CHECKIN_CREATED -> CHECKIN, DM_RECEIVED -> MESSAGE, GROUP_MESSAGES -> CONVERSATION.
+/// CHECKIN_CREATED -> CHECKIN, DM_RECEIVED -> MESSAGE, GROUP_MESSAGES -> CONVERSATION,
+/// HELP_REQUESTED -> MESSAGE.
 enum NotificationEntityType {
   PROFILE
   COMMENT
@@ -328,12 +352,19 @@ model Notification {
   /// "<event_type>:<entity_id>". Unique per recipient. Cleared when a collapsed
   /// GROUP_MESSAGES row is read, so the next message opens a new row.
   dedup_key    String?
+  /// Sync cursor key (W3-B6). A trigger stamps it from the database clock on
+  /// every insert and update, and when the row's visibility changes (its
+  /// target is deleted, or the recipient leaves or rejoins the family).
+  updated_at   DateTime               @default(now()) @db.Timestamptz(3)
+  /// Set when the owner module reports the entity deleted (entityDeleted).
+  deleted_at   DateTime?              @db.Timestamptz(6)
   recipient    Profile                @relation("NotificationRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
   actor        Profile?               @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
   family       Family                 @relation(fields: [family_id], references: [id], onDelete: Cascade)
 
   @@unique([recipient_id, dedup_key])
   @@index([recipient_id, latest_at(sort: Desc), id(sort: Desc)])
+  @@index([recipient_id, updated_at, id])
   @@index([family_id])
   @@index([entity_id])
   @@index([parent_id])
@@ -353,6 +384,8 @@ enum MessageType {
   TEXT
   PHOTO
   LOCATION
+  /// A request for help to the family (F20): text plus an optional location_snapshot.
+  HELP
 }
 
 model Conversation {
@@ -406,11 +439,15 @@ model Message {
   /// Millisecond precision so a cursor built from a JS Date matches exactly.
   created_at        DateTime     @default(now()) @db.Timestamptz(3)
   deleted_at        DateTime?    @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6). A trigger stamps it from the database clock on
+  /// every insert and update, a soft delete included.
+  updated_at        DateTime     @default(now()) @db.Timestamptz(3)
   conversation      Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
   sender            Profile      @relation(fields: [sender_id], references: [id], onDelete: Cascade)
 
   @@unique([sender_id, client_message_id])
   @@index([conversation_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([conversation_id, updated_at, id])
   @@map("messages")
 }
 
@@ -448,7 +485,10 @@ model Moment {
   lon         Float?
   moment_at   DateTime        @default(now()) @db.Timestamptz(6)
   created_at  DateTime        @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime        @updatedAt @db.Timestamptz(6)
+  /// Sync cursor key (W3-B6). A trigger stamps it from the database clock on
+  /// every insert and update (a soft delete and a comment count change
+  /// included), whatever value the caller sends.
+  updated_at  DateTime        @updatedAt @db.Timestamptz(3)
   deleted_at  DateTime?       @db.Timestamptz(6)
   family      Family          @relation(fields: [family_id], references: [id], onDelete: Cascade)
   author      Profile         @relation(fields: [author_id], references: [id], onDelete: Cascade)
@@ -457,6 +497,7 @@ model Moment {
 
   @@unique([author_id, request_id])
   @@index([family_id, deleted_at, created_at])
+  @@index([family_id, updated_at, id])
   @@index([author_id])
   @@map("moments")
 }
@@ -489,4 +530,64 @@ model MomentComment {
   @@index([moment_id, deleted_at, created_at])
   @@index([author_id])
   @@map("moment_comments")
+}
+
+enum PlaceVisibility {
+  PRIVATE
+  SHARED
+}
+
+enum CheckinType {
+  IN
+  OUT
+}
+
+enum CheckinSource {
+  MANUAL
+}
+
+enum CheckinVerification {
+  VERIFIED
+  UNVERIFIED
+}
+
+model SavedPlace {
+  id          String          @id @default(uuid()) @db.Uuid
+  family_id   String          @db.Uuid
+  created_by  String          @db.Uuid
+  name        String
+  description String?
+  lat         Float
+  lon         Float
+  radius      Int
+  visibility  PlaceVisibility
+  created_at  DateTime        @default(now()) @db.Timestamptz(3)
+  deleted_at  DateTime?       @db.Timestamptz(3)
+  family      Family          @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  creator     Profile         @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  checkins    Checkin[]
+
+  @@unique([family_id, id])
+  @@map("saved_places")
+}
+
+model Checkin {
+  id           String              @id @default(uuid()) @db.Uuid
+  family_id    String              @db.Uuid
+  user_id      String              @db.Uuid
+  place_id     String              @db.Uuid
+  request_id   String              @db.Uuid
+  type         CheckinType
+  source       CheckinSource
+  verification CheckinVerification
+  private      Boolean
+  created_at   DateTime            @default(now()) @db.Timestamptz(3)
+  family       Family              @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  profile      Profile             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  place        SavedPlace          @relation(fields: [family_id, place_id], references: [family_id, id], onDelete: Cascade)
+
+  @@unique([family_id, user_id, request_id])
+  @@index([family_id, created_at, id])
+  @@index([family_id, place_id])
+  @@map("checkins")
 }

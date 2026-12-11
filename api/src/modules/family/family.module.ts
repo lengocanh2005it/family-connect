@@ -5,7 +5,12 @@ import { LocationModule } from "../location/location.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { Clock, SystemClock } from "../../shared/clock.js";
 import { ClaimFamilyInviteUseCase } from "./application/claim-family-invite.use-case.js";
+import { PreviewFamilyInviteUseCase } from "./application/preview-family-invite.use-case.js";
 import { CreateFamilyInviteUseCase } from "./application/create-family-invite.use-case.js";
+import {
+  ListFamilyInvitesUseCase,
+  RevokeFamilyInviteUseCase,
+} from "./application/list-revoke-family-invites.use-case.js";
 import { FamilyAccessPolicy } from "./application/family-access.policy.js";
 import { FamilyInviteRepository } from "./application/family-invite.repository.js";
 import { FamilyLifecycleRepository } from "./application/family-lifecycle.repository.js";
@@ -24,10 +29,20 @@ import {
 } from "./application/family-management.use-cases.js";
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
+import {
+  ClearMemberStatusUseCase,
+  SetMemberStatusUseCase,
+} from "./application/member-status.use-cases.js";
+import { ActiveMembershipReader } from "./application/active-membership.reader.js";
+import { MemberChangesRepository } from "./application/member-changes.repository.js";
+import { SyncMembersUseCase } from "./application/sync-members.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
 import { MembershipRevocationCoordinator } from "./infrastructure/membership-revocation.coordinator.js";
+import { PrismaActiveMembershipReader } from "./infrastructure/prisma-active-membership.reader.js";
+import { PrismaMemberChangesRepository } from "./infrastructure/prisma-member-changes.repository.js";
 import { FamilyController } from "./presentation/family.controller.js";
 import { InvitesController } from "./presentation/invites.controller.js";
+import { MemberChangesController } from "./presentation/member-changes.controller.js";
 
 @Module({
   // Location/Chat import FamilyModule for FamilyAccessPolicy; forwardRef breaks the cycle.
@@ -37,18 +52,24 @@ import { InvitesController } from "./presentation/invites.controller.js";
     forwardRef(() => LocationModule),
     forwardRef(() => ChatModule),
   ],
-  controllers: [FamilyController, InvitesController],
+  controllers: [FamilyController, InvitesController, MemberChangesController],
   providers: [
     FamilyAccessPolicy,
     GetFamilyUseCase,
     CreateFamilyUseCase,
     ListFamilyMembersUseCase,
+    SetMemberStatusUseCase,
+    ClearMemberStatusUseCase,
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
+    ListFamilyInvitesUseCase,
+    RevokeFamilyInviteUseCase,
     ClaimFamilyInviteUseCase,
+    PreviewFamilyInviteUseCase,
     LeaveFamilyUseCase,
     DissolveFamilyUseCase,
     RemoveFamilyMemberUseCase,
+    SyncMembersUseCase,
     { provide: Clock, useClass: SystemClock },
     { provide: FamilyRepository, useClass: PrismaFamilyRepository },
     { provide: FamilyManagementRepository, useExisting: FamilyRepository },
@@ -63,8 +84,17 @@ import { InvitesController } from "./presentation/invites.controller.js";
       provide: MembershipReactivationPort,
       useExisting: MembershipRevocationCoordinator,
     },
+    {
+      provide: MemberChangesRepository,
+      useClass: PrismaMemberChangesRepository,
+    },
+    {
+      provide: ActiveMembershipReader,
+      useClass: PrismaActiveMembershipReader,
+    },
   ],
   exports: [
+    ActiveMembershipReader,
     FamilyAccessPolicy,
     FamilyLifecycleRepository,
     ListMyFamiliesUseCase,

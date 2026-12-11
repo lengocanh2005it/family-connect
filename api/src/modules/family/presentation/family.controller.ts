@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Req,
   Res,
   UseGuards,
@@ -31,8 +32,14 @@ import {
 } from "@nestjs/swagger";
 import type { FastifyReply } from "fastify";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { ApiRateLimit } from "../../../shared/api-rate-limit.js";
+import { rateLimitGuard } from "../../../shared/rate-limit.guard.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { CreateFamilyInviteUseCase } from "../application/create-family-invite.use-case.js";
+import {
+  ListFamilyInvitesUseCase,
+  RevokeFamilyInviteUseCase,
+} from "../application/list-revoke-family-invites.use-case.js";
 import {
   DissolveFamilyUseCase,
   LeaveFamilyUseCase,
@@ -44,6 +51,10 @@ import {
   ListFamilyMembersUseCase,
   ListMyFamiliesUseCase,
 } from "../application/family-management.use-cases.js";
+import {
+  ClearMemberStatusUseCase,
+  SetMemberStatusUseCase,
+} from "../application/member-status.use-cases.js";
 import { CreateFamilyDto } from "./dto/create-family.dto.js";
 import {
   DissolveFamilyDto,
@@ -53,12 +64,17 @@ import {
 import {
   CreateFamilyInviteDto,
   FamilyInviteDto,
+  FamilyInviteSummaryDto,
 } from "./dto/family-invite.dto.js";
 import {
   FamilyMemberDto,
   FamilyResponseDto,
   MyFamilyDto,
 } from "./dto/family-response.dto.js";
+import {
+  MemberStatusDto,
+  SetMemberStatusDto,
+} from "./dto/member-status.dto.js";
 
 type AuthenticatedRequest = { userId: string; body?: unknown };
 const badRequest = {
@@ -103,9 +119,13 @@ export class FamilyController {
     private readonly listFamilies: ListMyFamiliesUseCase,
     private readonly listMembers: ListFamilyMembersUseCase,
     private readonly createInvite: CreateFamilyInviteUseCase,
+    private readonly listInvites: ListFamilyInvitesUseCase,
+    private readonly revokeInvite: RevokeFamilyInviteUseCase,
     private readonly leaveFamily: LeaveFamilyUseCase,
     private readonly dissolveFamily: DissolveFamilyUseCase,
-    private readonly removeMember: RemoveFamilyMemberUseCase
+    private readonly removeMember: RemoveFamilyMemberUseCase,
+    private readonly setMemberStatus: SetMemberStatusUseCase,
+    private readonly clearMemberStatus: ClearMemberStatusUseCase
   ) {}
 
   @Post()
@@ -145,6 +165,8 @@ export class FamilyController {
   }
 
   @Post(":id/invites")
+  @UseGuards(rateLimitGuard("INVITE_CREATE_PROFILE"))
+  @ApiRateLimit("INVITE_CREATE_PROFILE")
   @ApiOperation({
     summary: "Create a Family Invite as the active Family Owner",
     description:
@@ -177,6 +199,78 @@ export class FamilyController {
       body?.ttl
     );
     return { token, expiresAt: expiresAt.toISOString() };
+  }
+
+  @Get(":id/invites")
+  @ApiOperation({
+    summary: "List outstanding Family Invites as the active Family Owner",
+    description:
+      "Returns only invites that are unused, unrevoked and unexpired, newest first. RevokedAt is always null in this list.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiOkResponse({ type: [FamilyInviteSummaryDto] })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    example: { code: "FORBIDDEN", message: "Family Owner required" },
+  })
+  @ApiNotFoundResponse(notFound)
+  async listFamilyInvites(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest
+  ): Promise<FamilyInviteSummaryDto[]> {
+    const invites = await this.listInvites.execute(request.userId, familyId);
+    return invites.map((invite) => ({
+      id: invite.id,
+      createdAt: invite.createdAt.toISOString(),
+      expiresAt: invite.expiresAt.toISOString(),
+      revokedAt: invite.revokedAt?.toISOString() ?? null,
+    }));
+  }
+
+  @Post(":id/invites/:inviteId/revoke")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Revoke a Family Invite as the active Family Owner",
+    description:
+      "Idempotent when already revoked: returns the original revokedAt. A used invite returns 409 INVITE_ALREADY_USED.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiParam({
+    name: "inviteId",
+    description: "Family Invite ID",
+    format: "uuid",
+  })
+  @ApiOkResponse({ type: FamilyInviteSummaryDto })
+  @ApiBadRequestResponse(badRequest)
+  @ApiForbiddenResponse({
+    type: ErrorResponseDto,
+    example: { code: "FORBIDDEN", message: "Family Owner required" },
+  })
+  @ApiNotFoundResponse(notFound)
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    example: {
+      code: "INVITE_ALREADY_USED",
+      message: "Family Invite already used",
+    },
+  })
+  async revokeFamilyInvite(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Param("inviteId", ParseUUIDPipe) inviteId: string,
+    @Req() request: AuthenticatedRequest
+  ): Promise<FamilyInviteSummaryDto> {
+    const invite = await this.revokeInvite.execute(
+      request.userId,
+      familyId,
+      inviteId
+    );
+    return {
+      id: invite.id,
+      createdAt: invite.createdAt.toISOString(),
+      expiresAt: invite.expiresAt.toISOString(),
+      revokedAt: invite.revokedAt.toISOString(),
+    };
   }
 
   @Get()
@@ -218,6 +312,47 @@ export class FamilyController {
     @Req() request: AuthenticatedRequest
   ) {
     return this.listMembers.execute(request.userId, familyId);
+  }
+
+  @Put(":id/members/me/status")
+  @ApiOperation({
+    summary: "Set the caller's own quick status",
+    description:
+      "Replaces the caller's status wholesale. The server computes statusExpiresAt from ttlSeconds. A retry recomputes the expiry. Outsider or inactive membership returns 404.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiBody({ type: SetMemberStatusDto })
+  @ApiOkResponse({ type: MemberStatusDto })
+  @ApiBadRequestResponse(badRequest)
+  @ApiNotFoundResponse(notFound)
+  setStatus(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: SetMemberStatusDto
+  ) {
+    return this.setMemberStatus.execute(request.userId, familyId, {
+      text: body.text,
+      emoji: body.emoji ?? null,
+      ttlSeconds: body.ttlSeconds,
+    });
+  }
+
+  @Delete(":id/members/me/status")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Clear the caller's own quick status",
+    description:
+      "Idempotent for active members: clearing an absent status still returns 204. Outsider or inactive membership returns 404.",
+  })
+  @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
+  @ApiNoContentResponse({ description: "Status cleared (or already absent)." })
+  @ApiBadRequestResponse(badRequest)
+  @ApiNotFoundResponse(notFound)
+  async clearStatus(
+    @Param("id", ParseUUIDPipe) familyId: string,
+    @Req() request: AuthenticatedRequest
+  ): Promise<void> {
+    await this.clearMemberStatus.execute(request.userId, familyId);
   }
 
   @Post(":id/leave")

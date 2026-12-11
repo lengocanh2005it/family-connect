@@ -7,6 +7,7 @@ import {
 } from "../../../shared/domain-error.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
 import { AccessTokenCodec, AccessTokenVerifier } from "./access-token.js";
+import { AuthSessionEvents } from "./auth-session-events.js";
 import { AuthRepository, type AuthSession } from "./auth.repository.js";
 import { PasswordHasher } from "./password-hasher.js";
 
@@ -107,10 +108,15 @@ export class RefreshUseCase {
 
 @Injectable()
 export class LogoutUseCase {
-  constructor(private readonly repository: AuthRepository) {}
+  constructor(
+    private readonly repository: AuthRepository,
+    private readonly events: AuthSessionEvents
+  ) {}
 
-  execute(refreshToken: string) {
-    return this.repository.endSession(hashToken(refreshToken));
+  async execute(refreshToken: string): Promise<void> {
+    const sessionId = await this.repository.endSession(hashToken(refreshToken));
+    // The end is committed: connections held open for the session close now.
+    if (sessionId) this.events.sessionEnded(sessionId);
   }
 }
 
@@ -130,9 +136,9 @@ export class VerifyAccessToken extends AccessTokenVerifier {
     const now = this.clock.now();
     const identity = this.jwt.verify(token, Math.floor(now.getTime() / 1000));
     if (!identity) return null;
-    const { userId, sessionId } = identity;
+    const { userId, sessionId, expiresAtSeconds } = identity;
     return (await this.repository.isActive(sessionId, userId, now))
-      ? { userId }
+      ? { userId, sessionId, expiresAt: new Date(expiresAtSeconds * 1000) }
       : null;
   }
 }

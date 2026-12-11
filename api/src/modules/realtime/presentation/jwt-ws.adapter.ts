@@ -1,11 +1,18 @@
 import { INestApplicationContext } from "@nestjs/common";
 import { WsAdapter } from "@nestjs/platform-ws";
 import type { IncomingMessage } from "node:http";
-import type { AccessTokenVerifier } from "../../auth/application/access-token.js";
+import type {
+  AccessTokenVerifier,
+  AuthenticatedAccess,
+} from "../../auth/application/access-token.js";
 
-/** The identity checked during the handshake, read back by the gateway on connect. */
+/**
+ * The identity checked during the handshake, read back by the gateway on connect.
+ * The gateway closes the socket at `expiresAt`, the access token's deadline, or
+ * as soon as the Auth Session `sessionId` is signed out.
+ */
 export type AuthenticatedRequest = IncomingMessage & {
-  identity?: { userId: string };
+  identity?: AuthenticatedAccess;
 };
 
 type VerifyInfo = { req: AuthenticatedRequest };

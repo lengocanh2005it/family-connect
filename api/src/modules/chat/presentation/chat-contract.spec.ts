@@ -10,6 +10,7 @@ import { AccessTokenVerifier } from "../../auth/application/access-token.js";
 import {
   GetGroupConversationUseCase,
   ListMessagesUseCase,
+  MarkConversationReadUseCase,
   SendMessageUseCase,
 } from "../application/chat.use-cases.js";
 import { OpenDirectConversationUseCase } from "../application/direct-conversation.use-cases.js";
@@ -27,6 +28,7 @@ describe("chat contract in Swagger", () => {
         GetGroupConversationUseCase,
         SendMessageUseCase,
         ListMessagesUseCase,
+        MarkConversationReadUseCase,
         OpenDirectConversationUseCase,
         AccessTokenVerifier,
       ].map((provide) => ({ provide, useValue: {} })),
@@ -52,6 +54,15 @@ describe("chat contract in Swagger", () => {
     ).toBeDefined();
   });
 
+  it("marks a conversation read with 204 and no body, hidden behind 404 (F19)", () => {
+    const read = doc.paths["/v1/conversations/{id}/read"]?.post;
+    expect(read?.requestBody).toBeUndefined();
+    expect(Object.keys(read?.responses ?? {}).sort()).toEqual(
+      expect.arrayContaining(["204", "401", "404"])
+    );
+    expect(read?.responses["204"]).not.toHaveProperty("content");
+  });
+
   it("opens a DM by the other member's id and answers with that peer", () => {
     const request = doc.components?.schemas?.OpenDirectConversationDto as {
       properties: Record<string, unknown>;
@@ -63,6 +74,11 @@ describe("chat contract in Swagger", () => {
     expect(response.properties).toHaveProperty("peerUserId");
   });
 
+  it("describes sending as any message type, not only text", () => {
+    const send = doc.paths["/v1/conversations/{id}/messages"]?.post;
+    expect(send?.summary).toBe("Send a message");
+  });
+
   it("never lets the client name the sender", () => {
     const schema = doc.components?.schemas?.SendMessageDto as {
       properties: Record<string, unknown>;
@@ -70,6 +86,8 @@ describe("chat contract in Swagger", () => {
     expect(Object.keys(schema.properties).sort()).toEqual([
       "body",
       "clientMessageId",
+      "location",
+      "type",
     ]);
   });
 

@@ -1,5 +1,6 @@
 package com.familyconnect.app.model
 
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import java.time.Instant
 
 internal enum class MessageStatus { PENDING, QUEUED, FAILED, SENT }
@@ -18,4 +19,5 @@ internal data class ChatMessage(
     val status: MessageStatus,
     val senderId: String,
     val failureReason: String? = null,
+    val location: LocationSnapshotDto? = null,
 )
