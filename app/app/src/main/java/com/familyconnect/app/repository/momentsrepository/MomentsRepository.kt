@@ -5,6 +5,7 @@ import com.familyconnect.app.model.CommentPage
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.MomentComment
 import com.familyconnect.app.model.MomentEdit
+import com.familyconnect.app.model.ReactionType
 import kotlinx.coroutines.flow.StateFlow
 
 internal interface MomentsRepository {
@@ -22,7 +23,8 @@ internal interface MomentsRepository {
 
     suspend fun loadMore(): ApiResult<Unit>
 
-    fun toggleLike(momentId: String)
+    /** Optimistically sets the caller's reaction (null removes it); rolls back on failure. Extra calls while one is in flight for the same moment are dropped. */
+    suspend fun setReaction(momentId: String, reaction: ReactionType?): ApiResult<Unit>
 
     suspend fun updateMoment(momentId: String, edit: MomentEdit): ApiResult<Moment>
 

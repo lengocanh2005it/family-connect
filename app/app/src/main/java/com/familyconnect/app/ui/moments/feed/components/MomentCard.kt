@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.model.ReactionType
 import com.familyconnect.app.repository.momentsrepository.FakeMomentsRepository
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -42,7 +43,7 @@ import java.time.Instant
 internal fun MomentCard(
     moment: Moment,
     onOpen: () -> Unit,
-    onLike: () -> Unit,
+    onReaction: (ReactionType) -> Unit,
     onComments: () -> Unit,
     onPlace: (MomentPlace) -> Unit,
     modifier: Modifier = Modifier,
@@ -51,7 +52,7 @@ internal fun MomentCard(
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).clickable(onClickLabel = "Open post", onClick = onOpen)) {
         MomentHeader(moment, owner)
         MomentPhoto(moment, onPlace)
-        MomentActions(moment, onLike, onComments)
+        MomentActions(moment, onReaction, onComments)
         Column(
             Modifier.padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.medium),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
@@ -223,22 +224,52 @@ private fun PhotoCarousel(mediaIds: List<String>, description: String) {
 @Composable
 internal fun MomentActions(
     moment: Moment,
-    onLike: () -> Unit,
+    onReaction: (ReactionType) -> Unit,
     onComments: () -> Unit,
     padding: PaddingValues = PaddingValues(horizontal = AppSpacing.medium, vertical = AppSpacing.small),
 ) {
     Row(Modifier.fillMaxWidth().padding(padding), verticalAlignment = Alignment.CenterVertically) {
-        val liked = moment.reactions.myReaction != null
-        CountAction(
-            Lucide.Heart,
-            if (liked) "Remove like" else "Like",
-            moment.reactions.total,
-            onLike,
-            tint = if (liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        )
+        ReactionType.entries.forEach { type ->
+            val selected = moment.reactions.myReaction == type
+            val count = moment.reactions.counts[type] ?: 0
+            Row(
+                Modifier.clip(AppShapes.small)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                    )
+                    .clickable(onClickLabel = reactionLabel(type, count), onClick = { onReaction(type) })
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(reactionEmoji(type), style = MaterialTheme.typography.bodyLarge)
+                if (count > 0) {
+                    Text(
+                        "$count",
+                        Modifier.padding(start = 4.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
         Spacer(Modifier.width(AppSpacing.tiny))
         CountAction(Lucide.MessageCircle, "Comments", moment.commentCount, onComments)
     }
+}
+
+private fun reactionEmoji(type: ReactionType): String = when (type) {
+    ReactionType.LIKE -> "👍"
+    ReactionType.LOVE -> "❤️"
+    ReactionType.HAHA -> "😆"
+    ReactionType.WOW -> "😮"
+    ReactionType.SAD -> "😢"
+}
+
+private fun reactionLabel(type: ReactionType, count: Int): String {
+    val name = type.name.lowercase().replaceFirstChar { it.uppercase() }
+    return if (count > 0) "$name reaction, $count" else "$name reaction"
 }
 
 @Composable
@@ -269,7 +300,7 @@ private fun MomentCardPreview() {
         MomentCard(
             moment = FakeMomentsRepository.sampleMoments().single(),
             onOpen = {},
-            onLike = {},
+            onReaction = {},
             onComments = {},
             onPlace = {},
         )
