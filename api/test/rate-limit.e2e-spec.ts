@@ -25,6 +25,10 @@ import {
   ListMyFamiliesUseCase,
 } from "../src/modules/family/application/family-management.use-cases.js";
 import { GetFamilyUseCase } from "../src/modules/family/application/get-family.use-case.js";
+import {
+  ListFamilyInvitesUseCase,
+  RevokeFamilyInviteUseCase,
+} from "../src/modules/family/application/list-revoke-family-invites.use-case.js";
 import { PreviewFamilyInviteUseCase } from "../src/modules/family/application/preview-family-invite.use-case.js";
 import { FamilyController } from "../src/modules/family/presentation/family.controller.js";
 import { InvitesController } from "../src/modules/family/presentation/invites.controller.js";
@@ -75,6 +79,8 @@ async function startApp(
         RefreshUseCase,
         ClaimFamilyInviteUseCase,
         PreviewFamilyInviteUseCase,
+        ListFamilyInvitesUseCase,
+        RevokeFamilyInviteUseCase,
       ].map((provide) => ({ provide, useValue: {} })),
       {
         provide: AccessTokenVerifier,

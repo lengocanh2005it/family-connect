@@ -29,6 +29,17 @@ export type FamilyInvitePreviewRow = {
   usedAt: Date | null;
 };
 
+export type FamilyInviteSummary = {
+  id: string;
+  createdAt: Date;
+  expiresAt: Date;
+  revokedAt: Date | null;
+};
+
+export type FamilyInviteForRevoke = FamilyInviteSummary & {
+  usedAt: Date | null;
+};
+
 export abstract class FamilyInviteRepository {
   abstract lockProfile(
     tx: TransactionContext,
@@ -94,4 +105,23 @@ export abstract class FamilyInviteRepository {
   abstract readInviteForPreview(
     tokenHash: string
   ): Promise<FamilyInvitePreviewRow | null>;
+
+  abstract listOutstandingInvites(
+    tx: TransactionContext,
+    familyId: string,
+    now: Date
+  ): Promise<FamilyInviteSummary[]>;
+
+  /** Locks the invite row FOR UPDATE (same row claim locks) within its Family. */
+  abstract lockInviteById(
+    tx: TransactionContext,
+    inviteId: string,
+    familyId: string
+  ): Promise<FamilyInviteForRevoke | null>;
+
+  abstract markInviteRevoked(
+    tx: TransactionContext,
+    inviteId: string,
+    revokedAt: Date
+  ): Promise<void>;
 }
