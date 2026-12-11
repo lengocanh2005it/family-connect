@@ -23,7 +23,6 @@ import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   ConversationRecord,
   MessageContent,
-  MessageRecord,
 } from "../application/chat.repository.js";
 import {
   GetGroupConversationUseCase,
@@ -43,6 +42,7 @@ import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {
   MessagePageResponseDto,
   MessageResponseDto,
+  toMessageDto,
 } from "./dto/message-response.dto.js";
 import { OpenDirectConversationDto } from "./dto/open-direct-conversation.dto.js";
 import { SendMessageDto } from "./dto/send-message.dto.js";
@@ -71,20 +71,6 @@ const toDirectDto = (
 ): DirectConversationResponseDto => ({
   ...toConversationDto(conversation),
   peerUserId: conversation.peerUserId,
-});
-
-const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
-  id: message.id,
-  conversationId: message.conversationId,
-  senderId: message.senderId,
-  clientMessageId: message.clientMessageId,
-  type: message.type,
-  body: message.body,
-  location: message.location && {
-    ...message.location,
-    capturedAt: message.location.capturedAt.toISOString(),
-  },
-  createdAt: message.createdAt.toISOString(),
 });
 
 /** The validated request as the use case's content; `type` defaults to TEXT. */

@@ -9,7 +9,7 @@ truth for field types; this page explains how to use the routes.
 | Resource | Route | Status | `changes` item | Tombstone `id` |
 |---|---|---|---|---|
 | Family members | `GET /v1/families/{id}/members/changes` | live | `FamilyMemberDto` (`userId`, `displayName`, `role`) | `userId` |
-| Messages | `GET /v1/conversations/{id}/messages/changes` | next PR (`wi/w3b6-sync-messages`) | `MessageResponseDto` | message `id` |
+| Messages | `GET /v1/conversations/{id}/messages/changes` | live | `MessageResponseDto` | message `id` |
 | Moments | `GET /v1/families/{id}/moments/changes` | planned (follow-up, moments module) | moment DTO of `GET /families/{id}/moments` | moment `id` |
 | Notifications | `GET /v1/notifications/changes` | planned (follow-up, after W3-B1) | notification DTO of `GET /notifications` | notification `id` |
 
@@ -99,10 +99,18 @@ SYNC_CURSOR_INVALID`; an outsider gets `404` whatever cursor it sends.
   profile; a former family does not see it. A member's `deletedAt` is the
   time the member left or was removed.
 - **Access follows the live rules.** Members: active family member. Messages:
-  the same `ConversationAccessPolicy` as history. Today that admits only the
-  group conversation (active family member) and returns `404` for a DM; DM
-  sync (active family member and active conversation member) comes with the
-  DM access rules of #274, with no change to this route.
+  the same `ConversationAccessPolicy` as history. The group conversation
+  needs an active family member; a DM needs an active family member who is
+  also an active member of that conversation. A DM archived by a leave or a
+  remove stays `404` for the member who left, also after a rejoin (the new
+  DM is a new conversation and a new stream); the member who stayed can
+  still sync its history. A member who left or was removed gets `404`
+  for as long as they are out, even with a valid cursor. After a rejoin the
+  group stream opens again and, like group history, includes what was sent
+  in between.
+- **Messages are sent as history sends them.** A `LOCATION` message carries
+  its `location` snapshot and a null `body`, exactly as in
+  `GET /conversations/{id}/messages`.
 - **Not realtime.** WebSocket hints still tell an open screen to refetch;
   sync is for catching up after being offline.
 
