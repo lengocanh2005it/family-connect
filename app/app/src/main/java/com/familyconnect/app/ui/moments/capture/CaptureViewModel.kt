@@ -58,7 +58,7 @@ internal class CaptureViewModel @Inject constructor(
     private var isCleared = false
 
     private val draftEpoch = drafts.epoch()
-    private var draftReady = savedState.contains(PHOTO_URIS)
+    private var draftReady = savedState.get<String>(PENDING_REQUEST) != null
     private var discarded = false
 
     init {
@@ -441,7 +441,9 @@ internal class CaptureViewModel @Inject constructor(
         draftReady = true
         val current = _state.value
         val untouched = current.photos.isEmpty() && current.caption.isEmpty() && current.post == PostState.Idle
-        if (draft == null || !untouched || discarded) return saveDraft(current)
+        val unconfirmedOnlyInDraft = draft?.pendingRequest != null && !current.hasUnconfirmedPost &&
+            current.post == PostState.Idle && savedState.get<Boolean>(HANDED_OFF) != true
+        if (draft == null || !(untouched || unconfirmedOnlyInDraft) || discarded) return saveDraft(current)
         val photos = draft.photos.filter { photoStore.exists(it.uri) }.map { photo ->
             CapturedPhoto(photo.uri, photo.takenAtMillis, photo.rotation, photo.crop?.takeIf { it.size == 4 }?.let { PhotoCrop(it[0], it[1], it[2], it[3]) })
         }

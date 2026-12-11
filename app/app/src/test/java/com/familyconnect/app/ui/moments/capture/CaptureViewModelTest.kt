@@ -616,6 +616,28 @@ class CaptureViewModelTest {
     }
 
     @Test
+    fun aHandleSavedBeforeThePostTakesTheUnconfirmedPostFromTheDraft() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val beforePost = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Unexpected(500, null)))
+        vm.post(null)
+        advanceUntilIdle()
+        val first = uploads.creates.single().second
+
+        val restored = viewModel(beforePost)
+        advanceUntilIdle()
+        assertTrue(restored.state.value.hasUnconfirmedPost)
+        assertFalse(restored.state.value.canEdit)
+
+        restored.post(null)
+        advanceUntilIdle()
+        assertEquals(listOf(first, first), uploads.creates.map { it.second })
+        assertEquals(PostState.Posted, restored.state.value.post)
+    }
+
+    @Test
     fun aPurgeStopsAnOpenScreenFromSavingItsDraft() = runTest(dispatcher) {
         val vm = viewModel().withPhoto()
         advanceUntilIdle()
