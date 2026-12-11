@@ -66,10 +66,12 @@ internal data class MessagePageDto(val items: List<MessageDto>, val nextCursor: 
 @Serializable
 internal data class SendMessageRequest(
     val clientMessageId: String,
-    val body: String,
+    val body: String? = null,
     val type: String? = null,
     val location: LocationSnapshotDto? = null,
 )
+
+internal const val LOCATION = "LOCATION"
 
 internal interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
@@ -78,6 +80,7 @@ internal interface ChatRepository {
     suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto>
     suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean = false): ApiResult<MessagePageDto>
     suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken? = null): ApiResult<MessageDto>
+    suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto>
     /** Sends a HELP message (F20): a request for help to the family, with an optional location snapshot. */
     suspend fun sendHelp(
         conversationId: String,
@@ -170,7 +173,7 @@ internal class RetrofitChatRepository(
             metadata = metadata,
             ttlMs = CachePolicy.MESSAGES_TTL_MS,
             refresh = refresh,
-            cached = { MessagePageDto(dao.messages(conversationId).map { it.toDto() }, dao.metadata(key)?.nextCursor) },
+            cached = { MessagePageDto(dao.messages(conversationId).map { it.toDto(json) }, dao.metadata(key)?.nextCursor) },
             fetch = { json.apiCall { service.messages(conversationId, null, PAGE_SIZE) } },
             save = { page ->
                 val cachedIds = dao.messages(conversationId).mapTo(HashSet()) { it.serverId }
@@ -178,7 +181,7 @@ internal class RetrofitChatRepository(
                 val nextCursor = if (merge) dao.metadata(key)?.nextCursor else page.nextCursor
                 dao.saveMessages(
                     conversationId,
-                    page.items.map { it.toEntity(familyId) },
+                    page.items.map { it.toEntity(familyId, json) },
                     replace = !merge,
                     SyncMetadataEntity(key, familyId, policy.now(), nextCursor),
                 )
@@ -194,7 +197,7 @@ internal class RetrofitChatRepository(
         val result = json.apiCall { service.messages(conversationId, cursor, PAGE_SIZE) }
         when {
             result is ApiResult.Success -> policy.writeIfCurrent(epoch) {
-                val items = result.value.items.map { it.toEntity(familyId) }
+                val items = result.value.items.map { it.toEntity(familyId, json) }
                 val metadata = dao.metadata(CacheKeys.messages(conversationId))
                 if (metadata != null && metadata.nextCursor == cursor) {
                     dao.saveMessages(conversationId, items, replace = false, metadata.copy(nextCursor = result.value.nextCursor))
@@ -207,6 +210,9 @@ internal class RetrofitChatRepository(
 
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?) =
         post(conversationId, SendMessageRequest(clientMessageId, body), session)
+
+    override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto) =
+        post(conversationId, SendMessageRequest(clientMessageId, type = LOCATION, location = location), session = null)
 
     override suspend fun sendHelp(
         conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
@@ -229,7 +235,12 @@ private fun ConversationDto.toEntity() = CachedConversationEntity(id, familyId, 
 
 private fun CachedConversationEntity.toDto() = ConversationDto(id, familyId, type, createdAt)
 
-private fun MessageDto.toEntity(familyId: String) =
-    CachedMessageEntity(conversationId, clientMessageId, familyId, id, senderId, type, body, createdAt)
+private fun MessageDto.toEntity(familyId: String, json: Json) = CachedMessageEntity(
+    conversationId, clientMessageId, familyId, id, senderId, type, body, createdAt,
+    location?.let { json.encodeToString(LocationSnapshotDto.serializer(), it) },
+)
 
-private fun CachedMessageEntity.toDto() = MessageDto(serverId, conversationId, senderId, clientMessageId, type, body, createdAt)
+private fun CachedMessageEntity.toDto(json: Json) = MessageDto(
+    serverId, conversationId, senderId, clientMessageId, type, body, createdAt,
+    locationJson?.let { json.decodeFromString(LocationSnapshotDto.serializer(), it) },
+)

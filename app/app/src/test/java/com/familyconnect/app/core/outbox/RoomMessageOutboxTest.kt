@@ -94,6 +94,8 @@ private class SendingChat : ChatRepository {
     var result: (String) -> ApiResult<MessageDto> = { ApiResult.Failure(ApiError.Network) }
     val sent = mutableListOf<Pair<String, String>>()
     val helpSent = mutableListOf<Triple<String, String, LocationSnapshotDto?>>()
+    override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> = error("unused")
+
     override suspend fun sendHelp(
         conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
     ): ApiResult<MessageDto> {

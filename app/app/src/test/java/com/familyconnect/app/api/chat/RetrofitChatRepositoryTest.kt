@@ -51,6 +51,23 @@ class RetrofitChatRepositoryTest {
         assertEquals("cursor-1", page.nextCursor)
     }
 
+    @Test fun snapshotRequestMatchesOpenApiAndTheReceivedSnapshotSurvivesCacheReads() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        val location = LocationSnapshotDto(12.5, 45.5, 8.0, "2026-12-01T00:02:30Z")
+
+        repository.sendSnapshot(conversation.id, "c-3", location).successValue()
+        val request = requireNotNull(service.lastRequest)
+        assertEquals(
+            Json.parseToJsonElement("""{"clientMessageId":"c-3","type":"LOCATION","location":{"lat":12.5,"lon":45.5,"accuracy":8.0,"capturedAt":"2026-12-01T00:02:30Z"}}"""),
+            Json.parseToJsonElement(Json.encodeToString(SendMessageRequest.serializer(), request)),
+        )
+        repository.messages(conversation.id, cursor = null).successValue()
+
+        service.offline = true
+        assertEquals(location, repository.messages(conversation.id, cursor = null).successValue().items.first().location)
+    }
+
     @Test fun freshMessagesSkipTheServerButRefreshAlwaysAsks() = runTest {
         val repository = repository()
         val conversation = repository.groupConversation(FAMILY).successValue()
@@ -214,6 +231,7 @@ class RetrofitChatRepositoryTest {
         var newest = listOf(message("m-2", "c-2", "2026-12-01T00:02:00Z"), message("m-1", "c-1", "2026-12-01T00:01:00Z"))
         var newestCursor: String? = "cursor-1"
         var older = MessagePageDto(emptyList(), null)
+        var lastRequest: SendMessageRequest? = null
         var sendGate: CompletableDeferred<Unit>? = null
 
         override suspend fun groupConversation(familyId: String): Response<ConversationDto> {
@@ -236,7 +254,11 @@ class RetrofitChatRepositoryTest {
         override suspend fun send(conversationId: String, request: SendMessageRequest, session: AccessToken?): Response<MessageDto> {
             sendGate?.await()
             if (offline) throw IOException("Synthetic offline")
-            val sent = MessageDto("m-3", conversationId, "me", request.clientMessageId, "TEXT", request.body, "2026-12-01T00:03:00Z")
+            lastRequest = request
+            val sent = MessageDto(
+                "m-3", conversationId, "me", request.clientMessageId, request.type ?: "TEXT",
+                request.body, "2026-12-01T00:03:00Z", request.location,
+            )
             newest = listOf(sent) + newest
             return Response.success(sent)
         }

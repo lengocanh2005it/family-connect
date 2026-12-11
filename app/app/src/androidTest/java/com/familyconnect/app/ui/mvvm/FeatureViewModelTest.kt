@@ -21,6 +21,7 @@ import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.ConversationDto
 import com.familyconnect.app.api.chat.DirectConversationDto
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import java.io.File
@@ -45,6 +46,8 @@ class FeatureViewModelTest {
         override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
         override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
         override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> = error("unused")
+        override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> = error("unused")
+
         override suspend fun sendHelp(
             conversationId: String, clientMessageId: String, body: String,
             location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
