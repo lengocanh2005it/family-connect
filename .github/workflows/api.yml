@@ -103,6 +103,12 @@ jobs:
         # 6.7.2 lists a new enum value as non-breaking, because clients map
         # unknown enum values to an UNKNOWN case (6.7.3). Every other check
         # stays an error. The file cannot hold comments (oasdiff rejects them).
-        run: >-
-          oasdiff breaking openapi-base.json openapi-pr.json --fail-on ERR --color never
-          --severity-levels "${GITHUB_WORKSPACE}/pr/api/oasdiff-severity-levels.txt"
+        #
+        # The file is read from the base checkout, so a PR cannot lower its own
+        # gate: a change to it takes effect only after it is merged. The PR copy
+        # is used only when the base has none, which covers the PR that adds it
+        # (the same bootstrap as export-openapi.ts above).
+        run: |
+          levels="${GITHUB_WORKSPACE}/base/api/oasdiff-severity-levels.txt"
+          [ -f "${levels}" ] || levels="${GITHUB_WORKSPACE}/pr/api/oasdiff-severity-levels.txt"
+          oasdiff breaking openapi-base.json openapi-pr.json --fail-on ERR --color never --severity-levels "${levels}"
