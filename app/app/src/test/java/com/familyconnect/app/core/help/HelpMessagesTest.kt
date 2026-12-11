@@ -117,6 +117,7 @@ class HelpMessagesTest {
         help.send("family-1", "h-1", "Please call me", here)
         chat.online = true
         outbox.flush()
+        help.send("family-1", "h-1", "Please call me", here)
 
         assertEquals(listOf("h-0", "h-1"), chat.posts.map { it.first })
         assertEquals(2, dao.rows.value.size)

@@ -23,11 +23,12 @@ export type HelpContent = {
 };
 export type MessageContent = TextContent | LocationContent | HelpContent;
 
+export type MessageType = MessageContent["type"];
+
 /** The snapshot a message carries, whatever its type; null when it has none. */
 export function snapshotOf(content: MessageContent): LocationSnapshot | null {
   return content.type === "TEXT" ? null : content.location;
 }
-export type MessageType = MessageContent["type"];
 
 /**
  * How far ahead of the server clock a capture time may be, for phones whose

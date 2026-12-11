@@ -40,7 +40,11 @@ internal interface HelpMessages {
      */
     suspend fun send(familyId: String, clientMessageId: String, text: String, location: LocationSnapshotDto?): SendOutcome
 
-    /** Delivery state of the message; null when nothing is stored for [clientMessageId]. */
+    /**
+     * Delivery state of the message. Null when this phone holds nothing for [clientMessageId]: it was never
+     * queued, it was rejected, the group chat is not known yet, or it was stored more than a day ago (the
+     * outbox forgets sent entries after 24 hours; the message itself stays in the chat history).
+     */
     fun delivery(familyId: String, clientMessageId: String): Flow<HelpDelivery?>
 }
 

@@ -846,9 +846,35 @@ describe("SendMessageUseCase with a HELP message (F20)", () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("goes to the family group only: a direct conversation refuses it", async () => {
+    const { send, chat } = setup();
+    const dm: ConversationRecord = {
+      id: "dm-1",
+      familyId: FAMILY,
+      type: "DIRECT",
+      createdAt: new Date(0),
+    };
+    chat.conversations.push(dm);
+    chat.conversationMembers.add(`${dm.id}:${ALICE}`);
+    const sendTo = (callerId: string) =>
+      send.execute({
+        callerId,
+        conversationId: dm.id,
+        clientMessageId: "cmid-help",
+        content: { type: "HELP", ...help },
+      });
+
+    await expect(sendTo(ALICE)).rejects.toBeInstanceOf(ValidationError);
+    // Membership is still checked first: an outsider learns nothing about the DM.
+    await expect(sendTo(OUTSIDER)).rejects.toBeInstanceOf(NotFoundError);
+    expect(chat.messages).toHaveLength(0);
+  });
+
   it("gives an outsider the same not-found and stores nothing", async () => {
-    await expect(sendHelp(help, OUTSIDER)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    const { sendIt, chat } = await sendHelp(help);
+
+    await expect(sendIt(help, OUTSIDER)).rejects.toBeInstanceOf(NotFoundError);
+    expect(chat.messages).toHaveLength(1);
+    expect(chat.messages[0]?.senderId).toBe(ALICE);
   });
 });

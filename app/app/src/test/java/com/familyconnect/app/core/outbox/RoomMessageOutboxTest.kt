@@ -281,6 +281,7 @@ class RoomMessageOutboxTest {
         assertEquals(1, dao.rows.value.size)
         val pending = outbox.messages("conv-1").first().single()
         assertEquals("Please call me" to OutboxState.QUEUED, pending.body to pending.state)
+        assertTrue(pending.isHelp)
 
         chat.helpSent.clear()
         chat.result = ::stored
@@ -290,6 +291,21 @@ class RoomMessageOutboxTest {
         assertEquals(listOf(Triple("h-1", "Please call me", here)), chat.helpSent)
         assertTrue(chat.sent.isEmpty())
         assertEquals(OutboxState.SENT, outbox.messages("conv-1").first().single().state)
+    }
+
+    @Test
+    fun aHelpRowThatCannotBeReadIsDroppedAndNeverPostedAsText() = runTest {
+        dao.insert(
+            OutboxEntity("h-1", OutboxEntity.KIND_HELP, "family-1", "conv-1", "not json", OutboxState.QUEUED, 0, null, 0, 0, ownerUserId = "me"),
+        )
+        chat.result = ::stored
+
+        assertTrue(outbox.messages("conv-1").first().isEmpty())
+        assertTrue(outbox.flush())
+
+        assertTrue(chat.sent.isEmpty())
+        assertTrue(chat.helpSent.isEmpty())
+        assertTrue(dao.rows.value.isEmpty())
     }
 
     @Test

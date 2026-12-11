@@ -369,10 +369,13 @@ private fun unsent(clientMessageId: String, text: String, status: MessageStatus,
 private fun List<MessageDto>.toModels(conversation: OpenConversation) =
     mergeMessages(emptyList(), map { it.toModel(conversation.myUserId) })
 
+/** A request for help reads the same while it waits in the outbox and once it is stored. */
+private fun helpText(body: String) = "Asked for help: $body"
+
 /** TEXT shows its body, HELP its body marked as a request for help. Other types get a line, never an empty bubble, until the app shows them. */
 private fun MessageDto.displayText(): String = when (type) {
     "TEXT" -> body.orEmpty()
-    "HELP" -> "Asked for help: ${body.orEmpty()}"
+    "HELP" -> helpText(body.orEmpty())
     "LOCATION" -> "📍 Shared a location"
     else -> "This message needs a newer version of the app."
 }
@@ -389,7 +392,7 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
 
 private fun OutboxMessage.toModel(myUserId: String) = unsent(
     clientMessageId,
-    body,
+    if (isHelp) helpText(body) else body,
     when (state) {
         OutboxState.QUEUED -> MessageStatus.QUEUED
         OutboxState.FAILED -> MessageStatus.FAILED

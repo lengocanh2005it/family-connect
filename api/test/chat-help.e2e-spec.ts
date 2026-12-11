@@ -67,6 +67,8 @@ describe("Help messages (F20)", () => {
       await call(aliceToken!, `/families/${home.id}/conversations/group`)
     ).json()) as { id: string };
     return {
+      direct: `/families/${home.id}/conversations/direct`,
+      bobId: bob!.id,
       messages: `/conversations/${group.id}/messages`,
       leave: `/families/${home.id}/leave`,
       aliceToken: aliceToken!,
@@ -140,8 +142,9 @@ describe("Help messages (F20)", () => {
     ]);
   });
 
-  it("rejects a help message without text, or with a location from the future", async () => {
-    const { messages, aliceToken } = await groupChat();
+  // One test for the three refusals, to stay under the login rate limit.
+  it("rejects a help message without text, with a location from the future, or in a direct conversation", async () => {
+    const { messages, direct, bobId, aliceToken } = await groupChat();
     const inTenMinutes = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
     const blank = await call(aliceToken, messages, help({ body: " " }));
@@ -153,6 +156,21 @@ describe("Help messages (F20)", () => {
 
     expect([blank.status, future.status]).toEqual([400, 400]);
     expect(await history(aliceToken, messages)).toEqual([]);
+
+    // A help message is for the whole family: a DM refuses it and stores nothing.
+    const dm = (await (
+      await call(aliceToken, direct, { userId: bobId })
+    ).json()) as { id: string };
+    const inDm = await call(
+      aliceToken,
+      `/conversations/${dm.id}/messages`,
+      help()
+    );
+    expect(inDm.status).toBe(400);
+    expect(await inDm.json()).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(
+      await history(aliceToken, `/conversations/${dm.id}/messages`)
+    ).toEqual([]);
   });
 
   it("hides the family's help messages from a user of another family", async () => {

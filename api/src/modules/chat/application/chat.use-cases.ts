@@ -142,6 +142,12 @@ export class SendMessageUseCase {
     ) {
       throw new NotFoundError("Not found");
     }
+    // A help message is for the whole family (F20), so only its group takes one.
+    if (content.type === "HELP" && conversation.type !== "GROUP") {
+      throw new ValidationError(
+        "A HELP message can only be sent to the family group conversation"
+      );
+    }
     const snapshot = snapshotOf(content);
     if (
       snapshot !== null &&

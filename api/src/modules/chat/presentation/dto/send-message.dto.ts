@@ -52,7 +52,7 @@ export class SendMessageDto {
 
   @ApiPropertyOptional({
     description:
-      "Message type. Omit it for a text message, as before F18. HELP is a request for help written by a member to the family (F20): an ordinary message with the same access rules, not an emergency service, and its delivery is not instant or guaranteed. PHOTO arrives in a later change.",
+      "Message type. Omit it for a text message, as before F18. HELP is a request for help written by a member to the family (F20): an ordinary message with the same access rules, not an emergency service, and its delivery is not instant or guaranteed. It is accepted only in the family GROUP conversation; a DIRECT conversation answers 400. PHOTO arrives in a later change.",
     enum: MESSAGE_TYPES,
     default: "TEXT",
   })

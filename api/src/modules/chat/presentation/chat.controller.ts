@@ -89,12 +89,12 @@ const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
   createdAt: message.createdAt.toISOString(),
 });
 
-/** The validated request as the use case's content; `type` defaults to TEXT. */
 const toSnapshot = (dto: LocationSnapshotDto): LocationSnapshot => ({
   ...dto,
   capturedAt: new Date(dto.capturedAt),
 });
 
+/** The validated request as the use case's content; `type` defaults to TEXT. */
 const toContent = (dto: SendMessageDto): MessageContent => {
   switch (dto.type) {
     case "LOCATION":

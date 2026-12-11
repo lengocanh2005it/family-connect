@@ -864,6 +864,15 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun aHelpMessageStillWaitingInTheOutboxIsMarkedTheSameWay() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-help", "Please call me", OutboxState.QUEUED, isHelp = true))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Asked for help: Please call me"), vm.content().messages.map { it.text })
+    }
+
+    @Test
     fun aMessageTypeThisVersionCannotShowGetsAPlaceholderInsteadOfAnEmptyBubble() = runTest(dispatcher) {
         repo.pages[null] = ApiResult.Success(
             MessagePageDto(

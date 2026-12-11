@@ -37,6 +37,8 @@ internal data class OutboxMessage(
     val state: OutboxState,
     val sentMessage: MessageDto? = null,
     val failureReason: String? = null,
+    /** True for a HELP message (F20); [body] is then its text. */
+    val isHelp: Boolean = false,
 )
 
 /** What a queued HELP message carries: stored whole, so a retry sends exactly what the user confirmed. */
@@ -114,17 +116,22 @@ internal class RoomMessageOutbox @Inject constructor(
     override fun messages(conversationId: String): Flow<List<OutboxMessage>> =
         dao.messages(conversationId).map { items ->
             val owner = tokens.current()?.userId()
-            items.filter { it.ownerUserId == owner }.map {
+            items.filter { it.ownerUserId == owner }.mapNotNull {
+                val isHelp = it.kind == OutboxEntity.KIND_HELP
+                // A HELP row that cannot be read is not shown; the next delivery attempt drops it.
+                val body = if (isHelp) it.help()?.body ?: return@mapNotNull null else it.payload
                 OutboxMessage(
-                    it.idempotencyKey, it.help()?.body ?: it.payload, it.state,
+                    it.idempotencyKey, body, it.state,
                     it.sentMessageJson?.let { raw -> json.decodeFromString(MessageDto.serializer(), raw) },
                     it.lastError.takeIf { _ -> it.state == OutboxState.FAILED },
+                    isHelp,
                 )
             }
         }
 
+    /** The payload of a HELP row; null when it cannot be read. */
     private fun OutboxEntity.help(): HelpPayload? =
-        if (kind == OutboxEntity.KIND_HELP) json.decodeFromString(HelpPayload.serializer(), payload) else null
+        runCatching { json.decodeFromString(HelpPayload.serializer(), payload) }.getOrNull()
 
     suspend fun flush(): Boolean {
         val epoch = policy.epoch()
@@ -158,11 +165,15 @@ internal class RoomMessageOutbox @Inject constructor(
             if (item.kind == OutboxEntity.KIND_MOMENT) {
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
-            val help = item.help()
-            val result = if (help == null) {
-                chat.send(item.targetId, item.idempotencyKey, item.payload, session)
-            } else {
+            val result = if (item.kind == OutboxEntity.KIND_HELP) {
+                // Never fall back to a text message: an unreadable help row is dropped instead.
+                val help = item.help() ?: run {
+                    policy.writeIfCurrent(epoch) { dao.delete(key) }
+                    return SendOutcome.Rejected(ApiError.Storage)
+                }
                 chat.sendHelp(item.targetId, item.idempotencyKey, help.body, help.location, session)
+            } else {
+                chat.send(item.targetId, item.idempotencyKey, item.payload, session)
             }
             var outcome: SendOutcome? = null
             policy.writeIfCurrent(epoch) {
