@@ -12,11 +12,17 @@ import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.media.decodeOrientedPhoto
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.RegisteredProfile
 import com.familyconnect.app.repository.authrepository.AuthRepository
 import com.familyconnect.app.ui.auth.LoginViewModel
 import com.familyconnect.app.ui.messages.MessagesViewModel
+import com.familyconnect.app.api.chat.ChatRepository
+import com.familyconnect.app.api.chat.ConversationDto
+import com.familyconnect.app.api.chat.DirectConversationDto
+import com.familyconnect.app.api.chat.MessageDto
+import com.familyconnect.app.api.chat.MessagePageDto
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
@@ -31,6 +37,14 @@ class FeatureViewModelTest {
         override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
         override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
         override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")
+    }
+    /** Never reached: without a Family the Messages sheet asks nobody who the caller is. */
+    private val noChat = object : ChatRepository {
+        override suspend fun myUserId(): ApiResult<String> = error("unused")
+        override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = error("unused")
+        override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
+        override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
+        override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> = error("unused")
     }
     private val repository = object : AuthRepository {
         override suspend fun register(email: String, password: String, displayName: String): ApiResult<RegisteredProfile> = error("unused")
@@ -94,9 +108,9 @@ class FeatureViewModelTest {
     @Test fun smallFormStateRestoresWithoutPersistingPassword() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val filters = SavedStateHandle()
-            MessagesViewModel(filters, noFamilies).updateQuery("LOREM IPSUM 03")
-            assertEquals("LOREM IPSUM 03", MessagesViewModel(filters, noFamilies).query.value)
-            assertEquals("", MessagesViewModel(SavedStateHandle(), noFamilies).query.value)
+            MessagesViewModel(filters, noFamilies, noChat).updateQuery("LOREM IPSUM 03")
+            assertEquals("LOREM IPSUM 03", MessagesViewModel(filters, noFamilies, noChat).query.value)
+            assertEquals("", MessagesViewModel(SavedStateHandle(), noFamilies, noChat).query.value)
             val loginState = SavedStateHandle()
             LoginViewModel(loginState, repository).apply {
                 updateEmail("hello@example.com")

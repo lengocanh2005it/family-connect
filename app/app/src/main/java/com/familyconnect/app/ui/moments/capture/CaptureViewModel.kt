@@ -13,6 +13,9 @@ import com.familyconnect.app.core.media.PhotoCrop
 import com.familyconnect.app.core.media.UploadPhotoEncoder
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.outbox.MomentOutbox
+import com.familyconnect.app.core.outbox.QueuedMoment
+import com.familyconnect.app.core.outbox.QueuedPhoto
 import com.familyconnect.app.ui.home.share.DeviceZoneClock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
@@ -21,6 +24,7 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 @HiltViewModel
@@ -39,11 +44,14 @@ internal class CaptureViewModel @Inject constructor(
     private val encoder: UploadPhotoEncoder,
     private val uploads: MomentUploadRepository,
     private val families: FamilyRepository,
+    private val outbox: MomentOutbox,
 ) : ViewModel() {
     private val _state = MutableStateFlow(restore())
     val state = _state.asStateFlow()
     private var locationJob: Job? = null
     private var postJob: Job? = null
+    private var isHandingOff = false
+    private var isCleared = false
 
     fun preparePhoto(retake: Boolean = false): String? {
         val current = _state.value
@@ -187,7 +195,7 @@ internal class CaptureViewModel @Inject constructor(
     fun post(detectedPlaceName: String?) {
         val current = _state.value
         val photos = current.photos.takeIf { it.isNotEmpty() } ?: return
-        if (current.isPosting || current.post == PostState.Posted) return
+        if (current.isPosting || current.post == PostState.Posted || current.post == PostState.Queued) return
         val pending = savedState.get<String>(PENDING_REQUEST)?.let {
             Json.decodeFromString(CreateMomentRequest.serializer(), it)
         }
@@ -204,13 +212,19 @@ internal class CaptureViewModel @Inject constructor(
         update { it.copy(post = PostState.Uploading(0f), message = null) }
         postJob = viewModelScope.launch {
             val outcome = if (pending != null) {
-                createMoment(checkNotNull(savedState[FAMILY_ID]), pending)
+                createMoment(checkNotNull(savedState[FAMILY_ID]), photos, pending)
             } else submit(photos, request)
             update { it.copy(post = outcome) }
         }
     }
 
     override fun onCleared() {
+        isCleared = true
+        if (!isHandingOff) deleteUnqueuedPhotos()
+    }
+
+    private fun deleteUnqueuedPhotos() {
+        if (savedState.get<Boolean>(HANDED_OFF) == true) return
         _state.value.photos.forEach { photoStore.delete(it.uri) }
         savedState.get<String>(PENDING_URI)?.let(photoStore::delete)
     }
@@ -238,15 +252,19 @@ internal class CaptureViewModel @Inject constructor(
                     _state.update { if (it.post is PostState.Uploading) it.copy(post = PostState.Uploading(overall)) else it }
                 }
                 when (uploaded) {
-                    is ApiResult.Failure -> return PostState.Failed(failureMessage(uploaded.error))
+                    is ApiResult.Failure -> return if (uploaded.error == ApiError.Network) {
+                        queue(familyId, photos, request)
+                    } else {
+                        PostState.Failed(failureMessage(uploaded.error))
+                    }
                     is ApiResult.Success -> uploaded.value.id.also { rememberMedia(photo.uri, it) }
                 }
             }
         }
-        return createMoment(familyId, request.copy(mediaIds = mediaIds))
+        return createMoment(familyId, photos, request.copy(mediaIds = mediaIds))
     }
 
-    private suspend fun createMoment(familyId: String, request: CreateMomentRequest): PostState {
+    private suspend fun createMoment(familyId: String, photos: List<CapturedPhoto>, request: CreateMomentRequest): PostState {
         // Persist the exact submission before sending: a lost response must retry the same payload.
         savedState[PENDING_REQUEST] = Json.encodeToString(CreateMomentRequest.serializer(), request)
         update { it.copy(post = PostState.Creating, hasUnconfirmedPost = true) }
@@ -258,6 +276,7 @@ internal class CaptureViewModel @Inject constructor(
             }
             is ApiResult.Failure -> {
                 val error = created.error
+                if (error == ApiError.Network) return queue(familyId, photos, request)
                 val status = (error as? ApiError.Unexpected)?.status
                 if (error is ApiError.Validation || error == ApiError.Unauthorized || status in listOf(400, 403, 404, 413, 422)) {
                     savedState[PENDING_REQUEST] = null
@@ -265,6 +284,34 @@ internal class CaptureViewModel @Inject constructor(
                 }
                 PostState.Failed(failureMessage(error))
             }
+        }
+    }
+
+    private suspend fun queue(familyId: String, photos: List<CapturedPhoto>, request: CreateMomentRequest): PostState {
+        val media = uploadedMedia()
+        val ids = request.mediaIds?.takeIf { it.size == photos.size }
+        val moment = QueuedMoment(
+            request.copy(mediaIds = null),
+            photos.mapIndexed { index, photo ->
+                QueuedPhoto(
+                    photo.uri, photo.rotation,
+                    photo.crop?.let { listOf(it.left, it.top, it.width, it.height) },
+                    ids?.get(index) ?: media[photo.uri],
+                )
+            },
+        )
+        isHandingOff = true
+        return try {
+            withContext(NonCancellable) {
+                if (!outbox.enqueue(familyId, moment)) return@withContext PostState.Failed(failureMessage(ApiError.Unauthorized))
+                savedState[HANDED_OFF] = true
+                savedState[PENDING_REQUEST] = null
+                update { it.copy(hasUnconfirmedPost = false) }
+                PostState.Queued
+            }
+        } finally {
+            isHandingOff = false
+            if (isCleared) deleteUnqueuedPhotos()
         }
     }
 
@@ -367,7 +414,8 @@ internal class CaptureViewModel @Inject constructor(
             place = place,
             customPlaceName = savedState.get<String>(CUSTOM_PLACE_NAME).takeIf { place is PlaceState.Attached },
             hasUnconfirmedPost = savedState.get<String>(PENDING_REQUEST) != null,
-            post = if (savedState.get<String>(PENDING_REQUEST) != null) PostState.Failed("This moment may already be posted. Tap Post to confirm it.") else PostState.Idle,
+            post = if (savedState.get<Boolean>(HANDED_OFF) == true) PostState.Queued
+            else if (savedState.get<String>(PENDING_REQUEST) != null) PostState.Failed("This moment may already be posted. Tap Post to confirm it.") else PostState.Idle,
         )
     }
 
@@ -399,5 +447,6 @@ internal class CaptureViewModel @Inject constructor(
         const val UPLOADED_URIS = "uploadedUris"
         const val UPLOADED_IDS = "uploadedIds"
         const val FAMILY_ID = "familyId"
+        const val HANDED_OFF = "handedOffToOutbox"
     }
 }

@@ -1,4 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { LocationSnapshotDto } from "./location-snapshot.dto.js";
 
 /** A stored message. `id` and `createdAt` are assigned by the server. */
 export class MessageResponseDto {
@@ -23,19 +24,27 @@ export class MessageResponseDto {
 
   @ApiProperty({
     description:
-      "Only TEXT for now. PHOTO and LOCATION arrive with F18. Clients must tolerate unknown values.",
-    enum: ["TEXT"],
+      "TEXT or LOCATION. PHOTO arrives later with F18. Clients must tolerate unknown values.",
+    enum: ["TEXT", "LOCATION"],
     example: "TEXT",
   })
   type!: string;
 
   @ApiProperty({
-    description: "Message text. Null for future non-text types.",
+    description: "Message text. Null for every type but TEXT.",
     type: String,
     nullable: true,
     example: "Dinner at 7?",
   })
   body!: string | null;
+
+  @ApiProperty({
+    description:
+      "The snapshot of a LOCATION message: the values as sent, the capture time as the same instant in UTC, never updated. Null for every other type.",
+    type: LocationSnapshotDto,
+    nullable: true,
+  })
+  location!: LocationSnapshotDto | null;
 
   @ApiProperty({
     description: "Server time (ISO-8601). Order and merge by this and `id`.",

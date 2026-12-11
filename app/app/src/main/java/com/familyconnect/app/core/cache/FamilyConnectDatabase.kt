@@ -2,6 +2,11 @@ package com.familyconnect.app.core.cache
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.familyconnect.app.ui.context.ContextOutboxDao
+import com.familyconnect.app.core.outbox.OutboxDao
+import com.familyconnect.app.core.outbox.OutboxEntity
 
 @Database(
     entities = [
@@ -12,14 +17,36 @@ import androidx.room.RoomDatabase
         CachedProfileEntity::class,
         CachedMomentEntity::class,
         SyncMetadataEntity::class,
+        OutboxEntity::class,
     ],
-    version = 1,
+    version = 3,
     exportSchema = false,
 )
 internal abstract class FamilyConnectDatabase : RoomDatabase() {
     abstract fun cacheDao(): CacheDao
+    abstract fun outboxDao(): OutboxDao
+    abstract fun contextOutboxDao(): ContextOutboxDao
 
     companion object {
         const val NAME = "family_connect_cache.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS sync_outbox (idempotencyKey TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, familyId TEXT NOT NULL, targetId TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL, attemptCount INTEGER NOT NULL, lastError TEXT, createdAtEpochMs INTEGER NOT NULL, updatedAtEpochMs INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_outbox_familyId ON sync_outbox (familyId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_outbox_state ON sync_outbox (state)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sync_outbox_targetId ON sync_outbox (targetId)")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN apiVersion TEXT NOT NULL DEFAULT 'v1'")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN appVersion TEXT NOT NULL DEFAULT '0.1.0'")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN sentMessageJson TEXT")
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN ownerUserId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE sync_outbox SET ownerUserId = COALESCE((SELECT userId FROM cached_profile LIMIT 1), '')")
+            }
+        }
     }
 }

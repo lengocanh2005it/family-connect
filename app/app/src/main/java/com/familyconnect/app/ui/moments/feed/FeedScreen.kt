@@ -15,6 +15,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.model.Moment
+import com.familyconnect.app.core.outbox.OutboxMoment
+import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppDialog
@@ -38,9 +40,12 @@ internal fun FeedScreen(
     onPlace: (MomentPlace) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val pendingPosts by vm.pendingPosts.collectAsStateWithLifecycle()
+    val pendingActionId by vm.pendingActionId.collectAsStateWithLifecycle()
     val content = state as? FeedUiState.Content
     val toast = LocalAppToastState.current
     var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDiscardId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(vm) { vm.messages.collect { toast.show(it) } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
@@ -57,6 +62,15 @@ internal fun FeedScreen(
                 contentPadding = PaddingValues(bottom = AppSpacing.large),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
             ) {
+                if (pendingPosts.isNotEmpty()) item(key = "pending-posts-title") {
+                    Text("Your pending posts", Modifier.padding(horizontal = AppSpacing.regular),
+                        style = MaterialTheme.typography.titleMedium)
+                }
+                items(pendingPosts, key = { "pending-${it.requestId}" }) { post ->
+                    PendingPostCard(post, actionsEnabled = pendingActionId == null,
+                        onRetry = { vm.retryPendingPost(post.requestId) },
+                        onDiscard = { confirmDiscardId = post.requestId })
+                }
                 when (val current = state) {
                     is FeedUiState.Loading -> Unit
                     is FeedUiState.Empty -> item {
@@ -105,7 +119,21 @@ internal fun FeedScreen(
         }
     }
 
-    AppLoadingOverlay(isLoading = state is FeedUiState.Loading)
+    AppLoadingOverlay(isLoading = state is FeedUiState.Loading && pendingPosts.isEmpty())
+
+    confirmDiscardId?.let { id ->
+        AppDialog(
+            title = "Remove this saved post?",
+            text = "This removes the post and its photos from this device. A copy already posted to the family feed will stay there.",
+            confirmText = "Remove",
+            onConfirm = { confirmDiscardId = null; vm.discardPendingPost(id) },
+            onDismissRequest = { confirmDiscardId = null },
+            dismissText = "Cancel",
+            onDismiss = { confirmDiscardId = null },
+            confirmStyle = AppDialogConfirmStyle.Destructive,
+            confirmEnabled = pendingActionId == null,
+        )
+    }
 
     confirmDeleteId?.let { id ->
         AppDialog(
@@ -119,6 +147,29 @@ internal fun FeedScreen(
             confirmStyle = AppDialogConfirmStyle.Destructive,
             confirmEnabled = state.deletingId == null,
         )
+    }
+}
+
+@Composable
+private fun PendingPostCard(post: OutboxMoment, actionsEnabled: Boolean, onRetry: () -> Unit, onDiscard: () -> Unit) {
+    Surface(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular), shape = AppShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            Text(post.caption?.takeIf { it.isNotBlank() } ?: "Photo moment", style = MaterialTheme.typography.titleSmall)
+            Text(when (post.state) {
+                OutboxState.QUEUED -> "Waiting to send"
+                OutboxState.SENDING -> "Posting…"
+                OutboxState.FAILED -> "Not posted"
+                OutboxState.SENT -> "Posted"
+            }, color = if (post.state == OutboxState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (post.state == OutboxState.FAILED) {
+                Text(post.failureReason ?: "This post couldn't be sent. Retry it or remove the saved post.")
+                Row {
+                    if (post.canRetry) TextButton(onClick = onRetry, enabled = actionsEnabled) { Text("Retry") }
+                    TextButton(onClick = onDiscard, enabled = actionsEnabled) { Text("Remove") }
+                }
+            }
+        }
     }
 }
 

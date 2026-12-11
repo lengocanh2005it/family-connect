@@ -46,6 +46,7 @@ interface Ids {
   memberId: string;
   /** An active location share owned by Family A's Owner. */
   shareId: string;
+  placeId: string;
   /** Family A's group conversation. */
   conversationId: string;
   /** A Moment posted by Family A's Owner. */
@@ -54,6 +55,8 @@ interface Ids {
   commentId: string;
   /** A photo uploaded to Family A by its Owner. */
   mediaId: string;
+  /** A notification in Family A for its Owner. */
+  notificationId: string;
 }
 
 interface ClientRequest {
@@ -134,6 +137,57 @@ const ROUTES: Record<string, RouteEntry> = {
   },
   "GET /v1/families/:id/locations": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/locations` }),
+  },
+  "POST /v1/families/:id/places": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/places`,
+      body: {
+        name: "New place",
+        lat: 0,
+        lon: 0,
+        radius: 100,
+        visibility: "SHARED",
+      },
+    }),
+  },
+  "GET /v1/families/:id/places": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/places`,
+    }),
+  },
+  "GET /v1/families/:id/places/:placeId": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+    }),
+  },
+  "PATCH /v1/families/:id/places/:placeId": {
+    actor: "owner",
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+      body: { name: "Updated place" },
+    }),
+  },
+  "DELETE /v1/families/:id/places/:placeId": {
+    actor: "owner",
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/places/${placeId}`,
+    }),
+  },
+  "POST /v1/families/:id/checkins": {
+    request: ({ familyId, placeId }) => ({
+      path: `/v1/families/${familyId}/checkins`,
+      body: {
+        placeId,
+        requestId: crypto.randomUUID(),
+        type: "IN",
+        source: "MANUAL",
+      },
+    }),
+  },
+  "GET /v1/families/:id/checkins": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/checkins`,
+    }),
   },
   "POST /v1/families/:id/leave": {
     actor: "owner",
@@ -267,6 +321,23 @@ const ROUTES: Record<string, RouteEntry> = {
     actor: "owner",
     request: ({ commentId }) => ({ path: `/v1/comments/${commentId}` }),
   },
+  "GET /v1/notifications": {
+    exempt:
+      "The caller's own inbox, id from the JWT; other users' rows and left Families are covered in notifications.e2e-spec.ts.",
+  },
+  "GET /v1/notifications/unread-count": {
+    exempt: "Counts the caller's own inbox, id from the JWT.",
+  },
+  "POST /v1/notifications/read-all": {
+    exempt: "Marks only the caller's own inbox, id from the JWT.",
+  },
+  "POST /v1/notifications/:id/read": {
+    // The fixture notification belongs to the Owner's inbox.
+    actor: "owner",
+    request: ({ notificationId }) => ({
+      path: `/v1/notifications/${notificationId}/read`,
+    }),
+  },
 };
 
 /** Splits a `ROUTES` key into its HTTP method and registered path. */
@@ -311,10 +382,12 @@ function guessedIds(): Ids {
     familyId: crypto.randomUUID(),
     memberId: crypto.randomUUID(),
     shareId: crypto.randomUUID(),
+    placeId: crypto.randomUUID(),
     conversationId: crypto.randomUUID(),
     momentId: crypto.randomUUID(),
     commentId: crypto.randomUUID(),
     mediaId: crypto.randomUUID(),
+    notificationId: crypto.randomUUID(),
   };
 }
 
@@ -379,7 +452,7 @@ describe("Route security table (T12)", () => {
 
   /**
    * Family A, whose Owner holds an active share, a group chat, a photo, a
-   * Moment and a comment; and Family B, whose Owner is the outsider.
+   * Moment, a comment and a notification; and Family B, whose Owner is the outsider.
    */
   async function arrangeTwoFamilies() {
     const owner = await createUser(api.prisma, { displayName: "Owner A" });
@@ -396,6 +469,17 @@ describe("Route security table (T12)", () => {
         owner_user_id: owner.id,
         command_id: crypto.randomUUID(),
         expires_at: inOneHour(),
+      },
+    });
+    const place = await api.prisma.savedPlace.create({
+      data: {
+        family_id: family.id,
+        created_by: owner.id,
+        name: "Fixture place",
+        lat: 0,
+        lon: 0,
+        radius: 100,
+        visibility: "SHARED",
       },
     });
     const conversation = await api.prisma.conversation.create({
@@ -418,16 +502,29 @@ describe("Route security table (T12)", () => {
     const comment = await api.prisma.momentComment.create({
       data: { moment_id: moment.id, author_id: owner.id, body: "Hello" },
     });
+    const notification = await api.prisma.notification.create({
+      data: {
+        recipient_id: owner.id,
+        family_id: family.id,
+        event_type: "GROUP_MESSAGES",
+        entity_type: "CONVERSATION",
+        entity_id: conversation.id,
+        latest_at: new Date(),
+        dedup_key: `GROUP_MESSAGES:${conversation.id}`,
+      },
+    });
 
     return {
       ids: {
         familyId: family.id,
         memberId: member.id,
         shareId: share.id,
+        placeId: place.id,
         conversationId: conversation.id,
         momentId: moment.id,
         commentId: comment.id,
         mediaId: media.id,
+        notificationId: notification.id,
       } satisfies Ids,
       ownerToken,
       memberToken,

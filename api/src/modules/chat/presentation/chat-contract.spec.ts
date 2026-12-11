@@ -63,6 +63,11 @@ describe("chat contract in Swagger", () => {
     expect(response.properties).toHaveProperty("peerUserId");
   });
 
+  it("describes sending as any message type, not only text", () => {
+    const send = doc.paths["/v1/conversations/{id}/messages"]?.post;
+    expect(send?.summary).toBe("Send a message");
+  });
+
   it("never lets the client name the sender", () => {
     const schema = doc.components?.schemas?.SendMessageDto as {
       properties: Record<string, unknown>;
@@ -70,6 +75,8 @@ describe("chat contract in Swagger", () => {
     expect(Object.keys(schema.properties).sort()).toEqual([
       "body",
       "clientMessageId",
+      "location",
+      "type",
     ]);
   });
 

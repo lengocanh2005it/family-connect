@@ -88,6 +88,21 @@ function mapSampleRecord(raw: {
   };
 }
 
+/**
+ * True when a P2002 names the `command_id` unique index. Prisma sets
+ * `meta.target` only without a driver adapter; with `@prisma/adapter-pg` the
+ * index name is in `meta.driverAdapterError.cause.constraint.index` instead.
+ */
+function isCommandIdViolation(meta: Record<string, unknown> | undefined) {
+  const target = meta?.["target"];
+  if (Array.isArray(target) && target.includes("command_id")) return true;
+  const adapterError = meta?.["driverAdapterError"] as
+    { cause?: { constraint?: { index?: unknown } } } | undefined;
+  return (
+    adapterError?.cause?.constraint?.index === "location_shares_command_id_key"
+  );
+}
+
 const SHARE_SELECT = {
   id: true,
   family_id: true,
@@ -200,11 +215,7 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === "P2002"
       ) {
-        const fields = err.meta?.["target"];
-        if (
-          Array.isArray(fields) &&
-          (fields as string[]).includes("command_id")
-        ) {
+        if (isCommandIdViolation(err.meta)) {
           throw new Error("COMMAND_ID_CONFLICT");
         }
       }

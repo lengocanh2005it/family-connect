@@ -71,7 +71,11 @@ A single GPS reading sent by the sharer's device. Contains:
 
 ## FreshnessWindow
 
-The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The adaptive update interval (F29) is designed to stay below 90 s so receivers always see `FRESH`.
+The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **Adaptive Update Interval** is capped at 90 seconds, leaving 30 seconds of margin before an accepted sample becomes stale.
+
+## Adaptive Update Interval
+
+The planned time between location sends in an active session. It depends on movement, battery level, and fix accuracy.
 
 ## ACCURACY_LOW
 
@@ -119,3 +123,9 @@ A **Profile**'s request for manual deletion of the Profile and its associated pe
 **Family-wide Audience**
 
 The audience rule that grants every current and future active **Family Member** permission to view a **ShareSession** while it remains active.
+
+**Saved Place**:
+A named point with an arrival radius saved by a **Family Member**. A private Saved Place is visible to its creator, while a shared Saved Place is visible to active members of its **Family**.
+
+**Manual Check-in**:
+An explicit record of a **Family Member** arriving at or leaving a **Saved Place**. Verification describes whether the submitted fix establishes **Place Proximity**.

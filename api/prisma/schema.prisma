@@ -41,6 +41,9 @@ model Profile {
   stop_all_commands         StopAllSharingCommand[]
   deletion_requests         DataDeletionRequest[]
 
+  saved_places SavedPlace[]
+  checkins Checkin[]
+
   @@map("profiles")
 }
 
@@ -120,6 +123,9 @@ model Family {
   conversations   Conversation[]
   media_objects   MediaObject[]
   moments         Moment[]
+
+  saved_places SavedPlace[]
+  checkins Checkin[]
 
   @@map("families")
 }
@@ -489,4 +495,64 @@ model MomentComment {
   @@index([moment_id, deleted_at, created_at])
   @@index([author_id])
   @@map("moment_comments")
+}
+
+enum PlaceVisibility {
+  PRIVATE
+  SHARED
+}
+
+enum CheckinType {
+  IN
+  OUT
+}
+
+enum CheckinSource {
+  MANUAL
+}
+
+enum CheckinVerification {
+  VERIFIED
+  UNVERIFIED
+}
+
+model SavedPlace {
+  id          String          @id @default(uuid()) @db.Uuid
+  family_id   String          @db.Uuid
+  created_by  String          @db.Uuid
+  name        String
+  description String?
+  lat         Float
+  lon         Float
+  radius      Int
+  visibility  PlaceVisibility
+  created_at  DateTime        @default(now()) @db.Timestamptz(3)
+  deleted_at  DateTime?       @db.Timestamptz(3)
+  family      Family          @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  creator     Profile         @relation(fields: [created_by], references: [id], onDelete: Cascade)
+  checkins    Checkin[]
+
+  @@unique([family_id, id])
+  @@map("saved_places")
+}
+
+model Checkin {
+  id           String              @id @default(uuid()) @db.Uuid
+  family_id    String              @db.Uuid
+  user_id      String              @db.Uuid
+  place_id     String              @db.Uuid
+  request_id   String              @db.Uuid
+  type         CheckinType
+  source       CheckinSource
+  verification CheckinVerification
+  private      Boolean
+  created_at   DateTime            @default(now()) @db.Timestamptz(3)
+  family       Family              @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  profile      Profile             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  place        SavedPlace          @relation(fields: [family_id, place_id], references: [family_id, id], onDelete: Cascade)
+
+  @@unique([family_id, user_id, request_id])
+  @@index([family_id, created_at, id])
+  @@index([family_id, place_id])
+  @@map("checkins")
 }

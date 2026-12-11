@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.ConversationDto
+import com.familyconnect.app.api.chat.DirectConversationDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.api.family.Family
@@ -11,14 +12,27 @@ import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.outbox.MessageOutbox
+import com.familyconnect.app.core.outbox.OutboxMessage
+import com.familyconnect.app.core.outbox.OutboxState
+import com.familyconnect.app.core.outbox.SendOutcome
+import com.familyconnect.app.core.outbox.isRetryable
+import com.familyconnect.app.core.realtime.RealtimeEvent
+import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.model.MessageStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -35,6 +49,9 @@ private const val OTHER = "user-other"
 private fun message(id: String, sender: String, at: String, clientId: String = "c-$id", body: String = "text $id") =
     MessageDto(id, "conv-1", sender, clientId, "TEXT", body, at)
 
+private const val CLOSED_DIRECT = "You and Ngọc Anh are no longer in the same family, so you can't message each other."
+private val NOT_FOUND = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
+
 private class FakeChatRepository : ChatRepository {
     var conversation: ApiResult<ConversationDto> =
         ApiResult.Success(ConversationDto("conv-1", "family-1", "GROUP", "2026-12-01T00:00:00Z"))
@@ -43,6 +60,11 @@ private class FakeChatRepository : ChatRepository {
     var sendResult: () -> CompletableDeferred<ApiResult<MessageDto>> = { CompletableDeferred() }
     val pendingSends = mutableListOf<CompletableDeferred<ApiResult<MessageDto>>>()
     val requestedFamilies = mutableListOf<String>()
+    var refreshResult: (suspend () -> ApiResult<MessagePageDto>)? = null
+    val openedDirect = mutableListOf<Pair<String, String>>()
+    var direct: ((String, String) -> ApiResult<DirectConversationDto>) = { familyId, peer ->
+        ApiResult.Success(DirectConversationDto("dm-1", familyId, "DIRECT", "2026-12-01T00:00:00Z", peer))
+    }
 
     override suspend fun myUserId(): ApiResult<String> = ApiResult.Success(ME)
 
@@ -51,14 +73,61 @@ private class FakeChatRepository : ChatRepository {
         return conversation
     }
 
-    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean) = pages.getValue(cursor)
+    override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> {
+        openedDirect += familyId to peerUserId
+        return direct(familyId, peerUserId)
+    }
 
-    override suspend fun send(conversationId: String, clientMessageId: String, body: String): ApiResult<MessageDto> {
+    /** Answers for one conversation's pages, whatever the cursor; the others use [pages]. */
+    val pagesOf = mutableMapOf<String, ApiResult<MessagePageDto>>()
+    val sentTo = mutableListOf<String>()
+
+    var newestPageFetches = 0
+
+    override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> {
+        if (cursor == null) newestPageFetches += 1
+        return if (refresh && refreshResult != null) refreshResult!!.invoke() else pagesOf[conversationId] ?: pages.getValue(cursor)
+    }
+
+    override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
+        sentTo += conversationId
         sends += clientMessageId to body
         val result = sendResult()
         pendingSends += result
         return result.await()
     }
+}
+
+private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
+    val items = MutableStateFlow<List<OutboxMessage>>(emptyList())
+    var whenRetryable: SendOutcome = SendOutcome.Queued
+    var failureReason: String? = null
+
+    /** The conversation each sent item was queued for; items a test sets directly belong to any. */
+    private val conversationOf = mutableMapOf<String, String>()
+
+    override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome =
+        when (val result = repo.send(conversationId, clientMessageId, body)) {
+            is ApiResult.Success -> SendOutcome.Sent(result.value)
+            is ApiResult.Failure -> if (result.error.isRetryable) whenRetryable else SendOutcome.Rejected(result.error)
+        }.also { outcome ->
+            conversationOf[clientMessageId] = conversationId
+            val state = when (outcome) {
+                SendOutcome.Queued -> OutboxState.QUEUED
+                SendOutcome.Failed -> OutboxState.FAILED
+                else -> null
+            }
+            if (state != null) items.value = items.value.filterNot { it.clientMessageId == clientMessageId } +
+                OutboxMessage(clientMessageId, body, state, failureReason = failureReason)
+            yield()
+        }
+
+    override fun messages(conversationId: String) =
+        items.map { all -> all.filter { (conversationOf[it.clientMessageId] ?: conversationId) == conversationId } }
+}
+
+private class FakeHints : RealtimeHints {
+    override val events = MutableSharedFlow<RealtimeEvent>()
 }
 
 private class FakeMembers : FamilyRepository {
@@ -83,12 +152,14 @@ class ChatViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repo = FakeChatRepository()
     private val family = FakeMembers()
+    private val outbox = FakeOutbox(repo)
+    private val hints = FakeHints()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family)
+    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox, hints)
 
     private fun ChatViewModel.content() = state.value as ChatUiState.Content
 
@@ -167,8 +238,124 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun anOfflineSendWaitsInTheOutboxAndShowsOneMessageOnceTheWorkerSendsIt() = runTest(dispatcher) {
+        repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Network)) }
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.updateDraft("hello")
+        vm.send()
+        advanceUntilIdle()
+        val queued = vm.content().messages.single()
+        assertEquals(MessageStatus.QUEUED, queued.status)
+
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(message("s1", ME, "2026-12-01T10:00:00Z", queued.clientMessageId, "hello")), null),
+        )
+        outbox.items.value = listOf(OutboxMessage(queued.clientMessageId, "hello", OutboxState.SENT, message("s1", ME, "2026-12-01T10:00:00Z", queued.clientMessageId, "hello")))
+        advanceUntilIdle()
+
+        val stored = vm.content().messages.single()
+        assertEquals("s1", stored.id)
+        assertEquals(MessageStatus.SENT, stored.status)
+    }
+
+    @Test
+    fun removingQueuedRowsRemovesTheirBubbles() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-queued", "queued", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(1, vm.content().messages.size)
+        outbox.items.value = emptyList()
+        advanceUntilIdle()
+        assertTrue(vm.content().messages.isEmpty())
+    }
+
+    @Test
+    fun sentOutboxResponseIsReadableWhenReopenedOffline() = runTest(dispatcher) {
+        val delivered = message("s1", ME, "2026-12-01T10:00:00Z", "c-1", "hello")
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.SENT, delivered))
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals("s1", vm.content().messages.single().id)
+        assertEquals(MessageStatus.SENT, vm.content().messages.single().status)
+    }
+
+    @Test
+    fun workerSuccessUpdatesTheBubbleEvenWhenRefreshingThePageFails() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        repo.pages[null] = ApiResult.Failure(ApiError.Network)
+        val delivered = message("s1", ME, "2026-12-01T10:00:00Z", "c-1", "hello")
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.SENT, delivered))
+        advanceUntilIdle()
+        assertEquals("s1", vm.content().messages.single().id)
+        assertEquals(MessageStatus.SENT, vm.content().messages.single().status)
+    }
+
+    @Test
+    fun retryingTheLoadKeepsAlreadyObservedQueuedMessages() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-1", "hello", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(MessageStatus.QUEUED, vm.content().messages.single().status)
+    }
+
+    @Test
+    fun aForegroundFailedOutcomeKeepsTheDurableFailureReason() = runTest(dispatcher) {
+        outbox.whenRetryable = SendOutcome.Failed
+        outbox.failureReason = "Update the app before retrying this message."
+        repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Network)) }
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.updateDraft("hello")
+        vm.send()
+        advanceUntilIdle()
+        assertEquals(outbox.failureReason, vm.content().messages.single().failureReason)
+    }
+
+    @Test
+    fun aNewerWorkerRefreshCancelsTheOlderPageBeforeItCanHideDeliveredMessages() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-a", "A", OutboxState.QUEUED), OutboxMessage("c-b", "B", OutboxState.QUEUED))
+        val vm = viewModel()
+        advanceUntilIdle()
+        val older = CompletableDeferred<ApiResult<MessagePageDto>>()
+        val newer = CompletableDeferred<ApiResult<MessagePageDto>>()
+        val responses = ArrayDeque(listOf(older, newer))
+        repo.refreshResult = { responses.removeFirst().await() }
+        val a = message("s-a", ME, "2026-12-01T10:00:00Z", "c-a", "A")
+        val b = message("s-b", ME, "2026-12-01T10:01:00Z", "c-b", "B")
+        outbox.items.value = listOf(OutboxMessage("c-a", "A", OutboxState.SENT, a), OutboxMessage("c-b", "B", OutboxState.QUEUED))
+        runCurrent()
+        outbox.items.value = listOf(OutboxMessage("c-a", "A", OutboxState.SENT, a), OutboxMessage("c-b", "B", OutboxState.SENT, b))
+        runCurrent()
+        newer.complete(ApiResult.Success(MessagePageDto(listOf(b), "newer-history")))
+        runCurrent()
+        older.complete(ApiResult.Success(MessagePageDto(listOf(a), "older-history")))
+        advanceUntilIdle()
+        assertEquals(listOf("s-b"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun messagesLeftInTheOutboxShowWhenTheChatOpens() = runTest(dispatcher) {
+        outbox.items.value = listOf(
+            OutboxMessage("c-queued", "queued", OutboxState.QUEUED),
+            OutboxMessage("c-failed", "failed", OutboxState.FAILED),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        val statuses = vm.content().messages.associate { it.clientMessageId to it.status }
+        assertEquals(mapOf("c-queued" to MessageStatus.QUEUED, "c-failed" to MessageStatus.FAILED), statuses)
+    }
+
+    @Test
     fun aFailedSendIsMarkedAndRetryReusesTheSameClientMessageId() = runTest(dispatcher) {
         repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Network)) }
+        outbox.whenRetryable = SendOutcome.Failed
         val vm = viewModel()
         advanceUntilIdle()
 
@@ -434,5 +621,280 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ME, vm.content().messages.single().senderId)
+    }
+
+    @Test
+    fun aDirectChatOpensThePairsConversationAndNamesNoSenders() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+
+        vm.state.test {
+            assertEquals(ChatUiState.Loading, awaitItem())
+            val content = awaitItem() as ChatUiState.Content
+            assertEquals(listOf("1"), content.messages.map { it.id })
+            assertEquals(null, content.senderAt(0))
+            assertTrue(content.isDirect)
+        }
+        assertEquals(listOf("family-1" to OTHER), repo.openedDirect)
+        assertTrue(repo.requestedFamilies.isEmpty())
+        assertTrue(family.requested.isEmpty())
+        assertEquals("Ngọc Anh", vm.title)
+    }
+
+    @Test
+    fun aDirectChatWithSomeoneWhoLeftTheFamilySaysSoAndOffersNoRetry() = runTest(dispatcher) {
+        repo.direct = { _, _ -> ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
+        val vm = directViewModel()
+        advanceUntilIdle()
+
+        assertEquals(
+            ChatUiState.Error(CLOSED_DIRECT, canRetry = false),
+            vm.state.value,
+        )
+    }
+
+    @Test
+    fun aGroupChatThatFailsToOpenCanBeRetried() = runTest(dispatcher) {
+        repo.conversation = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(true, (vm.state.value as ChatUiState.Error).canRetry)
+    }
+
+    @Test
+    fun sendingToADirectChatArchivedByARejoinMovesToThePairsNewConversation() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        advanceUntilIdle()
+        // The peer left and rejoined: the open conversation is archived, the pair has a new one.
+        repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
+        repo.sendResult = {
+            CompletableDeferred(
+                if (repo.sentTo.last() == "dm-1") NOT_FOUND
+                else ApiResult.Success(MessageDto("9", "dm-2", ME, repo.sends.last().first, "TEXT", "Hi again", "2026-12-02T10:00:00Z")),
+            )
+        }
+
+        vm.updateDraft("Hi again")
+        vm.send()
+        advanceUntilIdle()
+
+        assertEquals(listOf("dm-1", "dm-2"), repo.sentTo)
+        assertEquals(1, repo.sends.map { it.first }.distinct().size)
+        assertEquals(listOf("9" to MessageStatus.SENT), vm.content().messages.map { it.id to it.status })
+    }
+
+    @Test
+    fun sendingToADirectChatClosedByARemovalKeepsTheHistoryAndSaysWhy() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.direct = { _, _ -> NOT_FOUND } // the peer was removed and has not rejoined
+        repo.sendResult = { CompletableDeferred(NOT_FOUND) }
+
+        vm.notices.test {
+            vm.updateDraft("Still there?")
+            vm.send()
+            advanceUntilIdle()
+
+            val notice = awaitItem()
+            assertEquals(CLOSED_DIRECT, notice.text)
+            assertEquals(null, notice.retry)
+        }
+        assertEquals(listOf("dm-1"), repo.sentTo)
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun refreshingADirectChatArchivedByARejoinShowsThePairsNewConversation() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.pagesOf["dm-1"] = NOT_FOUND
+        repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(listOf(message("7", OTHER, "2026-12-02T10:00:00Z")), null))
+
+        vm.notices.test {
+            vm.refresh()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+        assertEquals(listOf("7"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun readingADirectChatTheCallerWasRemovedFromClosesItWithoutARetry() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), "older"))
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.pagesOf["dm-1"] = NOT_FOUND
+        repo.direct = { _, _ -> NOT_FOUND }
+
+        vm.loadOlder()
+        advanceUntilIdle()
+
+        assertEquals(ChatUiState.Error(CLOSED_DIRECT, canRetry = false), vm.state.value)
+    }
+
+    @Test
+    fun retryingADirectChatAsksForThePairsConversationAgain() = runTest(dispatcher) {
+        repo.pagesOf["dm-1"] = ApiResult.Failure(ApiError.Network)
+        val vm = directViewModel()
+        advanceUntilIdle()
+        // Archived by a rejoin while the error was showing: the old id would answer 404 for ever.
+        repo.pagesOf["dm-1"] = NOT_FOUND
+        repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
+
+        vm.retry()
+        advanceUntilIdle()
+
+        assertTrue(vm.content().messages.isEmpty())
+        assertEquals(2, repo.openedDirect.size)
+    }
+
+    private val dm2 = { familyId: String, peer: String ->
+        ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer))
+    }
+
+    @Test
+    fun refreshMovesTheMemberWhoStayedToThePairsNewConversation() = runTest(dispatcher) {
+        // The archived conversation still reads fine for the member who stayed.
+        repo.pagesOf["dm-1"] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.direct = dm2
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(listOf(message("7", OTHER, "2026-12-02T10:00:00Z")), null))
+
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("7"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun refreshKeepsTheArchivedHistoryWhileThePeerIsOutOfTheFamily() = runTest(dispatcher) {
+        repo.pagesOf["dm-1"] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.direct = { _, _ -> NOT_FOUND }
+
+        vm.notices.test {
+            vm.refresh()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun movingToThePairsNewConversationKeepsMessagesNotYetSent() = runTest(dispatcher) {
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.sendResult = { CompletableDeferred(ApiResult.Failure(ApiError.Network)) }
+        vm.updateDraft("first")
+        vm.send()
+        advanceUntilIdle()
+        repo.direct = dm2
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
+        repo.sendResult = {
+            CompletableDeferred(
+                if (repo.sentTo.last() == "dm-1") NOT_FOUND
+                else ApiResult.Success(MessageDto("9", "dm-2", ME, repo.sends.last().first, "TEXT", "second", "2026-12-02T10:00:00Z")),
+            )
+        }
+
+        vm.updateDraft("second")
+        vm.send()
+        advanceUntilIdle()
+
+        assertEquals(
+            setOf("first" to MessageStatus.FAILED, "second" to MessageStatus.SENT),
+            vm.content().messages.map { it.text to it.status }.toSet(),
+        )
+        // A tap on the one left failed sends it to the new conversation, not the archived one.
+        vm.retrySend(vm.content().messages.first { it.text == "first" }.clientMessageId)
+        advanceUntilIdle()
+        assertEquals("dm-2", repo.sentTo.last())
+    }
+
+    @Test
+    fun aSendToAnArchivedDirectChatStaysRetryableWhenTheNewConversationCannotBeReached() = runTest(dispatcher) {
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.direct = { _, _ -> ApiResult.Failure(ApiError.Network) }
+        repo.sendResult = { CompletableDeferred(NOT_FOUND) }
+
+        vm.updateDraft("hello")
+        vm.send()
+        advanceUntilIdle()
+
+        assertEquals(listOf("hello" to MessageStatus.FAILED), vm.content().messages.map { it.text to it.status })
+    }
+
+    private fun directViewModel() = ChatViewModel(
+        SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Ngọc Anh", "peer" to OTHER)),
+        repo,
+        family,
+        outbox,
+        hints,
+    )
+
+    @Test
+    fun aMessageTypeThisVersionCannotShowGetsAPlaceholderInsteadOfAnEmptyBubble() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(
+                listOf(
+                    MessageDto("2", "conv-1", OTHER, "c-2", "PHOTO", null, "2026-12-01T10:01:00Z"),
+                    MessageDto("1", "conv-1", OTHER, "c-1", "LOCATION", null, "2026-12-01T10:00:00Z"),
+                ),
+                nextCursor = null,
+            ),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("📍 Shared a location", "This message needs a newer version of the app."),
+            vm.content().messages.map { it.text },
+        )
+    }
+
+    @Test
+    fun aHintForThisChatFetchesTheNewMessageWithoutARefresh() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "1"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun hintsForOtherConversationsAndOtherKindsAreIgnored() = runTest(dispatcher) {
+        viewModel()
+        advanceUntilIdle()
+        val fetches = repo.newestPageFetches
+
+        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-other", "9"))
+        hints.events.emit(RealtimeEvent.MomentCreated("family-1", "moment-1"))
+        advanceUntilIdle()
+
+        assertEquals(fetches, repo.newestPageFetches)
+    }
+
+    @Test
+    fun aReconnectRefetchesBecauseHintsMayHaveBeenMissed() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        hints.events.emit(RealtimeEvent.Resync)
+        advanceUntilIdle()
+
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
     }
 }

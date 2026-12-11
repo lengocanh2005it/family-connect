@@ -5,9 +5,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.MessageDto
+import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.outbox.MessageOutbox
+import com.familyconnect.app.core.outbox.OutboxMessage
+import com.familyconnect.app.core.outbox.OutboxState
+import com.familyconnect.app.core.outbox.SendOutcome
+import com.familyconnect.app.core.network.valueOr
+import com.familyconnect.app.core.realtime.RealtimeEvent
+import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,16 +37,22 @@ internal const val MESSAGE_MAX_LENGTH = 4000
 
 internal sealed interface ChatUiState {
     data object Loading : ChatUiState
-    data class Error(val message: String) : ChatUiState
+    /** [canRetry] is false when retrying cannot help, such as a peer who left the Family. */
+    data class Error(val message: String, val canRetry: Boolean = true) : ChatUiState
     data class Content(
         val messages: List<ChatMessage>,
         val canLoadMore: Boolean,
         val loadingOlder: Boolean = false,
         val members: MemberNames = MemberNames.Unavailable,
+        /** A direct conversation names no senders: the only other one is in the title. */
+        val isDirect: Boolean = false,
     ) : ChatUiState {
+        /** Group chats name senders next to an avatar column; a DM has one other sender, in the title. */
+        val showsSenders: Boolean get() = !isDirect
+
         /** The sender to show above [messages][index]: only on the first message of someone else's run. */
         fun senderAt(index: Int): Sender? =
-            if (startsSenderRun(messages, index)) members.senderOf(messages[index].senderId) else null
+            if (showsSenders && startsSenderRun(messages, index)) members.senderOf(messages[index].senderId) else null
     }
 }
 
@@ -47,14 +61,23 @@ internal data class ChatNotice(val text: String, val retry: (() -> Unit)? = null
 
 private data class OpenConversation(val id: String, val myUserId: String)
 
-/** The family group chat (F16). Server time and id decide the order, never the phone clock. */
+/** What get-or-create says about the DM held: still it, a new one, none for now, or no answer. */
+private enum class Reopen { SAME, MOVED, CLOSED, UNREACHABLE }
+
+/**
+ * The family group chat (F16), or a direct conversation with [peerUserId] (F17) when the route
+ * names one. Server time and id decide the order, never the phone clock.
+ */
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val repository: ChatRepository,
     private val families: FamilyRepository,
+    private val outbox: MessageOutbox,
+    private val hints: RealtimeHints,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
+    private val peerUserId: String? = savedState["peer"]
     val title: String = savedState["name"] ?: "Family chat"
     val draft = savedState.getStateFlow("draft", "")
 
@@ -68,11 +91,25 @@ internal class ChatViewModel @Inject constructor(
     private var members: MemberNames = MemberNames.Unavailable
     private var membersJob: Job? = null
     private var olderCursor: String? = null
+    private var outboxJob: Job? = null
+    private var watchedConversationId: String? = null
+    private var refreshJob: Job? = null
+    private var outboxItems = emptyList<OutboxMessage>()
+    private var observedOutboxIds = emptySet<String>()
     private val sentIds = HashSet<String>()
 
     init {
         load()
         loadMembersIfNeeded()
+        refetchOnHints()
+    }
+
+    /** A hint says only that something changed; the newest page is fetched over REST (realtime contract). */
+    private fun refetchOnHints() = viewModelScope.launch {
+        hints.events.collect { event ->
+            val forThisChat = event is RealtimeEvent.MessageCreated && event.conversationId == openConversation?.id
+            if (forThisChat || event == RealtimeEvent.Resync) refresh()
+        }
     }
 
     /**
@@ -80,7 +117,7 @@ internal class ChatViewModel @Inject constructor(
      * while the list is missing or a shown sender is not in it (someone who joined since).
      */
     private fun loadMembersIfNeeded() {
-        if (membersJob?.isActive == true) return
+        if (peerUserId != null || membersJob?.isActive == true) return
         val known = members
         val shown = (_state.value as? ChatUiState.Content)?.messages.orEmpty()
         if (known is MemberNames.Loaded && shown.all { it.isMine || it.senderId in known.byUserId }) return
@@ -103,22 +140,111 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private fun load() = viewModelScope.launch {
-        val conversation = openConversation ?: run {
+        // A DM is asked for again on every load: the one held may have been archived meanwhile.
+        val conversation = openConversation?.takeIf { peerUserId == null } ?: run {
             val me = repository.myUserId().valueOr { return@launch fail(it) }
-            val group = repository.groupConversation(familyId).valueOr { return@launch fail(it) }
-            OpenConversation(group.id, me).also { openConversation = it }
+            val id = if (peerUserId == null) {
+                repository.groupConversation(familyId).valueOr { return@launch fail(it) }.id
+            } else {
+                repository.directConversation(familyId, peerUserId).valueOr { return@launch failDirect(it) }.id
+            }
+            OpenConversation(id, me).also { openConversation = it }
         }
-        val page = repository.messages(conversation.id, cursor = null).valueOr { return@launch fail(it) }
+        show(conversation, repository.messages(conversation.id, cursor = null).valueOr { return@launch fail(it) })
+    }
+
+    private fun show(conversation: OpenConversation, page: MessagePageDto) {
         olderCursor = page.nextCursor
-        _state.value = ChatUiState.Content(page.items.toModels(conversation), page.nextCursor != null, members = members)
+        _state.value = ChatUiState.Content(
+            page.items.toModels(conversation),
+            page.nextCursor != null,
+            members = members,
+            isDirect = peerUserId != null,
+        )
+        watchOutbox(conversation)
+        showOutbox(conversation, outboxItems)
+    }
+
+    private fun watchOutbox(conversation: OpenConversation) {
+        if (watchedConversationId == conversation.id) return
+        // A DM that moved to a new conversation has its own outbox; the old one's items stay behind.
+        outboxJob?.cancel()
+        watchedConversationId = conversation.id
+        outboxItems = emptyList()
+        observedOutboxIds = emptySet()
+        outboxJob = viewModelScope.launch {
+            outbox.messages(conversation.id).collect { items ->
+                val sentIdsBefore = outboxItems.filter { it.state == OutboxState.SENT }.mapTo(HashSet()) { it.clientMessageId }
+                val newlySent = items.any { it.state == OutboxState.SENT && it.clientMessageId !in sentIdsBefore }
+                outboxItems = items
+                showOutbox(conversation, items)
+                if (newlySent) refreshMessages(conversation)
+            }
+        }
+    }
+
+    private fun showOutbox(conversation: OpenConversation, items: List<OutboxMessage>) {
+        val ids = items.mapTo(HashSet()) { it.clientMessageId }
+        _state.update { current ->
+            if (current !is ChatUiState.Content) return@update current
+            val retained = current.messages.filterNot {
+                it.id == null && it.clientMessageId in observedOutboxIds && it.clientMessageId !in ids
+            }
+            val pendingIds = retained.filter { it.id == null }.mapTo(HashSet()) { it.clientMessageId }
+            val newest = retained.mapNotNull { it.createdAt }.maxOrNull()
+            val delivered = items.mapNotNull { it.sentMessage }.filter {
+                it.clientMessageId in pendingIds || newest == null || !Instant.parse(it.createdAt).isBefore(newest)
+            }
+            val shownIds = retained.mapNotNullTo(HashSet()) { it.id }
+            sentIds += delivered.filter { it.id !in shownIds }.map { it.id }
+            current.copy(messages = mergeMessages(retained,
+                items.filter { it.state != OutboxState.SENT }.map { it.toModel(conversation.myUserId) } +
+                    delivered.map { it.toModel(conversation.myUserId) },
+            ))
+        }
+        observedOutboxIds = ids
+    }
+
+    /**
+     * A leave or remove archives the pair's DM. Get-or-create then answers with their current
+     * conversation, new and empty after a rejoin, which replaces the held one here; or with 404
+     * ([Reopen.CLOSED]) while the two are not both Family Members. Messages not yet sent stay on
+     * screen as failed, under new ids, so a tap sends them to the new conversation; the outbox
+     * still holds the old ones for the archived conversation, where the server rejects them.
+     * [resending] is the one the caller delivers again itself.
+     */
+    private suspend fun reopenDirect(held: OpenConversation, resending: String? = null): Reopen {
+        if (peerUserId == null) return Reopen.SAME
+        val current = repository.directConversation(familyId, peerUserId)
+            .valueOr { return if (it.isNotFound) Reopen.CLOSED else Reopen.UNREACHABLE }
+        if (current.id == held.id) return Reopen.SAME
+        val moved = held.copy(id = current.id)
+        val page = repository.messages(moved.id, cursor = null).valueOr { return Reopen.UNREACHABLE }
+        val unsent = (_state.value as? ChatUiState.Content)?.messages.orEmpty()
+            .filter { it.id == null && it.clientMessageId != resending }
+            .map { it.copy(clientMessageId = UUID.randomUUID().toString(), status = MessageStatus.FAILED, failureReason = null) }
+        openConversation = moved
+        show(moved, page)
+        mergeIntoContent(unsent)
+        return Reopen.MOVED
     }
 
     fun refresh() {
         loadMembersIfNeeded()
         val conversation = openConversation ?: return
+        if (peerUserId == null) return refreshMessages(conversation)
         viewModelScope.launch {
+            // The member who stayed can still read an archived DM, so only asking finds the new one.
+            if (reopenDirect(conversation) != Reopen.MOVED) refreshMessages(conversation)
+        }
+    }
+
+    /** Fetches the newest page; a newer call replaces one still running. */
+    private fun refreshMessages(conversation: OpenConversation) {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val page = repository.messages(conversation.id, cursor = null, refresh = true)
-                .valueOr { return@launch notify(it, retry = ::refresh) }
+                .valueOr { return@launch readFailed(conversation, it, retry = ::refresh) }
             val incoming = page.items.toModels(conversation)
             _state.update { current ->
                 if (current !is ChatUiState.Content) return@update current
@@ -150,7 +276,7 @@ internal class ChatViewModel @Inject constructor(
                 val merged = (result as? ApiResult.Success)?.let { mergeMessages(current.messages, it.value.items.toModels(conversation)) }
                 current.copy(messages = merged ?: current.messages, canLoadMore = olderCursor != null, loadingOlder = false)
             }
-            if (result is ApiResult.Failure) notify(result.error, retry = ::loadOlder)
+            if (result is ApiResult.Failure) readFailed(conversation, result.error, retry = ::loadOlder)
         }
     }
 
@@ -176,22 +302,28 @@ internal class ChatViewModel @Inject constructor(
         val conversation = openConversation ?: return
         mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.PENDING, conversation.myUserId)))
         viewModelScope.launch {
-            when (val result = repository.send(conversation.id, clientMessageId, text)) {
-                is ApiResult.Success -> {
-                    sentIds += result.value.id
-                    mergeIntoContent(listOf(result.value.toModel(conversation.myUserId)))
+            when (val outcome = outbox.send(familyId, conversation.id, clientMessageId, text)) {
+                is SendOutcome.Sent -> {
+                    sentIds += outcome.message.id
+                    mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
                 }
-                is ApiResult.Failure -> if (result.error.isRetryable) {
-                    mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.FAILED, conversation.myUserId)))
-                } else {
-                    // The server will never accept this message (removed from the family, invalid body,
-                    // id reused), so retrying is pointless: drop the bubble and say why.
+                SendOutcome.Queued, SendOutcome.Failed -> Unit
+                is SendOutcome.Rejected -> {
+                    // The server will never accept this message here (removed from the family, invalid
+                    // body, id reused), so retrying is pointless: drop the bubble and say why, unless
+                    // the pair has a new conversation to send it to.
+                    val reopen = if (outcome.error.isNotFound) reopenDirect(conversation, resending = clientMessageId) else Reopen.SAME
+                    if (reopen == Reopen.MOVED) return@launch deliver(clientMessageId, text)
+                    if (reopen == Reopen.UNREACHABLE) {
+                        // The outbox dropped the rejected message; a tap queues it again.
+                        return@launch mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.FAILED, conversation.myUserId)))
+                    }
                     _state.update { current ->
                         if (current is ChatUiState.Content) {
                             current.copy(messages = current.messages.filterNot { it.id == null && it.clientMessageId == clientMessageId })
                         } else current
                     }
-                    notify(result.error)
+                    if (reopen == Reopen.CLOSED) events.trySend(ChatNotice(closedDirectMessage)) else notify(outcome.error)
                 }
             }
         }
@@ -205,6 +337,27 @@ internal class ChatViewModel @Inject constructor(
         _state.value = ChatUiState.Error(chatErrorMessage(error))
     }
 
+    /** A read of an archived DM moves to the pair's new conversation, or closes the thread when there is none. */
+    private suspend fun readFailed(conversation: OpenConversation, error: ApiError, retry: () -> Unit) {
+        when (if (error.isNotFound) reopenDirect(conversation) else Reopen.SAME) {
+            Reopen.MOVED -> Unit
+            Reopen.CLOSED -> _state.value = ChatUiState.Error(closedDirectMessage, canRetry = false)
+            Reopen.SAME, Reopen.UNREACHABLE -> notify(error, retry)
+        }
+    }
+
+    /** Either of the pair may be the one who left, so the wording names neither as gone. */
+    private val closedDirectMessage get() = "You and $title are no longer in the same family, so you can't message each other."
+
+    /** A 404 while opening a DM means one of the pair is no longer an active Family Member. */
+    private fun failDirect(error: ApiError) {
+        _state.value = if (error.isNotFound) {
+            ChatUiState.Error(closedDirectMessage, canRetry = false)
+        } else {
+            ChatUiState.Error(chatErrorMessage(error))
+        }
+    }
+
     private fun notify(error: ApiError, retry: (() -> Unit)? = null) {
         events.trySend(ChatNotice(chatErrorMessage(error), retry))
     }
@@ -213,27 +366,38 @@ internal class ChatViewModel @Inject constructor(
 private fun unsent(clientMessageId: String, text: String, status: MessageStatus, myUserId: String) =
     ChatMessage(id = null, clientMessageId = clientMessageId, text = text, isMine = true, createdAt = null, status = status, senderId = myUserId)
 
-private inline fun <T> ApiResult<T>.valueOr(onFailure: (ApiError) -> Nothing): T = when (this) {
-    is ApiResult.Success -> value
-    is ApiResult.Failure -> onFailure(error)
-}
-
 private fun List<MessageDto>.toModels(conversation: OpenConversation) =
     mergeMessages(emptyList(), map { it.toModel(conversation.myUserId) })
+
+/** TEXT shows its body. Other types get a line, never an empty bubble, until the app shows them. */
+private fun MessageDto.displayText(): String = when (type) {
+    "TEXT" -> body.orEmpty()
+    "LOCATION" -> "📍 Shared a location"
+    else -> "This message needs a newer version of the app."
+}
 
 private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     id = id,
     clientMessageId = clientMessageId,
-    text = body.orEmpty(),
+    text = displayText(),
     isMine = senderId == myUserId,
     createdAt = Instant.parse(createdAt),
     status = MessageStatus.SENT,
     senderId = senderId,
 )
 
-/** Only a lost connection or a server fault can succeed on retry; 4xx answers will not change. */
-private val ApiError.isRetryable: Boolean
-    get() = this == ApiError.Network || (this is ApiError.Unexpected && status != null && status >= 500)
+private fun OutboxMessage.toModel(myUserId: String) = unsent(
+    clientMessageId,
+    body,
+    when (state) {
+        OutboxState.QUEUED -> MessageStatus.QUEUED
+        OutboxState.FAILED -> MessageStatus.FAILED
+        else -> MessageStatus.PENDING
+    },
+    myUserId,
+).copy(failureReason = failureReason)
+
+private val ApiError.isNotFound: Boolean get() = (this as? ApiError.Unexpected)?.status == 404
 
 internal fun chatErrorMessage(error: ApiError): String = when {
     error == ApiError.Network -> "Couldn't reach the server. Check your connection and try again."

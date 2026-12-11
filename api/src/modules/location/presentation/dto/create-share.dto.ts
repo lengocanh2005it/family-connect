@@ -38,7 +38,8 @@ export class CreateShareDto {
   expiry!: string;
 
   @ApiProperty({
-    description: "Idempotency key (client-generated).",
+    description:
+      "Idempotency key (client-generated). A retry with the same key, familyId and expiry returns the original share; a different familyId or expiry returns 409 COMMAND_ID_CONFLICT; a key already used by another user returns 404. Recipients are not compared, because PATCH and member removal change them after creation.",
     example: "cmd-00000000-0000-4000-a000-000000000099",
   })
   @IsString()

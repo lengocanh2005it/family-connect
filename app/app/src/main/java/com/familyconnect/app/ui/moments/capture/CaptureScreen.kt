@@ -58,13 +58,19 @@ import com.familyconnect.app.ui.moments.capture.components.PhotoEditActions
 import com.familyconnect.app.ui.moments.capture.components.rememberPlaceName
 
 @Composable
-internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: () -> Unit) {
+internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: () -> Unit, onQueued: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val placeName by rememberPlaceName((state.place as? PlaceState.Attached)?.fix)
-    val posted = state.post == PostState.Posted
+    val posted = state.post == PostState.Posted || state.post == PostState.Queued
     var cropping by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(posted) { if (posted) onPosted() }
+    LaunchedEffect(state.post) {
+        when (state.post) {
+            PostState.Posted -> onPosted()
+            PostState.Queued -> onQueued()
+            else -> Unit
+        }
+    }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture(), vm::onPhotoResult)
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -179,6 +185,10 @@ private fun PostStatus(post: PostState) {
         }
         is PostState.Failed ->
             Text(post.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        PostState.Queued -> Text(
+            "No connection. The moment will be posted when you are back online.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         PostState.Idle, PostState.Posted -> Unit
     }
 }

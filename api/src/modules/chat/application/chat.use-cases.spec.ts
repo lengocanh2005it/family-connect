@@ -12,7 +12,7 @@ import {
   ConversationRecord,
   MessagePosition,
   MessageRecord,
-  NewTextMessage,
+  NewMessage,
 } from "./chat.repository.js";
 import {
   ClientMessageIdReusedError,
@@ -136,7 +136,7 @@ class FakeChat extends ChatRepository {
     );
   }
 
-  insertMessageOnce(message: NewTextMessage): Promise<MessageRecord> {
+  insertMessageOnce(message: NewMessage): Promise<MessageRecord> {
     let stored = this.messages.find(
       (m) =>
         m.senderId === message.senderId &&
@@ -144,10 +144,14 @@ class FakeChat extends ChatRepository {
     );
     if (!stored) {
       this.tick += 1;
+      const { content, ...fields } = message;
       stored = {
-        ...message,
+        ...fields,
         id: `00000000-0000-4000-8000-${String(this.tick).padStart(12, "0")}`,
-        type: "TEXT",
+        type: content.type,
+        body: content.type === "TEXT" ? content.body : null,
+        // A copy, like a database row: later edits to the input change nothing.
+        location: content.type === "LOCATION" ? { ...content.location } : null,
         // Two messages share each timestamp so the id tie-break is exercised.
         createdAt: new Date(Math.ceil(this.tick / 2) * 1000),
       };
@@ -177,6 +181,9 @@ const FAMILY = "family-1";
 const ALICE = "alice";
 const OUTSIDER = "mallory";
 
+/** The server clock in these tests. */
+const NOW = new Date("2026-12-01T09:00:00.000Z");
+
 function setup() {
   const families = new FakeFamilies();
   families.active.add(`${FAMILY}:${ALICE}`);
@@ -187,7 +194,7 @@ function setup() {
     families,
     chat,
     getGroup: new GetGroupConversationUseCase(chat, policy),
-    send: new SendMessageUseCase(chat, access),
+    send: new SendMessageUseCase(chat, access, { now: () => NOW }),
     list: new ListMessagesUseCase(chat, access),
   };
 }
@@ -223,7 +230,7 @@ describe("SendMessageUseCase", () => {
       callerId: overrides.callerId ?? ALICE,
       conversationId,
       clientMessageId: overrides.id ?? "cmid-1",
-      body: overrides.body ?? "hi",
+      content: { type: "TEXT", body: overrides.body ?? "hi" },
     });
 
   it("stores the message with the caller as sender", async () => {
@@ -318,7 +325,7 @@ describe("ListMessagesUseCase", () => {
         callerId: ALICE,
         conversationId: group.id,
         clientMessageId: `cmid-${i}`,
-        body: `m${i}`,
+        content: { type: "TEXT", body: `m${i}` },
       });
     }
     return { ...ctx, group };
@@ -440,13 +447,13 @@ describe("ConversationAccessPolicy on a DIRECT conversation", () => {
 
   it("closes an archived DM to new messages but keeps its history readable", async () => {
     const { access, dm, chat } = withDm();
-    const send = new SendMessageUseCase(chat, access);
+    const send = new SendMessageUseCase(chat, access, { now: () => NOW });
     const list = new ListMessagesUseCase(chat, access);
     const message = (id: string) => ({
       callerId: ALICE,
       conversationId: dm.id,
       clientMessageId: id,
-      body: "hi",
+      content: { type: "TEXT" as const, body: "hi" },
     });
     await send.execute(message("cmid-1"));
     // Bob left the family; his participation is marked left (#30).
@@ -459,5 +466,111 @@ describe("ConversationAccessPolicy on a DIRECT conversation", () => {
     expect(chat.messages).toHaveLength(1);
     const page = await list.execute(ALICE, dm.id, {});
     expect(page.items).toHaveLength(1);
+  });
+
+  it("answers not-found for a snapshot sent to an archived DM, whatever its capture time", async () => {
+    const { access, dm, chat } = withDm();
+    const send = new SendMessageUseCase(chat, access, { now: () => NOW });
+    chat.departed.add(dm.id);
+    const location = (capturedAt: Date) =>
+      send.execute({
+        callerId: ALICE,
+        conversationId: dm.id,
+        clientMessageId: "cmid-loc",
+        content: {
+          type: "LOCATION",
+          location: { lat: 10.76, lon: 106.66, accuracy: 12.5, capturedAt },
+        },
+      });
+
+    await expect(location(NOW)).rejects.toBeInstanceOf(NotFoundError);
+    // The closed conversation is reported before the capture-time rule.
+    const future = new Date(NOW.getTime() + 10 * 60 * 1000);
+    await expect(location(future)).rejects.toBeInstanceOf(NotFoundError);
+    expect(chat.messages).toHaveLength(0);
+  });
+});
+
+describe("SendMessageUseCase with a LOCATION snapshot (F18, T09)", () => {
+  const snapshot = {
+    lat: 10.762622,
+    lon: 106.660172,
+    accuracy: 12.5,
+    capturedAt: new Date("2026-12-01T08:59:00.000Z"),
+  };
+
+  async function sendLocation(
+    location: typeof snapshot,
+    clientMessageId = "cmid-loc"
+  ) {
+    const ctx = setup();
+    const group = await ctx.getGroup.execute(ALICE, FAMILY);
+    const sendIt = (where: typeof snapshot, id = clientMessageId) =>
+      ctx.send.execute({
+        callerId: ALICE,
+        conversationId: group.id,
+        clientMessageId: id,
+        content: { type: "LOCATION", location: where },
+      });
+    return { ...ctx, group, sendIt, first: await sendIt(location) };
+  }
+
+  it("stores the snapshot as sent, with no text", async () => {
+    const { first } = await sendLocation(snapshot);
+
+    expect(first).toMatchObject({
+      type: "LOCATION",
+      body: null,
+      location: snapshot,
+    });
+  });
+
+  it("returns the stored message on a retry with the same snapshot", async () => {
+    const { first, sendIt, chat } = await sendLocation(snapshot);
+
+    await expect(sendIt({ ...snapshot })).resolves.toEqual(first);
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  it("never changes a stored snapshot: a resend with other values is rejected", async () => {
+    const { sendIt, chat } = await sendLocation(snapshot);
+
+    await expect(
+      sendIt({ ...snapshot, lat: snapshot.lat + 0.01 })
+    ).rejects.toBeInstanceOf(ClientMessageIdReusedError);
+    expect(chat.messages[0]?.location).toEqual(snapshot);
+  });
+
+  it("rejects a text message that reuses the snapshot's clientMessageId", async () => {
+    const { send, group } = await sendLocation(snapshot);
+
+    await expect(
+      send.execute({
+        callerId: ALICE,
+        conversationId: group.id,
+        clientMessageId: "cmid-loc",
+        content: { type: "TEXT", body: "hi" },
+      })
+    ).rejects.toBeInstanceOf(ClientMessageIdReusedError);
+  });
+
+  it("accepts an old capture time, and up to 5 minutes ahead for a fast phone clock", async () => {
+    const old = { ...snapshot, capturedAt: new Date("2026-11-01T00:00:00Z") };
+    const ahead = {
+      ...snapshot,
+      capturedAt: new Date(NOW.getTime() + 5 * 60 * 1000),
+    };
+
+    await expect(sendLocation(old)).resolves.toBeDefined();
+    await expect(sendLocation(ahead)).resolves.toBeDefined();
+  });
+
+  it("rejects a capture time more than 5 minutes in the future", async () => {
+    const future = {
+      ...snapshot,
+      capturedAt: new Date(NOW.getTime() + 5 * 60 * 1000 + 1),
+    };
+
+    await expect(sendLocation(future)).rejects.toBeInstanceOf(ValidationError);
   });
 });

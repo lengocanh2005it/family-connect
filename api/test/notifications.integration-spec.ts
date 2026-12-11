@@ -1,15 +1,15 @@
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service.js";
 import { PrismaTransactionRunner } from "../src/infrastructure/prisma/prisma-transaction.runner.js";
 import { NotificationService } from "../src/modules/notifications/application/notification.service.js";
+import { InboxService } from "../src/modules/notifications/application/inbox.service.js";
 import { PrismaNotificationRepository } from "../src/modules/notifications/infrastructure/prisma-notification.repository.js";
 import { SystemClock } from "../src/shared/clock.js";
 
 describe("NotificationPort with PostgreSQL", () => {
   const prisma = new PrismaService();
-  const port = new NotificationService(
-    new PrismaNotificationRepository(prisma),
-    new SystemClock()
-  );
+  const repository = new PrismaNotificationRepository(prisma);
+  const port = new NotificationService(repository, new SystemClock());
+  const inbox = new InboxService(repository, new SystemClock());
   const ids = {
     family: crypto.randomUUID(),
     anh: crypto.randomUUID(),
@@ -151,7 +151,7 @@ describe("NotificationPort with PostgreSQL", () => {
     ]);
   });
 
-  it("starts a new group row once the open one is closed", async () => {
+  it("starts a new group row once the chat is opened", async () => {
     const conversation = crypto.randomUUID();
     const message = {
       type: "GROUP_MESSAGES" as const,
@@ -161,15 +161,12 @@ describe("NotificationPort with PostgreSQL", () => {
       recipientIds: [ids.anh],
     };
     await port.notify(message);
-    // What the read use case (W3-B1) does: mark read and release the key.
-    await prisma.notification.updateMany({
-      where: { recipient_id: ids.anh, entity_id: conversation },
-      data: { read_at: new Date(), dedup_key: null },
-    });
+    await port.notify(message);
+    await port.conversationRead(ids.anh, conversation);
     await port.notify(message);
     const written = await rows();
     expect(written.map((r) => [r.count, r.read_at === null])).toEqual([
-      [1, false],
+      [2, false],
       [1, true],
     ]);
   });
@@ -186,5 +183,212 @@ describe("NotificationPort with PostgreSQL", () => {
     const transactions = new PrismaTransactionRunner(prisma);
     await transactions.run((tx) => port.entityDeleted(moment, tx));
     expect(await rows()).toEqual([]);
+  });
+
+  describe("inbox", () => {
+    const conversationOf = (family: string) =>
+      prisma.conversation.create({
+        data: { family_id: family, type: "GROUP", group_family_id: family },
+      });
+
+    afterEach(async () => {
+      await prisma.moment.deleteMany({ where: { family_id: ids.family } });
+      await prisma.conversation.deleteMany({
+        where: { family_id: ids.family },
+      });
+    });
+
+    it("pages newest first across rows that share a timestamp", async () => {
+      const at = new Date("2026-12-01T08:00:00Z");
+      for (let i = 0; i < 3; i++)
+        await port.notify({
+          type: "MEMBER_JOINED",
+          familyId: ids.family,
+          actorId: ids.bao,
+          entityId: ids.bao,
+          recipientIds: [ids.anh],
+          occurredAt: at,
+        });
+      await port.notify({
+        type: "MEMBER_JOINED",
+        familyId: ids.family,
+        actorId: ids.tuan,
+        entityId: ids.tuan,
+        recipientIds: [ids.anh],
+        occurredAt: at,
+      });
+      const first = await inbox.list(ids.anh, 1);
+      const second = await inbox.list(ids.anh, 1, first.nextCursor!);
+      expect(second.nextCursor).toBeNull();
+      const seen = [...first.items, ...second.items];
+      expect(new Set(seen.map((i) => i.id)).size).toBe(2);
+      expect(seen[0]).toMatchObject({
+        actorDisplayName: "Integration profile",
+        count: 1,
+        readAt: null,
+      });
+      expect(await inbox.unreadCount(ids.anh)).toBe(2);
+    });
+
+    it("skips a notification whose target was deleted", async () => {
+      const moment = await prisma.moment.create({
+        data: {
+          family_id: ids.family,
+          author_id: ids.anh,
+          request_id: crypto.randomUUID(),
+        },
+      });
+      const comment = (author: string) =>
+        prisma.momentComment.create({
+          data: { moment_id: moment.id, author_id: author, body: "Hi" },
+        });
+      const kept = await comment(ids.bao);
+      const deleted = await comment(ids.tuan);
+      for (const c of [kept, deleted])
+        await port.notify({
+          type: "COMMENT_ADDED",
+          familyId: ids.family,
+          actorId: c.author_id,
+          entityId: c.id,
+          parentId: moment.id,
+          recipientIds: [ids.anh],
+        });
+      await prisma.momentComment.update({
+        where: { id: deleted.id },
+        data: { deleted_at: new Date() },
+      });
+
+      const listed = await inbox.list(ids.anh, 10);
+      expect(listed.items.map((i) => i.entityId)).toEqual([kept.id]);
+      expect(await inbox.unreadCount(ids.anh)).toBe(1);
+
+      // The parent moment going away hides the comment row too.
+      await prisma.moment.update({
+        where: { id: moment.id },
+        data: { deleted_at: new Date() },
+      });
+      expect((await inbox.list(ids.anh, 10)).items).toEqual([]);
+      expect(await inbox.unreadCount(ids.anh)).toBe(0);
+    });
+
+    it("skips a direct message once it is deleted", async () => {
+      const conversation = await conversationOf(ids.family);
+      const message = await prisma.message.create({
+        data: {
+          conversation_id: conversation.id,
+          sender_id: ids.bao,
+          client_message_id: crypto.randomUUID(),
+          body: "Synthetic",
+        },
+      });
+      await port.notify({
+        type: "DM_RECEIVED",
+        familyId: ids.family,
+        actorId: ids.bao,
+        entityId: message.id,
+        parentId: conversation.id,
+        recipientIds: [ids.anh],
+      });
+      expect((await inbox.list(ids.anh, 10)).items).toHaveLength(1);
+      await prisma.message.update({
+        where: { id: message.id },
+        data: { deleted_at: new Date() },
+      });
+      expect((await inbox.list(ids.anh, 10)).items).toEqual([]);
+    });
+
+    // Leaving archives the leaver's DMs (left_at) and a rejoin does not reopen
+    // them, so chat answers 404 for that conversation (W2-N5, #30).
+    it("skips a direct message in a DM the recipient has left", async () => {
+      const conversation = await prisma.conversation.create({
+        data: {
+          family_id: ids.family,
+          type: "DIRECT",
+          direct_pair_key: crypto.randomUUID(),
+          members: { create: [{ user_id: ids.anh }, { user_id: ids.bao }] },
+        },
+      });
+      // Bảo writes to Anh and Anh answers: one row for each of them.
+      for (const [sender, recipient] of [
+        [ids.bao, ids.anh],
+        [ids.anh, ids.bao],
+      ] as const) {
+        const message = await prisma.message.create({
+          data: {
+            conversation_id: conversation.id,
+            sender_id: sender,
+            client_message_id: crypto.randomUUID(),
+            body: "Synthetic",
+          },
+        });
+        await port.notify({
+          type: "DM_RECEIVED",
+          familyId: ids.family,
+          actorId: sender,
+          entityId: message.id,
+          parentId: conversation.id,
+          recipientIds: [recipient],
+        });
+      }
+      const [row] = await rows({ recipient_id: ids.anh });
+      expect((await inbox.list(ids.anh, 10)).items).toHaveLength(1);
+
+      await prisma.conversationMember.update({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: conversation.id,
+            user_id: ids.anh,
+          },
+        },
+        data: { left_at: new Date() },
+      });
+
+      expect((await inbox.list(ids.anh, 10)).items).toEqual([]);
+      expect(await inbox.unreadCount(ids.anh)).toBe(0);
+      await expect(inbox.markRead(ids.anh, row!.id)).rejects.toThrow();
+      // The member who stayed still has the thread, so their row stays.
+      expect((await inbox.list(ids.bao, 10)).items).toHaveLength(1);
+    });
+
+    it("lists a group row until the conversation is gone", async () => {
+      const conversation = await conversationOf(ids.family);
+      await port.notify({
+        type: "GROUP_MESSAGES",
+        familyId: ids.family,
+        actorId: ids.bao,
+        entityId: conversation.id,
+        recipientIds: [ids.anh],
+      });
+      expect((await inbox.list(ids.anh, 10)).items).toHaveLength(1);
+      await prisma.conversation.delete({ where: { id: conversation.id } });
+      expect((await inbox.list(ids.anh, 10)).items).toEqual([]);
+    });
+
+    it("marks only the caller's rows read, and closes group rows", async () => {
+      const conversation = await conversationOf(ids.family);
+      const message = {
+        type: "GROUP_MESSAGES" as const,
+        familyId: ids.family,
+        actorId: ids.tuan,
+        entityId: conversation.id,
+      };
+      await port.notify(message);
+      const [anhs] = (await inbox.list(ids.anh, 1)).items;
+
+      await expect(inbox.markRead(ids.bao, anhs.id)).rejects.toThrow(
+        "Not found"
+      );
+      await inbox.markRead(ids.anh, anhs.id);
+      await inbox.markRead(ids.anh, anhs.id);
+      await port.notify(message);
+
+      expect(
+        (await inbox.list(ids.anh, 10)).items.map((i) => i.readAt === null)
+      ).toEqual([true, false]);
+      expect(await inbox.unreadCount(ids.bao)).toBe(1);
+      await inbox.markAllRead(ids.anh);
+      expect(await inbox.unreadCount(ids.anh)).toBe(0);
+      expect(await inbox.unreadCount(ids.bao)).toBe(1);
+    });
   });
 });

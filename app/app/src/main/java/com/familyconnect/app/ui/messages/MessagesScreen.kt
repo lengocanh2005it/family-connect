@@ -23,6 +23,7 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onCrea
     val query by vm.query.collectAsStateWithLifecycle()
     val conversations by vm.conversations.collectAsStateWithLifecycle()
     val load by vm.load.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) { vm.onSheetShown() }
     // The sheet is its own window, so a toast on the app's root host would sit behind it.
     val toast = rememberAppToastState()
     LaunchedEffect(load) {

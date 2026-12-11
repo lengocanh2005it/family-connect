@@ -7,6 +7,7 @@ import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.FakeCachePurger
 import com.familyconnect.app.core.cache.MutableClock
 import com.familyconnect.app.core.cache.successValue
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import java.io.IOException
@@ -141,6 +142,17 @@ class RetrofitChatRepositoryTest {
         assertEquals(0, profile.calls)
     }
 
+    @Test fun directConversationIsAskedFromTheServerEachTimeSoARejoinGetsTheNewOne() = runTest {
+        val repository = repository()
+        assertEquals("dm-1", repository.directConversation(FAMILY, "peer").successValue().id)
+        repository.messages("dm-1", cursor = null)
+        service.directId = "dm-2" // the peer left and rejoined: the old conversation is archived
+
+        assertEquals("dm-2", repository.directConversation(FAMILY, "peer").successValue().id)
+        repository.messages("dm-2", cursor = null)
+        assertEquals(2, service.messageCalls)
+    }
+
     @Test fun notFoundPurgesTheFamilyChat() = runTest {
         val repository = repository()
         val conversation = repository.groupConversation(FAMILY).successValue()
@@ -202,6 +214,10 @@ class RetrofitChatRepositoryTest {
             return Response.success(ConversationDto(CONVERSATION, familyId, "GROUP", "2026-11-30T00:00:00Z"))
         }
 
+        var directId = "dm-1"
+        override suspend fun directConversation(familyId: String, request: OpenDirectConversationRequest) =
+            Response.success(DirectConversationDto(directId, familyId, "DIRECT", "2026-11-30T00:00:00Z", request.userId))
+
         override suspend fun messages(conversationId: String, cursor: String?, limit: Int?): Response<MessagePageDto> {
             messageCalls++
             if (offline) throw IOException("Synthetic offline")
@@ -209,7 +225,7 @@ class RetrofitChatRepositoryTest {
             return Response.success(if (cursor == null) MessagePageDto(newest, newestCursor) else older)
         }
 
-        override suspend fun send(conversationId: String, request: SendMessageRequest): Response<MessageDto> {
+        override suspend fun send(conversationId: String, request: SendMessageRequest, session: AccessToken?): Response<MessageDto> {
             sendGate?.await()
             if (offline) throw IOException("Synthetic offline")
             val sent = MessageDto("m-3", conversationId, "me", request.clientMessageId, "TEXT", request.body, "2026-12-01T00:03:00Z")

@@ -9,6 +9,7 @@ import com.familyconnect.app.api.profile.ProfileService
 import com.familyconnect.app.core.cache.CacheDao
 import com.familyconnect.app.core.cache.CacheKeys
 import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.CachePurger
 import com.familyconnect.app.core.cache.CachedMomentEntity
 import com.familyconnect.app.core.cache.SyncMetadataEntity
 import com.familyconnect.app.core.cache.isNotFound
@@ -50,6 +51,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
     private val json: Json,
     private val dao: CacheDao,
     private val policy: CachePolicy,
+    private val purger: CachePurger,
 ) : MomentsRepository {
     private val _moments = MutableStateFlow<List<Moment>>(emptyList())
     override val moments: StateFlow<List<Moment>> = _moments.asStateFlow()
@@ -77,11 +79,12 @@ internal class MomentsRepositoryImpl @Inject constructor(
 
     override suspend fun restoreMoment(momentId: String, familyId: String): ApiResult<Unit> = mutex.withLock {
         if (_moments.value.any { it.id == momentId }) return@withLock ApiResult.Success(Unit)
+        val epoch = policy.epoch()
         var cursor: String? = null
         do {
             when (val result = sessionCall { service.list(familyId, cursor) }) {
                 is ApiResult.Failure -> {
-                    if (result.isNotFound) purgeFamily(familyId)
+                    if (result.isNotFound) purger.purgeFamily(familyId, expectedEpoch = epoch)
                     return@withLock result
                 }
                 is ApiResult.Success -> {
@@ -124,7 +127,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
             ensureSession(started)
             when (page) {
                 is ApiResult.Failure -> {
-                    if (page.isNotFound) purgeFamily(familyId) else if (!sameFamily && metadata == null) reset()
+                    if (page.isNotFound) purger.purgeFamily(familyId, expectedEpoch = epoch) else if (!sameFamily && metadata == null) reset()
                     page
                 }
                 is ApiResult.Success -> {
@@ -143,7 +146,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
         val cursor = nextCursor ?: return@withLock ApiResult.Success(Unit)
         val epoch = policy.epoch()
         when (val page = sessionCall { service.list(family, cursor) }) {
-            is ApiResult.Failure -> page.also { if (it.isNotFound) purgeFamily(family) }
+            is ApiResult.Failure -> page.also { if (it.isNotFound) purger.purgeFamily(family, expectedEpoch = epoch) }
             is ApiResult.Success -> {
                 nextCursor = page.value.nextCursor
                 _moments.update { loaded ->
@@ -244,11 +247,6 @@ internal class MomentsRepositoryImpl @Inject constructor(
     private suspend fun removeMoment(momentId: String) {
         _moments.update { list -> list.filterNot { it.id == momentId } }
         dao.deleteMoment(momentId)
-    }
-
-    private suspend fun purgeFamily(familyId: String) {
-        clear()
-        policy.purge { dao.purgeFamily(familyId) }
     }
 
     private suspend fun persistFeed(epoch: Long, fetchedNow: Boolean = false) {

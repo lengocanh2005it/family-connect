@@ -1,8 +1,10 @@
 package com.familyconnect.app.di
 
 import com.familyconnect.app.api.location.LocationShareRepository
+import com.familyconnect.app.api.location.PlacesRepository
+import com.familyconnect.app.api.location.RetrofitPlacesRepository
 import com.familyconnect.app.api.location.RetrofitLocationShareRepository
-import com.familyconnect.app.core.location.FixedUpdatePolicy
+import com.familyconnect.app.core.location.AdaptiveUpdatePolicy
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.ProfileSharingControls
 import com.familyconnect.app.core.location.UpdatePolicy
@@ -14,7 +16,8 @@ import dagger.hilt.components.SingletonComponent
 @Module
 @InstallIn(SingletonComponent::class)
 internal interface LocationShareModule {
+    @Binds fun placesRepository(implementation: RetrofitPlacesRepository): PlacesRepository
     @Binds fun profileSharingControls(implementation: LocationSharingController): ProfileSharingControls
     @Binds fun locationShareRepository(implementation: RetrofitLocationShareRepository): LocationShareRepository
-    @Binds fun updatePolicy(implementation: FixedUpdatePolicy): UpdatePolicy
+    @Binds fun updatePolicy(implementation: AdaptiveUpdatePolicy): UpdatePolicy
 }

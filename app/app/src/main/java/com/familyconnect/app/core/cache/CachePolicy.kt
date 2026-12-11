@@ -24,9 +24,11 @@ internal class CachePolicy @Inject constructor(private val clock: Clock) {
         true
     }
 
-    suspend fun purge(block: suspend () -> Unit) = lock.withLock {
+    suspend fun purge(expectedEpoch: Long? = null, block: suspend () -> Unit): Boolean = lock.withLock {
+        if (expectedEpoch != null && epoch != expectedEpoch) return@withLock false
         epoch++
         block()
+        true
     }
 
     fun isFresh(metadata: SyncMetadataEntity?, ttlMs: Long): Boolean {

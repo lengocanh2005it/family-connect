@@ -12,6 +12,8 @@ import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.ProfileService
 import kotlinx.coroutines.CompletableDeferred
 import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.CachePurger
+import com.familyconnect.app.core.cache.FakeCachePurger
 import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.MutableClock
 import kotlinx.serialization.json.Json
@@ -169,10 +171,16 @@ internal fun commentDto(
 )
 
 internal fun momentsRepository(
-    service: FakeMomentsService = FakeMomentsService(),
-    profiles: FakeProfileService = FakeProfileService(),
+    service: MomentsService = FakeMomentsService(),
+    profiles: ProfileService = FakeProfileService(),
     dao: FakeCacheDao = FakeCacheDao(),
     policy: CachePolicy = CachePolicy(MutableClock()),
-) = MomentsRepositoryImpl(service, profiles, Json { ignoreUnknownKeys = true }, dao, policy)
+    purger: CachePurger? = null,
+): MomentsRepositoryImpl {
+    lateinit var repository: MomentsRepositoryImpl
+    val cachePurger = purger ?: FakeCachePurger(dao, policy) { repository.clear() }
+    repository = MomentsRepositoryImpl(service, profiles, Json { ignoreUnknownKeys = true }, dao, policy, cachePurger)
+    return repository
+}
 
 internal fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull

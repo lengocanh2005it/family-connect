@@ -20,9 +20,11 @@ private val AvatarSize = 32.dp
  * first message of a run and is null on the ones after it, which keep the column empty to stay aligned.
  */
 @Composable
-internal fun ChatMessageBubble(message: ChatMessage, sender: Sender?, onRetry: () -> Unit) {
-    if (message.isMine) {
-        MessageBody(message, onRetry, Modifier.fillMaxWidth(), Alignment.End)
+internal fun ChatMessageBubble(message: ChatMessage, sender: Sender?, showsAvatarColumn: Boolean, onRetry: () -> Unit) {
+    // A direct conversation has one other sender, named in the title: no avatar column to align with.
+    if (message.isMine || !showsAvatarColumn) {
+        val alignment = if (message.isMine) Alignment.End else Alignment.Start
+        MessageBody(message, onRetry, Modifier.fillMaxWidth(), alignment)
         return
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
@@ -50,8 +52,9 @@ private fun MessageBody(message: ChatMessage, onRetry: () -> Unit, modifier: Mod
         }
         when (message.status) {
             MessageStatus.PENDING -> Text("Sending…", style = MaterialTheme.typography.labelSmall)
+            MessageStatus.QUEUED -> Text("Waiting for connection…", style = MaterialTheme.typography.labelSmall)
             MessageStatus.FAILED -> TextButton(onClick = onRetry) {
-                Text("Not sent. Tap to retry", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                Text(message.failureReason ?: "Not sent. Tap to retry", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
             }
             MessageStatus.SENT -> Unit
         }
