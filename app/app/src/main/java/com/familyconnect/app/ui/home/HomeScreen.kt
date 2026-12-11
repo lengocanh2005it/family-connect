@@ -62,6 +62,8 @@ internal fun HomeScreen(
     shouldCenterPlace: Boolean,
     onPlaceCentered: () -> Unit,
     onSettings: () -> Unit,
+    inboxUnread: Int,
+    onInbox: () -> Unit,
     onManageFamilies: () -> Unit,
     onMessages: () -> Unit,
     onFeed: () -> Unit,
@@ -184,6 +186,7 @@ internal fun HomeScreen(
                     modifier = Modifier.padding(start = AppSpacing.medium),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
                 ) {
+                    InboxButton(unread = inboxUnread, onClick = onInbox)
                     AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
                         Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
                     }
@@ -383,6 +386,16 @@ private fun MapActions(
             AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
             AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
             AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun InboxButton(unread: Int, onClick: () -> Unit) {
+    val label = if (unread > 0) "Inbox, $unread unread" else "Inbox"
+    AppIconButton(onClick = onClick, style = AppButtonStyle.Elevated) {
+        BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
+            Icon(Lucide.Bell, label, modifier = Modifier.size(24.dp))
         }
     }
 }

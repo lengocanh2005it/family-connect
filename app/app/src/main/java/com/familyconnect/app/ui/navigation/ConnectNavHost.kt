@@ -6,7 +6,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -37,6 +40,7 @@ import com.familyconnect.app.ui.home.places.SavedPlacesScreen
 import com.familyconnect.app.ui.home.places.SavedPlacesViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
+import com.familyconnect.app.ui.inbox.InboxBadgeViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.home.share.ForegroundShareUpdates
@@ -274,6 +278,12 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
     val placeLon by entry.savedStateHandle.getStateFlow<Double?>(PLACE_LON_KEY, null).collectAsStateWithLifecycle()
     val place = placeLabel?.let { MomentPlace(it, placeLat, placeLon) }
     val shouldCenterPlace by entry.savedStateHandle.getStateFlow(PLACE_PENDING_KEY, false).collectAsStateWithLifecycle()
+    val inboxVm: InboxBadgeViewModel = hiltViewModel(entry)
+    val inboxUnread by inboxVm.count.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(inboxVm, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { inboxVm.refreshWhileVisible() }
+    }
     HomeScreen(
         vm = vm,
         familyVm = familyVm,
@@ -282,6 +292,9 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         shouldCenterPlace = shouldCenterPlace,
         onPlaceCentered = { entry.savedStateHandle[PLACE_PENDING_KEY] = false },
         onSettings = { nav.navigate("settings") },
+        inboxUnread = inboxUnread,
+        // The Inbox screen is the second half of W3-B2 (#43); until it lands the bell only shows the count.
+        onInbox = {},
         onManageFamilies = { nav.navigate("families") { launchSingleTop = true } },
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
