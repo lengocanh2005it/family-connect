@@ -16,10 +16,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
-import com.familyconnect.app.ui.common.formatting.toDisplayDateTime
+import com.familyconnect.app.ui.common.formatting.formatAge
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
+import java.time.Instant
 
 internal data class FreshnessStyle(
     val label: String,
@@ -50,15 +51,17 @@ internal fun Freshness.style(): FreshnessStyle {
     }
 }
 
-internal fun MemberPin.statusLine(): String = when (freshness) {
-    Freshness.FRESH, Freshness.STALE -> updatedLine() ?: "Location received"
+internal fun MemberPin.statusLine(now: Instant): String = when (freshnessAt(now)) {
+    Freshness.FRESH, Freshness.STALE -> updatedLine("Updated", now) ?: "Location received"
     Freshness.UNKNOWN -> "Sharing on · waiting for the first location"
-    Freshness.SHARING_OFF -> listOfNotNull("Stopped sharing", updatedLine("last update")).joinToString(" · ")
+    Freshness.SHARING_OFF -> listOfNotNull("Stopped sharing", updatedLine("last update", now)).joinToString(" · ")
     Freshness.NOT_SHARING -> "Not sharing their location with you"
 }
 
-private fun MemberPin.updatedLine(prefix: String = "Updated"): String? =
-    receivedAt?.let { "$prefix ${it.toDisplayDateTime()}" }
+internal fun MemberPin.markerAgeLabel(now: Instant): String? = receivedAt?.let { formatAge(it, now) }
+
+private fun MemberPin.updatedLine(prefix: String, now: Instant): String? =
+    receivedAt?.let { "$prefix ${formatAge(it, now)}" }
 
 @Composable
 internal fun FreshnessBadge(freshness: Freshness, modifier: Modifier = Modifier) {

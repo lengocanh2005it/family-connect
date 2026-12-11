@@ -44,6 +44,7 @@ import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -65,6 +66,7 @@ internal fun MemberCard(
     onToggleMeasure: () -> Unit = {},
     onClose: (() -> Unit)? = null,
 ) {
+    val now = LocalNow.current
     Surface(
         modifier = modifier.widthIn(max = MemberCardMaxWidth).fillMaxWidth(),
         shape = AppShapes.card,
@@ -89,7 +91,7 @@ internal fun MemberCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = pin.statusLine(),
+                        text = pin.statusLine(now),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -107,7 +109,7 @@ internal fun MemberCard(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
             ) {
-                FreshnessBadge(pin.freshness, Modifier.align(Alignment.CenterVertically))
+                FreshnessBadge(pin.freshnessAt(now), Modifier.align(Alignment.CenterVertically))
                 pin.accuracyMeta(Modifier.align(Alignment.CenterVertically))
                 pin.batteryMeta(Modifier.align(Alignment.CenterVertically))
             }

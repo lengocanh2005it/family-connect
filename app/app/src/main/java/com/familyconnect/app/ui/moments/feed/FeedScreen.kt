@@ -1,5 +1,8 @@
 package com.familyconnect.app.ui.moments.feed
 
+import com.familyconnect.app.ui.common.components.OfflineBanner
+import com.familyconnect.app.ui.common.components.SyncStatusChip
+import com.familyconnect.app.ui.common.components.syncStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +55,7 @@ internal fun FeedScreen(
         AppHeader("Feed", onBack, actions = {
             AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, "Create post") }
         })
+        OfflineBanner(Modifier.padding(horizontal = AppSpacing.regular, vertical = AppSpacing.small))
         PullToRefreshBox(
             isRefreshing = content?.refreshing == true,
             onRefresh = vm::refresh,
@@ -156,18 +160,16 @@ private fun PendingPostCard(post: OutboxMoment, actionsEnabled: Boolean, onRetry
         color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
             Text(post.caption?.takeIf { it.isNotBlank() } ?: "Photo moment", style = MaterialTheme.typography.titleSmall)
-            Text(when (post.state) {
-                OutboxState.QUEUED -> "Waiting to send"
-                OutboxState.SENDING -> "Posting…"
-                OutboxState.FAILED -> "Not posted"
-                OutboxState.SENT -> "Posted"
-            }, color = if (post.state == OutboxState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            post.state.syncStatus()?.let { status ->
+                SyncStatusChip(
+                    status = status,
+                    detail = post.failureReason ?: "This post couldn't be sent. Retry it or remove the saved post.",
+                    onRetry = onRetry.takeIf { post.canRetry },
+                    retryEnabled = actionsEnabled,
+                )
+            }
             if (post.state == OutboxState.FAILED) {
-                Text(post.failureReason ?: "This post couldn't be sent. Retry it or remove the saved post.")
-                Row {
-                    if (post.canRetry) TextButton(onClick = onRetry, enabled = actionsEnabled) { Text("Retry") }
-                    TextButton(onClick = onDiscard, enabled = actionsEnabled) { Text("Remove") }
-                }
+                TextButton(onClick = onDiscard, enabled = actionsEnabled) { Text("Remove") }
             }
         }
     }

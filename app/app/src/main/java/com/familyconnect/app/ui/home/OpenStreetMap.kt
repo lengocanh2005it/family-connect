@@ -23,6 +23,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
+import com.familyconnect.app.ui.common.formatting.LocalNow
+import com.familyconnect.app.ui.home.familymap.markerAgeLabel
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -44,6 +46,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.has
 import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.CircleLayer
@@ -73,6 +76,8 @@ import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textAnchor
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
@@ -107,6 +112,9 @@ private const val PROP_ICON = "icon"
 private const val PROP_SELECTED = "selected"
 private const val PROP_LETTER = "letter"
 private const val PROP_OPACITY = "opacity"
+private const val PROP_AGE = "age"
+private const val PIN_AGE_LAYER = "family-pins-age"
+private const val AGE_TEXT_SIZE = 11f
 private const val STALE_ALPHA = 0.7f
 private const val TEXT_SIZE = 18f
 private const val PROP_ALPHA = "alpha"
@@ -218,7 +226,8 @@ internal fun OpenStreetMap(
                 latestOnPhotoPlaceCentered.value()
             }
         }
-        LaunchedEffect(map, location, members, selectedKey, myName, accuracyColor) {
+        val now = LocalNow.current
+        LaunchedEffect(map, location, members, selectedKey, myName, accuracyColor, now) {
             val currentMap = map ?: return@LaunchedEffect
             val style = currentMap.style ?: return@LaunchedEffect
             val pins = buildList {
@@ -235,6 +244,7 @@ internal fun OpenStreetMap(
                         pin.userId, Point.fromLngLat(target.longitude, target.latitude),
                         PIN_IMAGE, firstLetter(pin.displayName),
                         if (pin.freshness == Freshness.STALE) STALE_ALPHA else 1f,
+                        pin.markerAgeLabel(now),
                     ))
                 }
             }
@@ -255,6 +265,7 @@ internal fun OpenStreetMap(
                     addStringProperty(PROP_ICON, pin.icon)
                     addStringProperty(PROP_LETTER, pin.letter)
                     addNumberProperty(PROP_OPACITY, pin.opacity)
+                    pin.age?.let { addStringProperty(PROP_AGE, it) }
                     addBooleanProperty(PROP_SELECTED, pin.key == selectedKey)
                 }
             }))
@@ -413,6 +424,7 @@ private class MapPin(
     val icon: String,
     val letter: String,
     val opacity: Float,
+    val age: String? = null,
 )
 
 private fun addFamilyLayers(style: Style, context: Context) {
@@ -467,6 +479,21 @@ private fun addFamilyLayers(style: Style, context: Context) {
             circleStrokeColor(android.graphics.Color.WHITE),
             circleStrokeWidth(3f),
         ),
+    )
+    style.addLayer(
+        SymbolLayer(PIN_AGE_LAYER, PIN_SOURCE).withProperties(
+            textField(get(PROP_AGE)),
+            textFont(arrayOf("Noto Sans Bold")),
+            textSize(AGE_TEXT_SIZE),
+            textColor(android.graphics.Color.rgb(38, 38, 38)),
+            textHaloColor(android.graphics.Color.WHITE),
+            textHaloWidth(2f),
+            textAnchor(Property.TEXT_ANCHOR_TOP),
+            textOffset(arrayOf(0f, 0.3f)),
+            textAllowOverlap(true),
+            textIgnorePlacement(true),
+            textPitchAlignment(Property.TEXT_PITCH_ALIGNMENT_VIEWPORT),
+        ).withFilter(has(PROP_AGE)),
     )
     style.addLayer(pinLayer(PIN_LAYER, selected = false, size = 1f))
     style.addLayer(pinLayer(SELECTED_PIN_LAYER, selected = true, size = SELECTED_SCALE))

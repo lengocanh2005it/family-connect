@@ -11,7 +11,8 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
 import com.familyconnect.app.model.ChatMessage
-import com.familyconnect.app.model.MessageStatus
+import com.familyconnect.app.ui.common.components.SyncStatusChip
+import com.familyconnect.app.ui.common.components.syncStatus
 import com.familyconnect.app.ui.chat.Sender
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -80,13 +81,14 @@ private fun MessageBody(message: ChatMessage, onRetry: () -> Unit, onOpenSnapsho
                 }
             }
         }
-        when (message.status) {
-            MessageStatus.PENDING -> Text("Sending…", style = MaterialTheme.typography.labelSmall)
-            MessageStatus.QUEUED -> Text("Waiting for connection…", style = MaterialTheme.typography.labelSmall)
-            MessageStatus.FAILED -> TextButton(onClick = onRetry) {
-                Text(message.failureReason ?: "Not sent. Tap to retry", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-            }
-            MessageStatus.SENT -> Unit
+        message.status.syncStatus()?.let { status ->
+            SyncStatusChip(
+                status = status,
+                modifier = Modifier.widthIn(max = 290.dp).padding(top = AppSpacing.tiny),
+                detail = message.failureReason,
+                onRetry = onRetry,
+                horizontalAlignment = alignment,
+            )
         }
     }
 }
