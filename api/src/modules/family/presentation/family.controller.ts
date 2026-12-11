@@ -31,6 +31,8 @@ import {
 } from "@nestjs/swagger";
 import type { FastifyReply } from "fastify";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { ApiRateLimit } from "../../../shared/api-rate-limit.js";
+import { rateLimitGuard } from "../../../shared/rate-limit.guard.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { CreateFamilyInviteUseCase } from "../application/create-family-invite.use-case.js";
 import {
@@ -145,6 +147,8 @@ export class FamilyController {
   }
 
   @Post(":id/invites")
+  @UseGuards(rateLimitGuard("INVITE_CREATE_PROFILE"))
+  @ApiRateLimit("INVITE_CREATE_PROFILE")
   @ApiOperation({
     summary: "Create a Family Invite as the active Family Owner",
     description:
