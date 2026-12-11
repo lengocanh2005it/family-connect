@@ -6,6 +6,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   "CHECKIN_CREATED",
   "DM_RECEIVED",
   "GROUP_MESSAGES",
+  "HELP_REQUESTED",
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
 
@@ -28,6 +29,7 @@ export const ENTITY_TYPE_BY_EVENT: Record<
   CHECKIN_CREATED: "CHECKIN",
   DM_RECEIVED: "MESSAGE",
   GROUP_MESSAGES: "CONVERSATION",
+  HELP_REQUESTED: "MESSAGE",
 };
 
 export type NotifyCommand = {
@@ -37,7 +39,7 @@ export type NotifyCommand = {
   actorId: string;
   /** See ENTITY_TYPE_BY_EVENT: joined profile, comment, check-in, message or group conversation id. */
   entityId: string;
-  /** What the app opens when the entity lives inside another one: the moment of a comment, the conversation of a DM. */
+  /** What the app opens when the entity lives inside another one: the moment of a comment, the conversation of a DM or of a help message. */
   parentId?: string;
   /** Omit to notify every active member of the family except the actor. */
   recipientIds?: readonly string[];
@@ -57,7 +59,9 @@ export abstract class NotificationPort {
   /**
    * Records one notification per recipient. Replaying the same (type, entityId)
    * is a no-op, except GROUP_MESSAGES, which bumps the count and latest time of
-   * the recipient's unread row for that conversation.
+   * the recipient's unread row for that conversation. HELP_REQUESTED (a help
+   * message in the family chat, F20) is one row per message and never joins
+   * that collapsed row, so it stands out in the inbox.
    *
    * Returns the rows it created or collapsed into (none for a deduplicated
    * replay). After your write commits, publish a `notification.created` hint

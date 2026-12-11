@@ -54,7 +54,7 @@ export class NotificationDto {
     enumName: "NotificationType",
     example: "GROUP_MESSAGES",
     description:
-      "MEMBER_JOINED: someone joined the family. COMMENT_ADDED: a comment on a moment. CHECKIN_CREATED: a check-in. DM_RECEIVED: a direct message. GROUP_MESSAGES: new messages in the family chat, collapsed into one row (see `count`).",
+      "MEMBER_JOINED: someone joined the family. COMMENT_ADDED: a comment on a moment. CHECKIN_CREATED: a check-in. DM_RECEIVED: a direct message. GROUP_MESSAGES: new messages in the family chat, collapsed into one row (see `count`). HELP_REQUESTED: a member asked the family for help in the family chat (F20); one row per help message, never collapsed, and not an emergency alert. Clients must tolerate unknown values.",
   })
   type!: NotificationEventType;
 
@@ -63,7 +63,7 @@ export class NotificationDto {
     enumName: "NotificationEntityType",
     example: "CONVERSATION",
     description:
-      "Fixed by `type`: MEMBER_JOINED→PROFILE, COMMENT_ADDED→COMMENT, CHECKIN_CREATED→CHECKIN, DM_RECEIVED→MESSAGE, GROUP_MESSAGES→CONVERSATION.",
+      "Fixed by `type`: MEMBER_JOINED→PROFILE, COMMENT_ADDED→COMMENT, CHECKIN_CREATED→CHECKIN, DM_RECEIVED→MESSAGE, GROUP_MESSAGES→CONVERSATION, HELP_REQUESTED→MESSAGE.",
   })
   entityType!: NotificationEntityType;
 

@@ -138,10 +138,14 @@ internal class RoomMessageOutbox @Inject constructor(
             items.filter { it.ownerUserId == owner }.mapNotNull { it.toMessage() }
         }
 
-    /** The caller's own outbox entry for [clientMessageId], or null. */
+    /** The caller's own chat entry (text or help) for [clientMessageId], or null. */
     fun message(clientMessageId: String): Flow<OutboxMessage?> = dao.observe(clientMessageId).map { item ->
-        item?.takeIf { it.kind == OutboxEntity.KIND_MESSAGE && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
+        item?.takeIf { it.kind != OutboxEntity.KIND_MOMENT && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
     }
+
+    /** [sendHelp] to the Family's group conversation, looked up at delivery time like [sendToGroup]. */
+    suspend fun sendHelpToGroup(familyId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?): SendOutcome =
+        sendHelp(familyId, UNRESOLVED_GROUP, clientMessageId, body, location)
 
     private fun OutboxEntity.sentMessage() = sentMessageJson?.let { json.decodeFromString(MessageDto.serializer(), it) }
 

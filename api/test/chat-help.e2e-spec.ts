@@ -105,7 +105,7 @@ describe("Help messages (F20)", () => {
     ]);
   });
 
-  it("stores one message and one inbox notification for a duplicate send, also when the duplicates race", async () => {
+  it("stores one message and one inbox notification of its own for a duplicate send, also when the duplicates race", async () => {
     const { messages, aliceToken, bobToken, malloryToken } = await groupChat();
     const message = help({ location: snapshot });
 
@@ -124,13 +124,61 @@ describe("Help messages (F20)", () => {
     );
     expect(new Set(ids).size).toBe(1);
     expect(await history(aliceToken, messages)).toHaveLength(1);
-    // The inbox (F19) counts it once for the other member, and not at all for
-    // the sender or another family.
+    // The inbox (F19) has one row of its own for the other member, about the
+    // message, and nothing for the sender or another family.
+    const conversationId = messages.split("/")[2];
     expect(await inbox(bobToken)).toEqual([
-      expect.objectContaining({ type: "GROUP_MESSAGES", count: 1 }),
+      expect.objectContaining({
+        type: "HELP_REQUESTED",
+        entityType: "MESSAGE",
+        entityId: ids[0],
+        parentId: conversationId,
+        count: 1,
+        readAt: null,
+      }),
     ]);
     expect(await inbox(aliceToken)).toEqual([]);
     expect(await inbox(malloryToken)).toEqual([]);
+
+    // Never grouped: a second help message is a second row, and ordinary
+    // messages collapse into their own GROUP_MESSAGES row beside them.
+    const second = (await (
+      await call(aliceToken, messages, help({ body: "Still here" }))
+    ).json()) as { id: string };
+    for (const body of ["one", "two"]) {
+      await call(aliceToken, messages, {
+        clientMessageId: crypto.randomUUID(),
+        body,
+      });
+    }
+    const rows = (await inbox(bobToken)) as {
+      type: string;
+      entityId: string;
+      count: number;
+    }[];
+    expect(
+      rows.map(({ type, entityId, count }) => ({ type, entityId, count }))
+    ).toEqual(
+      expect.arrayContaining([
+        { type: "HELP_REQUESTED", entityId: ids[0], count: 1 },
+        { type: "HELP_REQUESTED", entityId: second.id, count: 1 },
+        { type: "GROUP_MESSAGES", entityId: conversationId, count: 2 },
+      ])
+    );
+    expect(rows).toHaveLength(3);
+
+    // Opening the chat reads them, like the other rows about the conversation.
+    const read = await call(
+      bobToken,
+      `/conversations/${conversationId}/read`,
+      {}
+    );
+    expect(read.status).toBe(204);
+    expect(
+      ((await inbox(bobToken)) as { readAt: string | null }[]).every(
+        (row) => row.readAt !== null
+      )
+    ).toBe(true);
   });
 
   it("answers 409 when the same clientMessageId carries another text or location", async () => {

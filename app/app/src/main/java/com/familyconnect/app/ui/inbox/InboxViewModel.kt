@@ -205,7 +205,7 @@ private val byLatest: Comparator<NotificationDto> =
     compareBy<NotificationDto> { Instant.parse(it.latestAt) }.thenBy { it.id }
 
 /** The Swagger enum `NotificationType`; [Unknown] keeps rows of a newer server readable. */
-private enum class NotificationType { MEMBER_JOINED, COMMENT_ADDED, CHECKIN_CREATED, DM_RECEIVED, GROUP_MESSAGES, Unknown }
+private enum class NotificationType { MEMBER_JOINED, COMMENT_ADDED, CHECKIN_CREATED, DM_RECEIVED, GROUP_MESSAGES, HELP_REQUESTED, Unknown }
 
 private val NotificationDto.kind: NotificationType
     get() = NotificationType.entries.firstOrNull { it.name == type } ?: NotificationType.Unknown
@@ -213,7 +213,7 @@ private val NotificationDto.kind: NotificationType
 private fun NotificationDto.target(): InboxTarget? = when (kind) {
     NotificationType.MEMBER_JOINED -> InboxTarget.FamilyMembers(familyId)
     NotificationType.COMMENT_ADDED -> parentId?.let { InboxTarget.Moment(momentId = it, familyId = familyId) }
-    NotificationType.GROUP_MESSAGES -> InboxTarget.GroupChat(familyId)
+    NotificationType.GROUP_MESSAGES, NotificationType.HELP_REQUESTED -> InboxTarget.GroupChat(familyId)
     NotificationType.DM_RECEIVED -> actorId?.let { InboxTarget.DirectChat(familyId, peerUserId = it, peerName = actorDisplayName) }
     NotificationType.CHECKIN_CREATED -> InboxTarget.CheckIns(familyId)
     NotificationType.Unknown -> null
@@ -229,7 +229,9 @@ private fun NotificationDto.toItem(): InboxItem {
         NotificationType.MEMBER_JOINED -> "$actor joined the family" to null
         NotificationType.CHECKIN_CREATED -> "$actor checked in" to null
         NotificationType.DM_RECEIVED -> "$actor sent you a message" to null
+        // One row per help message, never part of the "new messages" row.
+        NotificationType.HELP_REQUESTED -> "$actor asked for help" to "In the family chat"
         NotificationType.Unknown -> "New activity" to null
     }
-    return InboxItem(id, title, detail, Instant.parse(latestAt), readAt == null)
+    return InboxItem(id, title, detail, Instant.parse(latestAt), readAt == null, isHelp = kind == NotificationType.HELP_REQUESTED)
 }

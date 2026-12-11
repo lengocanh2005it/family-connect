@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import com.composables.icons.lucide.HandHelping
+import com.composables.icons.lucide.Lucide
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -106,6 +110,15 @@ private fun InboxRow(item: InboxItem, onClick: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.regular), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp)) {
                 if (item.unread) Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            }
+            if (item.isHelp) {
+                // Decorative: the title already says it. Not an emergency sign, just a marker for the row.
+                Icon(
+                    Lucide.HandHelping,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = AppSpacing.regular).size(24.dp).testTag("inbox_help_icon"),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
             }
             Column(Modifier.weight(1f).padding(start = AppSpacing.regular)) {
                 Text(item.title, fontWeight = if (item.unread) FontWeight.SemiBold else FontWeight.Normal)
