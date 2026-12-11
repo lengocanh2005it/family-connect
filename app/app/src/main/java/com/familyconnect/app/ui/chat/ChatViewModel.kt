@@ -98,8 +98,8 @@ internal class ChatViewModel @Inject constructor(
     private var observedOutboxIds = emptySet<String>()
     private val sentIds = HashSet<String>()
     private var visible = false
-    /** The newest message from someone else that the server was told is read, per conversation. */
-    private var readUpTo: Pair<String, String>? = null
+    /** What the server was last told is read: the open conversation and its newest message from someone else. */
+    private var readUpTo: Pair<String, String?>? = null
 
     init {
         load()
@@ -139,15 +139,16 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * Tells the server the chat is read (F19) when it is on screen and shows a message from
-     * someone else that was not reported yet, so the inbox row closes. A failure is silent:
-     * the next fetch tries again, and the inbox can still be marked read by hand.
+     * Tells the server the chat is read (F19) so its inbox row closes: once when the chat is
+     * first on screen, then for each newer message from someone else. A failure is silent: the
+     * next successful fetch or return to the screen tries again, and the inbox can still be
+     * marked read by hand.
      */
     private fun markReadIfNeeded() {
         if (!visible) return
         val conversation = openConversation ?: return
         val shown = (_state.value as? ChatUiState.Content)?.messages.orEmpty()
-        val newest = shown.lastOrNull { it.id != null && !it.isMine }?.id ?: return
+        val newest = shown.lastOrNull { it.id != null && !it.isMine }?.id
         val target = conversation.id to newest
         if (readUpTo == target) return
         readUpTo = target
@@ -287,7 +288,8 @@ internal class ChatViewModel @Inject constructor(
             }
             // A sender seen for the first time in this page may have joined since the last fetch.
             loadMembersIfNeeded()
-            markReadIfNeeded()
+            // A fetch that outlived a DM's move to a new conversation says nothing about the new one.
+            if (conversation.id == openConversation?.id) markReadIfNeeded()
         }
     }
 

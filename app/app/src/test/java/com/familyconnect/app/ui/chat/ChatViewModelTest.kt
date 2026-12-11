@@ -953,13 +953,41 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun aChatWithOnlyMyOwnMessagesHasNothingToRead() = runTest(dispatcher) {
+    fun openingAChatWithNoMessageFromOthersStillReportsItOnce() = runTest(dispatcher) {
+        // The unread message may be older than the page, behind my own sent from another device.
         newestIs(message("1", ME, "2026-12-01T10:00:00Z"))
         val vm = viewModel()
         vm.setVisible(true)
         advanceUntilIdle()
+        newestIs(message("2", ME, "2026-12-01T10:01:00Z"), message("1", ME, "2026-12-01T10:00:00Z"))
+        vm.refresh()
+        advanceUntilIdle()
 
-        assertEquals(emptyList<String>(), repo.markedRead)
+        assertEquals(listOf("conv-1"), repo.markedRead)
+    }
+
+    @Test
+    fun aFetchStillRunningForADirectConversationThatMovedDoesNotMarkTheNewOneRead() = runTest(dispatcher) {
+        repo.pagesOf["dm-1"] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        val vm = directViewModel()
+        vm.setVisible(true)
+        advanceUntilIdle()
+        val slowFetch = CompletableDeferred<ApiResult<MessagePageDto>>()
+        repo.refreshResult = { slowFetch.await() }
+        vm.refresh()
+        advanceUntilIdle()
+
+        // The peer left and rejoined: the pair now has a new, empty conversation.
+        repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
+        vm.refresh()
+        advanceUntilIdle()
+        val readBeforeTheOldFetchAnswers = repo.markedRead.toList()
+        slowFetch.complete(ApiResult.Success(MessagePageDto(listOf(message("2", OTHER, "2026-12-01T10:01:00Z")), null)))
+        advanceUntilIdle()
+
+        assertEquals(listOf("dm-1", "dm-2"), readBeforeTheOldFetchAnswers)
+        assertEquals(readBeforeTheOldFetchAnswers, repo.markedRead)
     }
 
     @Test

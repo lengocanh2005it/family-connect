@@ -298,6 +298,18 @@ describe("A sent message reaches the inbox and the sockets (F19, #28)", () => {
     expect(await unread.json()).toEqual({ count: 0 });
   });
 
+  it("lets the member who stayed mark an archived DM read", async () => {
+    const { alice, bob, home } = await family();
+    const dmId = await openDm(alice, bob, home.id);
+    await send(bob, dmId, text());
+    await leave(bob, home.id);
+
+    expect((await markRead(alice, dmId)).status).toBe(204);
+
+    const unread = await call(alice.token, "/notifications/unread-count");
+    expect(await unread.json()).toEqual({ count: 0 });
+  });
+
   it("hides the read route from another family, a family member outside the DM and a member who left", async () => {
     const { alice, bob, carol, mallory, home, groupId } = await family();
     const dmId = await openDm(alice, bob, home.id);
