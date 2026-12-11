@@ -25,8 +25,9 @@ import {
  * too: leaving archives their DMs and a rejoin does not reopen them, so chat
  * answers 404 for that thread.
  */
-const visibleTo = (recipientId: string) => Prisma.sql`
+export const visibleTo = (recipientId: string) => Prisma.sql`
   n.recipient_id = ${recipientId}::uuid
+  AND n.deleted_at IS NULL
   AND EXISTS (
     SELECT 1 FROM family_members AS fm
     WHERE fm.family_id = n.family_id AND fm.user_id = n.recipient_id
@@ -49,7 +50,7 @@ const visibleTo = (recipientId: string) => Prisma.sql`
     ELSE TRUE
   END`;
 
-type InboxSqlRow = {
+export type InboxSqlRow = {
   id: string;
   family_id: string;
   event_type: InboxRow["eventType"];
@@ -63,6 +64,21 @@ type InboxSqlRow = {
   read_at: Date | null;
   created_at: Date;
 };
+
+export const toInboxRow = (r: InboxSqlRow): InboxRow => ({
+  id: r.id,
+  familyId: r.family_id,
+  eventType: r.event_type,
+  entityType: r.entity_type,
+  entityId: r.entity_id,
+  parentId: r.parent_id,
+  actorId: r.actor_id,
+  actorDisplayName: r.actor_display_name,
+  count: r.count,
+  latestAt: r.latest_at,
+  readAt: r.read_at,
+  createdAt: r.created_at,
+});
 
 @Injectable()
 export class PrismaNotificationRepository extends NotificationRepository {
@@ -125,8 +141,14 @@ export class PrismaNotificationRepository extends NotificationRepository {
     entityId: string,
     transaction?: TransactionContext
   ): Promise<void> {
-    await this.client(transaction).notification.deleteMany({
-      where: { OR: [{ entity_id: entityId }, { parent_id: entityId }] },
+    // A soft delete, so sync can send the rows as tombstones. The dedup key
+    // is released like on a read: a deleted row never blocks a new one.
+    await this.client(transaction).notification.updateMany({
+      where: {
+        deleted_at: null,
+        OR: [{ entity_id: entityId }, { parent_id: entityId }],
+      },
+      data: { deleted_at: new Date(), dedup_key: null },
     });
   }
 
@@ -149,20 +171,7 @@ export class PrismaNotificationRepository extends NotificationRepository {
       WHERE ${visibleTo(recipientId)} ${keyset}
       ORDER BY n.latest_at DESC, n.id DESC
       LIMIT ${limit}`;
-    return rows.map((r) => ({
-      id: r.id,
-      familyId: r.family_id,
-      eventType: r.event_type,
-      entityType: r.entity_type,
-      entityId: r.entity_id,
-      parentId: r.parent_id,
-      actorId: r.actor_id,
-      actorDisplayName: r.actor_display_name,
-      count: r.count,
-      latestAt: r.latest_at,
-      readAt: r.read_at,
-      createdAt: r.created_at,
-    }));
+    return rows.map(toInboxRow);
   }
 
   async countUnread(recipientId: string): Promise<number> {
