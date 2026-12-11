@@ -35,6 +35,30 @@ internal class FakeMomentsRepository(
     val loadMoreCursors = mutableListOf<String?>()
     val deletedIds = mutableListOf<String>()
 
+    private val fakeComments = mutableMapOf<String, MutableList<MomentComment>>()
+    private var fakeCommentCounter = 0
+
+    init {
+        fakeComments["preview-1"] = mutableListOf(
+            MomentComment(
+                id = "preview-comment-1",
+                momentId = "preview-1",
+                authorId = "user-1",
+                authorName = "Minh",
+                text = "Chiều đẹp quá!",
+                createdAt = Instant.parse("2026-12-02T09:05:00Z"),
+            ),
+            MomentComment(
+                id = "preview-comment-2",
+                momentId = "preview-1",
+                authorId = "user-2",
+                authorName = "Gia đình",
+                text = "Cuối tuần mình quay lại nhé.",
+                createdAt = Instant.parse("2026-12-02T09:10:00Z"),
+            ),
+        )
+    }
+
     private var nextCursor: String? = null
     override val hasMore: Boolean get() = nextCursor != null
 
@@ -114,16 +138,50 @@ internal class FakeMomentsRepository(
     }
 
     override suspend fun loadComments(momentId: String, cursor: String?): ApiResult<CommentPage> =
-        ApiResult.Success(CommentPage(emptyList(), null))
+        ApiResult.Success(CommentPage(fakeComments[momentId].orEmpty().toList(), null))
 
-    override suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment> =
-        ApiResult.Failure(ApiError.Unexpected(501, null))
+    override suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment> {
+        val now = Instant.now()
+        val comment = MomentComment(
+            id = "fake-comment-${++fakeCommentCounter}",
+            momentId = momentId,
+            authorId = _myProfileId.value ?: "user-1",
+            authorName = "You",
+            text = body.trim(),
+            createdAt = now,
+            updatedAt = now,
+        )
+        fakeComments.getOrPut(momentId) { mutableListOf() }.add(comment)
+        _moments.update { list ->
+            list.map { if (it.id == momentId) it.copy(commentCount = it.commentCount + 1) else it }
+        }
+        return ApiResult.Success(comment)
+    }
 
-    override suspend fun editComment(commentId: String, body: String): ApiResult<MomentComment> =
-        ApiResult.Failure(ApiError.Unexpected(501, null))
+    override suspend fun editComment(commentId: String, body: String): ApiResult<MomentComment> {
+        for (comments in fakeComments.values) {
+            val index = comments.indexOfFirst { it.id == commentId }
+            if (index >= 0) {
+                val updated = comments[index].copy(text = body.trim(), updatedAt = Instant.now())
+                comments[index] = updated
+                return ApiResult.Success(updated)
+            }
+        }
+        return ApiResult.Failure(ApiError.Unexpected(404, null))
+    }
 
-    override suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit> =
-        ApiResult.Success(Unit)
+    override suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit> {
+        val comments = fakeComments[momentId]
+        val index = comments?.indexOfFirst { it.id == commentId } ?: -1
+        if (index < 0) return ApiResult.Failure(ApiError.Unexpected(404, null))
+        comments!!.removeAt(index)
+        _moments.update { list ->
+            list.map {
+                if (it.id == momentId) it.copy(commentCount = (it.commentCount - 1).coerceAtLeast(0)) else it
+            }
+        }
+        return ApiResult.Success(Unit)
+    }
 
     companion object {
         fun sampleMoments(): List<Moment> = listOf(
