@@ -2,6 +2,9 @@ package com.familyconnect.app.ui.home.familymap
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.core.realtime.FakeRealtimeHints
+import com.familyconnect.app.core.realtime.HINT_DEBOUNCE_MS
+import com.familyconnect.app.core.realtime.RealtimeEvent
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.repository.familymaprepository.FamilyMapRepository
 import java.io.IOException
@@ -32,9 +35,10 @@ class FamilyMapViewModelTest {
     }
     private val members = listOf(MemberPin("member", "Member"))
     private val repository = FakeRepository()
+    private val hints = FakeRealtimeHints()
 
     @Test fun initialLoadAndRepeatedLoadUseOneRequest() = runTest(dispatcher) {
-        val vm = FamilyMapViewModel(repository, SavedStateHandle())
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), hints)
         vm.state.test {
             assertEquals(FamilyMapUiState.Loading, awaitItem())
             vm.load()
@@ -46,7 +50,7 @@ class FamilyMapViewModelTest {
 
     @Test fun failedLoadCanBeRetried() = runTest(dispatcher) {
         repository.failure = IOException("offline")
-        val vm = FamilyMapViewModel(repository, SavedStateHandle())
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), hints)
         vm.state.test {
             assertEquals(FamilyMapUiState.Loading, awaitItem())
             advanceUntilIdle()
@@ -61,12 +65,12 @@ class FamilyMapViewModelTest {
 
     @Test fun selectionIsSavedRestoredAndCleared() = runTest(dispatcher) {
         val saved = SavedStateHandle()
-        val vm = FamilyMapViewModel(repository, saved)
+        val vm = FamilyMapViewModel(repository, saved, hints)
         vm.selectedUserId.test {
             assertNull(awaitItem())
             vm.select("member")
             assertEquals("member", awaitItem())
-            val restored = FamilyMapViewModel(repository, SavedStateHandle(mapOf("selectedUserId" to saved.get<String>("selectedUserId"))))
+            val restored = FamilyMapViewModel(repository, SavedStateHandle(mapOf("selectedUserId" to saved.get<String>("selectedUserId"))), hints)
             assertEquals("member", restored.selectedUserId.value)
             vm.select(null)
             assertNull(awaitItem())
@@ -76,7 +80,7 @@ class FamilyMapViewModelTest {
 
     @Test fun cancellationDoesNotBecomeErrorAndAllowsAnotherLoad() = runTest(dispatcher) {
         repository.failure = CancellationException()
-        val vm = FamilyMapViewModel(repository, SavedStateHandle())
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), hints)
         advanceUntilIdle()
         assertEquals(FamilyMapUiState.Loading, vm.state.value)
         repository.failure = null
@@ -86,7 +90,7 @@ class FamilyMapViewModelTest {
     }
 
     @Test fun visibleMapRefreshesAndRemovesRevokedLocations() = runTest(dispatcher) {
-        val vm = FamilyMapViewModel(repository, SavedStateHandle())
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), hints)
         val refresh = backgroundScope.launch { vm.refreshWhileVisible() }
         advanceTimeBy(101)
         runCurrent()
@@ -105,7 +109,7 @@ class FamilyMapViewModelTest {
     }
 
     @Test fun refreshFailureClearsCachedLocationsAndResumeReloads() = runTest(dispatcher) {
-        val vm = FamilyMapViewModel(repository, SavedStateHandle())
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), hints)
         val refresh = backgroundScope.launch { vm.refreshWhileVisible() }
         advanceTimeBy(101)
         runCurrent()
@@ -123,13 +127,36 @@ class FamilyMapViewModelTest {
     }
 
     @Test fun leavingDuringRefreshCancelsInFlightResult() = runTest(dispatcher) {
-        val vm = FamilyMapViewModel(repository, SavedStateHandle())
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), hints)
         val refresh = backgroundScope.launch { vm.refreshWhileVisible() }
         runCurrent()
         refresh.cancel()
         runCurrent()
         advanceTimeBy(1_000)
         assertEquals(FamilyMapUiState.Loading, vm.state.value)
+    }
+
+    @Test fun aLocationHintRefetchesTheVisibleMapOncePerBurst() = runTest(dispatcher) {
+        val vm = FamilyMapViewModel(repository, SavedStateHandle(), hints)
+        val visible = backgroundScope.launch { vm.refreshWhileVisible() }
+        advanceTimeBy(101)
+        runCurrent()
+        hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "m-1"))
+        advanceTimeBy(HINT_DEBOUNCE_MS + 150)
+        assertEquals(1, repository.calls)
+
+        repository.result = emptyList()
+        repeat(4) { hints.events.emit(RealtimeEvent.LocationUpdated("family-1", "profile-$it")) }
+        advanceTimeBy(HINT_DEBOUNCE_MS + 150)
+        runCurrent()
+        assertEquals(2, repository.calls)
+        assertEquals(FamilyMapUiState.Content(emptyList()), vm.state.value)
+
+        visible.cancel()
+        runCurrent()
+        hints.events.emit(RealtimeEvent.LocationUpdated("family-1", "profile-1"))
+        advanceTimeBy(HINT_DEBOUNCE_MS + 150)
+        assertEquals(2, repository.calls)
     }
 
     private inner class FakeRepository : FamilyMapRepository {

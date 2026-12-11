@@ -9,6 +9,9 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.MomentOutbox
 import com.familyconnect.app.core.outbox.OutboxMoment
 import com.familyconnect.app.core.outbox.OutboxState
+import com.familyconnect.app.core.realtime.RealtimeEvent
+import com.familyconnect.app.core.realtime.RealtimeHints
+import com.familyconnect.app.core.realtime.refetchSignals
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
@@ -46,6 +49,7 @@ internal class FeedViewModel @Inject constructor(
     private val repository: MomentsRepository,
     private val families: FamilyRepository,
     private val outbox: MomentOutbox,
+    hints: RealtimeHints,
 ) : ViewModel() {
     private val status = MutableStateFlow(FeedLoadStatus(loading = true))
     private var familyId: String? = null
@@ -104,6 +108,13 @@ internal class FeedViewModel @Inject constructor(
 
     init {
         refresh()
+        viewModelScope.launch {
+            // A `moment.created` hint only says the feed changed; the first page is fetched again.
+            hints.refetchSignals { it is RealtimeEvent.MomentCreated }.collect {
+                job?.join()
+                refresh()
+            }
+        }
         viewModelScope.launch {
             savedState.getStateFlow(REFRESH_ARG, false).collect { requested ->
                 if (requested) {
