@@ -187,4 +187,32 @@ describe("Idempotency audit (W3-B5)", () => {
       ).toBe(1);
     });
   });
+
+  describe("POST /v1/families/:id/places (name in its audience)", () => {
+    it("stores one Saved Place when the same place is sent twice at once", async () => {
+      const { family, token } = await ownerWithFamily();
+      const place = {
+        name: "Synthetic school",
+        lat: 0,
+        lon: 0,
+        radius: 100,
+        visibility: "SHARED",
+      };
+
+      const responses = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          post(token, `/families/${family.id}/places`, place)
+        )
+      );
+
+      // No natural key to replay: the winner gets 201, every retry the 409
+      // that a duplicate name in the same audience gets.
+      expect(responses.map((r) => r.status).sort()).toEqual([
+        201, 409, 409, 409,
+      ]);
+      expect(
+        await api.prisma.savedPlace.count({ where: { family_id: family.id } })
+      ).toBe(1);
+    });
+  });
 });
