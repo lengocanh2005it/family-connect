@@ -99,6 +99,14 @@ async function photoForm(): Promise<FormData> {
 
 const ROUTES: Record<string, RouteEntry> = {
   "GET /health": { exempt: "Public liveness probe, no user data." },
+  "GET /join": {
+    exempt:
+      "Public invite landing page; the token stays in the browser fragment and no user data is served.",
+  },
+  "GET /.well-known/assetlinks.json": {
+    exempt:
+      "Public Android App Links declaration; serves only the configured certificate fingerprints.",
+  },
   "POST /v1/auth/register": { exempt: "Anonymous; creates the caller only." },
   "POST /v1/auth/login": { exempt: "Anonymous; returns the caller's tokens." },
   "POST /v1/auth/refresh": { exempt: "Acts on the caller's own token." },
