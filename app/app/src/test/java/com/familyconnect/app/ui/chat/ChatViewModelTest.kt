@@ -13,6 +13,8 @@ import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.core.location.LocationFix
+import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
@@ -24,7 +26,10 @@ import com.familyconnect.app.core.outbox.isRetryable
 import com.familyconnect.app.core.realtime.RealtimeEvent
 import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.model.MessageStatus
+import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,6 +70,14 @@ private class FakeChatRepository : ChatRepository {
     val openedDirect = mutableListOf<Pair<String, String>>()
     var direct: ((String, String) -> ApiResult<DirectConversationDto>) = { familyId, peer ->
         ApiResult.Success(DirectConversationDto("dm-1", familyId, "DIRECT", "2026-12-01T00:00:00Z", peer))
+    }
+
+    val snapshots = mutableListOf<Triple<String, String, LocationSnapshotDto>>()
+    var snapshotResult: ApiResult<MessageDto> = ApiResult.Failure(ApiError.Network)
+
+    override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> {
+        snapshots += Triple(conversationId, clientMessageId, location)
+        return snapshotResult
     }
 
     override suspend fun myUserId(): ApiResult<String> = ApiResult.Success(ME)
@@ -177,7 +190,111 @@ class ChatViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox, hints)
+    private fun viewModel(fixes: LocationFixSource = LocationFixSource { error("Unexpected location request") }) =
+        ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox, hints, fixes)
+
+    @Test
+    fun aSnapshotRetriesWithTheSameFixAndIdThenAppearsOnceInChat() = runTest(dispatcher) {
+        val captured = Instant.parse("2026-12-01T09:00:00Z")
+        val location = LocationSnapshotDto(12.5, 45.5, 8.0, "2026-12-01T09:00:00Z")
+        val fix = CompletableDeferred<LocationFix>()
+        var captures = 0
+        val vm = viewModel { captures++; fix.await() }
+        advanceUntilIdle()
+
+        vm.state.test {
+            awaitItem()
+            vm.sendSnapshot(precise = true)
+            assertTrue((awaitItem() as ChatUiState.Content).capturingSnapshot)
+            vm.sendSnapshot(precise = true)
+            fix.complete(LocationFix(12.5, 45.5, 8f, captured))
+            advanceUntilIdle()
+            val (conversation, id, payload) = repo.snapshots.single()
+            assertEquals("conv-1", conversation)
+            assertEquals(UUID.fromString(id).toString(), id)
+            assertEquals(location, payload)
+            assertEquals(MessageStatus.FAILED, vm.content().messages.single().status)
+
+            repo.snapshotResult = ApiResult.Success(
+                message("1", ME, "2026-12-01T09:01:00Z", id)
+                    .copy(type = "LOCATION", body = null, location = location),
+            )
+            vm.retrySend(id)
+            advanceUntilIdle()
+
+            assertEquals(List(2) { Triple(conversation, id, location) }, repo.snapshots)
+            assertEquals(1, captures)
+            val sent = vm.content().messages.single()
+            assertEquals(MessageStatus.SENT, sent.status)
+            assertEquals(location, sent.location)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+
+    @Test
+    fun deniedLocationPermissionPromptsWithoutReadingGpsOrSending() = runTest(dispatcher) {
+        var requestedFix = false
+        val vm = viewModel { requestedFix = true; error("Unexpected location request") }
+        advanceUntilIdle()
+        vm.notices.test {
+            vm.sendSnapshot(precise = null)
+            assertTrue(awaitItem().text.contains("permission"))
+        }
+        assertFalse(requestedFix)
+        assertTrue(repo.snapshots.isEmpty())
+        assertTrue(vm.content().messages.isEmpty())
+    }
+
+    @Test
+    fun aFailedLocationFixPromptsWithoutSending() = runTest(dispatcher) {
+        val vm = viewModel { throw IllegalStateException("Location disabled") }
+        advanceUntilIdle()
+        vm.notices.test {
+            vm.sendSnapshot(precise = true)
+            assertTrue(awaitItem().text.contains("Turn on Location"))
+        }
+        assertFalse(vm.content().capturingSnapshot)
+        assertTrue(repo.snapshots.isEmpty())
+    }
+
+    @Test
+    fun aSlowLocationFixTimesOutAndReenablesTheActionWithoutSending() = runTest(dispatcher) {
+        val vm = viewModel { awaitCancellation() }
+        advanceUntilIdle()
+        vm.notices.test {
+            vm.sendSnapshot(precise = false)
+            assertTrue(vm.content().capturingSnapshot)
+            advanceUntilIdle()
+            assertTrue(awaitItem().text.contains("location"))
+        }
+        assertFalse(vm.content().capturingSnapshot)
+        assertTrue(repo.snapshots.isEmpty())
+    }
+
+    @Test
+    fun tappingASnapshotInMixedHistoryOpensItsOriginalCoordinates() = runTest(dispatcher) {
+        val location = LocationSnapshotDto(-12.5, 45.5, 175.0, "2026-12-01T09:00:00Z")
+        val text = message("1", ME, "2026-12-01T09:01:00Z", body = "Meet here?")
+        val snapshot = message("2", OTHER, "2026-12-01T09:02:00Z")
+            .copy(type = "LOCATION", body = null, location = location)
+        newestIs(snapshot, text)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.state.test {
+            val content = awaitItem() as ChatUiState.Content
+            assertEquals("Meet here?", content.messages[0].text)
+            assertEquals(null, content.messages[0].location)
+            assertEquals(location, content.messages[1].location)
+            vm.openSnapshot(text.clientMessageId)
+            expectNoEvents()
+            vm.openSnapshot(snapshot.clientMessageId)
+            assertEquals(location, (awaitItem() as ChatUiState.Content).mapSnapshot)
+            vm.closeSnapshot()
+            assertEquals(null, (awaitItem() as ChatUiState.Content).mapSnapshot)
+        }
+    }
 
     private fun ChatViewModel.content() = state.value as ChatUiState.Content
 
@@ -857,6 +974,7 @@ class ChatViewModelTest {
         family,
         outbox,
         hints,
+        LocationFixSource { error("Unexpected location request") },
     )
 
     @Test
