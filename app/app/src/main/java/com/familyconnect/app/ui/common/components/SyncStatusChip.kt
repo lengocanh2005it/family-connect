@@ -10,9 +10,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -60,8 +62,22 @@ internal fun SyncStatusChip(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
     val failed = status == SyncStatus.Failed
+    val retry = onRetry.takeIf { failed }
     val colors = MaterialTheme.colorScheme
-    Column(modifier, horizontalAlignment = horizontalAlignment, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier = modifier.then(
+            if (retry == null) {
+                Modifier
+            } else {
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .alpha(if (retryEnabled) 1f else DISABLED_ALPHA)
+                    .clickable(enabled = retryEnabled, role = Role.Button, onClickLabel = "Retry", onClick = retry)
+            },
+        ),
+        horizontalAlignment = horizontalAlignment,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Surface(
             modifier = Modifier.testTag(SYNC_CHIP_TAG),
             shape = AppShapes.pill,
@@ -69,7 +85,7 @@ internal fun SyncStatusChip(
             contentColor = if (failed) colors.onErrorContainer else colors.onSurfaceVariant,
         ) {
             Row(
-                modifier = Modifier.padding(start = AppSpacing.small, end = if (failed && onRetry != null) 2.dp else AppSpacing.small),
+                modifier = Modifier.padding(start = AppSpacing.small, end = if (retry != null) 2.dp else AppSpacing.small),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
             ) {
@@ -79,12 +95,9 @@ internal fun SyncStatusChip(
                     modifier = Modifier.padding(vertical = AppSpacing.tiny),
                     style = MaterialTheme.typography.labelSmall,
                 )
-                if (failed && onRetry != null) {
+                if (retry != null) {
                     Surface(
-                        modifier = Modifier
-                            .padding(vertical = 2.dp)
-                            .testTag(SYNC_RETRY_TAG)
-                            .clickable(enabled = retryEnabled, role = Role.Button, onClickLabel = "Retry", onClick = onRetry),
+                        modifier = Modifier.padding(vertical = 2.dp).testTag(SYNC_RETRY_TAG),
                         shape = AppShapes.pill,
                         color = colors.error,
                         contentColor = colors.onError,
@@ -117,6 +130,8 @@ private fun SyncStatus.icon(): ImageVector = when (this) {
     SyncStatus.Waiting -> Lucide.Clock
     SyncStatus.Failed -> Lucide.CircleAlert
 }
+
+private const val DISABLED_ALPHA = 0.38f
 
 internal const val SYNC_CHIP_TAG = "sync-status-chip"
 internal const val SYNC_RETRY_TAG = "sync-status-retry"

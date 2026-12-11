@@ -85,7 +85,7 @@ internal fun OfflineBannerContent(visible: Boolean, modifier: Modifier = Modifie
                 Column {
                     Text("You're offline", style = MaterialTheme.typography.labelLarge)
                     Text(
-                        "Showing saved info. Locations may be out of date; messages send when you're back online.",
+                        "Some info may be out of date. Messages and posts send when you're back online.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

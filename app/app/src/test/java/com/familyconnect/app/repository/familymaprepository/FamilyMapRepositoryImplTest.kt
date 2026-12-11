@@ -5,7 +5,11 @@ import com.familyconnect.app.api.location.MemberLocationDto
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.ui.home.familymap.markerAgeLabel
 import com.familyconnect.app.ui.home.share.ShareMember
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,6 +26,7 @@ class FamilyMapRepositoryImplTest {
     private val server = MockWebServer()
     private val json = Json { ignoreUnknownKeys = true }
     private lateinit var repository: FamilyMapRepositoryImpl
+    private val deviceNow = Instant.parse("2026-12-05T10:10:00Z")
     private val old = MemberLocationDto(
         userId = "member", shareId = "old", lat = 10.0, lon = 106.0,
         receivedAt = "2026-12-05T10:00:00Z", freshness = "STALE",
@@ -40,13 +45,16 @@ class FamilyMapRepositoryImplTest {
             override suspend fun connectedFamily() = ConnectedFamily("family", listOf(ShareMember("member", "Member")))
             override suspend fun membersOf(familyId: String) = connectedFamily().members
         }
-        repository = FamilyMapRepositoryImpl(retrofit, json, members)
+        repository = FamilyMapRepositoryImpl(retrofit, json, members, Clock.fixed(deviceNow, ZoneOffset.UTC))
     }
 
     @After fun tearDown() { server.shutdown() }
 
-    private fun enqueue(vararg locations: MemberLocationDto) {
-        val body = json.encodeToString(FamilyLocationsResponseDto.serializer(), FamilyLocationsResponseDto("family", locations.toList()))
+    private fun enqueue(vararg locations: MemberLocationDto, serverTime: String? = null) {
+        val body = json.encodeToString(
+            FamilyLocationsResponseDto.serializer(),
+            FamilyLocationsResponseDto("family", locations.toList(), serverTime),
+        )
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(body))
     }
 
@@ -78,5 +86,26 @@ class FamilyMapRepositoryImplTest {
         assertEquals(false, repository.loadMembers().single().showsOnMap)
         enqueue()
         assertEquals(Freshness.NOT_SHARING, repository.loadMembers().single().freshness)
+    }
+
+    @Test fun aPhoneClockAheadOfTheServerKeepsAJustReceivedPinLive() = runTest {
+        val received = "2026-12-05T10:00:00Z"
+        enqueue(recent.copy(receivedAt = received), serverTime = "2026-12-05T10:00:05Z")
+        val pin = repository.loadMembers().single()
+        assertEquals(Instant.parse("2026-12-05T10:09:55Z"), pin.receivedAt)
+        assertEquals(Freshness.FRESH, pin.freshnessAt(deviceNow))
+        assertEquals("just now", pin.markerAgeLabel(deviceNow))
+    }
+
+    @Test fun aPhoneClockBehindTheServerStillAgesThePin() = runTest {
+        enqueue(recent.copy(receivedAt = "2026-12-05T10:20:00Z"), serverTime = "2026-12-05T10:23:00Z")
+        val pin = repository.loadMembers().single()
+        assertEquals(Freshness.STALE, pin.freshnessAt(deviceNow))
+        assertEquals("3 min ago", pin.markerAgeLabel(deviceNow))
+    }
+
+    @Test fun withoutServerTimeTheReceiveTimeIsKept() = runTest {
+        enqueue(recent)
+        assertEquals(Instant.parse("2026-12-05T10:05:00Z"), repository.loadMembers().single().receivedAt)
     }
 }
