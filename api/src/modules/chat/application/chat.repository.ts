@@ -38,6 +38,9 @@ export type NewMessage = {
   content: MessageContent;
 };
 
+/** `created` is false when the row already existed (an idempotent retry). */
+export type StoredMessage = { message: MessageRecord; created: boolean };
+
 /** A point in history ordered by (createdAt, id), both descending. */
 export type MessagePosition = { createdAt: Date; id: string };
 
@@ -86,11 +89,15 @@ export abstract class ChatRepository {
   /** True when a member of the conversation has left it (an archived DM). */
   abstract hasDepartedMember(conversationId: string): Promise<boolean>;
 
+  /** Members of the conversation who have not left. */
+  abstract activeMemberIds(conversationId: string): Promise<string[]>;
+
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and
-   * returns the stored row either way. Concurrent duplicates store one row.
+   * returns the stored row either way. Concurrent duplicates store one row,
+   * and only the call that stored it gets `created: true`.
    */
-  abstract insertMessageOnce(message: NewMessage): Promise<MessageRecord>;
+  abstract insertMessageOnce(message: NewMessage): Promise<StoredMessage>;
 
   /** Messages strictly older than `before`, newest first. */
   abstract listMessages(

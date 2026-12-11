@@ -2,6 +2,7 @@ import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type {
   NotificationEntityType,
   NotificationEventType,
+  NotifiedRecipient,
 } from "./notification.port.js";
 
 export type NotificationWrite = {
@@ -39,11 +40,12 @@ export type InboxPosition = { latestAt: Date; id: string };
 
 export abstract class NotificationRepository {
   // Writes only for active members of the family, never for the actor,
-  // and at most one row per (recipient, dedupKey).
+  // and at most one row per (recipient, dedupKey). Returns the rows it
+  // inserted or collapsed into; a deduplicated replay returns none.
   abstract record(
     write: NotificationWrite,
     transaction?: TransactionContext
-  ): Promise<void>;
+  ): Promise<NotifiedRecipient[]>;
 
   abstract deleteForEntity(
     entityId: string,

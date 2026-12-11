@@ -4,6 +4,7 @@ import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import {
   ENTITY_TYPE_BY_EVENT,
   NotificationPort,
+  NotifiedRecipient,
   NotifyCommand,
 } from "./notification.port.js";
 import { NotificationRepository } from "./notification.repository.js";
@@ -26,14 +27,14 @@ export class NotificationService extends NotificationPort {
   async notify(
     command: NotifyCommand,
     transaction?: TransactionContext
-  ): Promise<void> {
+  ): Promise<NotifiedRecipient[]> {
     const recipientIds = command.recipientIds
       ? [...new Set(command.recipientIds)].filter(
           (id) => id !== command.actorId
         )
       : null;
-    if (recipientIds?.length === 0) return;
-    await this.notifications.record(
+    if (recipientIds?.length === 0) return [];
+    return this.notifications.record(
       {
         familyId: command.familyId,
         actorId: command.actorId,

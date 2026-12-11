@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import {
   NotFoundError,
   ValidationError,
@@ -7,12 +8,15 @@ import {
   FamilyRepository,
   FamilySummary,
 } from "../../family/application/family.repository.js";
+import type { NotificationPort } from "../../notifications/application/notification.port.js";
+import type { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import {
   ChatRepository,
   ConversationRecord,
   MessagePosition,
   MessageRecord,
   NewMessage,
+  StoredMessage,
 } from "./chat.repository.js";
 import {
   ClientMessageIdReusedError,
@@ -136,12 +140,21 @@ class FakeChat extends ChatRepository {
     );
   }
 
-  insertMessageOnce(message: NewMessage): Promise<MessageRecord> {
+  activeMemberIds(conversationId: string): Promise<string[]> {
+    return Promise.resolve(
+      [...this.conversationMembers]
+        .filter((key) => key.startsWith(`${conversationId}:`))
+        .map((key) => key.slice(conversationId.length + 1))
+    );
+  }
+
+  insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
     let stored = this.messages.find(
       (m) =>
         m.senderId === message.senderId &&
         m.clientMessageId === message.clientMessageId
     );
+    const created = !stored;
     if (!stored) {
       this.tick += 1;
       const { content, ...fields } = message;
@@ -157,7 +170,7 @@ class FakeChat extends ChatRepository {
       };
       this.messages.push(stored);
     }
-    return Promise.resolve(stored);
+    return Promise.resolve({ message: stored, created });
   }
 
   listMessages(
@@ -184,17 +197,50 @@ const OUTSIDER = "mallory";
 /** The server clock in these tests. */
 const NOW = new Date("2026-12-01T09:00:00.000Z");
 
+/** The ports a send announces through; `notify` reports no inbox rows. */
+function fakeAnnouncers() {
+  const notifications = {
+    notify: jest.fn<NotificationPort["notify"]>(),
+    conversationRead: jest.fn<NotificationPort["conversationRead"]>(),
+    entityDeleted: jest.fn<NotificationPort["entityDeleted"]>(),
+  };
+  notifications.notify.mockResolvedValue([]);
+  const hints = {
+    publishToFamily: jest.fn<HintPublisher["publishToFamily"]>(),
+    publishToConversation: jest.fn<HintPublisher["publishToConversation"]>(),
+    publishToProfiles: jest.fn<HintPublisher["publishToProfiles"]>(),
+  };
+  return { notifications, hints };
+}
+
+function sendUseCase(
+  chat: ChatRepository,
+  access: ConversationAccessPolicy,
+  { notifications, hints } = fakeAnnouncers()
+) {
+  return new SendMessageUseCase(
+    chat,
+    access,
+    { now: () => NOW },
+    notifications,
+    hints
+  );
+}
+
 function setup() {
   const families = new FakeFamilies();
   families.active.add(`${FAMILY}:${ALICE}`);
   const chat = new FakeChat();
   const policy = new FamilyAccessPolicy(families);
   const access = new ConversationAccessPolicy(chat, policy);
+  const { notifications, hints } = fakeAnnouncers();
   return {
     families,
     chat,
+    notifications,
+    hints,
     getGroup: new GetGroupConversationUseCase(chat, policy),
-    send: new SendMessageUseCase(chat, access, { now: () => NOW }),
+    send: sendUseCase(chat, access, { notifications, hints }),
     list: new ListMessagesUseCase(chat, access),
   };
 }
@@ -447,7 +493,7 @@ describe("ConversationAccessPolicy on a DIRECT conversation", () => {
 
   it("closes an archived DM to new messages but keeps its history readable", async () => {
     const { access, dm, chat } = withDm();
-    const send = new SendMessageUseCase(chat, access, { now: () => NOW });
+    const send = sendUseCase(chat, access);
     const list = new ListMessagesUseCase(chat, access);
     const message = (id: string) => ({
       callerId: ALICE,
@@ -470,7 +516,7 @@ describe("ConversationAccessPolicy on a DIRECT conversation", () => {
 
   it("answers not-found for a snapshot sent to an archived DM, whatever its capture time", async () => {
     const { access, dm, chat } = withDm();
-    const send = new SendMessageUseCase(chat, access, { now: () => NOW });
+    const send = sendUseCase(chat, access);
     chat.departed.add(dm.id);
     const location = (capturedAt: Date) =>
       send.execute({
@@ -572,5 +618,153 @@ describe("SendMessageUseCase with a LOCATION snapshot (F18, T09)", () => {
     };
 
     await expect(sendLocation(future)).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe("SendMessageUseCase announces a new message (F19, #28)", () => {
+  const BOB = "bob";
+  const text = (clientMessageId: string) => ({
+    callerId: ALICE,
+    clientMessageId,
+    content: { type: "TEXT" as const, body: "hi" },
+  });
+
+  async function groupSetup() {
+    const s = setup();
+    const group = await s.getGroup.execute(ALICE, FAMILY);
+    return { ...s, group };
+  }
+
+  async function directSetup() {
+    const s = setup();
+    s.families.active.add(`${FAMILY}:${BOB}`);
+    const dm = await s.chat.findOrCreateDirect(FAMILY, ALICE, BOB);
+    s.chat.conversationMembers.add(`${dm.id}:${ALICE}`);
+    s.chat.conversationMembers.add(`${dm.id}:${BOB}`);
+    return { ...s, dm };
+  }
+
+  it("collapses a group message into the family's GROUP_MESSAGES row and hints the conversation", async () => {
+    const { send, group, notifications, hints } = await groupSetup();
+    const message = await send.execute({
+      ...text("c-1"),
+      conversationId: group.id,
+    });
+
+    // No recipientIds: the port notifies every active member but the actor.
+    expect(notifications.notify.mock.calls).toEqual([
+      [
+        {
+          type: "GROUP_MESSAGES",
+          familyId: FAMILY,
+          actorId: ALICE,
+          entityId: group.id,
+          occurredAt: message.createdAt,
+        },
+      ],
+    ]);
+    expect(hints.publishToConversation.mock.calls).toEqual([
+      [
+        {
+          type: "message.created",
+          familyId: FAMILY,
+          conversationId: group.id,
+          messageId: message.id,
+          occurredAt: message.createdAt,
+        },
+      ],
+    ]);
+  });
+
+  it("notifies only the other member of a DM, about the message", async () => {
+    const { send, dm, notifications } = await directSetup();
+    const message = await send.execute({
+      callerId: ALICE,
+      conversationId: dm.id,
+      clientMessageId: "c-1",
+      content: {
+        type: "LOCATION",
+        location: { lat: 10.5, lon: 106.5, accuracy: 5, capturedAt: NOW },
+      },
+    });
+
+    expect(notifications.notify.mock.calls).toEqual([
+      [
+        {
+          type: "DM_RECEIVED",
+          familyId: FAMILY,
+          actorId: ALICE,
+          entityId: message.id,
+          parentId: dm.id,
+          recipientIds: [BOB],
+          occurredAt: message.createdAt,
+        },
+      ],
+    ]);
+  });
+
+  it("hints each recipient whose inbox row was created or collapsed", async () => {
+    const { send, group, notifications, hints } = await groupSetup();
+    notifications.notify.mockResolvedValue([
+      { recipientId: BOB, notificationId: "n-1" },
+    ]);
+    const message = await send.execute({
+      ...text("c-1"),
+      conversationId: group.id,
+    });
+
+    expect(hints.publishToProfiles.mock.calls).toEqual([
+      [
+        [BOB],
+        {
+          type: "notification.created",
+          notificationId: "n-1",
+          occurredAt: message.createdAt,
+        },
+      ],
+    ]);
+  });
+
+  it("announces nothing on a retry with the same clientMessageId", async () => {
+    const { send, group, notifications, hints } = await groupSetup();
+    const command = { ...text("c-1"), conversationId: group.id };
+    await send.execute(command);
+    await send.execute(command);
+
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
+    expect(hints.publishToConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces nothing for a send an outsider or an archived DM is refused", async () => {
+    const { send, dm, chat, notifications, hints } = await directSetup();
+    await expect(
+      send.execute({
+        ...text("c-1"),
+        callerId: OUTSIDER,
+        conversationId: dm.id,
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
+    chat.departed.add(dm.id);
+    await expect(
+      send.execute({ ...text("c-2"), conversationId: dm.id })
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    expect(notifications.notify).not.toHaveBeenCalled();
+    expect(hints.publishToConversation).not.toHaveBeenCalled();
+  });
+
+  it("still stores and returns the message when the notification or a hint fails", async () => {
+    const { send, group, notifications, hints, chat } = await groupSetup();
+    notifications.notify.mockRejectedValue(new Error("database down"));
+    hints.publishToConversation.mockRejectedValue(new Error("hub down"));
+
+    const message = await send.execute({
+      ...text("c-1"),
+      conversationId: group.id,
+    });
+
+    expect(chat.messages).toEqual([message]);
+    // The message hint does not depend on the notification.
+    expect(hints.publishToConversation).toHaveBeenCalledTimes(1);
   });
 });
