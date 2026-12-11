@@ -3,9 +3,13 @@ package com.familyconnect.app.core.drafts
 internal class FakeDraftDao : DraftDao {
     val moments = mutableMapOf<String, MomentDraftEntity>()
     val messages = mutableMapOf<String, MessageDraftEntity>()
+    var failMomentWrites = false
 
     override suspend fun moment(id: String) = moments[id]
-    override suspend fun upsertMoment(draft: MomentDraftEntity) { moments[draft.id] = draft }
+    override suspend fun upsertMoment(draft: MomentDraftEntity) {
+        if (failMomentWrites) error("Disk full")
+        moments[draft.id] = draft
+    }
     override suspend fun deleteMoment(id: String) { moments.remove(id) }
     override suspend fun momentJsons() = moments.values.map { it.json }
     override suspend fun momentJsons(familyId: String) = moments.values.filter { it.familyId == familyId }.map { it.json }

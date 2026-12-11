@@ -57,7 +57,7 @@ internal interface DraftStore {
 
     fun saveMessageDraft(epoch: Long, familyId: String, conversationId: String, body: String)
 
-    suspend fun flush()
+    suspend fun flush(): Boolean
 }
 
 @Entity(tableName = "moment_drafts", indices = [Index("familyId")])
@@ -117,6 +117,7 @@ internal class RoomDraftStore @Inject constructor(
     private val policy: CachePolicy,
 ) : DraftStore {
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private var momentSaved = true
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -131,12 +132,12 @@ internal class RoomDraftStore @Inject constructor(
         dao.moment(MOMENT_DRAFT_ID)?.let { runCatching { json.decodeFromString(MomentDraft.serializer(), it.json) }.getOrNull() }
     }
 
-    override fun saveMomentDraft(epoch: Long, draft: MomentDraft) = write(epoch) {
+    override fun saveMomentDraft(epoch: Long, draft: MomentDraft) = writeMoment(epoch) {
         val encoded = json.encodeToString(MomentDraft.serializer(), draft)
         dao.upsertMoment(MomentDraftEntity(MOMENT_DRAFT_ID, draft.familyId, encoded, clock.millis()))
     }
 
-    override fun clearMomentDraft(epoch: Long) = write(epoch) { dao.deleteMoment(MOMENT_DRAFT_ID) }
+    override fun clearMomentDraft(epoch: Long) = writeMoment(epoch) { dao.deleteMoment(MOMENT_DRAFT_ID) }
 
     override suspend fun messageDraft(epoch: Long, conversationId: String): String? = inOrder {
         if (policy.epoch() != epoch) null else dao.message(conversationId)?.body
@@ -147,7 +148,11 @@ internal class RoomDraftStore @Inject constructor(
         else dao.upsertMessage(MessageDraftEntity(conversationId, familyId, body, clock.millis()))
     }
 
-    override suspend fun flush() = inOrder {}
+    override suspend fun flush(): Boolean = inOrder { momentSaved }
+
+    private fun writeMoment(epoch: Long, block: suspend () -> Unit) {
+        queue.trySend { momentSaved = runCatching { policy.writeIfCurrent(epoch, block) }.getOrDefault(false) }
+    }
 
     private fun write(epoch: Long, block: suspend () -> Unit) {
         queue.trySend { policy.writeIfCurrent(epoch, block) }

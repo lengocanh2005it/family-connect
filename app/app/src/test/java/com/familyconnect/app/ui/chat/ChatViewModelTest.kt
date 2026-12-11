@@ -192,8 +192,10 @@ class ChatViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(fixes: LocationFixSource = LocationFixSource { error("Unexpected location request") }) =
-        ChatViewModel(SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")), repo, family, outbox, hints, fixes, drafts)
+    private fun viewModel(
+        saved: SavedStateHandle = SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")),
+        fixes: LocationFixSource = LocationFixSource { error("Unexpected location request") },
+    ) = ChatViewModel(saved, repo, family, outbox, hints, fixes, drafts)
 
     @Test
     fun aSnapshotRetriesWithTheSameFixAndIdThenAppearsOnceInChat() = runTest(dispatcher) {
@@ -349,6 +351,38 @@ class ChatViewModelTest {
 
         restored.send()
         advanceUntilIdle()
+        assertEquals(null, drafts.messages["conv-1"])
+    }
+
+    @Test
+    fun anOlderHandleDoesNotOverwriteTheNewerMessageDraft() = runTest(dispatcher) {
+        val saved = SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home"))
+        val vm = viewModel(saved)
+        advanceUntilIdle()
+        vm.updateDraft("Before background")
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateDraft("Latest durable edit")
+
+        val restored = viewModel(oldHandle)
+        advanceUntilIdle()
+
+        assertEquals("Latest durable edit", restored.draft.value)
+        assertEquals("Latest durable edit", drafts.messages["conv-1"])
+    }
+
+    @Test
+    fun clearingTheDraftWhileItLoadsDoesNotRestoreOldText() = runTest(dispatcher) {
+        drafts.messages["conv-1"] = "Stored text"
+        val gate = CompletableDeferred<Unit>()
+        drafts.messageReadGate = gate
+        val vm = viewModel()
+        runCurrent()
+        vm.updateDraft("New text")
+        vm.updateDraft("")
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("", vm.draft.value)
         assertEquals(null, drafts.messages["conv-1"])
     }
 

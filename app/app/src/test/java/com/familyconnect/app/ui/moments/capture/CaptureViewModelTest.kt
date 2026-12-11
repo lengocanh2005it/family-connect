@@ -568,6 +568,45 @@ class CaptureViewModelTest {
     }
 
     @Test
+    fun anOlderHandleDoesNotOverwriteNewerDraftEdits() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        vm.updateCaption("Before background")
+        advanceUntilIdle()
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateCaption("Latest durable edit")
+        vm.rotatePhoto()
+        vm.withPhoto()
+        advanceUntilIdle()
+        val latestDraft = drafts.moment
+
+        val restored = viewModel(oldHandle)
+        advanceUntilIdle()
+
+        assertEquals("Latest durable edit", restored.state.value.caption)
+        assertEquals(vm.state.value.photos, restored.state.value.photos)
+        assertEquals(vm.state.value.selected, restored.state.value.selected)
+        assertEquals(latestDraft, drafts.moment)
+    }
+
+    @Test
+    fun editsMadeWhileRestoringAnOlderHandleAreKept() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateCaption("Stored edit")
+        advanceUntilIdle()
+
+        val restored = viewModel(oldHandle)
+        restored.updateCaption("New interaction")
+        advanceUntilIdle()
+
+        assertEquals("New interaction", restored.state.value.caption)
+        assertEquals("New interaction", drafts.moment!!.caption)
+    }
+
+    @Test
     fun aRestoredDraftDropsPhotosThatAreGone() = runTest(dispatcher) {
         viewModel().withPhoto().withPhoto().also { it.updateCaption("Two") }
         advanceUntilIdle()
@@ -603,6 +642,53 @@ class CaptureViewModelTest {
     }
 
     @Test
+    fun postingWaitsForRestorationAndPersistsTheExactSubmission() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val oldHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        vm.updateCaption("Latest durable edit")
+        val gate = CompletableDeferred<Unit>()
+        drafts.momentReadGate = gate
+        drafts.holdWrites = true
+        var savedAtSend: String? = null
+        uploads.beforeCreate = { savedAtSend = drafts.moment?.pendingRequest }
+
+        val restored = viewModel(oldHandle)
+        restored.post(null)
+        restored.post(null)
+        runCurrent()
+        val sentWhileRestoring = uploads.creates.size
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(0, sentWhileRestoring)
+        val request = uploads.creates.single().second
+        assertEquals("Latest durable edit", request.caption)
+        assertNotNull(savedAtSend)
+        assertEquals(request, kotlinx.serialization.json.Json.decodeFromString(CreateMomentRequest.serializer(), savedAtSend!!))
+    }
+
+    @Test
+    fun postingDuringRestorationDoesNotSendIfSavingFails() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        viewModel(saved).withPhoto()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        drafts.momentReadGate = gate
+        drafts.failMomentWrites = true
+        val restored = viewModel(saved)
+
+        restored.post(null)
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(uploads.creates.isEmpty())
+        assertTrue(restored.state.value.post is PostState.Failed)
+    }
+
+    @Test
     fun anUnconfirmedPostIsSavedBeforeItIsSent() = runTest(dispatcher) {
         val vm = viewModel().withPhoto()
         advanceUntilIdle()
@@ -613,6 +699,23 @@ class CaptureViewModelTest {
         advanceUntilIdle()
 
         assertNotNull(savedAtSend)
+    }
+
+    @Test
+    fun aPostIsNotSentUntilItsDraftIsSaved() = runTest(dispatcher) {
+        val vm = viewModel().withPhoto()
+        advanceUntilIdle()
+        drafts.failMomentWrites = true
+        vm.post(null)
+        advanceUntilIdle()
+        assertTrue(uploads.creates.isEmpty())
+        assertTrue(vm.state.value.post is PostState.Failed)
+
+        drafts.failMomentWrites = false
+        vm.post(null)
+        advanceUntilIdle()
+        assertEquals(1, uploads.creates.size)
+        assertEquals(PostState.Posted, vm.state.value.post)
     }
 
     @Test

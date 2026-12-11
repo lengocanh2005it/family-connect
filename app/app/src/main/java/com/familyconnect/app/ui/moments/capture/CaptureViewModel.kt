@@ -59,10 +59,12 @@ internal class CaptureViewModel @Inject constructor(
 
     private val draftEpoch = drafts.epoch()
     private var draftReady = savedState.get<String>(PENDING_REQUEST) != null
+    private var draftChangedWhileLoading = false
     private var discarded = false
+    private val draftRestoreJob: Job?
 
     init {
-        if (!draftReady) viewModelScope.launch { restoreDraft() }
+        draftRestoreJob = if (!draftReady) viewModelScope.launch { restoreDraft() } else null
     }
 
     fun preparePhoto(retake: Boolean = false): String? {
@@ -205,24 +207,26 @@ internal class CaptureViewModel @Inject constructor(
     fun dismissMessage() = update { it.copy(message = null) }
 
     fun post(detectedPlaceName: String?) {
-        val current = _state.value
-        val pending = savedState.get<String>(PENDING_REQUEST)?.let {
-            Json.decodeFromString(CreateMomentRequest.serializer(), it)
-        }
-        val photos = current.photos.takeIf { it.isNotEmpty() || pending != null } ?: return
-        if (current.isPosting || current.post == PostState.Posted || current.post == PostState.Queued) return
-        val requestId = savedState.get<String>(REQUEST_ID) ?: UUID.randomUUID().toString().also { savedState[REQUEST_ID] = it }
-        val attached = current.place as? PlaceState.Attached
-        val request = pending ?: CreateMomentRequest(
-            requestId = requestId,
-            caption = current.caption.trim().ifEmpty { null },
-            placeName = (current.customPlaceName ?: detectedPlaceName)?.trim()?.ifEmpty { null }?.take(PLACE_NAME_MAX_LENGTH)?.takeIf { attached != null },
-            lat = attached?.fix?.latitude,
-            lon = attached?.fix?.longitude,
-            momentAt = Instant.ofEpochMilli(photos.first().takenAtMillis).toString(),
-        )
-        update { it.copy(post = PostState.Uploading(0f), message = null) }
+        if (postJob?.isActive == true) return
         postJob = viewModelScope.launch {
+            draftRestoreJob?.join()
+            val current = _state.value
+            val pending = savedState.get<String>(PENDING_REQUEST)?.let {
+                Json.decodeFromString(CreateMomentRequest.serializer(), it)
+            }
+            val photos = current.photos.takeIf { it.isNotEmpty() || pending != null } ?: return@launch
+            if (current.isPosting || current.post == PostState.Posted || current.post == PostState.Queued) return@launch
+            val requestId = savedState.get<String>(REQUEST_ID) ?: UUID.randomUUID().toString().also { savedState[REQUEST_ID] = it }
+            val attached = current.place as? PlaceState.Attached
+            val request = pending ?: CreateMomentRequest(
+                requestId = requestId,
+                caption = current.caption.trim().ifEmpty { null },
+                placeName = (current.customPlaceName ?: detectedPlaceName)?.trim()?.ifEmpty { null }?.take(PLACE_NAME_MAX_LENGTH)?.takeIf { attached != null },
+                lat = attached?.fix?.latitude,
+                lon = attached?.fix?.longitude,
+                momentAt = Instant.ofEpochMilli(photos.first().takenAtMillis).toString(),
+            )
+            update { it.copy(post = PostState.Uploading(0f), message = null) }
             val outcome = if (pending != null) {
                 createMoment(checkNotNull(savedState[FAMILY_ID]), photos, pending)
             } else submit(photos, request)
@@ -287,7 +291,7 @@ internal class CaptureViewModel @Inject constructor(
         // Persist the exact submission before sending: a lost response must retry the same payload.
         savedState[PENDING_REQUEST] = Json.encodeToString(CreateMomentRequest.serializer(), request)
         update { it.copy(post = PostState.Creating, hasUnconfirmedPost = true) }
-        drafts.flush()
+        if (!drafts.flush()) return PostState.Failed("Unable to save this post on your phone. Free up some storage, then tap Post to try again.")
         return when (val created = uploads.createMoment(familyId, request)) {
             is ApiResult.Success -> {
                 savedState[PENDING_REQUEST] = null
@@ -393,6 +397,7 @@ internal class CaptureViewModel @Inject constructor(
     }
 
     private inline fun update(transform: (CaptureUiState) -> CaptureUiState) {
+        if (!draftReady) draftChangedWhileLoading = true
         persist(_state.updateAndGet(transform))
     }
 
@@ -440,7 +445,7 @@ internal class CaptureViewModel @Inject constructor(
         val draft = drafts.momentDraft(draftEpoch)
         draftReady = true
         val current = _state.value
-        val untouched = current.photos.isEmpty() && current.caption.isEmpty() && current.post == PostState.Idle
+        val untouched = !draftChangedWhileLoading && current.post == PostState.Idle && savedState.get<Boolean>(HANDED_OFF) != true
         val unconfirmedOnlyInDraft = draft?.pendingRequest != null && !current.hasUnconfirmedPost &&
             current.post == PostState.Idle && savedState.get<Boolean>(HANDED_OFF) != true
         if (draft == null || !(untouched || unconfirmedOnlyInDraft) || discarded) return saveDraft(current)

@@ -7,6 +7,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,15 +30,32 @@ class RoomDraftStoreTest {
     }
 
     @Test
+    fun flushReportsAFailedMomentWriteUntilALaterOneSucceeds() = runBlocking {
+        val epoch = store.epoch()
+        dao.failMomentWrites = true
+        store.saveMomentDraft(epoch, draft)
+        assertFalse(store.flush())
+
+        dao.failMomentWrites = false
+        store.saveMomentDraft(epoch, draft)
+        assertTrue(store.flush())
+        assertEquals(draft, store.momentDraft(epoch))
+    }
+
+    @Test
     fun writesQueuedBeforeAPurgeAreDropped() = runBlocking {
         val epoch = store.epoch()
         policy.purge {}
         store.saveMomentDraft(epoch, draft)
         store.saveMessageDraft(epoch, "family-1", "conv-1", "Half")
-        store.flush()
+        assertFalse(store.flush())
 
         assertTrue(dao.moments.isEmpty())
         assertTrue(dao.messages.isEmpty())
+
+        store.saveMomentDraft(store.epoch(), draft)
+        assertTrue(store.flush())
+        assertEquals(draft, store.momentDraft(store.epoch()))
     }
 
     @Test
