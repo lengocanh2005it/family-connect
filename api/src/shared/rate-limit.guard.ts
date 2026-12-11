@@ -51,7 +51,11 @@ function identityKey(
   policy: RateLimitPolicy,
   request: FastifyRequest & { userId?: string }
 ) {
-  if (policy === "INVITE_CLAIM_PROFILE" || policy === "INVITE_CREATE_PROFILE")
+  if (
+    policy === "INVITE_CLAIM_PROFILE" ||
+    policy === "INVITE_CREATE_PROFILE" ||
+    policy === "INVITE_PREVIEW_PROFILE"
+  )
     return request.userId;
   if (policy !== "LOGIN_EMAIL") return clientIpKey(request.ip);
   const email = (request.body as { email?: unknown } | undefined)?.email;

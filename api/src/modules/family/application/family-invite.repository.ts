@@ -19,6 +19,16 @@ export type FamilyInviteForClaim = {
   usedAt: Date | null;
 };
 
+export type FamilyInvitePreviewRow = {
+  familyName: string;
+  /** Null when created_by is null or the inviter Profile no longer exists. */
+  inviterName: string | null;
+  createdBy: string | null;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  usedAt: Date | null;
+};
+
 export abstract class FamilyInviteRepository {
   abstract lockProfile(
     tx: TransactionContext,
@@ -79,4 +89,9 @@ export abstract class FamilyInviteRepository {
     profileId: string,
     usedAt: Date
   ): Promise<void>;
+
+  /** Read-only lookup by token hash for invite preview; never consumes the invite. */
+  abstract readInviteForPreview(
+    tokenHash: string
+  ): Promise<FamilyInvitePreviewRow | null>;
 }

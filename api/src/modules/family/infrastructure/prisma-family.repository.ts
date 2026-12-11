@@ -4,6 +4,7 @@ import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js"
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
 import type {
   FamilyInviteForClaim,
+  FamilyInvitePreviewRow,
   FamilyInviteRepository,
   NewFamilyInvite,
 } from "../application/family-invite.repository.js";
@@ -197,6 +198,31 @@ export class PrismaFamilyRepository
       where: { id: inviteId },
       data: { used_at: usedAt, claimed_by: profileId },
     });
+  }
+
+  async readInviteForPreview(
+    tokenHash: string
+  ): Promise<FamilyInvitePreviewRow | null> {
+    const invite = await this.prisma.familyInvite.findUnique({
+      where: { token_hash: tokenHash },
+      select: {
+        created_by: true,
+        expires_at: true,
+        revoked_at: true,
+        used_at: true,
+        family: { select: { name: true } },
+        creator: { select: { display_name: true } },
+      },
+    });
+    if (!invite) return null;
+    return {
+      familyName: invite.family.name,
+      inviterName: invite.creator?.display_name ?? null,
+      createdBy: invite.created_by,
+      expiresAt: invite.expires_at,
+      revokedAt: invite.revoked_at,
+      usedAt: invite.used_at,
+    };
   }
 
   findForActiveMember(

@@ -129,6 +129,10 @@ const ROUTES: Record<string, RouteEntry> = {
     exempt:
       "Joins by secret Family Invite token, so the caller is not a Member yet; outsider and reuse cases are covered in family.e2e-spec.ts.",
   },
+  "POST /v1/invites/preview": {
+    exempt:
+      "Reads by secret Family Invite token, so the caller is not a Member yet; JWT, expiry, reuse and read-only cases are covered in invite-preview.e2e-spec.ts.",
+  },
 
   "GET /v1/families/:id": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}` }),

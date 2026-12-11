@@ -57,6 +57,9 @@ it("refuses another Family before inserting membership or consuming the invite",
     async markInviteUsed() {
       markedUsed = true;
     },
+    async readInviteForPreview() {
+      return null;
+    },
   };
   const transactions: TransactionRunner = {
     async run(work) {

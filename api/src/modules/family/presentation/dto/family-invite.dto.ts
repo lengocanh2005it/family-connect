@@ -34,3 +34,14 @@ export class ClaimFamilyInviteDto {
   @IsString()
   token!: string;
 }
+
+export class FamilyInvitePreviewDto {
+  @ApiProperty()
+  familyName!: string;
+
+  @ApiProperty()
+  inviterName!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  expiresAt!: string;
+}
