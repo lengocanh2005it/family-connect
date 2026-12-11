@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
+import { NotificationPort } from "../src/modules/notifications/application/notification.port.js";
 import {
   expectGolden,
   normalize,
@@ -401,6 +402,57 @@ describe("Golden contract responses (#158)", () => {
     await golden(
       "moments-page",
       await call(bobToken, `/families/${family.id}/moments`),
+      200
+    );
+  });
+
+  it("notifications: inbox page, unread count", async () => {
+    const { alice, bob, family, aliceToken, bobToken } = await seed();
+    const moment = await call(
+      aliceToken,
+      `/families/${family.id}/moments`,
+      "POST",
+      { requestId: crypto.randomUUID(), caption: "Picnic" }
+    );
+    expect(moment.status).toBe(201);
+    const momentId = ((await moment.json()) as { id: string }).id;
+    const comment = await call(
+      bobToken,
+      `/moments/${momentId}/comments`,
+      "POST",
+      {
+        body: "Lovely",
+      }
+    );
+    expect(comment.status).toBe(201);
+    const commentId = ((await comment.json()) as { id: string }).id;
+    const port = api.app.get(NotificationPort);
+    // An older row, so limit=1 leaves a nextCursor.
+    await port.notify({
+      type: "MEMBER_JOINED",
+      familyId: family.id,
+      actorId: bob.id,
+      entityId: bob.id,
+      occurredAt: new Date(Date.now() - 3_600_000),
+    });
+    // Written through the port because the moments module does not call it
+    // yet; once it does, this replay is a no-op (same type and entity).
+    await port.notify({
+      type: "COMMENT_ADDED",
+      familyId: family.id,
+      actorId: bob.id,
+      entityId: commentId,
+      parentId: momentId,
+      recipientIds: [alice.id],
+    });
+    await golden(
+      "notifications-page",
+      await call(aliceToken, "/notifications?limit=1"),
+      200
+    );
+    await golden(
+      "notifications-unread-count",
+      await call(aliceToken, "/notifications/unread-count"),
       200
     );
   });
