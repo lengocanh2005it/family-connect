@@ -140,7 +140,7 @@ internal class RoomMessageOutbox @Inject constructor(
 
     /** The caller's own chat entry (text or help) for [clientMessageId], or null. */
     fun message(clientMessageId: String): Flow<OutboxMessage?> = dao.observe(clientMessageId).map { item ->
-        item?.takeIf { it.kind != OutboxEntity.KIND_MOMENT && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
+        item?.takeIf { it.kind in CHAT_KINDS && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
     }
 
     /** [sendHelp] to the Family's group conversation, looked up at delivery time like [sendToGroup]. */
@@ -266,6 +266,9 @@ internal class RoomMessageOutbox @Inject constructor(
         const val MAX_ATTEMPTS = 8
         const val STUCK_SENDING_MS = 60_000L
         const val SENT_RETENTION_MS = 24 * 60 * 60_000L
+
+        /** The kinds that are chat messages, as in [OutboxDao.messages]. */
+        private val CHAT_KINDS = setOf(OutboxEntity.KIND_MESSAGE, OutboxEntity.KIND_HELP)
 
         /** `targetId` of a group message whose conversation id is not known yet. */
         const val UNRESOLVED_GROUP = ""

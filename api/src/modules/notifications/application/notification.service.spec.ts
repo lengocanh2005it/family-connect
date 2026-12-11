@@ -146,7 +146,7 @@ it("returns the rows it created or collapsed into, and none for a deduplicated r
   expect(await port.notify(group)).toEqual(first);
 });
 
-it("gives every help message a row of its own, never collapsed, read or unread", async () => {
+it("gives every help message a row of its own: a replay adds nothing and another message never collapses into it", async () => {
   const { repository, port } = setup();
   for (const entityId of ["message-1", "message-2", "message-1"]) {
     await port.notify({

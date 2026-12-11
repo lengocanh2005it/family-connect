@@ -179,6 +179,24 @@ describe("Help messages (F20)", () => {
         (row) => row.readAt !== null
       )
     ).toBe(true);
+
+    // A help message after that is a new unread row, and a replay of a read
+    // one adds nothing.
+    await call(aliceToken, messages, help({ body: "One more" }));
+    await call(aliceToken, messages, message);
+    const after = (await inbox(bobToken)) as {
+      type: string;
+      readAt: string | null;
+    }[];
+    expect(after.filter((row) => row.type === "HELP_REQUESTED")).toHaveLength(
+      3
+    );
+    expect(after.filter((row) => row.readAt === null)).toEqual([
+      expect.objectContaining({ type: "HELP_REQUESTED", count: 1 }),
+    ]);
+    // Still nothing for the sender or for another family.
+    expect(await inbox(aliceToken)).toEqual([]);
+    expect(await inbox(malloryToken)).toEqual([]);
   });
 
   it("answers 409 when the same clientMessageId carries another text or location", async () => {
@@ -257,5 +275,13 @@ describe("Help messages (F20)", () => {
     await expectOutsider404(await call(bobToken, messages, help()));
     await expectOutsider404(await call(bobToken, messages));
     expect(await history(aliceToken, messages)).toHaveLength(1);
+
+    // The inbox follows membership too: Alice saw Bob's request, and Bob,
+    // now outside, sees nothing about the family's later one.
+    expect(await inbox(aliceToken)).toEqual([
+      expect.objectContaining({ type: "HELP_REQUESTED" }),
+    ]);
+    expect((await call(aliceToken, messages, help())).status).toBe(201);
+    expect(await inbox(bobToken)).toEqual([]);
   });
 });

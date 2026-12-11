@@ -207,7 +207,7 @@ export class SendMessageUseCase {
     await attempt("notification", async () => {
       // The port drops the actor and anyone who is not an active family member.
       const notified = await this.notifications.notify(
-        await this.notification(conversation, message)
+        await this.notifyCommandFor(conversation, message)
       );
       await Promise.all(
         notified.map(({ recipientId, notificationId }) =>
@@ -222,7 +222,7 @@ export class SendMessageUseCase {
   }
 
   /** What the inbox is told about a stored message. */
-  private async notification(
+  private async notifyCommandFor(
     conversation: ConversationRecord,
     message: MessageRecord
   ): Promise<NotifyCommand> {
