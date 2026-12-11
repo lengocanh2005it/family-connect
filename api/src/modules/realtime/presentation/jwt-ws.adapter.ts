@@ -3,9 +3,12 @@ import { WsAdapter } from "@nestjs/platform-ws";
 import type { IncomingMessage } from "node:http";
 import type { AccessTokenVerifier } from "../../auth/application/access-token.js";
 
-/** The identity checked during the handshake, read back by the gateway on connect. */
+/**
+ * The identity checked during the handshake, read back by the gateway on connect.
+ * `expiresAt` is the access token's deadline: the gateway closes the socket then.
+ */
 export type AuthenticatedRequest = IncomingMessage & {
-  identity?: { userId: string };
+  identity?: { userId: string; expiresAt: Date };
 };
 
 type VerifyInfo = { req: AuthenticatedRequest };
