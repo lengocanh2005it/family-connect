@@ -55,6 +55,16 @@ describe("Help messages (F20)", () => {
       }
     ).items;
 
+  /**
+   * HELP_REQUESTED rows stored for a user, also those the inbox would hide.
+   * The inbox filters by active membership at read time, so only the stored
+   * count shows that no row was written in the first place.
+   */
+  const storedHelpRows = (recipientId: string) =>
+    api.prisma.notification.count({
+      where: { recipient_id: recipientId, event_type: "HELP_REQUESTED" },
+    });
+
   /** Alice and Bob share a family and its group chat; Mallory owns another. */
   async function groupChat() {
     const [alice, bob, mallory] = await Promise.all(
@@ -76,6 +86,7 @@ describe("Help messages (F20)", () => {
     return {
       direct: `/families/${home.id}/conversations/direct`,
       bobId: bob!.id,
+      malloryId: mallory!.id,
       messages: `/conversations/${group.id}/messages`,
       leave: `/families/${home.id}/leave`,
       aliceToken: aliceToken!,
@@ -106,7 +117,8 @@ describe("Help messages (F20)", () => {
   });
 
   it("stores one message and one inbox notification of its own for a duplicate send, also when the duplicates race", async () => {
-    const { messages, aliceToken, bobToken, malloryToken } = await groupChat();
+    const { messages, aliceToken, bobToken, malloryToken, malloryId } =
+      await groupChat();
     const message = help({ location: snapshot });
 
     const responses = await Promise.all(
@@ -194,9 +206,10 @@ describe("Help messages (F20)", () => {
     expect(after.filter((row) => row.readAt === null)).toEqual([
       expect.objectContaining({ type: "HELP_REQUESTED", count: 1 }),
     ]);
-    // Still nothing for the sender or for another family.
+    // Still nothing for the sender or for another family, shown or stored.
     expect(await inbox(aliceToken)).toEqual([]);
     expect(await inbox(malloryToken)).toEqual([]);
+    expect(await storedHelpRows(malloryId)).toBe(0);
   });
 
   it("answers 409 when the same clientMessageId carries another text or location", async () => {
@@ -265,8 +278,9 @@ describe("Help messages (F20)", () => {
   });
 
   it("stops a member who left the family from sending or reading help messages", async () => {
-    const { messages, leave, aliceToken, bobToken } = await groupChat();
+    const { messages, leave, aliceToken, bobToken, bobId } = await groupChat();
     expect((await call(bobToken, messages, help())).status).toBe(201);
+    const storedBeforeLeaving = await storedHelpRows(bobId);
     const left = await call(bobToken, leave, {
       requestId: crypto.randomUUID(),
     });
@@ -283,5 +297,8 @@ describe("Help messages (F20)", () => {
     ]);
     expect((await call(aliceToken, messages, help())).status).toBe(201);
     expect(await inbox(bobToken)).toEqual([]);
+    // Not just hidden: no row was written for him, so none appears if he
+    // rejoins later.
+    expect(await storedHelpRows(bobId)).toBe(storedBeforeLeaving);
   });
 });
