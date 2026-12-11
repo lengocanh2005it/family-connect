@@ -29,6 +29,10 @@ import {
 } from "./application/family-management.use-cases.js";
 import { FamilyRepository } from "./application/family.repository.js";
 import { GetFamilyUseCase } from "./application/get-family.use-case.js";
+import {
+  ClearMemberStatusUseCase,
+  SetMemberStatusUseCase,
+} from "./application/member-status.use-cases.js";
 import { MemberChangesRepository } from "./application/member-changes.repository.js";
 import { SyncMembersUseCase } from "./application/sync-members.use-case.js";
 import { PrismaFamilyRepository } from "./infrastructure/prisma-family.repository.js";
@@ -52,6 +56,8 @@ import { MemberChangesController } from "./presentation/member-changes.controlle
     GetFamilyUseCase,
     CreateFamilyUseCase,
     ListFamilyMembersUseCase,
+    SetMemberStatusUseCase,
+    ClearMemberStatusUseCase,
     ListMyFamiliesUseCase,
     CreateFamilyInviteUseCase,
     ListFamilyInvitesUseCase,

@@ -36,6 +36,9 @@ export interface MemberLocationResult {
   freshness: FreshnessStatus;
   accuracyLow: boolean;
   batteryPct: number | null;
+  statusText: string | null;
+  statusEmoji: string | null;
+  statusExpiresAt: string | null;
 }
 
 export interface GetFamilyLocationsResult {
@@ -96,6 +99,11 @@ export class GetFamilyLocationsUseCase {
           : { status: FreshnessStatus.SHARING_OFF, accuracyLow: false };
       const visibleSample =
         status === FreshnessStatus.SHARING_OFF ? null : latestSample;
+      const quick =
+        entry.quickStatus?.statusExpiresAt &&
+        entry.quickStatus.statusExpiresAt > now
+          ? entry.quickStatus
+          : null;
 
       return {
         userId: share.ownerUserId,
@@ -110,6 +118,11 @@ export class GetFamilyLocationsUseCase {
         freshness: status,
         accuracyLow,
         batteryPct: visibleSample?.batteryPct ?? null,
+        statusText: quick?.statusText ?? null,
+        statusEmoji: quick?.statusEmoji ?? null,
+        statusExpiresAt: quick?.statusExpiresAt
+          ? quick.statusExpiresAt.toISOString()
+          : null,
       };
     });
 

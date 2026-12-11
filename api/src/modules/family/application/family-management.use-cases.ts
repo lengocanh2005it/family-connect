@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { Clock } from "../../../shared/clock.js";
 import { ConflictError } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "./family-access.policy.js";
@@ -77,12 +78,17 @@ export class ListMyFamiliesUseCase {
 export class ListFamilyMembersUseCase {
   constructor(
     private readonly families: FamilyManagementRepository,
-    private readonly access: FamilyAccessPolicy
+    private readonly access: FamilyAccessPolicy,
+    private readonly clock: Clock
   ) {}
 
   execute(profileId: string, familyId: string) {
     return this.access.requireAccessible(
-      this.families.findMembersForActiveMember(familyId, profileId)
+      this.families.findMembersForActiveMember(
+        familyId,
+        profileId,
+        this.clock.now()
+      )
     );
   }
 }

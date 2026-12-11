@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   familyRoles,
   type FamilyRole,
@@ -26,4 +26,26 @@ export class FamilyMemberDto {
 
   @ApiProperty({ enum: familyRoles, enumName: "FamilyRole" })
   role!: FamilyRole;
+
+  @ApiPropertyOptional({
+    description: "Quick status text, null when unset or expired.",
+    type: String,
+    nullable: true,
+  })
+  statusText?: string | null;
+
+  @ApiPropertyOptional({
+    description: "Quick status emoji, null when unset or expired.",
+    type: String,
+    nullable: true,
+  })
+  statusEmoji?: string | null;
+
+  @ApiPropertyOptional({
+    description: "Quick status expiry, null when unset or expired.",
+    type: String,
+    format: "date-time",
+    nullable: true,
+  })
+  statusExpiresAt?: string | null;
 }

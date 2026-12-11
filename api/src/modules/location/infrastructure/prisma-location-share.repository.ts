@@ -404,6 +404,19 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
           },
           select: {
             ...SHARE_SELECT,
+            owner: {
+              select: {
+                family_members: {
+                  where: { family_id: familyId },
+                  select: {
+                    status_text: true,
+                    status_emoji: true,
+                    status_expires_at: true,
+                  },
+                  take: 1,
+                },
+              },
+            },
             samples: {
               orderBy: { seq: "desc" },
               take: 1,
@@ -417,6 +430,9 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
             "recipients"
           > & {
             recipient_ids: string[];
+            quick_status_text: string | null;
+            quick_status_emoji: string | null;
+            quick_status_expires_at: Date | null;
           })[]
         >`
           WITH preferred_share AS (
@@ -446,9 +462,14 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
             SELECT r.recipient_user_id
             FROM location_share_recipients r
             WHERE r.share_id = s.id
-          ) AS recipient_ids
+          ) AS recipient_ids,
+          qm.status_text AS quick_status_text,
+          qm.status_emoji AS quick_status_emoji,
+          qm.status_expires_at AS quick_status_expires_at
           FROM preferred_share p
           JOIN location_shares s ON s.id = p.id
+          LEFT JOIN family_members qm
+            ON qm.family_id = s.family_id AND qm.user_id = s.owner_user_id
           WHERE NOT p.active
         `,
       ],
@@ -456,19 +477,39 @@ export class PrismaLocationShareRepository extends LocationShareRepository {
     );
 
     return [
-      ...active.map(({ samples, ...share }) => ({
+      ...active.map(({ samples, owner, ...share }) => ({
         share: mapRecord(share),
         latestSample: samples[0] ? mapSampleRecord(samples[0]) : null,
+        quickStatus: owner.family_members[0]
+          ? {
+              statusText: owner.family_members[0].status_text,
+              statusEmoji: owner.family_members[0].status_emoji,
+              statusExpiresAt: owner.family_members[0].status_expires_at,
+            }
+          : null,
       })),
-      ...ended.map(({ recipient_ids, ...share }) => ({
-        share: mapRecord({
-          ...share,
-          recipients: recipient_ids.map((recipient_user_id) => ({
-            recipient_user_id,
-          })),
-        }),
-        latestSample: null,
-      })),
+      ...ended.map(
+        ({
+          recipient_ids,
+          quick_status_text,
+          quick_status_emoji,
+          quick_status_expires_at,
+          ...share
+        }) => ({
+          share: mapRecord({
+            ...share,
+            recipients: recipient_ids.map((recipient_user_id) => ({
+              recipient_user_id,
+            })),
+          }),
+          latestSample: null,
+          quickStatus: {
+            statusText: quick_status_text,
+            statusEmoji: quick_status_emoji,
+            statusExpiresAt: quick_status_expires_at,
+          },
+        })
+      ),
     ].sort(
       (a, b) =>
         b.share.startedAt.getTime() - a.share.startedAt.getTime() ||
