@@ -195,6 +195,24 @@ class RealtimeClientTest {
     }
 
     @Test
+    fun aTokenThatExpiredOnAnOpenSocketIsRefreshedWhenTheNextHandshakeIsRefused() = runTest {
+        // The server does not close with 4001 yet: the socket stays open past the token's expiry,
+        // and the expiry shows only as a 401 on the handshake after the next drop.
+        client()
+        connector.last.listener.onOpen()
+        connector.last.drop()
+        advance(1_000)
+        connector.last.listener.onFailure(httpStatus = 401)
+        runCurrent()
+        assertEquals(listOf("token-1", "token-1", "token-2"), connector.opened.map { it.token })
+
+        connector.last.listener.onOpen()
+        advance(120_000)
+        assertEquals(1, tokens.refreshed.size)
+        assertEquals(3, connector.opened.size)
+    }
+
+    @Test
     fun stopsWhenTheRefreshEndsTheSession() = runTest {
         tokens.onRefresh = {
             tokens.token = null
