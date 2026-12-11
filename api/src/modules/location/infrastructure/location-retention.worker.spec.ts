@@ -177,7 +177,7 @@ it("keeps the tombstone resolvable by commandId without creating a new share", a
   const retried = await startShare.execute({
     callerId: "owner-1",
     familyId: "family-1",
-    expiresAt: new Date(NOW.getTime() + HOUR).toISOString(),
+    expiresAt: ago(HOUR).toISOString(),
     commandId: "cmd-share-1",
   });
 

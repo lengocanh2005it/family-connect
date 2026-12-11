@@ -105,20 +105,30 @@ export class PrismaMediaRepository extends MediaRepository {
     if (mediaIds.length === 0) return 0;
 
     return this.prisma.$transaction(async (transaction) => {
-      const eligible = await transaction.$queryRaw<
+      const locked = await transaction.$queryRaw<
         Array<{ id: string; family_id: string; storage_path: string }>
       >`
         SELECT mo.id, mo.family_id, mo.storage_path
         FROM media_objects mo
         WHERE mo.id = ANY(${[...mediaIds]}::uuid[])
           AND mo.created_at < ${createdBefore}
+        FOR UPDATE OF mo
+      `;
+      if (locked.length === 0) return 0;
+
+      const lockedIds = locked.map((row) => row.id);
+      const eligible = await transaction.$queryRaw<
+        Array<{ id: string; family_id: string; storage_path: string }>
+      >`
+        SELECT mo.id, mo.family_id, mo.storage_path
+        FROM media_objects mo
+        WHERE mo.id = ANY(${lockedIds}::uuid[])
           AND NOT EXISTS (
             SELECT 1 FROM moment_media mm WHERE mm.media_id = mo.id
           )
           AND NOT EXISTS (
             SELECT 1 FROM messages m WHERE m.attachment_path = mo.storage_path
           )
-        FOR UPDATE OF mo
       `;
       if (eligible.length === 0) return 0;
 
