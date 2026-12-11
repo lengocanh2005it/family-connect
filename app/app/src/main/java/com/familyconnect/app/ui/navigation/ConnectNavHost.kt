@@ -41,6 +41,9 @@ import com.familyconnect.app.ui.home.places.SavedPlacesViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
 import com.familyconnect.app.ui.inbox.InboxBadgeViewModel
+import com.familyconnect.app.ui.inbox.InboxScreen
+import com.familyconnect.app.ui.inbox.InboxTarget
+import com.familyconnect.app.ui.inbox.InboxViewModel
 import com.familyconnect.app.ui.messages.MessagesScreen
 import com.familyconnect.app.ui.messages.MessagesViewModel
 import com.familyconnect.app.ui.home.share.ForegroundShareUpdates
@@ -103,6 +106,10 @@ internal fun ConnectNavHost() {
                     openChat(it)
                 })
             }
+        }
+        composable("inbox") {
+            val vm: InboxViewModel = hiltViewModel()
+            InboxScreen(vm, onBack = ::back, onOpen = { target -> nav.openInboxTarget(target) })
         }
         composable("families") {
             val vm: FamilyDirectoryViewModel = hiltViewModel()
@@ -293,8 +300,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onPlaceCentered = { entry.savedStateHandle[PLACE_PENDING_KEY] = false },
         onSettings = { nav.navigate("settings") },
         inboxUnread = inboxUnread,
-        // The Inbox screen is the second half of W3-B2 (#43); until it lands the bell only shows the count.
-        onInbox = {},
+        onInbox = { nav.navigate("inbox") { launchSingleTop = true } },
         onManageFamilies = { nav.navigate("families") { launchSingleTop = true } },
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
@@ -308,6 +314,21 @@ private const val PLACE_LABEL_KEY = "place"
 private const val PLACE_LAT_KEY = "placeLat"
 private const val PLACE_LON_KEY = "placeLon"
 private const val PLACE_PENDING_KEY = "placePending"
+
+/** Back from a target returns to the Inbox. */
+private fun NavHostController.openInboxTarget(target: InboxTarget) {
+    val route = when (target) {
+        is InboxTarget.FamilyMembers -> "families/${Uri.encode(target.familyId)}"
+        is InboxTarget.Moment -> "moment/${Uri.encode(target.momentId)}?familyId=${Uri.encode(target.familyId)}"
+        is InboxTarget.GroupChat -> "chat/${Uri.encode(target.familyId)}"
+        is InboxTarget.DirectChat -> {
+            val name = target.peerName?.let { "name=${Uri.encode(it)}&" }.orEmpty()
+            "chat/${Uri.encode(target.familyId)}?${name}peer=${Uri.encode(target.peerUserId)}"
+        }
+        is InboxTarget.CheckIns -> "families/${Uri.encode(target.familyId)}/checkins"
+    }
+    navigate(route) { launchSingleTop = true }
+}
 
 private fun NavHostController.navigateToMomentPlace(place: MomentPlace) {
     if (!place.hasCoordinates) return
