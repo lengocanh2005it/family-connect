@@ -1,4 +1,12 @@
-import { Body, Controller, Post, Req, Res, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -16,7 +24,11 @@ import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
 import { rateLimitGuard } from "../../../shared/rate-limit.guard.js";
 import { ApiRateLimit } from "../../../shared/api-rate-limit.js";
 import { ClaimFamilyInviteUseCase } from "../application/claim-family-invite.use-case.js";
-import { ClaimFamilyInviteDto } from "./dto/family-invite.dto.js";
+import { PreviewFamilyInviteUseCase } from "../application/preview-family-invite.use-case.js";
+import {
+  ClaimFamilyInviteDto,
+  FamilyInvitePreviewDto,
+} from "./dto/family-invite.dto.js";
 import { MyFamilyDto } from "./dto/family-response.dto.js";
 
 @ApiTags("families")
@@ -25,7 +37,39 @@ import { MyFamilyDto } from "./dto/family-response.dto.js";
 @ApiUpgradeRequiredResponse()
 @Controller("invites")
 export class InvitesController {
-  constructor(private readonly claimInvite: ClaimFamilyInviteUseCase) {}
+  constructor(
+    private readonly claimInvite: ClaimFamilyInviteUseCase,
+    private readonly previewInvite: PreviewFamilyInviteUseCase
+  ) {}
+
+  @Post("preview")
+  @HttpCode(200)
+  @UseGuards(
+    rateLimitGuard("INVITE_PREVIEW_IP"),
+    JwtAuthGuard,
+    rateLimitGuard("INVITE_PREVIEW_PROFILE")
+  )
+  @ApiRateLimit("INVITE_PREVIEW_IP", "INVITE_PREVIEW_PROFILE")
+  @ApiOperation({ summary: "Preview a Family Invite without joining" })
+  @ApiBody({ type: ClaimFamilyInviteDto })
+  @ApiResponse({
+    status: 200,
+    description: "The Family Invite is still available to claim.",
+    type: FamilyInvitePreviewDto,
+  })
+  @ApiErrorResponses({
+    400: "VALIDATION_FAILED",
+    401: "UNAUTHORIZED",
+    404: "NOT_FOUND",
+    409: "INVITE_ALREADY_USED",
+    410: "INVITE_UNAVAILABLE",
+  })
+  async preview(
+    @Body() body: ClaimFamilyInviteDto
+  ): Promise<FamilyInvitePreviewDto> {
+    const result = await this.previewInvite.execute(body.token);
+    return { ...result, expiresAt: result.expiresAt.toISOString() };
+  }
 
   @Post("claim")
   @UseGuards(

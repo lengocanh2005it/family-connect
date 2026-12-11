@@ -305,6 +305,45 @@ describe("Family API with PostgreSQL", () => {
     });
   }
 
+  function listInvites(familyId: string, token?: string) {
+    const headers = new Headers(clientHeaders);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(`${url}/v1/families/${familyId}/invites`, { headers });
+  }
+
+  function revokeInvite(familyId: string, inviteId: string, token?: string) {
+    const headers = new Headers(clientHeaders);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(`${url}/v1/families/${familyId}/invites/${inviteId}/revoke`, {
+      method: "POST",
+      headers,
+    });
+  }
+
+  async function seedInvite(
+    overrides: {
+      familyId?: string;
+      expiresAt?: Date;
+      usedAt?: Date | null;
+      revokedAt?: Date | null;
+      claimedBy?: string | null;
+      createdAt?: Date;
+    } = {}
+  ) {
+    return prisma.familyInvite.create({
+      data: {
+        family_id: overrides.familyId ?? fixture.familyId,
+        created_by: fixture.ownerId,
+        token_hash: `seed-${crypto.randomUUID()}`,
+        expires_at: overrides.expiresAt ?? new Date("2099-01-01T00:00:00.000Z"),
+        used_at: overrides.usedAt ?? null,
+        revoked_at: overrides.revokedAt ?? null,
+        claimed_by: overrides.claimedBy ?? null,
+        ...(overrides.createdAt ? { created_at: overrides.createdAt } : {}),
+      },
+    });
+  }
+
   function claimInvite(auth: string, token: string) {
     return fetch(`${url}/v1/invites/claim`, {
       method: "POST",
@@ -722,6 +761,225 @@ describe("Family API with PostgreSQL", () => {
     ).toBe(0);
   });
 
+  it("lists only outstanding invites for the Owner, newest first, without any token material", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const oldest = await seedInvite({
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
+    const used = await seedInvite({
+      createdAt: new Date("2026-01-04T00:00:00.000Z"),
+      usedAt: new Date("2026-01-04T00:01:00.000Z"),
+      claimedBy: fixture.memberId,
+    });
+    const newest = await seedInvite({
+      createdAt: new Date("2026-01-03T00:00:00.000Z"),
+      expiresAt: new Date("2099-06-01T00:00:00.000Z"),
+    });
+    await seedInvite({
+      createdAt: new Date("2026-01-05T00:00:00.000Z"),
+      expiresAt: new Date("2026-01-05T00:00:00.000Z"),
+    });
+    await seedInvite({
+      createdAt: new Date("2026-01-06T00:00:00.000Z"),
+      revokedAt: new Date("2026-01-06T00:01:00.000Z"),
+    });
+    await seedInvite({
+      familyId: fixture.otherFamilyId,
+      createdAt: new Date("2026-01-07T00:00:00.000Z"),
+    });
+    expect(used.used_at).not.toBeNull();
+
+    const response = await listInvites(fixture.familyId, owner);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      {
+        id: newest.id,
+        createdAt: "2026-01-03T00:00:00.000Z",
+        expiresAt: "2099-06-01T00:00:00.000Z",
+        revokedAt: null,
+      },
+      {
+        id: oldest.id,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        expiresAt: "2099-01-01T00:00:00.000Z",
+        revokedAt: null,
+      },
+    ]);
+  });
+
+  it("revokes an outstanding invite once, then claim returns 410", async () => {
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.otherFamilyId,
+          user_id: fixture.outsiderId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
+    const owner = await signFor(fixture.ownerId);
+    const guest = await signFor(fixture.outsiderId);
+    const { token } = await (
+      await createInvite(fixture.familyId, owner)
+    ).json();
+    const [listed] = (await (
+      await listInvites(fixture.familyId, owner)
+    ).json()) as {
+      id: string;
+      expiresAt: string;
+    }[];
+
+    const before = Date.now();
+    const response = await revokeInvite(fixture.familyId, listed!.id, owner);
+    const after = Date.now();
+    expect(response.status).toBe(200);
+    const summary = await response.json();
+    expect(Object.keys(summary).sort()).toEqual([
+      "createdAt",
+      "expiresAt",
+      "id",
+      "revokedAt",
+    ]);
+    expect(summary.id).toBe(listed!.id);
+    expect(summary.expiresAt).toBe(listed!.expiresAt);
+    expect(summary.revokedAt).not.toBeNull();
+    expect(Date.parse(summary.revokedAt)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(summary.revokedAt)).toBeLessThanOrEqual(after);
+
+    const claim = await claimInvite(guest, token);
+    expect(claim.status).toBe(410);
+    expect(await claim.json()).toMatchObject({ code: "INVITE_UNAVAILABLE" });
+    expect(await (await listInvites(fixture.familyId, owner)).json()).toEqual(
+      []
+    );
+  });
+
+  it("keeps the first revokedAt on a repeated revoke", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const invite = await seedInvite();
+    const first = await revokeInvite(fixture.familyId, invite.id, owner);
+    expect(first.status).toBe(200);
+    const firstBody = await first.json();
+    const second = await revokeInvite(fixture.familyId, invite.id, owner);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual(firstBody);
+  });
+
+  it("revokes an expired but unused invite", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const invite = await seedInvite({
+      expiresAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    const response = await revokeInvite(fixture.familyId, invite.id, owner);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.id).toBe(invite.id);
+    expect(body.revokedAt).not.toBeNull();
+  });
+
+  it("refuses to revoke a used invite with 409 and writes nothing", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const invite = await seedInvite({
+      usedAt: new Date("2026-01-02T00:00:00.000Z"),
+      claimedBy: fixture.memberId,
+    });
+    const response = await revokeInvite(fixture.familyId, invite.id, owner);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "INVITE_ALREADY_USED",
+    });
+    expect(
+      await prisma.familyInvite.findUnique({
+        where: { id: invite.id },
+        select: { revoked_at: true },
+      })
+    ).toEqual({ revoked_at: null });
+  });
+
+  it("refuses list and revoke to Members (403) and outsiders or missing resources (404)", async () => {
+    const owner = await signFor(fixture.ownerId);
+    const member = await signFor(fixture.memberId);
+    const outsider = await signFor(fixture.outsiderId);
+    const invite = await seedInvite();
+    const otherFamilyInvite = await seedInvite({
+      familyId: fixture.otherFamilyId,
+    });
+
+    for (const response of [
+      await listInvites(fixture.familyId, member),
+      await revokeInvite(fixture.familyId, invite.id, member),
+    ]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        code: "FORBIDDEN",
+        message: "Family Owner required",
+      });
+    }
+
+    for (const response of [
+      await listInvites(fixture.familyId, outsider),
+      await revokeInvite(fixture.familyId, invite.id, outsider),
+      await listInvites(crypto.randomUUID(), owner),
+      await revokeInvite(crypto.randomUUID(), invite.id, owner),
+      await revokeInvite(fixture.familyId, otherFamilyInvite.id, owner),
+      await revokeInvite(fixture.familyId, crypto.randomUUID(), owner),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(notFound);
+    }
+    expect(
+      await prisma.familyInvite.findUnique({
+        where: { id: invite.id },
+        select: { revoked_at: true },
+      })
+    ).toEqual({ revoked_at: null });
+  });
+
+  it("publishes the list and revoke invite contracts in Swagger", () => {
+    const document = createApiDocument(app);
+    const list = document.paths["/v1/families/{id}/invites"]?.get;
+    expect(list?.security).toEqual([{ bearer: [] }]);
+    expect(Object.keys(list?.responses ?? {})).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+      "404",
+      "426",
+    ]);
+    expect(list?.responses["200"]).toHaveProperty(
+      "content.application/json.schema.items.$ref",
+      "#/components/schemas/FamilyInviteSummaryDto"
+    );
+    const revoke =
+      document.paths["/v1/families/{id}/invites/{inviteId}/revoke"]?.post;
+    expect(revoke?.security).toEqual([{ bearer: [] }]);
+    expect(Object.keys(revoke?.responses ?? {})).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+      "404",
+      "409",
+      "426",
+    ]);
+    expect(revoke?.responses["200"]).toHaveProperty(
+      "content.application/json.schema.$ref",
+      "#/components/schemas/FamilyInviteSummaryDto"
+    );
+    expect(revoke?.requestBody).toBeUndefined();
+    expect(document.components?.schemas?.FamilyInviteSummaryDto).toMatchObject({
+      required: ["id", "createdAt", "expiresAt", "revokedAt"],
+      properties: {
+        id: { type: "string", format: "uuid" },
+        createdAt: { type: "string", format: "date-time" },
+        expiresAt: { type: "string", format: "date-time" },
+        revokedAt: { type: "string", format: "date-time", nullable: true },
+      },
+    });
+  });
+
   it("refuses a Family Invite when the Owner's concurrent deactivation commits first", async () => {
     const owner = await signFor(fixture.ownerId);
     let request!: Promise<Response>;
@@ -782,6 +1040,44 @@ describe("Family API with PostgreSQL", () => {
     expect((await createInvite(fixture.familyId)).status).toBe(401);
   });
 
+  it("limits Family Invite creation to 20 attempts per Profile per window", async () => {
+    const token = await signFor(fixture.ownerId);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect((await createInvite(fixture.familyId, token)).status).toBe(201);
+    }
+    const blocked = await createInvite(fixture.familyId, token);
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toEqual({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many requests",
+    });
+    const retryAfter = Number(blocked.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(900);
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(20);
+    // Unauthenticated requests still fail JWT before any counting.
+    expect((await createInvite(fixture.familyId)).status).toBe(401);
+  });
+
+  it("counts invalid Family Invite attempts toward the Profile limit", async () => {
+    const token = await signFor(fixture.ownerId);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect(
+        (await createInvite(fixture.familyId, token, { ttl: 59 })).status
+      ).toBe(400);
+    }
+    expect((await createInvite(fixture.familyId, token)).status).toBe(429);
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(0);
+  });
+
   it("publishes the Family Invite contract in Swagger", () => {
     const document = createApiDocument(app);
     const operation = document.paths["/v1/families/{id}/invites"]?.post;
@@ -793,7 +1089,19 @@ describe("Family API with PostgreSQL", () => {
       "403",
       "404",
       "426",
+      "429",
     ]);
+    expect(operation?.responses[429]).toMatchObject({
+      description: expect.stringContaining(
+        "RATE_LIMIT_INVITE_CREATE_PROFILE=20/900"
+      ),
+      headers: { "Retry-After": { schema: { type: "integer" } } },
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/ErrorResponseDto" },
+        },
+      },
+    });
     expect(operation?.requestBody).toMatchObject({
       required: false,
       content: {

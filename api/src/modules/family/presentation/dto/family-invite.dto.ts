@@ -26,6 +26,20 @@ export class FamilyInviteDto {
   expiresAt!: string;
 }
 
+export class FamilyInviteSummaryDto {
+  @ApiProperty({ type: String, format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  expiresAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  revokedAt!: string | null;
+}
+
 export class ClaimFamilyInviteDto {
   @ApiProperty({
     description:
@@ -33,4 +47,15 @@ export class ClaimFamilyInviteDto {
   })
   @IsString()
   token!: string;
+}
+
+export class FamilyInvitePreviewDto {
+  @ApiProperty()
+  familyName!: string;
+
+  @ApiProperty()
+  inviterName!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  expiresAt!: string;
 }

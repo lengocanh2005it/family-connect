@@ -165,9 +165,17 @@ describe("Golden contract responses (#158)", () => {
       201
     );
     const carol = await createUser(api.prisma, { displayName: "Carol" });
+    const carolToken = await loginAs(api.url, carol);
+    await golden(
+      "invite-preview",
+      await call(carolToken, "/invites/preview", "POST", {
+        token: invite.token,
+      }),
+      200
+    );
     await golden(
       "invite-claim",
-      await call(await loginAs(api.url, carol), "/invites/claim", "POST", {
+      await call(carolToken, "/invites/claim", "POST", {
         token: invite.token,
       }),
       201

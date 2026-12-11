@@ -41,6 +41,18 @@ _Avoid_: invite, invitation
 The secret credential attached to a Family Invite and presented when accepting it.
 _Avoid_: code, QR
 
+**Family Invite Link**:
+A shareable way for a Family Owner to offer a Family Invite to a Profile who is not present.
+_Avoid_: join link, invitation link
+
+**Family Invite Preview**:
+The Family and inviting Family Member shown to a Profile with a Family Invite Token before the Profile decides to accept the Family Invite.
+_Avoid_: invite details, invite info
+
+**Outstanding Family Invite**:
+A Family Invite that a Profile can still accept: it has not been used, revoked, or expired.
+_Avoid_: active invite, pending invite
+
 ## ShareSession
 
 A time-limited, revocable commitment by a **Profile** to share their location with selected recipients (or the whole **Family**). Its lifetime is independent of the Profile's **Auth Sessions**.

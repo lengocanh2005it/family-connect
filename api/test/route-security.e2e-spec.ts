@@ -57,6 +57,8 @@ interface Ids {
   mediaId: string;
   /** A notification in Family A for its Owner. */
   notificationId: string;
+  /** An outstanding Family Invite of Family A. */
+  inviteId: string;
 }
 
 interface ClientRequest {
@@ -99,6 +101,14 @@ async function photoForm(): Promise<FormData> {
 
 const ROUTES: Record<string, RouteEntry> = {
   "GET /health": { exempt: "Public liveness probe, no user data." },
+  "GET /join": {
+    exempt:
+      "Public invite landing page; the token stays in the browser fragment and no user data is served.",
+  },
+  "GET /.well-known/assetlinks.json": {
+    exempt:
+      "Public Android App Links declaration; serves only the configured certificate fingerprints.",
+  },
   "POST /v1/auth/register": { exempt: "Anonymous; creates the caller only." },
   "POST /v1/auth/login": { exempt: "Anonymous; returns the caller's tokens." },
   "POST /v1/auth/refresh": { exempt: "Acts on the caller's own token." },
@@ -121,6 +131,10 @@ const ROUTES: Record<string, RouteEntry> = {
     exempt:
       "Joins by secret Family Invite token, so the caller is not a Member yet; outsider and reuse cases are covered in family.e2e-spec.ts.",
   },
+  "POST /v1/invites/preview": {
+    exempt:
+      "Reads by secret Family Invite token, so the caller is not a Member yet; JWT, expiry, reuse and read-only cases are covered in invite-preview.e2e-spec.ts.",
+  },
 
   "GET /v1/families/:id": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}` }),
@@ -133,6 +147,18 @@ const ROUTES: Record<string, RouteEntry> = {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/invites`,
       body: {},
+    }),
+  },
+  "GET /v1/families/:id/invites": {
+    actor: "owner",
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/invites`,
+    }),
+  },
+  "POST /v1/families/:id/invites/:inviteId/revoke": {
+    actor: "owner",
+    request: ({ familyId, inviteId }) => ({
+      path: `/v1/families/${familyId}/invites/${inviteId}/revoke`,
     }),
   },
   "GET /v1/families/:id/locations": {
@@ -388,6 +414,7 @@ function guessedIds(): Ids {
     commentId: crypto.randomUUID(),
     mediaId: crypto.randomUUID(),
     notificationId: crypto.randomUUID(),
+    inviteId: crypto.randomUUID(),
   };
 }
 
@@ -513,6 +540,14 @@ describe("Route security table (T12)", () => {
         dedup_key: `GROUP_MESSAGES:${conversation.id}`,
       },
     });
+    const invite = await api.prisma.familyInvite.create({
+      data: {
+        family_id: family.id,
+        created_by: owner.id,
+        token_hash: `route-security-${crypto.randomUUID()}`,
+        expires_at: inOneHour(),
+      },
+    });
 
     return {
       ids: {
@@ -525,6 +560,7 @@ describe("Route security table (T12)", () => {
         commentId: comment.id,
         mediaId: media.id,
         notificationId: notification.id,
+        inviteId: invite.id,
       } satisfies Ids,
       ownerToken,
       memberToken,
