@@ -24,6 +24,13 @@ describe("SendMessageDto", () => {
     }
   );
 
+  it("accepts a name-based (version 3) UUID, which the app derives for an Arrived message (F26)", async () => {
+    const derived = "9f3b6c1e-2a4d-3e5f-8a7b-0c1d2e3f4a5b";
+    await expect(
+      validateBody({ clientMessageId: derived, body: "Arrived at School" })
+    ).resolves.toEqual({ clientMessageId: derived, body: "Arrived at School" });
+  });
+
   it("strips a forged sender instead of trusting it", async () => {
     const result = await validateBody({
       clientMessageId,

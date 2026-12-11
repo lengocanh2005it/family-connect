@@ -142,6 +142,17 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/families/:id/members": {
     request: ({ familyId }) => ({ path: `/v1/families/${familyId}/members` }),
   },
+  "PUT /v1/families/:id/members/me/status": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/members/me/status`,
+      body: { text: "At school", ttlSeconds: 3600 },
+    }),
+  },
+  "DELETE /v1/families/:id/members/me/status": {
+    request: ({ familyId }) => ({
+      path: `/v1/families/${familyId}/members/me/status`,
+    }),
+  },
   "GET /v1/families/:id/members/changes": {
     request: ({ familyId }) => ({
       path: `/v1/families/${familyId}/members/changes`,
@@ -295,6 +306,11 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/conversations/:id/messages": {
     request: ({ conversationId }) => ({
       path: `/v1/conversations/${conversationId}/messages`,
+    }),
+  },
+  "GET /v1/conversations/:id/messages/changes": {
+    request: ({ conversationId }) => ({
+      path: `/v1/conversations/${conversationId}/messages/changes`,
     }),
   },
   "POST /v1/conversations/:id/messages": {

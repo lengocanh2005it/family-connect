@@ -29,7 +29,7 @@ const conversationFields = {
   created_at: true,
 } as const;
 
-const messageFields = {
+export const messageFields = {
   id: true,
   conversation_id: true,
   sender_id: true,
@@ -84,7 +84,7 @@ const fromStoredSnapshot = (stored: StoredSnapshot): LocationSnapshot => ({
   capturedAt: new Date(stored.capturedAt),
 });
 
-const toMessage = (row: MessageRow): MessageRecord => ({
+export const toMessage = (row: MessageRow): MessageRecord => ({
   id: row.id,
   conversationId: row.conversation_id,
   senderId: row.sender_id,

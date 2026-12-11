@@ -81,7 +81,7 @@ internal class FakeMomentsService(
         return Response.success<Unit>(204, null as Unit?)
     }
 
-    override suspend fun comments(momentId: String, cursor: String?): Response<CommentPageDto> {
+    override suspend fun comments(momentId: String, cursor: String?, limit: Int?): Response<CommentPageDto> {
         commentCalls += momentId to cursor
         if (commentsStatus != 200) return error(commentsStatus)
         val page = commentPages.getValue(cursor)

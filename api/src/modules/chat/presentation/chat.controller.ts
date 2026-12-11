@@ -24,7 +24,6 @@ import {
   ConversationRecord,
   LocationSnapshot,
   MessageContent,
-  MessageRecord,
 } from "../application/chat.repository.js";
 import {
   GetGroupConversationUseCase,
@@ -44,6 +43,7 @@ import { ListMessagesQueryDto } from "./dto/list-messages-query.dto.js";
 import {
   MessagePageResponseDto,
   MessageResponseDto,
+  toMessageDto,
 } from "./dto/message-response.dto.js";
 import { OpenDirectConversationDto } from "./dto/open-direct-conversation.dto.js";
 import { LocationSnapshotDto } from "./dto/location-snapshot.dto.js";
@@ -73,20 +73,6 @@ const toDirectDto = (
 ): DirectConversationResponseDto => ({
   ...toConversationDto(conversation),
   peerUserId: conversation.peerUserId,
-});
-
-const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
-  id: message.id,
-  conversationId: message.conversationId,
-  senderId: message.senderId,
-  clientMessageId: message.clientMessageId,
-  type: message.type,
-  body: message.body,
-  location: message.location && {
-    ...message.location,
-    capturedAt: message.location.capturedAt.toISOString(),
-  },
-  createdAt: message.createdAt.toISOString(),
 });
 
 const toSnapshot = (dto: LocationSnapshotDto): LocationSnapshot => ({

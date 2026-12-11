@@ -275,7 +275,7 @@ export class FakeLocationShareRepository extends LocationShareRepository {
       if (!visible) continue;
 
       const latestSample = this._latestSampleByShare.get(share.id) ?? null;
-      result.push({ share, latestSample });
+      result.push({ share, latestSample, quickStatus: null });
     }
     return Promise.resolve(result);
   }

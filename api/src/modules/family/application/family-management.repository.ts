@@ -8,6 +8,14 @@ export type FamilyRosterMember = {
   userId: string;
   displayName: string;
   role: FamilyRole;
+  statusText: string | null;
+  statusEmoji: string | null;
+  statusExpiresAt: string | null;
+};
+export type MemberStatusWrite = {
+  statusText: string;
+  statusEmoji: string | null;
+  statusExpiresAt: Date;
 };
 export type CreateFamilyCommand = {
   profileId: string;
@@ -39,6 +47,18 @@ export abstract class FamilyManagementRepository {
   abstract listForProfile(profileId: string): Promise<MyFamily[]>;
   abstract findMembersForActiveMember(
     familyId: string,
-    profileId: string
+    profileId: string,
+    now: Date
   ): Promise<FamilyRosterMember[] | null>;
+  abstract setMemberStatus(
+    tx: TransactionContext,
+    familyId: string,
+    userId: string,
+    status: MemberStatusWrite
+  ): Promise<void>;
+  abstract clearMemberStatus(
+    tx: TransactionContext,
+    familyId: string,
+    userId: string
+  ): Promise<void>;
 }

@@ -76,7 +76,11 @@ internal interface MomentsService {
     suspend fun delete(@Path("id") momentId: String): Response<Unit>
 
     @GET("v1/moments/{id}/comments")
-    suspend fun comments(@Path("id") momentId: String, @Query("cursor") cursor: String? = null): Response<CommentPageDto>
+    suspend fun comments(
+        @Path("id") momentId: String,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): Response<CommentPageDto>
 
     @POST("v1/moments/{id}/comments")
     suspend fun addComment(@Path("id") momentId: String, @Body body: CommentBodyDto): Response<CommentDto>

@@ -1,4 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
+import type { MessageRecord } from "../../application/chat.repository.js";
 import { LocationSnapshotDto } from "./location-snapshot.dto.js";
 
 /** A stored message. `id` and `createdAt` are assigned by the server. */
@@ -54,6 +55,21 @@ export class MessageResponseDto {
   })
   createdAt!: string;
 }
+
+/** The one mapping of a stored message, shared by history and sync. */
+export const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
+  id: message.id,
+  conversationId: message.conversationId,
+  senderId: message.senderId,
+  clientMessageId: message.clientMessageId,
+  type: message.type,
+  body: message.body,
+  location: message.location && {
+    ...message.location,
+    capturedAt: message.location.capturedAt.toISOString(),
+  },
+  createdAt: message.createdAt.toISOString(),
+});
 
 /** One page of history, newest message first. */
 export class MessagePageResponseDto {

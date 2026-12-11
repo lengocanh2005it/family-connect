@@ -90,10 +90,12 @@ internal class RoomMessageOutbox @Inject constructor(
         val session = tokens.current() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val owner = session.userId() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val now = clock.millis()
+        var alreadySent: MessageDto? = null
         val persisted = withContext(NonCancellable) {
             policy.writeIfCurrent(epoch) {
                 val existing = dao.find(clientMessageId)
                 when {
+                    existing?.state == OutboxState.SENT && existing.ownerUserId == owner -> alreadySent = existing.sentMessage()
                     existing == null -> dao.insert(
                         OutboxEntity(
                             clientMessageId, kind, familyId, conversationId, payload,
@@ -106,6 +108,7 @@ internal class RoomMessageOutbox @Inject constructor(
             }
         }
         if (!persisted) return SendOutcome.Rejected(ApiError.Unauthorized)
+        alreadySent?.let { return SendOutcome.Sent(it) }
         return attempt(clientMessageId, epoch, session) ?: if (policy.epoch() == epoch) {
             SendOutcome.Queued
         } else {
@@ -113,25 +116,48 @@ internal class RoomMessageOutbox @Inject constructor(
         }
     }
 
+    /**
+     * Sends to the Family's group conversation without knowing its id yet: the entry is stored first and
+     * the conversation is looked up at delivery time, so it can be queued offline before chat was ever opened.
+     */
+    suspend fun sendToGroup(familyId: String, clientMessageId: String, body: String): SendOutcome =
+        send(familyId, UNRESOLVED_GROUP, clientMessageId, body)
+
     override fun messages(conversationId: String): Flow<List<OutboxMessage>> =
         dao.messages(conversationId).map { items ->
             val owner = tokens.current()?.userId()
-            items.filter { it.ownerUserId == owner }.mapNotNull {
-                val isHelp = it.kind == OutboxEntity.KIND_HELP
-                // A HELP row that cannot be read is not shown; the next delivery attempt drops it.
-                val body = if (isHelp) it.help()?.body ?: return@mapNotNull null else it.payload
-                OutboxMessage(
-                    it.idempotencyKey, body, it.state,
-                    it.sentMessageJson?.let { raw -> json.decodeFromString(MessageDto.serializer(), raw) },
-                    it.lastError.takeIf { _ -> it.state == OutboxState.FAILED },
-                    isHelp,
-                )
-            }
+            items.filter { it.ownerUserId == owner }.mapNotNull { it.toMessage() }
         }
+
+    /** The caller's own outbox entry for [clientMessageId], or null. */
+    fun message(clientMessageId: String): Flow<OutboxMessage?> = dao.observe(clientMessageId).map { item ->
+        item?.takeIf { it.kind == OutboxEntity.KIND_MESSAGE && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
+    }
+
+    private fun OutboxEntity.sentMessage() = sentMessageJson?.let { json.decodeFromString(MessageDto.serializer(), it) }
+
+    /** Null for a HELP row that cannot be read: it is not shown, and the next delivery attempt drops it. */
+    private fun OutboxEntity.toMessage(): OutboxMessage? {
+        val isHelp = kind == OutboxEntity.KIND_HELP
+        val body = if (isHelp) help()?.body ?: return null else payload
+        return OutboxMessage(idempotencyKey, body, state, sentMessage(), lastError.takeIf { state == OutboxState.FAILED }, isHelp)
+    }
 
     /** The payload of a HELP row; null when it cannot be read. */
     private fun OutboxEntity.help(): HelpPayload? =
         runCatching { json.decodeFromString(HelpPayload.serializer(), payload) }.getOrNull()
+
+    /** The conversation of [item]; a group message stored before its conversation was known gets it now. */
+    private suspend fun conversationOf(item: OutboxEntity, epoch: Long): ApiResult<String> {
+        if (item.targetId != UNRESOLVED_GROUP) return ApiResult.Success(item.targetId)
+        return when (val group = chat.groupConversation(item.familyId)) {
+            is ApiResult.Success -> {
+                policy.writeIfCurrent(epoch) { dao.updateTarget(item.idempotencyKey, group.value.id) }
+                ApiResult.Success(group.value.id)
+            }
+            is ApiResult.Failure -> group
+        }
+    }
 
     suspend fun flush(): Boolean {
         val epoch = policy.epoch()
@@ -165,15 +191,26 @@ internal class RoomMessageOutbox @Inject constructor(
             if (item.kind == OutboxEntity.KIND_MOMENT) {
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
-            val result = if (item.kind == OutboxEntity.KIND_HELP) {
+            val help = if (item.kind == OutboxEntity.KIND_HELP) {
                 // Never fall back to a text message: an unreadable help row is dropped instead.
-                val help = item.help() ?: run {
+                item.help() ?: run {
                     policy.writeIfCurrent(epoch) { dao.delete(key) }
                     return SendOutcome.Rejected(ApiError.Storage)
                 }
-                chat.sendHelp(item.targetId, item.idempotencyKey, help.body, help.location, session)
             } else {
-                chat.send(item.targetId, item.idempotencyKey, item.payload, session)
+                null
+            }
+            val conversation = conversationOf(item, epoch)
+            // The lookup is a network call: the session may have ended or changed while it ran.
+            if (policy.epoch() != epoch || tokens.current()?.sessionId != session.sessionId) return null
+            val result = when (conversation) {
+                is ApiResult.Failure -> conversation
+                is ApiResult.Success ->
+                    if (help == null) {
+                        chat.send(conversation.value, item.idempotencyKey, item.payload, session)
+                    } else {
+                        chat.sendHelp(conversation.value, item.idempotencyKey, help.body, help.location, session)
+                    }
             }
             var outcome: SendOutcome? = null
             policy.writeIfCurrent(epoch) {
@@ -216,6 +253,9 @@ internal class RoomMessageOutbox @Inject constructor(
         const val MAX_ATTEMPTS = 8
         const val STUCK_SENDING_MS = 60_000L
         const val SENT_RETENTION_MS = 24 * 60 * 60_000L
+
+        /** `targetId` of a group message whose conversation id is not known yet. */
+        const val UNRESOLVED_GROUP = ""
     }
 }
 

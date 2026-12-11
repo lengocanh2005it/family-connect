@@ -147,6 +147,18 @@ describe("Family API with PostgreSQL", () => {
     return fetch(`${url}/v1/families${path}`, { headers });
   }
 
+  function memberStatus(token: string, method: string, body?: unknown) {
+    return fetch(`${url}/v1/families/${fixture.familyId}/members/me/status`, {
+      method,
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
   async function signFor(profileId: string) {
     const session = await prisma.authSession.create({
       data: {
@@ -1394,13 +1406,30 @@ describe("Family API with PostgreSQL", () => {
       }),
     ]);
     const expectedRoster = [
-      { userId: fixture.ownerId, displayName: "E2E profile", role: "OWNER" },
+      {
+        userId: fixture.ownerId,
+        displayName: "E2E profile",
+        role: "OWNER",
+        statusText: null,
+        statusEmoji: null,
+        statusExpiresAt: null,
+      },
       {
         userId: fixture.outsiderId,
         displayName: "E2E profile",
         role: "MEMBER",
+        statusText: null,
+        statusEmoji: null,
+        statusExpiresAt: null,
       },
-      { userId: fixture.memberId, displayName: "E2E profile", role: "MEMBER" },
+      {
+        userId: fixture.memberId,
+        displayName: "E2E profile",
+        role: "MEMBER",
+        statusText: null,
+        statusEmoji: null,
+        statusExpiresAt: null,
+      },
     ];
     for (const token of [member, owner]) {
       const response = await getFamilies(path, token);
@@ -1422,6 +1451,174 @@ describe("Family API with PostgreSQL", () => {
     expect(await (await getFamilies(path, owner)).json()).toEqual(
       expectedRoster.slice(0, 2)
     );
+  });
+
+  it("lets a member set, overwrite and clear only their own quick status", async () => {
+    const member = await signFor(fixture.memberId);
+    const owner = await signFor(fixture.ownerId);
+    const before = Date.now();
+    const set = await memberStatus(member, "PUT", {
+      text: " At school ",
+      emoji: "🎓",
+      ttlSeconds: 3600,
+    });
+    expect(set.status).toBe(200);
+    const setBody = (await set.json()) as {
+      statusText: string;
+      statusEmoji: string | null;
+      statusExpiresAt: string;
+    };
+    expect(setBody.statusText).toBe("At school");
+    expect(setBody.statusEmoji).toBe("🎓");
+    const expiresAt = new Date(setBody.statusExpiresAt).getTime();
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+
+    const listed = (await (
+      await getFamilies(`/${fixture.familyId}/members`, owner)
+    ).json()) as {
+      userId: string;
+      statusText: string | null;
+      statusEmoji: string | null;
+      statusExpiresAt: string | null;
+    }[];
+    expect(listed.find((m) => m.userId === fixture.memberId)).toMatchObject({
+      statusText: "At school",
+      statusEmoji: "🎓",
+      statusExpiresAt: setBody.statusExpiresAt,
+    });
+    expect(listed.find((m) => m.userId === fixture.ownerId)).toMatchObject({
+      statusText: null,
+      statusEmoji: null,
+      statusExpiresAt: null,
+    });
+
+    // PUT replaces the whole status: omitting emoji clears the previous one.
+    const overwritten = await memberStatus(member, "PUT", {
+      text: "In a meeting",
+      ttlSeconds: 7200,
+    });
+    expect(overwritten.status).toBe(200);
+    expect(await overwritten.json()).toMatchObject({
+      statusText: "In a meeting",
+      statusEmoji: null,
+    });
+
+    expect((await memberStatus(member, "DELETE")).status).toBe(204);
+    expect((await memberStatus(member, "DELETE")).status).toBe(204);
+    const cleared = (await (
+      await getFamilies(`/${fixture.familyId}/members`, owner)
+    ).json()) as {
+      userId: string;
+      statusText: string | null;
+    }[];
+    expect(
+      cleared.find((m) => m.userId === fixture.memberId)?.statusText
+    ).toBeNull();
+  });
+
+  it("rejects invalid quick status input", async () => {
+    const member = await signFor(fixture.memberId);
+    for (const body of [
+      { text: "x".repeat(41), ttlSeconds: 3600 },
+      { text: "   ", ttlSeconds: 3600 },
+      { text: "ok", emoji: "a".repeat(33), ttlSeconds: 3600 },
+      { text: "ok", ttlSeconds: 59 },
+      { text: "ok", ttlSeconds: 86_401 },
+      { ttlSeconds: 3600 },
+    ]) {
+      expect((await memberStatus(member, "PUT", body)).status).toBe(400);
+    }
+  });
+
+  it("omits expired quick statuses from member and location responses", async () => {
+    const member = await signFor(fixture.memberId);
+    const owner = await signFor(fixture.ownerId);
+    expect(
+      (
+        await memberStatus(member, "PUT", {
+          text: "At school",
+          ttlSeconds: 3600,
+        })
+      ).status
+    ).toBe(200);
+    await prisma.locationShare.create({
+      data: {
+        family_id: fixture.familyId,
+        owner_user_id: fixture.memberId,
+        command_id: crypto.randomUUID(),
+        expires_at: new Date(Date.now() + 3_600_000),
+      },
+    });
+    const before = (await (
+      await getFamilies(`/${fixture.familyId}/locations`, owner)
+    ).json()) as {
+      members: { userId: string; statusText: string | null }[];
+    };
+    expect(
+      before.members.find((m) => m.userId === fixture.memberId)?.statusText
+    ).toBe("At school");
+
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+        },
+      },
+      data: { status_expires_at: new Date(Date.now() - 1000) },
+    });
+    const members = (await (
+      await getFamilies(`/${fixture.familyId}/members`, owner)
+    ).json()) as {
+      userId: string;
+      statusText: string | null;
+      statusEmoji: string | null;
+      statusExpiresAt: string | null;
+    }[];
+    expect(members.find((m) => m.userId === fixture.memberId)).toMatchObject({
+      statusText: null,
+      statusEmoji: null,
+      statusExpiresAt: null,
+    });
+    const after = (await (
+      await getFamilies(`/${fixture.familyId}/locations`, owner)
+    ).json()) as {
+      members: { userId: string; statusText: string | null }[];
+    };
+    expect(
+      after.members.find((m) => m.userId === fixture.memberId)?.statusText
+    ).toBeNull();
+  });
+
+  it("refuses quick status changes from outsiders and inactive members", async () => {
+    const outsider = await signFor(fixture.outsiderId);
+    for (const method of ["PUT", "DELETE"]) {
+      const response = await memberStatus(
+        outsider,
+        method,
+        method === "PUT" ? { text: "At school", ttlSeconds: 3600 } : undefined
+      );
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(notFound);
+    }
+
+    const member = await signFor(fixture.memberId);
+    await prisma.familyMember.update({
+      where: {
+        family_id_user_id: {
+          family_id: fixture.familyId,
+          user_id: fixture.memberId,
+        },
+      },
+      data: { status: "INACTIVE" },
+    });
+    const inactive = await memberStatus(member, "PUT", {
+      text: "At school",
+      ttlSeconds: 3600,
+    });
+    expect(inactive.status).toBe(404);
+    expect(await inactive.json()).toEqual(notFound);
   });
 
   it("validates creation input and applies the standard version and auth guards", async () => {

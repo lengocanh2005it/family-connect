@@ -43,10 +43,18 @@ export interface SampleRecord {
   readonly batteryPct: number | null;
 }
 
+export interface MemberQuickStatus {
+  readonly statusText: string | null;
+  readonly statusEmoji: string | null;
+  readonly statusExpiresAt: Date | null;
+}
+
 export interface ShareWithSample {
   readonly share: ShareRecord;
   /** Most recent accepted sample, or null if none received yet. */
   readonly latestSample: SampleRecord | null;
+  /** Share owner's quick status (raw, unfiltered by expiry), or null fields when unset. */
+  readonly quickStatus: MemberQuickStatus | null;
 }
 
 // ── Port ──────────────────────────────────────────────────────────────────

@@ -83,6 +83,28 @@ export class MemberLocationDto {
     maximum: 100,
   })
   batteryPct?: number | null;
+
+  @ApiPropertyOptional({
+    description: "Owner's quick status text, null when unset or expired.",
+    type: String,
+    nullable: true,
+  })
+  statusText?: string | null;
+
+  @ApiPropertyOptional({
+    description: "Owner's quick status emoji, null when unset or expired.",
+    type: String,
+    nullable: true,
+  })
+  statusEmoji?: string | null;
+
+  @ApiPropertyOptional({
+    description: "Owner's quick status expiry, null when unset or expired.",
+    type: String,
+    format: "date-time",
+    nullable: true,
+  })
+  statusExpiresAt?: string | null;
 }
 
 /** GET /v1/families/:id/locations – visible member locations for the caller. */

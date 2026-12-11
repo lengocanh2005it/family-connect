@@ -43,6 +43,9 @@ internal interface OutboxDao {
     @Query("SELECT * FROM sync_outbox WHERE idempotencyKey = :key")
     suspend fun find(key: String): OutboxEntity?
 
+    @Query("SELECT * FROM sync_outbox WHERE idempotencyKey = :key")
+    fun observe(key: String): Flow<OutboxEntity?>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(item: OutboxEntity)
 
@@ -69,6 +72,9 @@ internal interface OutboxDao {
 
     @Query("UPDATE sync_outbox SET payload = :payload WHERE idempotencyKey = :key AND state = 'SENDING'")
     suspend fun updatePayload(key: String, payload: String)
+
+    @Query("UPDATE sync_outbox SET targetId = :targetId WHERE idempotencyKey = :key AND state = 'SENDING'")
+    suspend fun updateTarget(key: String, targetId: String)
 
     @Query("SELECT payload FROM sync_outbox WHERE kind = :kind")
     suspend fun payloads(kind: String): List<String>
