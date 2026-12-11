@@ -9,6 +9,7 @@ import {
   RegisterUseCase,
   VerifyAccessToken,
 } from "./auth.use-cases.js";
+import { AuthSessionEvents } from "./auth-session-events.js";
 
 const seconds = 1000;
 const day = 86_400 * seconds;
@@ -47,7 +48,8 @@ function setup() {
     },
     async endSession(key) {
       const token = tokens.get(key);
-      if (token) sessions.delete(token.sessionId);
+      if (!token || !sessions.delete(token.sessionId)) return null;
+      return token.sessionId;
     },
     async isActive(sessionId, profileId, now) {
       const session = sessions.get(sessionId);
@@ -74,7 +76,10 @@ function setup() {
     next: () => `session-${++id}`,
   });
   const refresh = new RefreshUseCase(repo, codec, clock);
-  const logout = new LogoutUseCase(repo);
+  const events = new AuthSessionEvents();
+  const endedSessions: string[] = [];
+  events.onSessionEnded((sessionId) => endedSessions.push(sessionId));
+  const logout = new LogoutUseCase(repo, events);
   const verifier = new VerifyAccessToken(repo, codec, clock);
   const service = {
     refresh: refresh.execute.bind(refresh),
@@ -86,6 +91,8 @@ function setup() {
   const password = " a test phrase ";
   return {
     service,
+    events,
+    endedSessions,
     verify,
     tokens,
     email,
@@ -136,6 +143,7 @@ describe("Auth use cases", () => {
       service.authenticate(`Bearer ${replacement.accessToken}`)
     ).resolves.toEqual({
       userId: "profile",
+      sessionId: "session-1",
       // The token's own deadline, for callers that hold a connection open.
       expiresAt: new Date(Date.parse("2026-11-28T10:00:00Z") + 30 * day),
     });
@@ -146,13 +154,17 @@ describe("Auth use cases", () => {
   });
 
   it("logs out the session identified by an old token and leaves another login active", async () => {
-    const { register, login, service } = setup();
+    const { register, login, service, endedSessions } = setup();
     await register();
     const original = await login();
     const other = await login();
     const renewed = await service.refresh(original.refreshToken);
     await service.logout(original.refreshToken);
+    // Announced once, for that session only, so its open connections can close.
+    expect(endedSessions).toEqual(["session-1"]);
     await service.logout(original.refreshToken);
+    await service.logout("unknown-token");
+    expect(endedSessions).toEqual(["session-1"]);
     await expect(
       service.authenticate(`Bearer ${renewed.accessToken}`)
     ).resolves.toBeNull();
@@ -161,6 +173,25 @@ describe("Auth use cases", () => {
     });
     await expect(
       service.authenticate(`Bearer ${other.accessToken}`)
-    ).resolves.toMatchObject({ userId: "profile" });
+    ).resolves.toMatchObject({ userId: "profile", sessionId: "session-2" });
+  });
+
+  it("logs out even when a listener for the ended session fails", async () => {
+    const { register, login, service, events, endedSessions } = setup();
+    events.onSessionEnded(() => {
+      throw new Error("listener down");
+    });
+    const later: string[] = [];
+    events.onSessionEnded((sessionId) => later.push(sessionId));
+    await register();
+    const tokens = await login();
+
+    await expect(service.logout(tokens.refreshToken)).resolves.toBeUndefined();
+
+    expect(endedSessions).toEqual(["session-1"]);
+    expect(later).toEqual(["session-1"]);
+    await expect(
+      service.authenticate(`Bearer ${tokens.accessToken}`)
+    ).resolves.toBeNull();
   });
 });

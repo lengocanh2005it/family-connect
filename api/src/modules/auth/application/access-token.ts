@@ -6,14 +6,18 @@ export interface AccessIdentity {
 /** A token that passed verification, with its `exp` claim (epoch seconds). */
 export type VerifiedAccessToken = AccessIdentity & { expiresAtSeconds: number };
 
+/** Who a valid access token speaks for, and until when. */
+export type AuthenticatedAccess = AccessIdentity & { expiresAt: Date };
+
 export abstract class AccessTokenVerifier {
   /**
    * `expiresAt` is when the access token stops being valid. A caller that keeps a
-   * connection open past one request (the WebSocket gateway) must end it by then.
+   * connection open past one request (the WebSocket gateway) must end it by then,
+   * and sooner if `AuthSessionEvents` reports that `sessionId` has ended.
    */
   abstract authenticate(
     authorization?: string
-  ): Promise<{ userId: string; expiresAt: Date } | null>;
+  ): Promise<AuthenticatedAccess | null>;
 }
 
 export abstract class AccessTokenCodec {
