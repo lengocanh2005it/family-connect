@@ -11,6 +11,33 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
+-- Membership start. A sync cursor is unsigned, so its position can be rewound
+-- to before the caller joined. The family-scoped streams (members, messages,
+-- moments) therefore never send a deletion older than the caller's current
+-- membership: active_since is the join, or the last rejoin.
+-- ---------------------------------------------------------------------------
+
+-- AlterTable
+ALTER TABLE "family_members" ADD COLUMN "active_since" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- Backfill: the join time is the best record of earlier memberships.
+UPDATE "family_members" SET "active_since" = "joined_at";
+
+CREATE FUNCTION "sync_stamp_active_since"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'INSERT'
+     OR (NEW."status" = 'ACTIVE' AND OLD."status" IS DISTINCT FROM NEW."status") THEN
+    NEW."active_since" := date_trunc('milliseconds', clock_timestamp());
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER "family_members_sync_active_since"
+BEFORE INSERT OR UPDATE OF "status" ON "family_members"
+FOR EACH ROW EXECUTE FUNCTION "sync_stamp_active_since"();
+
+-- ---------------------------------------------------------------------------
 -- Moments: stream moments:<familyId>, read in (updated_at, id) order.
 -- ---------------------------------------------------------------------------
 
@@ -35,9 +62,14 @@ BEGIN
   RETURN NULL;
 END $$;
 
-CREATE TRIGGER "moment_comments_sync_touch_moment"
-AFTER INSERT OR UPDATE OF "deleted_at" ON "moment_comments"
+CREATE TRIGGER "moment_comments_sync_touch_moment_insert"
+AFTER INSERT ON "moment_comments"
 FOR EACH ROW EXECUTE FUNCTION "sync_touch_comment_moment"();
+
+CREATE TRIGGER "moment_comments_sync_touch_moment_delete"
+AFTER UPDATE OF "deleted_at" ON "moment_comments"
+FOR EACH ROW WHEN (OLD."deleted_at" IS DISTINCT FROM NEW."deleted_at")
+EXECUTE FUNCTION "sync_touch_comment_moment"();
 
 -- ---------------------------------------------------------------------------
 -- Notifications: stream notifications:<recipientId>, read in (updated_at, id)

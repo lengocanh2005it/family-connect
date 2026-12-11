@@ -15,7 +15,8 @@ export class PrismaMemberChangesRepository extends MemberChangesRepository {
   async listChanges(
     familyId: string,
     after: SyncPosition | null,
-    limit: number
+    limit: number,
+    memberSince: Date
   ): Promise<MemberChange[]> {
     const rows = await this.prisma.familyMember.findMany({
       where: {
@@ -26,6 +27,7 @@ export class PrismaMemberChangesRepository extends MemberChangesRepository {
                 { updated_at: { gt: after.updatedAt } },
                 { updated_at: after.updatedAt, user_id: { gt: after.id } },
               ],
+              NOT: { status: "INACTIVE", updated_at: { lt: memberSince } },
             }
           : { status: "ACTIVE" }),
       },

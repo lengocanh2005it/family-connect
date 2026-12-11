@@ -185,11 +185,26 @@ describe("Notification sync: GET /v1/notifications/changes (W3-B6)", () => {
     }
   );
 
-  it("sends a tombstone when the owner module reports the entity deleted", async () => {
-    await memberJoined();
+  it("sends a tombstone when the owner module reports the entity deleted, but not to a member who left", async () => {
+    const checkin = crypto.randomUUID();
+    await port.notify({
+      type: "CHECKIN_CREATED",
+      familyId,
+      actorId: carol.id,
+      entityId: checkin,
+    });
     const start = await sync<Row>(api, aliceToken, PATH);
+    const bobStart = await sync<Row>(api, bobToken, PATH);
+    const left = await call(bobToken, "POST", `/families/${familyId}/leave`, {
+      requestId: crypto.randomUUID(),
+    });
+    expect(left.status).toBe(204);
+    const bobGone = await sync<Row>(api, bobToken, PATH, {
+      since: bobStart.nextCursor,
+    });
+    expect(bobGone.tombstones).toHaveLength(1);
 
-    await port.entityDeleted(carol.id);
+    await port.entityDeleted(checkin);
 
     const page = await sync<Row>(api, aliceToken, PATH, {
       since: start.nextCursor,
@@ -197,6 +212,84 @@ describe("Notification sync: GET /v1/notifications/changes (W3-B6)", () => {
     expect(page.changes).toEqual([]);
     expect(page.tombstones.map((t) => t.id)).toEqual([start.changes[0]!.id]);
     expect(await inbox(aliceToken)).toEqual([]);
+    // Bob already has his tombstone and hears nothing about the deletion.
+    expect(
+      await sync<Row>(api, bobToken, PATH, { since: bobGone.nextCursor })
+    ).toMatchObject({ changes: [], tombstones: [] });
+  });
+
+  /** Alice sends Bob a direct message through the API, which notifies Bob. */
+  async function directMessage() {
+    const dm = await call(
+      aliceToken,
+      "POST",
+      `/families/${familyId}/conversations/direct`,
+      { userId: bob.id }
+    );
+    const { id: dmId } = (await dm.json()) as { id: string };
+    const sent = await call(
+      aliceToken,
+      "POST",
+      `/conversations/${dmId}/messages`,
+      {
+        clientMessageId: crypto.randomUUID(),
+        body: "synthetic",
+      }
+    );
+    expect(sent.status).toBe(201);
+    return ((await sent.json()) as { id: string }).id;
+  }
+
+  it("sends a tombstone when the direct message behind a notification is deleted", async () => {
+    const messageId = await directMessage();
+    const start = await sync<Row>(api, bobToken, PATH);
+    expect(start.changes).toEqual([
+      expect.objectContaining({ type: "DM_RECEIVED" }),
+    ]);
+
+    await api.prisma.message.update({
+      where: { id: messageId },
+      data: { deleted_at: new Date() },
+    });
+
+    const page = await sync<Row>(api, bobToken, PATH, {
+      since: start.nextCursor,
+    });
+    expect(page.changes).toEqual([]);
+    expect(page.tombstones.map((t) => t.id)).toEqual([start.changes[0]!.id]);
+  });
+
+  it("keeps the notification of an archived DM a tombstone after a rejoin", async () => {
+    await directMessage();
+    await memberJoined();
+    const start = await sync<Row>(api, bobToken, PATH);
+    const dmRow = start.changes.find((row) => row.type === "DM_RECEIVED")!;
+    const joinRow = start.changes.find((row) => row.type === "MEMBER_JOINED")!;
+
+    const removed = await call(
+      aliceToken,
+      "DELETE",
+      `/families/${familyId}/members/${bob.id}`,
+      { requestId: crypto.randomUUID() }
+    );
+    expect(removed.status).toBe(204);
+    const invite = await call(
+      aliceToken,
+      "POST",
+      `/families/${familyId}/invites`,
+      {}
+    );
+    const { token } = (await invite.json()) as { token: string };
+    expect(
+      (await call(bobToken, "POST", "/invites/claim", { token })).status
+    ).toBe(201);
+
+    const back = await sync<Row>(api, bobToken, PATH, {
+      since: start.nextCursor,
+    });
+    expect(back.changes.map((row) => row.id)).toContain(joinRow.id);
+    expect(back.changes.map((row) => row.id)).not.toContain(dmRow.id);
+    expect(back.tombstones.map((t) => t.id)).toEqual([dmRow.id]);
   });
 
   it("sends a member who left only tombstones for that family, and the rows again after a rejoin", async () => {

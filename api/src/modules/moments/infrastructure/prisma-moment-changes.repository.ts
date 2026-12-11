@@ -14,7 +14,8 @@ export class PrismaMomentChangesRepository extends MomentChangesRepository {
   async listChanges(
     familyId: string,
     after: SyncPosition | null,
-    limit: number
+    limit: number,
+    memberSince: Date
   ): Promise<MomentRecord[]> {
     const rows = await this.prisma.moment.findMany({
       where: {
@@ -25,6 +26,10 @@ export class PrismaMomentChangesRepository extends MomentChangesRepository {
                 { updated_at: { gt: after.updatedAt } },
                 { updated_at: after.updatedAt, id: { gt: after.id } },
               ],
+              NOT: {
+                deleted_at: { not: null },
+                updated_at: { lt: memberSince },
+              },
             }
           : { deleted_at: null }),
       },

@@ -8,10 +8,13 @@ export abstract class MomentChangesRepository {
    * (updatedAt, id) ascending; a deleted one has `deletedAt` set. Without
    * `after` (a snapshot) deleted moments are left out, since the client has
    * nothing to delete yet.
+   * `memberSince` is when the caller's membership began: older deletions are
+   * left out too, whatever the (unsigned) cursor says.
    */
   abstract listChanges(
     familyId: string,
     after: SyncPosition | null,
-    limit: number
+    limit: number,
+    memberSince: Date
   ): Promise<MomentRecord[]>;
 }

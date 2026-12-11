@@ -19,10 +19,13 @@ export abstract class MemberChangesRepository {
    * Memberships of the family changed strictly after `after`, ordered by
    * (updatedAt, profile ID) ascending. Without `after` (a snapshot) inactive
    * members are left out, since the client has nothing to delete yet.
+   * `memberSince` is when the caller's membership began: older removals are
+   * left out too, whatever the (unsigned) cursor says.
    */
   abstract listChanges(
     familyId: string,
     after: SyncPosition | null,
-    limit: number
+    limit: number,
+    memberSince: Date
   ): Promise<MemberChange[]>;
 }

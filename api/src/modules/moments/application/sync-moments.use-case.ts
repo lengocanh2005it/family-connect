@@ -1,5 +1,7 @@
 import { Injectable } from "@nestjs/common";
+import { NotFoundError } from "../../../shared/domain-error.js";
 import { SyncCursors, type SyncPage } from "../../../shared/sync-cursor.js";
+import { ActiveMembershipReader } from "../../family/application/active-membership.reader.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import { MomentChangesRepository } from "./moment-changes.repository.js";
 import type { MomentRecord } from "./moment.repository.js";
@@ -13,6 +15,7 @@ import type { MomentRecord } from "./moment.repository.js";
 export class SyncMomentsUseCase {
   constructor(
     private readonly access: FamilyAccessPolicy,
+    private readonly memberships: ActiveMembershipReader,
     private readonly changes: MomentChangesRepository,
     private readonly cursors: SyncCursors
   ) {}
@@ -27,8 +30,10 @@ export class SyncMomentsUseCase {
       callerId,
       familyId
     );
+    const memberSince = await this.memberships.activeSince(id, callerId);
+    if (memberSince === null) throw new NotFoundError("Not found");
     return this.cursors.read(`moments:${id}`, query, (after, take) =>
-      this.changes.listChanges(id, after, take)
+      this.changes.listChanges(id, after, take, memberSince)
     );
   }
 }

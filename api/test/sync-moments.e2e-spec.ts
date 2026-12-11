@@ -7,7 +7,13 @@ import {
   type TestApp,
   type TestUser,
 } from "./support/index.js";
-import { getChanges, startSyncTestApp, sync } from "./support/sync.js";
+import {
+  getChanges,
+  rewoundCursor,
+  startSyncTestApp,
+  sync,
+  tick,
+} from "./support/sync.js";
 
 type MomentBody = { id: string; caption: string | null; commentCount: number };
 
@@ -142,6 +148,22 @@ describe("Moment sync: GET /v1/families/:id/moments/changes (W3-B6)", () => {
     expect(dropped.changes).toEqual([
       expect.objectContaining({ id: moment, commentCount: 0 }),
     ]);
+
+    // A write that leaves deleted_at as it was is not a change of the moment.
+    await api.prisma.momentComment.updateMany({
+      where: { moment_id: moment },
+      data: {
+        deleted_at: (
+          await api.prisma.momentComment.findFirstOrThrow({
+            where: { moment_id: moment },
+          })
+        ).deleted_at,
+      },
+    });
+    const untouched = await sync<MomentBody>(api, bobToken, path, {
+      since: dropped.nextCursor,
+    });
+    expect(untouched).toMatchObject({ changes: [], tombstones: [] });
   });
 
   it("pages through every change exactly once, also rows stamped in the same millisecond", async () => {
@@ -213,5 +235,50 @@ describe("Moment sync: GET /v1/families/:id/moments/changes (W3-B6)", () => {
     await expectOutsider404(
       await getChanges(api, bobToken, path, { since: nextCursor })
     );
+  });
+
+  it("hides moments deleted before the caller joined or rejoined, also from a rewound cursor", async () => {
+    const live = await post("still here");
+    await remove(await post("deleted before Dave joined"));
+    await tick();
+    const dave = await createUser(api.prisma, { displayName: "Dave" });
+    await api.prisma.familyMember.create({
+      data: { family_id: familyId, user_id: dave.id, role: "MEMBER" },
+    });
+    const daveToken = await loginAs(api.url, dave);
+    const since = rewoundCursor(`moments:${familyId}`);
+
+    const joined = await sync<MomentBody>(api, daveToken, path, { since });
+    expect(joined.changes.map((m) => m.id)).toEqual([live]);
+    expect(joined.tombstones).toEqual([]);
+
+    // Bob leaves, a moment is deleted while he is out, and he rejoins.
+    const left = await call(bobToken, "POST", `/families/${familyId}/leave`, {
+      requestId: crypto.randomUUID(),
+    });
+    expect(left.status).toBe(204);
+    await remove(live);
+    await tick();
+    const invite = await call(
+      aliceToken,
+      "POST",
+      `/families/${familyId}/invites`,
+      {}
+    );
+    const { token } = (await invite.json()) as { token: string };
+    const claimed = await call(bobToken, "POST", "/invites/claim", { token });
+    expect(claimed.status).toBe(201);
+    const rejoined = await sync<MomentBody>(api, bobToken, path, { since });
+    expect(rejoined).toMatchObject({ changes: [], tombstones: [] });
+
+    const later = await post("deleted after they joined");
+    await remove(later);
+    // Dave was a member for both deletions, Bob only for the last one.
+    const dave2 = await sync<MomentBody>(api, daveToken, path, { since });
+    expect(dave2.tombstones.map((t) => t.id).sort()).toEqual(
+      [live, later].sort()
+    );
+    const bob2 = await sync<MomentBody>(api, bobToken, path, { since });
+    expect(bob2.tombstones.map((t) => t.id)).toEqual([later]);
   });
 });

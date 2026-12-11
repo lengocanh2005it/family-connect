@@ -128,6 +128,13 @@ SYNC_CURSOR_INVALID`; an outsider gets `404` whatever cursor it sends.
   disappears from `GET /families`, drop its cached notifications too. An
   actor's rename does not resend their rows: take the name from the members
   stream.
+- **Nothing from before you joined.** The members, messages and moments
+  streams never send a tombstone for something removed before the caller's
+  current membership began (the join, or the last rejoin), whatever
+  position the cursor holds: the cursor is unsigned, so the server does not
+  trust it for this. After joining or rejoining a family, sync its streams
+  without `since`: a cursor kept from an earlier membership would miss what
+  was deleted while the caller was out.
 - **Not realtime.** WebSocket hints still tell an open screen to refetch;
   sync is for catching up after being offline.
 

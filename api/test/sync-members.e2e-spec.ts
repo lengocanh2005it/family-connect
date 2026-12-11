@@ -6,7 +6,13 @@ import {
   type TestApp,
   type TestUser,
 } from "./support/index.js";
-import { getChanges, startSyncTestApp, sync } from "./support/sync.js";
+import {
+  getChanges,
+  rewoundCursor,
+  startSyncTestApp,
+  sync,
+  tick,
+} from "./support/sync.js";
 
 type MemberBody = { userId: string; displayName: string; role: string };
 
@@ -192,5 +198,26 @@ describe("Member sync: GET /v1/families/:id/members/changes (W3-B6)", () => {
     await expectOutsider404(
       await getChanges(api, bobToken, path, { since: nextCursor })
     );
+  });
+
+  it("hides members who left before the caller joined, also from a rewound cursor", async () => {
+    await deactivate(carol);
+    await tick();
+    const dave = await createUser(api.prisma, { displayName: "Dave" });
+    await api.prisma.familyMember.create({
+      data: { family_id: familyId, user_id: dave.id, role: "MEMBER" },
+    });
+    const daveToken = await loginAs(api.url, dave);
+    const since = rewoundCursor(`members:${familyId}`);
+
+    const joined = await sync<MemberBody>(api, daveToken, path, { since });
+    expect(joined.changes.map((m) => m.userId).sort()).toEqual(
+      [alice.id, bob.id, dave.id].sort()
+    );
+    expect(joined.tombstones).toEqual([]);
+
+    await deactivate(bob);
+    const later = await sync<MemberBody>(api, daveToken, path, { since });
+    expect(later.tombstones.map((t) => t.id)).toEqual([bob.id]);
   });
 });

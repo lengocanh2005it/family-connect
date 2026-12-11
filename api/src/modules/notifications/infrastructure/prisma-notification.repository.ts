@@ -141,15 +141,24 @@ export class PrismaNotificationRepository extends NotificationRepository {
     entityId: string,
     transaction?: TransactionContext
   ): Promise<void> {
-    // A soft delete, so sync can send the rows as tombstones. The dedup key
-    // is released like on a read: a deleted row never blocks a new one.
-    await this.client(transaction).notification.updateMany({
-      where: {
-        deleted_at: null,
-        OR: [{ entity_id: entityId }, { parent_id: entityId }],
-      },
-      data: { deleted_at: new Date(), dedup_key: null },
-    });
+    const client = this.client(transaction);
+    const target = Prisma.sql`(n.entity_id = ${entityId}::uuid OR n.parent_id = ${entityId}::uuid)`;
+    const activeRecipient = Prisma.sql`EXISTS (
+      SELECT 1 FROM family_members AS fm
+      WHERE fm.family_id = n.family_id AND fm.user_id = n.recipient_id
+        AND fm.status = 'ACTIVE')`;
+    // A recipient who left the family already has the tombstone and must not
+    // hear about later deletions there: their rows are removed for good, so a
+    // rejoin cannot bring them back either.
+    await client.$executeRaw`
+      DELETE FROM notifications AS n
+      WHERE ${target} AND NOT ${activeRecipient}`;
+    // For active recipients a soft delete, so sync can send the rows as
+    // tombstones. The dedup key is released like on a read: a deleted row
+    // never blocks a new one.
+    await client.$executeRaw`
+      UPDATE notifications AS n SET deleted_at = now(), dedup_key = NULL
+      WHERE ${target} AND n.deleted_at IS NULL`;
   }
 
   async list(

@@ -45,3 +45,20 @@ export async function sync<T>(
   expect(response.status).toBe(200);
   return (await response.json()) as SyncPageBody<T>;
 }
+
+/**
+ * A cursor nobody was issued: the right stream, rewound to 1970. The cursor
+ * is unsigned, so the server must not trust its position.
+ */
+export const rewoundCursor = (stream: string): string =>
+  Buffer.from(
+    JSON.stringify({
+      v: 1,
+      s: stream,
+      t: "1970-01-01T00:00:00.000Z",
+      id: "00000000-0000-0000-0000-000000000000",
+    })
+  ).toString("base64url");
+
+/** Long enough for two database stamps to land in different milliseconds. */
+export const tick = () => new Promise((resolve) => setTimeout(resolve, 10));

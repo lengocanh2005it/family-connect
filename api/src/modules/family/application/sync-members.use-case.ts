@@ -1,5 +1,7 @@
 import { Injectable } from "@nestjs/common";
+import { NotFoundError } from "../../../shared/domain-error.js";
 import { SyncCursors, type SyncPage } from "../../../shared/sync-cursor.js";
+import { ActiveMembershipReader } from "./active-membership.reader.js";
 import { FamilyAccessPolicy } from "./family-access.policy.js";
 import {
   MemberChange,
@@ -15,6 +17,7 @@ import {
 export class SyncMembersUseCase {
   constructor(
     private readonly access: FamilyAccessPolicy,
+    private readonly memberships: ActiveMembershipReader,
     private readonly changes: MemberChangesRepository,
     private readonly cursors: SyncCursors
   ) {}
@@ -29,8 +32,10 @@ export class SyncMembersUseCase {
       callerId,
       familyId
     );
+    const memberSince = await this.memberships.activeSince(id, callerId);
+    if (memberSince === null) throw new NotFoundError("Not found");
     return this.cursors.read(`members:${id}`, query, (after, take) =>
-      this.changes.listChanges(id, after, take)
+      this.changes.listChanges(id, after, take, memberSince)
     );
   }
 }
