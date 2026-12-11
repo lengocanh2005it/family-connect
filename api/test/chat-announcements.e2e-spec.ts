@@ -47,7 +47,7 @@ describe("A sent message reaches the inbox and the sockets (F19, #28)", () => {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-  /** A logged-in user with an open socket. */
+  /** A user; `signIn` fills in the token and opens the socket. */
   async function person(displayName: string) {
     const user = await createUser(api.prisma, { displayName });
     return { user, token: "", socket: undefined as unknown as HintClient };
