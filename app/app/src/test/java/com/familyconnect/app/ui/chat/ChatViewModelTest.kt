@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.ConversationDto
 import com.familyconnect.app.api.chat.DirectConversationDto
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.api.family.Family
@@ -89,6 +90,11 @@ private class FakeChatRepository : ChatRepository {
         return if (refresh && refreshResult != null) refreshResult!!.invoke() else pagesOf[conversationId] ?: pages.getValue(cursor)
     }
 
+    override suspend fun sendHelp(
+
+        conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
+
+    ): ApiResult<MessageDto> = error("unused")
     val markedRead = mutableListOf<String>()
     var markReadResult: ApiResult<Unit> = ApiResult.Success(Unit)
 
@@ -113,6 +119,10 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
 
     /** The conversation each sent item was queued for; items a test sets directly belong to any. */
     private val conversationOf = mutableMapOf<String, String>()
+
+    override suspend fun sendHelp(
+        familyId: String, conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?,
+    ): SendOutcome = error("unused")
 
     override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome =
         when (val result = repo.send(conversationId, clientMessageId, body)) {
@@ -850,10 +860,32 @@ class ChatViewModelTest {
     )
 
     @Test
+    fun aHelpMessageShowsItsTextMarkedAsARequestForHelp() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(MessageDto("1", "conv-1", OTHER, "c-1", "HELP", "Please call me", "2026-12-01T10:00:00Z")), nextCursor = null),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Asked for help: Please call me"), vm.content().messages.map { it.text })
+    }
+
+    @Test
+    fun aHelpMessageStillWaitingInTheOutboxIsMarkedTheSameWay() = runTest(dispatcher) {
+        outbox.items.value = listOf(OutboxMessage("c-help", "Please call me", OutboxState.QUEUED, isHelp = true))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Asked for help: Please call me"), vm.content().messages.map { it.text })
+    }
+
+    @Test
     fun aMessageTypeThisVersionCannotShowGetsAPlaceholderInsteadOfAnEmptyBubble() = runTest(dispatcher) {
         repo.pages[null] = ApiResult.Success(
             MessagePageDto(
                 listOf(
+                    MessageDto("4", "conv-1", OTHER, "c-4", "FUTURE_TYPE", null, "2026-12-01T10:03:00Z"),
+                    MessageDto("3", "conv-1", OTHER, "c-3", "TEXT", "still readable", "2026-12-01T10:02:00Z"),
                     MessageDto("2", "conv-1", OTHER, "c-2", "PHOTO", null, "2026-12-01T10:01:00Z"),
                     MessageDto("1", "conv-1", OTHER, "c-1", "LOCATION", null, "2026-12-01T10:00:00Z"),
                 ),
@@ -864,7 +896,12 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            listOf("📍 Shared a location", "This message needs a newer version of the app."),
+            listOf(
+                "📍 Shared a location",
+                "This message needs a newer version of the app.",
+                "still readable",
+                "This message needs a newer version of the app.",
+            ),
             vm.content().messages.map { it.text },
         )
     }

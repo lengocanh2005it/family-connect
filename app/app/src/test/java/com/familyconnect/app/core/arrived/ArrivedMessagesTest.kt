@@ -60,6 +60,10 @@ private class FakeServer : ChatRepository {
         if (chatOnline) conversation.also { beforeLookup() } else ApiResult.Failure(ApiError.Network)
     override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
+    override suspend fun sendHelp(
+        conversationId: String, clientMessageId: String, body: String,
+        location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
+    ): ApiResult<MessageDto> = error("an Arrived message is plain text")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
         if (!chatOnline) return ApiResult.Failure(ApiError.Network)
         beforePost()

@@ -32,6 +32,9 @@ internal data class OutboxEntity(
     companion object {
         const val KIND_MESSAGE = "MESSAGE"
         const val KIND_MOMENT = "MOMENT"
+
+        /** A HELP chat message (F20); the payload is JSON with the text and the optional location. */
+        const val KIND_HELP = "HELP"
     }
 }
 
@@ -49,7 +52,7 @@ internal interface OutboxDao {
     @Query("SELECT * FROM sync_outbox WHERE state = 'QUEUED' ORDER BY createdAtEpochMs")
     suspend fun queued(): List<OutboxEntity>
 
-    @Query("SELECT * FROM sync_outbox WHERE kind = 'MESSAGE' AND targetId = :conversationId ORDER BY createdAtEpochMs")
+    @Query("SELECT * FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP') AND targetId = :conversationId ORDER BY createdAtEpochMs")
     fun messages(conversationId: String): Flow<List<OutboxEntity>>
 
     @Query("SELECT * FROM sync_outbox WHERE kind = 'MOMENT' AND familyId = :familyId ORDER BY createdAtEpochMs")

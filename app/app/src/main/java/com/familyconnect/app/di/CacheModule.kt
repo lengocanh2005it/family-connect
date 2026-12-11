@@ -8,6 +8,8 @@ import com.familyconnect.app.core.cache.FamilyConnectDatabase
 import com.familyconnect.app.core.cache.RoomCachePurger
 import com.familyconnect.app.core.arrived.ArrivedMessages
 import com.familyconnect.app.core.arrived.OutboxArrivedMessages
+import com.familyconnect.app.core.help.HelpMessages
+import com.familyconnect.app.core.help.OutboxHelpMessages
 import com.familyconnect.app.core.outbox.MessageOutbox
 import com.familyconnect.app.core.outbox.MomentDelivery
 import com.familyconnect.app.core.outbox.MomentOutbox
@@ -34,6 +36,7 @@ internal interface CacheModule {
     @Binds fun momentOutbox(implementation: RoomMomentOutbox): MomentOutbox
     @Binds fun momentDelivery(implementation: RoomMomentOutbox): MomentDelivery
     @Binds fun arrivedMessages(implementation: OutboxArrivedMessages): ArrivedMessages
+    @Binds fun helpMessages(implementation: OutboxHelpMessages): HelpMessages
     @Binds fun outboxScheduler(implementation: WorkManagerOutboxScheduler): OutboxScheduler
 
     companion object {

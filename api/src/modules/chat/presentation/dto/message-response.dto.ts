@@ -25,14 +25,15 @@ export class MessageResponseDto {
 
   @ApiProperty({
     description:
-      "TEXT or LOCATION. PHOTO arrives later with F18. Clients must tolerate unknown values.",
-    enum: ["TEXT", "LOCATION"],
+      "TEXT, LOCATION or HELP (a request for help to the family, F20; not an emergency service). PHOTO arrives later with F18. Clients must tolerate unknown values.",
+    enum: ["TEXT", "LOCATION", "HELP"],
     example: "TEXT",
   })
   type!: string;
 
   @ApiProperty({
-    description: "Message text. Null for every type but TEXT.",
+    description:
+      "Message text of a TEXT or HELP message. Null for every other type.",
     type: String,
     nullable: true,
     example: "Dinner at 7?",
@@ -41,7 +42,7 @@ export class MessageResponseDto {
 
   @ApiProperty({
     description:
-      "The snapshot of a LOCATION message: the values as sent, the capture time as the same instant in UTC, never updated. Null for every other type.",
+      "The snapshot of a LOCATION message, or of a HELP message sent with one: the values as sent, the capture time as the same instant in UTC, never updated. Null otherwise.",
     type: LocationSnapshotDto,
     nullable: true,
   })

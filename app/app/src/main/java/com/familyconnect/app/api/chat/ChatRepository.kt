@@ -42,6 +42,10 @@ internal data class DirectConversationDto(
 @Serializable
 internal data class OpenDirectConversationRequest(val userId: String)
 
+/** A location taken once on the sender's phone; stored as sent and never updated. */
+@Serializable
+internal data class LocationSnapshotDto(val lat: Double, val lon: Double, val accuracy: Double, val capturedAt: String)
+
 @Serializable
 internal data class MessageDto(
     val id: String,
@@ -51,13 +55,21 @@ internal data class MessageDto(
     val type: String,
     val body: String?,
     val createdAt: String,
+    /** The snapshot of a LOCATION message, or of a HELP message sent with one. */
+    val location: LocationSnapshotDto? = null,
 )
 
 @Serializable
 internal data class MessagePageDto(val items: List<MessageDto>, val nextCursor: String?)
 
+/** [type] and [location] are left out of the JSON when null, so a text message keeps its old shape. */
 @Serializable
-internal data class SendMessageRequest(val clientMessageId: String, val body: String)
+internal data class SendMessageRequest(
+    val clientMessageId: String,
+    val body: String,
+    val type: String? = null,
+    val location: LocationSnapshotDto? = null,
+)
 
 internal interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
@@ -66,6 +78,14 @@ internal interface ChatRepository {
     suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto>
     suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean = false): ApiResult<MessagePageDto>
     suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken? = null): ApiResult<MessageDto>
+    /** Sends a HELP message (F20): a request for help to the family, with an optional location snapshot. */
+    suspend fun sendHelp(
+        conversationId: String,
+        clientMessageId: String,
+        body: String,
+        location: LocationSnapshotDto?,
+        session: AccessToken? = null,
+    ): ApiResult<MessageDto>
     /** Marks the caller's inbox notifications about the conversation read (F19). Idempotent. */
     suspend fun markRead(conversationId: String): ApiResult<Unit>
 }
@@ -185,14 +205,22 @@ internal class RetrofitChatRepository(
         return result
     }
 
-    override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
-        val result = json.apiCall { service.send(conversationId, SendMessageRequest(clientMessageId, body), session) }
+    override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?) =
+        post(conversationId, SendMessageRequest(clientMessageId, body), session)
+
+    override suspend fun sendHelp(
+        conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
+    ) = post(conversationId, SendMessageRequest(clientMessageId, body, HELP, location), session)
+
+    private suspend fun post(conversationId: String, request: SendMessageRequest, session: AccessToken?): ApiResult<MessageDto> {
+        val result = json.apiCall { service.send(conversationId, request, session) }
         if (result.isNotFound) dao.familyOfConversation(conversationId)?.let { purger.purgeFamily(it) }
         return result
     }
 
     private companion object {
         const val GROUP = "GROUP"
+        const val HELP = "HELP"
         const val PAGE_SIZE = 30
     }
 }

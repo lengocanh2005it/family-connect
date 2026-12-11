@@ -431,6 +431,10 @@ class RoomMomentOutboxTest {
         override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean) = error("unused")
         override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?) =
             error("unused")
+        override suspend fun sendHelp(
+            conversationId: String, clientMessageId: String, body: String,
+            location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
+        ) = error("unused")
         override suspend fun markRead(conversationId: String) = error("unused")
     }
 }

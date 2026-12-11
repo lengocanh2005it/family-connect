@@ -23,6 +23,7 @@ import {
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import {
   ConversationRecord,
+  LocationSnapshot,
   MessageContent,
 } from "../application/chat.repository.js";
 import {
@@ -47,6 +48,7 @@ import {
   toMessageDto,
 } from "./dto/message-response.dto.js";
 import { OpenDirectConversationDto } from "./dto/open-direct-conversation.dto.js";
+import { LocationSnapshotDto } from "./dto/location-snapshot.dto.js";
 import { SendMessageDto } from "./dto/send-message.dto.js";
 
 const AUTH_AND_VALIDATION = {
@@ -75,17 +77,26 @@ const toDirectDto = (
   peerUserId: conversation.peerUserId,
 });
 
+const toSnapshot = (dto: LocationSnapshotDto): LocationSnapshot => ({
+  ...dto,
+  capturedAt: new Date(dto.capturedAt),
+});
+
 /** The validated request as the use case's content; `type` defaults to TEXT. */
-const toContent = (dto: SendMessageDto): MessageContent =>
-  dto.type === "LOCATION"
-    ? {
-        type: "LOCATION",
-        location: {
-          ...dto.location!,
-          capturedAt: new Date(dto.location!.capturedAt),
-        },
-      }
-    : { type: "TEXT", body: dto.body! };
+const toContent = (dto: SendMessageDto): MessageContent => {
+  switch (dto.type) {
+    case "LOCATION":
+      return { type: "LOCATION", location: toSnapshot(dto.location!) };
+    case "HELP":
+      return {
+        type: "HELP",
+        body: dto.body!,
+        location: dto.location ? toSnapshot(dto.location) : null,
+      };
+    default:
+      return { type: "TEXT", body: dto.body! };
+  }
+};
 
 @ApiTags("chat")
 @ApiBearerAuth()
@@ -165,7 +176,7 @@ export class ChatController {
   @ApiErrorResponses({
     ...AUTH_AND_VALIDATION,
     404: `${NOT_FOUND} A direct conversation archived by a leave or remove also returns it: open a new one.`,
-    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or for a different message, such as another body or another location snapshot.",
+    409: "CLIENT_MESSAGE_ID_REUSED: the caller already used this clientMessageId in another conversation or for a different message, such as another type, another body or another location snapshot.",
   })
   async sendMessage(
     @Req() req: AuthenticatedRequest,

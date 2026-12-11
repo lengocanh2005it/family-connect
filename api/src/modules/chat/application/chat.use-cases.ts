@@ -16,6 +16,7 @@ import {
   isPlausibleCaptureTime,
   MessageContent,
   sameSnapshot,
+  snapshotOf,
 } from "../domain/message-content.js";
 import {
   ChatRepository,
@@ -101,6 +102,14 @@ function isRetryOf(message: MessageRecord, content: MessageContent): boolean {
         message.location !== null &&
         sameSnapshot(message.location, content.location)
       );
+    case "HELP":
+      return (
+        message.type === "HELP" &&
+        message.body === content.body &&
+        (message.location === null || content.location === null
+          ? message.location === content.location
+          : sameSnapshot(message.location, content.location))
+      );
   }
 }
 
@@ -133,9 +142,16 @@ export class SendMessageUseCase {
     ) {
       throw new NotFoundError("Not found");
     }
+    // A help message is for the whole family (F20), so only its group takes one.
+    if (content.type === "HELP" && conversation.type !== "GROUP") {
+      throw new ValidationError(
+        "A HELP message can only be sent to the family group conversation"
+      );
+    }
+    const snapshot = snapshotOf(content);
     if (
-      content.type === "LOCATION" &&
-      !isPlausibleCaptureTime(content.location.capturedAt, this.clock.now())
+      snapshot !== null &&
+      !isPlausibleCaptureTime(snapshot.capturedAt, this.clock.now())
     ) {
       throw new ValidationError("capturedAt must not be in the future");
     }

@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.ConversationDto
 import com.familyconnect.app.api.chat.DirectConversationDto
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.api.family.Family
@@ -69,6 +70,9 @@ private class FakeMe : ChatRepository {
         error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> =
         error("unused")
+    override suspend fun sendHelp(
+        conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
+    ): ApiResult<MessageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> =
         error("unused")
     override suspend fun markRead(conversationId: String): ApiResult<Unit> = error("unused")

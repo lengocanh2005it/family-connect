@@ -138,3 +138,49 @@ describe("ListMessagesQueryDto", () => {
     );
   });
 });
+
+describe("SendMessageDto with a HELP message (F20)", () => {
+  const location = {
+    lat: 10.762622,
+    lon: 106.660172,
+    accuracy: 12.5,
+    capturedAt: "2026-12-01T08:59:00.000Z",
+  };
+  const help = { clientMessageId, type: "HELP", body: "Please call me" };
+
+  it("accepts the text alone: the location is optional", async () => {
+    await expect(validateBody(help)).resolves.toEqual(help);
+  });
+
+  it("accepts the text with a location snapshot", async () => {
+    await expect(validateBody({ ...help, location })).resolves.toMatchObject({
+      type: "HELP",
+      location,
+    });
+  });
+
+  it("treats a null location as no location", async () => {
+    await expect(
+      validateBody({ ...help, location: null })
+    ).resolves.toMatchObject({ type: "HELP", body: "Please call me" });
+  });
+
+  it.each([
+    ["no text", { body: undefined }],
+    ["a blank text", { body: "  " }],
+    [
+      "a text over the limit",
+      { body: "a".repeat(MESSAGE_BODY_MAX_LENGTH + 1) },
+    ],
+    ["a latitude out of range", { location: { ...location, lat: 91 } }],
+    [
+      "a capture time without a zone",
+      { location: { ...location, capturedAt: "2026-12-01T08:59:00" } },
+    ],
+    ["a location that is not an object", { location: "here" }],
+  ])("rejects %s", async (_case, fields) => {
+    await expect(validateBody({ ...help, ...fields })).rejects.toBeInstanceOf(
+      BadRequestException
+    );
+  });
+});

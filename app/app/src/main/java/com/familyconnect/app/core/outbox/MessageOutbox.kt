@@ -2,6 +2,7 @@ package com.familyconnect.app.core.outbox
 
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.api.chat.ChatRepository
+import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.isNotFound
@@ -20,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 internal sealed interface SendOutcome {
@@ -35,10 +37,28 @@ internal data class OutboxMessage(
     val state: OutboxState,
     val sentMessage: MessageDto? = null,
     val failureReason: String? = null,
+    /** True for a HELP message (F20); [body] is then its text. */
+    val isHelp: Boolean = false,
 )
+
+/** What a queued HELP message carries: stored whole, so a retry sends exactly what the user confirmed. */
+@Serializable
+internal data class HelpPayload(val body: String, val location: LocationSnapshotDto? = null)
 
 internal interface MessageOutbox {
     suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome
+
+    /**
+     * Queues and sends a HELP message (F20) with the same retry and idempotency as [send]. An id that already
+     * holds another text or location is refused with [SendOutcome.Rejected] and the stored entry stays as it was.
+     */
+    suspend fun sendHelp(
+        familyId: String,
+        conversationId: String,
+        clientMessageId: String,
+        body: String,
+        location: LocationSnapshotDto?,
+    ): SendOutcome
     fun messages(conversationId: String): Flow<List<OutboxMessage>>
 }
 
@@ -58,20 +78,35 @@ internal class RoomMessageOutbox @Inject constructor(
     private val json: Json,
     private val moments: MomentDelivery,
 ) : MessageOutbox {
-    override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome {
+    override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String) =
+        enqueue(OutboxEntity.KIND_MESSAGE, familyId, conversationId, clientMessageId, body)
+
+    override suspend fun sendHelp(
+        familyId: String, conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?,
+    ) = enqueue(
+        OutboxEntity.KIND_HELP, familyId, conversationId, clientMessageId,
+        json.encodeToString(HelpPayload.serializer(), HelpPayload(body, location)),
+    )
+
+    private suspend fun enqueue(kind: String, familyId: String, conversationId: String, clientMessageId: String, payload: String): SendOutcome {
         val epoch = policy.epoch()
         val session = tokens.current() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val owner = session.userId() ?: return SendOutcome.Rejected(ApiError.Unauthorized)
         val now = clock.millis()
         var alreadySent: MessageDto? = null
+        var changed = false
         val persisted = withContext(NonCancellable) {
             policy.writeIfCurrent(epoch) {
                 val existing = dao.find(clientMessageId)
                 when {
+                    // A help message keeps what the user confirmed: the same id never carries other content,
+                    // as on the server (409). A text retry is not checked: the chat resends the bubble's text.
+                    kind == OutboxEntity.KIND_HELP && existing != null && (existing.kind != kind || existing.payload != payload) ->
+                        changed = true
                     existing?.state == OutboxState.SENT && existing.ownerUserId == owner -> alreadySent = existing.sentMessage()
                     existing == null -> dao.insert(
                         OutboxEntity(
-                            clientMessageId, OutboxEntity.KIND_MESSAGE, familyId, conversationId, body,
+                            clientMessageId, kind, familyId, conversationId, payload,
                             OutboxState.QUEUED, 0, null, now, now, appVersion = BuildConfig.VERSION_NAME, ownerUserId = owner,
                         ),
                     )
@@ -81,6 +116,7 @@ internal class RoomMessageOutbox @Inject constructor(
             }
         }
         if (!persisted) return SendOutcome.Rejected(ApiError.Unauthorized)
+        if (changed) return SendOutcome.Rejected(ApiError.Validation("This id already holds another help message."))
         alreadySent?.let { return SendOutcome.Sent(it) }
         return attempt(clientMessageId, epoch, session) ?: if (policy.epoch() == epoch) {
             SendOutcome.Queued
@@ -99,7 +135,7 @@ internal class RoomMessageOutbox @Inject constructor(
     override fun messages(conversationId: String): Flow<List<OutboxMessage>> =
         dao.messages(conversationId).map { items ->
             val owner = tokens.current()?.userId()
-            items.filter { it.ownerUserId == owner }.map { it.toMessage() }
+            items.filter { it.ownerUserId == owner }.mapNotNull { it.toMessage() }
         }
 
     /** The caller's own outbox entry for [clientMessageId], or null. */
@@ -109,8 +145,16 @@ internal class RoomMessageOutbox @Inject constructor(
 
     private fun OutboxEntity.sentMessage() = sentMessageJson?.let { json.decodeFromString(MessageDto.serializer(), it) }
 
-    private fun OutboxEntity.toMessage() =
-        OutboxMessage(idempotencyKey, payload, state, sentMessage(), lastError.takeIf { state == OutboxState.FAILED })
+    /** Null for a HELP row that cannot be read: it is not shown, and the next delivery attempt drops it. */
+    private fun OutboxEntity.toMessage(): OutboxMessage? {
+        val isHelp = kind == OutboxEntity.KIND_HELP
+        val body = if (isHelp) help()?.body ?: return null else payload
+        return OutboxMessage(idempotencyKey, body, state, sentMessage(), lastError.takeIf { state == OutboxState.FAILED }, isHelp)
+    }
+
+    /** The payload of a HELP row; null when it cannot be read. */
+    private fun OutboxEntity.help(): HelpPayload? =
+        runCatching { json.decodeFromString(HelpPayload.serializer(), payload) }.getOrNull()
 
     /** The conversation of [item]; a group message stored before its conversation was known gets it now. */
     private suspend fun conversationOf(item: OutboxEntity, epoch: Long): ApiResult<String> {
@@ -156,12 +200,26 @@ internal class RoomMessageOutbox @Inject constructor(
             if (item.kind == OutboxEntity.KIND_MOMENT) {
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
+            val help = if (item.kind == OutboxEntity.KIND_HELP) {
+                // Never fall back to a text message: an unreadable help row is dropped instead.
+                item.help() ?: run {
+                    policy.writeIfCurrent(epoch) { dao.delete(key) }
+                    return SendOutcome.Rejected(ApiError.Storage)
+                }
+            } else {
+                null
+            }
             val conversation = conversationOf(item, epoch)
             // The lookup is a network call: the session may have ended or changed while it ran.
             if (policy.epoch() != epoch || tokens.current()?.sessionId != session.sessionId) return null
             val result = when (conversation) {
-                is ApiResult.Success -> chat.send(conversation.value, item.idempotencyKey, item.payload, session)
                 is ApiResult.Failure -> conversation
+                is ApiResult.Success ->
+                    if (help == null) {
+                        chat.send(conversation.value, item.idempotencyKey, item.payload, session)
+                    } else {
+                        chat.sendHelp(conversation.value, item.idempotencyKey, help.body, help.location, session)
+                    }
             }
             var outcome: SendOutcome? = null
             policy.writeIfCurrent(epoch) {

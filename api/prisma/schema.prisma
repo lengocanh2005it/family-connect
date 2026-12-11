@@ -371,6 +371,8 @@ enum MessageType {
   TEXT
   PHOTO
   LOCATION
+  /// A request for help to the family (F20): text plus an optional location_snapshot.
+  HELP
 }
 
 model Conversation {

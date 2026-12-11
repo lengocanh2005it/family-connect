@@ -24,9 +24,9 @@ export type MessageRecord = {
   senderId: string;
   clientMessageId: string;
   type: MessageType;
-  /** Text of a TEXT message; null for other types. */
+  /** Text of a TEXT or HELP message; null for other types. */
   body: string | null;
-  /** Snapshot of a LOCATION message; null for other types. */
+  /** Snapshot of a LOCATION message, or of a HELP message sent with one; null otherwise. */
   location: LocationSnapshot | null;
   createdAt: Date;
 };
