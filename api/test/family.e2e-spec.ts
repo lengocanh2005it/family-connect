@@ -782,6 +782,44 @@ describe("Family API with PostgreSQL", () => {
     expect((await createInvite(fixture.familyId)).status).toBe(401);
   });
 
+  it("limits Family Invite creation to 20 attempts per Profile per window", async () => {
+    const token = await signFor(fixture.ownerId);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect((await createInvite(fixture.familyId, token)).status).toBe(201);
+    }
+    const blocked = await createInvite(fixture.familyId, token);
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toEqual({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many requests",
+    });
+    const retryAfter = Number(blocked.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(900);
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(20);
+    // Unauthenticated requests still fail JWT before any counting.
+    expect((await createInvite(fixture.familyId)).status).toBe(401);
+  });
+
+  it("counts invalid Family Invite attempts toward the Profile limit", async () => {
+    const token = await signFor(fixture.ownerId);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect(
+        (await createInvite(fixture.familyId, token, { ttl: 59 })).status
+      ).toBe(400);
+    }
+    expect((await createInvite(fixture.familyId, token)).status).toBe(429);
+    expect(
+      await prisma.familyInvite.count({
+        where: { family_id: fixture.familyId },
+      })
+    ).toBe(0);
+  });
+
   it("publishes the Family Invite contract in Swagger", () => {
     const document = createApiDocument(app);
     const operation = document.paths["/v1/families/{id}/invites"]?.post;
@@ -793,7 +831,19 @@ describe("Family API with PostgreSQL", () => {
       "403",
       "404",
       "426",
+      "429",
     ]);
+    expect(operation?.responses[429]).toMatchObject({
+      description: expect.stringContaining(
+        "RATE_LIMIT_INVITE_CREATE_PROFILE=20/900"
+      ),
+      headers: { "Retry-After": { schema: { type: "integer" } } },
+      content: {
+        "application/json": {
+          schema: { $ref: "#/components/schemas/ErrorResponseDto" },
+        },
+      },
+    });
     expect(operation?.requestBody).toMatchObject({
       required: false,
       content: {
