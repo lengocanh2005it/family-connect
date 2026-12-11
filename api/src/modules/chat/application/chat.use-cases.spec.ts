@@ -769,6 +769,8 @@ describe("SendMessageUseCase announces a new message (F19, #28)", () => {
     expect(chat.messages).toEqual([message]);
     // The message hint does not depend on the notification.
     expect(hints.publishToConversation).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("SendMessageUseCase with a HELP message (F20)", () => {
   const snapshot = {
@@ -846,8 +848,26 @@ describe("SendMessageUseCase with a HELP message (F20)", () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("reaches the family's inbox like any group message, once, not again on a duplicate", async () => {
+    const { first, sendIt, group, notifications, hints } = await sendHelp(help);
+    await sendIt({ ...help });
+
+    expect(notifications.notify.mock.calls).toEqual([
+      [
+        {
+          type: "GROUP_MESSAGES",
+          familyId: FAMILY,
+          actorId: ALICE,
+          entityId: group.id,
+          occurredAt: first.createdAt,
+        },
+      ],
+    ]);
+    expect(hints.publishToConversation).toHaveBeenCalledTimes(1);
+  });
+
   it("goes to the family group only: a direct conversation refuses it", async () => {
-    const { send, chat } = setup();
+    const { send, chat, notifications } = setup();
     const dm: ConversationRecord = {
       id: "dm-1",
       familyId: FAMILY,
@@ -868,6 +888,7 @@ describe("SendMessageUseCase with a HELP message (F20)", () => {
     // Membership is still checked first: an outsider learns nothing about the DM.
     await expect(sendTo(OUTSIDER)).rejects.toBeInstanceOf(NotFoundError);
     expect(chat.messages).toHaveLength(0);
+    expect(notifications.notify).not.toHaveBeenCalled();
   });
 
   it("gives an outsider the same not-found and stores nothing", async () => {

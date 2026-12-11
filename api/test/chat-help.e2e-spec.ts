@@ -48,6 +48,13 @@ describe("Help messages (F20)", () => {
     ((await (await call(token, messages)).json()) as { items: unknown[] })
       .items;
 
+  const inbox = async (token: string) =>
+    (
+      (await (await call(token, "/notifications")).json()) as {
+        items: unknown[];
+      }
+    ).items;
+
   /** Alice and Bob share a family and its group chat; Mallory owns another. */
   async function groupChat() {
     const [alice, bob, mallory] = await Promise.all(
@@ -98,8 +105,8 @@ describe("Help messages (F20)", () => {
     ]);
   });
 
-  it("stores one message for a duplicate send, also when the duplicates race", async () => {
-    const { messages, aliceToken } = await groupChat();
+  it("stores one message and one inbox notification for a duplicate send, also when the duplicates race", async () => {
+    const { messages, aliceToken, bobToken, malloryToken } = await groupChat();
     const message = help({ location: snapshot });
 
     const responses = await Promise.all(
@@ -117,6 +124,13 @@ describe("Help messages (F20)", () => {
     );
     expect(new Set(ids).size).toBe(1);
     expect(await history(aliceToken, messages)).toHaveLength(1);
+    // The inbox (F19) counts it once for the other member, and not at all for
+    // the sender or another family.
+    expect(await inbox(bobToken)).toEqual([
+      expect.objectContaining({ type: "GROUP_MESSAGES", count: 1 }),
+    ]);
+    expect(await inbox(aliceToken)).toEqual([]);
+    expect(await inbox(malloryToken)).toEqual([]);
   });
 
   it("answers 409 when the same clientMessageId carries another text or location", async () => {
