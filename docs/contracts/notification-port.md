@@ -13,7 +13,7 @@ import { NotificationPort } from "../../notifications/application/notification.p
 constructor(private readonly notifications: NotificationPort) {}
 ```
 
-Only import `notification.port.ts`. Never import the notifications infrastructure. In unit tests, pass a fake: `{ notify: jest.fn(), conversationRead: jest.fn(), entityDeleted: jest.fn() }`.
+Only import `notification.port.ts`. Never import the notifications infrastructure. In unit tests, pass a fake: `{ notify: jest.fn().mockResolvedValue([]), conversationRead: jest.fn(), entityDeleted: jest.fn() }`.
 
 ## Call it
 
@@ -42,6 +42,10 @@ await this.notifications.notify(
 ```
 
 `actorId` is the member who acted. `occurredAt` is optional (defaults to the server clock).
+
+`notify` returns the inbox rows it created or collapsed another event into, as `{ recipientId, notificationId }[]`; a deduplicated replay returns none. After your write commits, send each one a `notification.created` hint ([realtime hints](realtime-hints.md)) with `HintPublisher.publishToProfiles([recipientId], { type: "notification.created", notificationId, occurredAt })`. Do not publish inside your transaction: a rollback would leave a hint for a row that does not exist.
+
+Chat is the first caller that does both (`SendMessageUseCase`): the message is stored first, then the inbox rows and hints are written best effort. A failure there is logged and never fails the send, and a retried send (same `clientMessageId`) writes nothing more.
 
 ## Guarantees
 

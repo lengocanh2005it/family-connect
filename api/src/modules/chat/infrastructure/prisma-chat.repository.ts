@@ -14,6 +14,7 @@ import {
   MessagePosition,
   MessageRecord,
   NewMessage,
+  StoredMessage,
 } from "../application/chat.repository.js";
 import type {
   LocationSnapshot,
@@ -311,11 +312,19 @@ export class PrismaChatRepository extends ChatRepository {
     return departed > 0;
   }
 
-  async insertMessageOnce(message: NewMessage): Promise<MessageRecord> {
+  async activeMemberIds(conversationId: string): Promise<string[]> {
+    const members = await this.prisma.conversationMember.findMany({
+      where: { conversation_id: conversationId, left_at: null },
+      select: { user_id: true },
+    });
+    return members.map((member) => member.user_id);
+  }
+
+  async insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
     const { content } = message;
     // Same pattern as the group: UNIQUE(sender_id, client_message_id) decides,
     // so a stored message, and its snapshot, is never overwritten (T09).
-    await this.prisma.message.createMany({
+    const { count } = await this.prisma.message.createMany({
       data: {
         conversation_id: message.conversationId,
         sender_id: message.senderId,
@@ -328,17 +337,16 @@ export class PrismaChatRepository extends ChatRepository {
       },
       skipDuplicates: true,
     });
-    return toMessage(
-      await this.prisma.message.findUniqueOrThrow({
-        where: {
-          sender_id_client_message_id: {
-            sender_id: message.senderId,
-            client_message_id: message.clientMessageId,
-          },
+    const row = await this.prisma.message.findUniqueOrThrow({
+      where: {
+        sender_id_client_message_id: {
+          sender_id: message.senderId,
+          client_message_id: message.clientMessageId,
         },
-        select: messageFields,
-      })
-    );
+      },
+      select: messageFields,
+    });
+    return { message: toMessage(row), created: count === 1 };
   }
 
   async listMessages(

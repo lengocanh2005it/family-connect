@@ -45,6 +45,9 @@ export type NotifyCommand = {
   occurredAt?: Date;
 };
 
+/** One inbox row that `notify` created or collapsed another event into. */
+export type NotifiedRecipient = { recipientId: string; notificationId: string };
+
 /**
  * Application port other modules call to write inbox notifications (F19).
  * Recipients who are not active members of the family are dropped.
@@ -55,11 +58,15 @@ export abstract class NotificationPort {
    * Records one notification per recipient. Replaying the same (type, entityId)
    * is a no-op, except GROUP_MESSAGES, which bumps the count and latest time of
    * the recipient's unread row for that conversation.
+   *
+   * Returns the rows it created or collapsed into (none for a deduplicated
+   * replay). After your write commits, publish a `notification.created` hint
+   * to each one (docs/contracts/realtime-hints.md).
    */
   abstract notify(
     command: NotifyCommand,
     transaction?: TransactionContext
-  ): Promise<void>;
+  ): Promise<NotifiedRecipient[]>;
 
   /**
    * The recipient opened a conversation (group chat or DM): marks their unread

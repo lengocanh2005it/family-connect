@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
 import {
   ConflictError,
@@ -6,6 +6,8 @@ import {
   ValidationError,
 } from "../../../shared/domain-error.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
+import { NotificationPort } from "../../notifications/application/notification.port.js";
+import { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import {
   decodeMessageCursor,
   encodeMessageCursor,
@@ -104,10 +106,14 @@ function isRetryOf(message: MessageRecord, content: MessageContent): boolean {
 
 @Injectable()
 export class SendMessageUseCase {
+  private readonly logger = new Logger(SendMessageUseCase.name);
+
   constructor(
     private readonly chat: ChatRepository,
     private readonly access: ConversationAccessPolicy,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly notifications: NotificationPort,
+    private readonly hints: HintPublisher
   ) {}
 
   async execute(command: SendMessageCommand): Promise<MessageRecord> {
@@ -133,7 +139,7 @@ export class SendMessageUseCase {
     ) {
       throw new ValidationError("capturedAt must not be in the future");
     }
-    const stored = await this.chat.insertMessageOnce({
+    const { message: stored, created } = await this.chat.insertMessageOnce({
       conversationId: conversation.id,
       senderId: command.callerId,
       clientMessageId: command.clientMessageId,
@@ -147,7 +153,70 @@ export class SendMessageUseCase {
     ) {
       throw new ClientMessageIdReusedError();
     }
+    // Only the call that stored the row announces it, so a retry adds nothing.
+    if (created) await this.announce(conversation, stored);
     return stored;
+  }
+
+  /**
+   * Inbox rows and hints for a message that is already committed. Best effort:
+   * the insert has no transaction to join and there is no outbox, so a failure
+   * here is logged and the send still succeeds. Chat history stays the source
+   * of truth; the app refetches on resume and reconnect.
+   */
+  private async announce(
+    conversation: ConversationRecord,
+    message: MessageRecord
+  ): Promise<void> {
+    const occurredAt = message.createdAt;
+    const attempt = async (what: string, action: () => Promise<void>) => {
+      try {
+        await action();
+      } catch (error) {
+        this.logger.error(`Message ${message.id}: ${what} failed`, error);
+      }
+    };
+    await attempt("message hint", () =>
+      this.hints.publishToConversation({
+        type: "message.created",
+        familyId: conversation.familyId,
+        conversationId: conversation.id,
+        messageId: message.id,
+        occurredAt,
+      })
+    );
+    await attempt("notification", async () => {
+      const event = { familyId: conversation.familyId, occurredAt };
+      // The port drops the actor and anyone who is not an active family member.
+      const notified = await this.notifications.notify(
+        conversation.type === "DIRECT"
+          ? {
+              ...event,
+              type: "DM_RECEIVED",
+              actorId: message.senderId,
+              entityId: message.id,
+              parentId: conversation.id,
+              recipientIds: (
+                await this.chat.activeMemberIds(conversation.id)
+              ).filter((id) => id !== message.senderId),
+            }
+          : {
+              ...event,
+              type: "GROUP_MESSAGES",
+              actorId: message.senderId,
+              entityId: conversation.id,
+            }
+      );
+      await Promise.all(
+        notified.map(({ recipientId, notificationId }) =>
+          this.hints.publishToProfiles([recipientId], {
+            type: "notification.created",
+            notificationId,
+            occurredAt,
+          })
+        )
+      );
+    });
   }
 }
 

@@ -2,6 +2,8 @@ import { forwardRef, Module } from "@nestjs/common";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
+import { RealtimeModule } from "../realtime/realtime.module.js";
 import { ChatRepository } from "./application/chat.repository.js";
 import {
   ConversationAccessPolicy,
@@ -18,7 +20,14 @@ import { ChatController } from "./presentation/chat.controller.js";
  * FamilyAccessPolicy; repository mutations recheck it under lifecycle locks.
  */
 @Module({
-  imports: [AuthModule, forwardRef(() => FamilyModule), PrismaModule],
+  imports: [
+    AuthModule,
+    forwardRef(() => FamilyModule),
+    NotificationsModule,
+    // RealtimeModule checks conversation access through this module.
+    forwardRef(() => RealtimeModule),
+    PrismaModule,
+  ],
   controllers: [ChatController],
   providers: [
     ConversationAccessPolicy,

@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import type { NotifiedRecipient } from "../application/notification.port.js";
 import {
   InboxPosition,
   InboxRow,
@@ -78,7 +79,7 @@ export class PrismaNotificationRepository extends NotificationRepository {
   async record(
     write: NotificationWrite,
     transaction?: TransactionContext
-  ): Promise<void> {
+  ): Promise<NotifiedRecipient[]> {
     const recipientFilter = write.recipientIds
       ? Prisma.sql`AND m.user_id = ANY(${[...write.recipientIds]}::uuid[])`
       : Prisma.empty;
@@ -95,7 +96,10 @@ export class PrismaNotificationRepository extends NotificationRepository {
           END,
           latest_at = GREATEST(notifications.latest_at, EXCLUDED.latest_at)`
       : Prisma.sql`DO NOTHING`;
-    await this.client(transaction).$executeRaw`
+    // RETURNING skips rows that DO NOTHING left alone.
+    const rows = await this.client(transaction).$queryRaw<
+      { id: string; recipient_id: string }[]
+    >`
       INSERT INTO notifications
         (id, recipient_id, family_id, event_type, entity_type, entity_id,
          parent_id, actor_id, latest_at, dedup_key)
@@ -109,7 +113,12 @@ export class PrismaNotificationRepository extends NotificationRepository {
         AND m.status = 'ACTIVE'
         AND m.user_id <> ${write.actorId}::uuid
         ${recipientFilter}
-      ON CONFLICT (recipient_id, dedup_key) ${onConflict}`;
+      ON CONFLICT (recipient_id, dedup_key) ${onConflict}
+      RETURNING id, recipient_id`;
+    return rows.map((row) => ({
+      recipientId: row.recipient_id,
+      notificationId: row.id,
+    }));
   }
 
   async deleteForEntity(

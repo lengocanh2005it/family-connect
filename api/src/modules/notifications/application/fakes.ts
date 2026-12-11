@@ -1,4 +1,5 @@
 import type { Clock } from "../../../shared/clock.js";
+import type { NotifiedRecipient } from "./notification.port.js";
 import type {
   InboxPosition,
   InboxRow,
@@ -25,7 +26,8 @@ export class InMemoryNotificationRepository implements NotificationRepository {
   readonly members = new Map<string, string[]>();
   private nextId = 1;
 
-  async record(write: NotificationWrite): Promise<void> {
+  async record(write: NotificationWrite): Promise<NotifiedRecipient[]> {
+    const notified: NotifiedRecipient[] = [];
     const { recipientIds, collapse, ...row } = write;
     const active = this.members.get(write.familyId) ?? [];
     const recipients = active.filter(
@@ -36,21 +38,25 @@ export class InMemoryNotificationRepository implements NotificationRepository {
         (r) => r.recipientId === recipientId && r.dedupKey === write.dedupKey
       );
       if (!existing) {
+        const id = `00000000-0000-4000-8000-${String(this.nextId++).padStart(12, "0")}`;
+        notified.push({ recipientId, notificationId: id });
         this.rows.push({
           ...row,
-          id: `00000000-0000-4000-8000-${String(this.nextId++).padStart(12, "0")}`,
+          id,
           recipientId,
           count: 1,
           readAt: null,
           createdAt: write.latestAt,
         });
       } else if (collapse) {
+        notified.push({ recipientId, notificationId: existing.id });
         existing.count += 1;
         existing.actorId = write.actorId;
         if (write.latestAt > existing.latestAt)
           existing.latestAt = write.latestAt;
       }
     }
+    return notified;
   }
 
   async deleteForEntity(entityId: string): Promise<void> {
