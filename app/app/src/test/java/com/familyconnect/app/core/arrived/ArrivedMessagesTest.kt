@@ -23,7 +23,11 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -41,9 +45,8 @@ private class FakeServer : ChatRepository {
     val posts = mutableListOf<Triple<String, String, String>>()
     val checkInRequests = mutableListOf<String>()
 
-    /** What the server stores: one row per idempotency key, however often it is sent. */
-    val storedMessages get() = posts.distinctBy { it.second }
-    val storedCheckIns get() = checkInRequests.distinct()
+    var beforePost: suspend () -> Unit = {}
+    var beforeLookup: () -> Unit = {}
 
     fun checkIn(requestId: String): Boolean {
         if (!checkInOnline) return false
@@ -53,22 +56,24 @@ private class FakeServer : ChatRepository {
 
     override suspend fun myUserId(): ApiResult<String> = error("unused")
     override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> =
-        if (chatOnline) conversation else ApiResult.Failure(ApiError.Network)
+        if (chatOnline) conversation.also { beforeLookup() } else ApiResult.Failure(ApiError.Network)
     override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
         if (!chatOnline) return ApiResult.Failure(ApiError.Network)
+        beforePost()
         posts += Triple(conversationId, clientMessageId, body)
         return ApiResult.Success(MessageDto("s-$clientMessageId", conversationId, "me", clientMessageId, "TEXT", body, "2026-12-11T08:00:00Z"))
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ArrivedMessagesTest {
     private val dao = FakeOutboxDao()
     private val server = FakeServer()
     private val scheduler = CountingScheduler()
     private val clock = Clock.fixed(Instant.parse("2026-12-11T08:00:00Z"), ZoneOffset.UTC)
-    private val token = AccessToken("header.eyJzdWIiOiJtZSJ9.signature", 1, 0)
+    private var token: AccessToken? = AccessToken("header.eyJzdWIiOiJtZSJ9.signature", 1, 0)
     private val tokens = object : AccessTokenProvider {
         override fun current() = token
         override suspend fun refresh(expired: AccessToken) = token
@@ -112,8 +117,31 @@ class ArrivedMessagesTest {
         assertTrue((first as ArrivedMessageOutcome.Delivery).outcome is SendOutcome.Sent)
         assertEquals(first, second)
         assertEquals(listOf(Triple("conv-1", messageId, "Arrived at School")), server.posts)
-        assertEquals(1, server.storedCheckIns.size)
+        assertEquals(setOf(ArrivedCommand.checkInRequestId(commandId)), server.checkInRequests.toSet())
         assertEquals(1, dao.rows.value.size)
+    }
+
+    @Test
+    fun aSecondTapWhileTheFirstIsStillSendingDoesNotPostAgain() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        server.beforePost = { gate.await() }
+        val first = async { arrived.send(commandId, school) }
+        runCurrent()
+
+        assertEquals(ArrivedMessageOutcome.Delivery(SendOutcome.Queued), arrived.send(commandId, school))
+        gate.complete(Unit)
+
+        assertTrue((first.await() as ArrivedMessageOutcome.Delivery).outcome is SendOutcome.Sent)
+        assertEquals(1, server.posts.size)
+    }
+
+    @Test
+    fun aLogoutWhileTheGroupIsLookedUpPostsNothing() = runTest {
+        server.beforeLookup = { token = null }
+
+        arrived.send(commandId, school)
+
+        assertTrue(server.posts.isEmpty())
     }
 
     @Test
@@ -139,13 +167,13 @@ class ArrivedMessagesTest {
         server.chatOnline = false
 
         assertEquals(ArrivedMessageOutcome.Delivery(SendOutcome.Queued), tapArrived())
-        assertEquals(1, server.storedCheckIns.size)
+        assertEquals(1, server.checkInRequests.size)
         assertTrue(server.posts.isEmpty())
 
         server.chatOnline = true
         assertTrue(outbox.flush())
 
-        assertEquals(1, server.storedMessages.size)
+        assertEquals(1, server.posts.size)
         assertEquals(1, server.checkInRequests.size)
     }
 

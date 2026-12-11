@@ -156,7 +156,10 @@ internal class RoomMessageOutbox @Inject constructor(
             if (item.kind == OutboxEntity.KIND_MOMENT) {
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
-            val result = when (val conversation = conversationOf(item, epoch)) {
+            val conversation = conversationOf(item, epoch)
+            // The lookup is a network call: the session may have ended or changed while it ran.
+            if (policy.epoch() != epoch || tokens.current()?.sessionId != session.sessionId) return null
+            val result = when (conversation) {
                 is ApiResult.Success -> chat.send(conversation.value, item.idempotencyKey, item.payload, session)
                 is ApiResult.Failure -> conversation
             }

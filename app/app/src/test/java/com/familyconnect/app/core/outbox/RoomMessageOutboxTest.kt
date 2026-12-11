@@ -42,7 +42,7 @@ internal class FakeOutboxDao : OutboxDao {
     override suspend fun find(key: String) = rows.value[key]
     override fun observe(key: String): Flow<OutboxEntity?> = rows.map { it[key] }
     override suspend fun updateTarget(key: String, targetId: String) {
-        change(key) { it.copy(targetId = targetId) }
+        change(key) { if (it.state == OutboxState.SENDING) it.copy(targetId = targetId) else null }
     }
     override suspend fun insert(item: OutboxEntity) {
         if (item.idempotencyKey !in rows.value) rows.value = rows.value + (item.idempotencyKey to item)

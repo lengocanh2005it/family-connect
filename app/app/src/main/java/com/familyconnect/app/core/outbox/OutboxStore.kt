@@ -70,7 +70,7 @@ internal interface OutboxDao {
     @Query("UPDATE sync_outbox SET payload = :payload WHERE idempotencyKey = :key AND state = 'SENDING'")
     suspend fun updatePayload(key: String, payload: String)
 
-    @Query("UPDATE sync_outbox SET targetId = :targetId WHERE idempotencyKey = :key")
+    @Query("UPDATE sync_outbox SET targetId = :targetId WHERE idempotencyKey = :key AND state = 'SENDING'")
     suspend fun updateTarget(key: String, targetId: String)
 
     @Query("SELECT payload FROM sync_outbox WHERE kind = :kind")
