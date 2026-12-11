@@ -55,6 +55,7 @@ private class FakeServer : ChatRepository {
     }
 
     override suspend fun myUserId(): ApiResult<String> = error("unused")
+    override suspend fun markRead(conversationId: String): ApiResult<Unit> = error("unused")
     override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> =
         if (chatOnline) conversation.also { beforeLookup() } else ApiResult.Failure(ApiError.Network)
     override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
