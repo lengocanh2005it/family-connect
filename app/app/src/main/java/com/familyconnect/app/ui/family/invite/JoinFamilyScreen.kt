@@ -20,6 +20,11 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 @Composable
 internal fun JoinFamilyScreen(
@@ -37,8 +42,9 @@ internal fun JoinFamilyScreen(
         if ((state as? JoinFamilyState.Error)?.returnToFamily == true) onBack()
     }
 
-    val joining = state == JoinFamilyState.Joining
-    val canEdit = !joining && !scanning && joined == null
+    val ready = state.previewReady
+    val busy = state is JoinFamilyState.Previewing || state is JoinFamilyState.Joining
+    val canEdit = !busy && !scanning && joined == null
     AppScreenLayout("Join a Family", onBack) {
         item { Text("Scan a QR code or type the code shared by the Family Owner.") }
         item {
@@ -70,14 +76,25 @@ internal fun JoinFamilyScreen(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
             )
         }
+        if (ready != null) {
+            item { Text("Family: ${ready.familyName}") }
+            item { Text("Invited by ${ready.inviterName}") }
+            item { Text("Expires ${formatInviteExpiry(ready.expiresAt)}") }
+        }
         item {
             AppButton(
-                text = "Join family",
-                onClick = vm::join,
+                text = if (ready != null) "Join family" else "Check code",
+                onClick = { if (ready != null) vm.join() else vm.preview() },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = canEdit && token.isNotBlank(),
-                isLoading = joining,
+                enabled = canEdit && (ready != null || token.isNotBlank()),
+                isLoading = busy,
             )
         }
     }
 }
+
+private fun formatInviteExpiry(expiresAt: Instant): String =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+        .withLocale(Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+        .format(expiresAt)

@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.family.invite
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
@@ -12,10 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
+import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
@@ -23,6 +27,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun FamilyInviteScreen(vm: InviteViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val current = state
     val ready = current.ready
@@ -48,6 +53,23 @@ internal fun FamilyInviteScreen(vm: InviteViewModel, onBack: () -> Unit) {
                 item { InviteQr(ready.invite.token) }
                 item {
                     SelectionContainer { Text(ready.invite.token.chunked(4).joinToString("-")) }
+                }
+                item {
+                    AppButton(
+                        text = "Share invite",
+                        onClick = {
+                            val chunked = ready.invite.token.chunked(4).joinToString("-")
+                            val text = "Join my family on Family Connect: " +
+                                "https://${BuildConfig.APP_LINK_HOST}/join#${ready.invite.token}\n" +
+                                "Invite code: $chunked"
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Share invite"))
+                        },
+                        style = AppButtonStyle.Secondary,
+                    )
                 }
                 item { Text("Ask the recipient to scan this in FamilyConnect or enter the code by hand.") }
                 item { Text("Getting a new code leaves this one usable until it expires or is used.") }

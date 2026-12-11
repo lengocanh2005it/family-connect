@@ -3,6 +3,7 @@ package com.familyconnect.app.core.session
 import com.familyconnect.app.api.auth.AuthApi
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 import com.familyconnect.app.core.session.tokenstore.AuthTokens
 import com.familyconnect.app.core.session.tokenstore.TokenStore
 import com.familyconnect.app.dto.AuthTokensResponse
@@ -17,6 +18,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -133,6 +136,21 @@ class AuthSessionTest {
         assertNull(session.current())
         assertNull(store.saved)
         assertNull(session.retryRestore())
+    }
+
+    @Test fun signOutClearsPendingInvite() = runTest {
+        val pending = FakePendingInvites("0123456789ABCDEF")
+        val session = AuthSession(
+            FakeStore(expired.copy(expiresAtMillis = now + 60_000)), FakeApi(), clock, backgroundScope,
+            pendingInvites = pending,
+        )
+        runCurrent()
+        assertEquals(SessionState.SignedIn, session.state.value)
+        session.signOut()
+        runCurrent()
+        assertEquals(SessionState.SignedOut, session.state.value)
+        assertNull(pending.token.value)
+        assertEquals(1, pending.clearCalls)
     }
 
     @Test fun concurrentRequestsShareRefreshAndLateOldGenerationUsesNewPair() = runTest {
@@ -362,6 +380,19 @@ class AuthSessionTest {
         assertEquals(ApiResult.Failure(ApiError.Storage), session.signIn("b@example.test", "password"))
         assertEquals(SessionState.SignedOut, session.state.value)
         assertNull(store.saved)
+    }
+
+    private class FakePendingInvites(initial: String?) : PendingInviteStore {
+        private val _token = MutableStateFlow(initial)
+        override val token: StateFlow<String?> = _token
+        var clearCalls = 0
+        override suspend fun save(token: String) { _token.value = token }
+        override suspend fun clear() { clearCalls++; _token.value = null }
+        override suspend fun take(): String? {
+            val value = _token.value
+            _token.value = null
+            return value
+        }
     }
 
     private class FakeCache : SessionCachePurger {

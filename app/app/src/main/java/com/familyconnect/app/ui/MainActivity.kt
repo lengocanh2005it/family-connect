@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,9 +14,12 @@ import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.familyconnect.app.core.realtime.RealtimeClient
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.SignOutResult
+import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
+import com.familyconnect.app.ui.family.invite.parseInviteToken
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import com.familyconnect.app.ui.common.components.AppToastContainer
 import com.familyconnect.app.ui.common.components.LocalAppToastState
@@ -23,15 +27,18 @@ import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.navigation.AppNavHost
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var authSession: AuthSession
+    @Inject lateinit var pendingInvites: PendingInviteStore
     @Inject internal lateinit var moments: MomentsRepository
     @Inject internal lateinit var realtime: RealtimeClient
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleInviteIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
@@ -54,10 +61,24 @@ class MainActivity : ComponentActivity() {
                     AppNavHost(
                         state = sessionState,
                         onRetry = { authSession.retryRestore() },
+                        pendingInvites = pendingInvites,
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleInviteIntent(intent)
+    }
+
+    // Invite links only record the pending token; JoinFamilyViewModel consumes it once
+    // the signed-in graph exists and previews before any claim.
+    private fun handleInviteIntent(intent: Intent?) {
+        val token = intent?.data?.toString()?.let(::parseInviteToken) ?: return
+        lifecycleScope.launch { pendingInvites.save(token) }
     }
 
     // The realtime socket is open only while the app is on screen; reconnecting on return sends

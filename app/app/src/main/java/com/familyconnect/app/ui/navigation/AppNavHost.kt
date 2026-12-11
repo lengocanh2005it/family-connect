@@ -22,11 +22,12 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.auth.SessionUnavailableScreen
 import com.familyconnect.app.core.session.SessionState
+import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 
 private const val REGISTERED_EMAIL = "registeredEmail"
 
 @Composable
-fun AppNavHost(state: SessionState, onRetry: () -> Unit) {
+fun AppNavHost(state: SessionState, onRetry: () -> Unit, pendingInvites: PendingInviteStore) {
     when (state) {
         SessionState.Restoring -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         SessionState.Unavailable -> SessionUnavailableScreen(onRetry)
@@ -34,17 +35,17 @@ fun AppNavHost(state: SessionState, onRetry: () -> Unit) {
             onRetry,
             message = "Cannot delete the saved session. Free up storage and tap Try again to finish signing out. Keep the app open until it completes.",
         )
-        SessionState.SignedIn, SessionState.SignedOut -> SessionNavHost(state == SessionState.SignedIn)
+        SessionState.SignedIn, SessionState.SignedOut -> SessionNavHost(state == SessionState.SignedIn, pendingInvites)
     }
 }
 
 @Composable
-private fun SessionNavHost(isAuthenticated: Boolean) {
+private fun SessionNavHost(isAuthenticated: Boolean, pendingInvites: PendingInviteStore) {
     key(isAuthenticated) {
         val nav = rememberNavController()
         NavHost(navController = nav, startDestination = if (isAuthenticated) "home" else "login") {
             if (isAuthenticated) {
-                composable("home") { ConnectNavHost() }
+                composable("home") { ConnectNavHost(pendingInvites) }
             } else {
                 composable("login") { entry ->
                     val vm: LoginViewModel = hiltViewModel()

@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 import com.familyconnect.app.ui.template.TemplateScreen
 import com.familyconnect.app.ui.template.TemplateViewModel
 import com.familyconnect.app.ui.chat.ChatScreen
@@ -68,8 +69,14 @@ import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
 
 @Composable
-internal fun ConnectNavHost() {
+internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
     val nav = rememberNavController()
+    // A pending invite link (opened signed-out or while the app was running) routes to the
+    // join screen once this signed-in graph exists; JoinFamilyViewModel takes the token.
+    val pendingToken by pendingInvites.token.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(pendingToken) {
+        if (pendingToken != null) nav.navigate("join-family") { launchSingleTop = true }
+    }
     fun back() { nav.popBackStack() }
     fun openFamily(familyId: String) {
         nav.navigate("families/${Uri.encode(familyId)}") {
