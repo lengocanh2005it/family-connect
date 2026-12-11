@@ -125,7 +125,7 @@ class MomentsRepositoryImplTest {
         val service = FakeMomentsService(mapOf(null to MomentPageDto(listOf(momentDto("a", placeName = "Da Lat", lat = 11.9, lon = 108.4)), nextCursor = null)))
         val repository = momentsRepository(service)
         repository.refresh("family-1")
-        repository.toggleLike("a")
+        repository.setReaction("a", ReactionType.LIKE)
 
         val result = repository.updateMoment("a", MomentEdit(caption = "  New caption  ", clearPlace = true))
 
@@ -140,6 +140,73 @@ class MomentsRepositoryImplTest {
         assertEquals("New caption", moment.caption)
         assertNull(moment.place)
         assertEquals("a local like survives the edit", ReactionType.LIKE, moment.reactions.myReaction)
+    }
+
+    @Test
+    fun reactionFailureRollsBackTheOptimisticChange() = runTest {
+        val service = FakeMomentsService(
+            mapOf(
+                null to MomentPageDto(
+                    listOf(momentDto("a", reactionCounts = mapOf("LIKE" to 2))),
+                    nextCursor = null,
+                )
+            )
+        )
+        val repository = momentsRepository(service)
+        repository.refresh("family-1")
+        service.reactionStatus = 500
+
+        val result = repository.setReaction("a", ReactionType.LOVE)
+
+        assertTrue(result is ApiResult.Failure)
+        val reactions = repository.moments.value.single().reactions
+        assertEquals(null, reactions.myReaction)
+        assertEquals(2, reactions.counts[ReactionType.LIKE])
+        assertEquals(2, reactions.total)
+    }
+
+    @Test
+    fun reactionChangeUsesTheServerSummaryOnSuccess() = runTest {
+        val service = FakeMomentsService(
+            mapOf(
+                null to MomentPageDto(
+                    listOf(momentDto("a", reactionCounts = mapOf("LIKE" to 2))),
+                    nextCursor = null,
+                )
+            )
+        )
+        val repository = momentsRepository(service)
+        repository.refresh("family-1")
+
+        val result = repository.setReaction("a", ReactionType.LOVE)
+
+        assertTrue(result is ApiResult.Success)
+        assertEquals(listOf("a" to "LOVE"), service.reactionCalls)
+        val reactions = repository.moments.value.single().reactions
+        assertEquals(ReactionType.LOVE, reactions.myReaction)
+        assertEquals(1, reactions.counts[ReactionType.LOVE])
+    }
+
+    @Test
+    fun tapDuringInFlightReactionIsDropped() = runTest {
+        val service = FakeMomentsService()
+        service.reactionGate = CompletableDeferred()
+        val repository = momentsRepository(service)
+        repository.refresh("family-1")
+
+        val first = async { repository.setReaction("moment-1", ReactionType.LOVE) }
+        runCurrent()
+        val second = async { repository.setReaction("moment-1", ReactionType.HAHA) }
+        runCurrent()
+        service.reactionGate?.complete(Unit)
+        first.await()
+        second.await()
+
+        assertEquals(listOf("moment-1" to "LOVE"), service.reactionCalls)
+        assertEquals(
+            ReactionType.LOVE,
+            repository.moments.value.single().reactions.myReaction,
+        )
     }
 
     @Test

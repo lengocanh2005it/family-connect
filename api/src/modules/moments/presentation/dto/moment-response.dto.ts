@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 export class MomentAuthorDto {
   @ApiProperty({ description: "Author Profile ID.", format: "uuid" })
@@ -115,6 +115,15 @@ export class MomentResponseDto {
     example: {},
   })
   reactionCounts!: Record<string, number>;
+
+  @ApiPropertyOptional({
+    description:
+      "Caller's own reaction type on this moment, null when none. Populated by the reactions backend (W3-H6).",
+    type: String,
+    nullable: true,
+    example: null,
+  })
+  myReaction?: string | null;
 }
 
 export class MomentPageResponseDto {

@@ -100,20 +100,27 @@ internal class FakeMomentsRepository(
         return ApiResult.Success(Unit)
     }
 
-    override fun toggleLike(momentId: String) {
+    override suspend fun setReaction(momentId: String, reaction: ReactionType?): ApiResult<Unit> {
+        var found = false
         _moments.update { list ->
             list.map { moment ->
-                if (moment.id != momentId) return@map moment
-                val mine = moment.reactions.myReaction
-                val counts = moment.reactions.counts.toMutableMap()
-                if (mine == null) {
-                    counts[ReactionType.LIKE] = (counts[ReactionType.LIKE] ?: 0) + 1
-                    moment.copy(reactions = ReactionSummary(counts, ReactionType.LIKE))
+                if (moment.id != momentId) {
+                    moment
                 } else {
-                    counts[mine] = ((counts[mine] ?: 0) - 1).coerceAtLeast(0)
-                    moment.copy(reactions = ReactionSummary(counts, null))
+                    found = true
+                    val counts = moment.reactions.counts.toMutableMap()
+                    moment.reactions.myReaction?.let {
+                        counts[it] = ((counts[it] ?: 0) - 1).coerceAtLeast(0)
+                    }
+                    reaction?.let { counts[it] = (counts[it] ?: 0) + 1 }
+                    moment.copy(reactions = ReactionSummary(counts, reaction))
                 }
             }
+        }
+        return if (found) {
+            ApiResult.Success(Unit)
+        } else {
+            ApiResult.Failure(ApiError.Unexpected(404, null))
         }
     }
 
