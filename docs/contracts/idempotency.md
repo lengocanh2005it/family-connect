@@ -12,7 +12,7 @@ Paths omit the `/v1` prefix. Tests are named `file › test name` under `api/tes
 
 1. A create command that the app may retry carries a **natural key** chosen by the client and stored
    under a unique constraint. Sending the same key twice, also concurrently, stores one record.
-2. The key is **scoped to its owner** (the caller), so one Profile cannot replay or block another
+2. A client-chosen command key (`requestId`, `commandId`, `clientMessageId`, `sampleId`) is **scoped to its owner** (the caller), so one Profile cannot replay or block another
    Profile's command: two Profiles may use the same key and each gets its own record. The one exception
    is `POST /shares`: its constraint is owner-scoped since the #261 expand phase, but lookups stay
    global until the contract phase, so there a key owned by someone else still answers the outsider
@@ -41,7 +41,7 @@ Paths omit the `/v1` prefix. Tests are named `file › test name` under `api/tes
 | `DELETE /families/:id/members/:userId` | `requestId` in the JSON body of the `DELETE`, same table | `204` again; one INACTIVE membership. A new `requestId` against the removed member is `404` | `409 REQUEST_ID_CONFLICT` (other target member, another Family or another lifecycle command) | `family-lifecycle.e2e-spec.ts › owner remove revokes the member; guards protect owner, self, inactive and outsider targets`, `› two concurrent removes leave one INACTIVE membership and one cleanup task` (two keys at once) |
 | `POST /me/sharing/stop-all` | `commandId`, PK `stop_all_sharing_commands(profile_id, command_id)` | `204`, one command row, also concurrently; a replay does not stop a share started after it | — (the body has only the key) | `privacy.e2e-spec.ts › atomically stops multiple devices, retries and empty sets while preserving later consent` |
 | `POST /me/deletion-requests` | `requestId`, PK `data_deletion_requests(profile_id, request_id)` + alias keys | The same receipt. One PENDING request per Profile, also for different keys sent at once (kept by a lock on the Profile row, not by a constraint); the test replays each key after the request is resolved | — (the body has only the key) | `privacy.e2e-spec.ts › keeps one pending deletion request, remembers aliases after resolution and never deletes` |
-| `POST /shares` | `commandId`, `location_shares.command_id UNIQUE` (legacy global, kept during the #261 expand phase for rollback) plus `UNIQUE(owner_user_id, owner_command_id)`; another owner's key gives `404` | `201` with the same share, also concurrently; `404` once the caller left the share's Family | `409 COMMAND_ID_CONFLICT` when `familyId` or `expiry` differs (#125). Recipients are not compared: `PATCH` and member removal change them later | `location-share-replay.e2e-spec.ts › returns the original share for the same commandId and body`, `› answers 409 COMMAND_ID_CONFLICT when the expiry changes`, `› answers 409 COMMAND_ID_CONFLICT when the familyId changes`, `› gives the outsider 404 to a replay after the caller left the Family`; `idempotency.e2e-spec.ts › stores one share for the same commandId sent twice`, `› stores one share when the same commandId races`, `› hides another user's commandId behind the outsider 404`; `idempotency.e2e-spec.ts` › writes the owner-scoped key alongside the legacy global key; › keeps the previous server insert and lookup shape usable on the migrated database |
+| `POST /shares` | `commandId`, `location_shares.command_id UNIQUE` (legacy global, kept during the #261 expand phase for rollback) plus `UNIQUE(owner_user_id, owner_command_id)`; another owner's key gives `404` | `201` with the same share, also concurrently; `404` once the caller left the share's Family | `409 COMMAND_ID_CONFLICT` when `familyId` or `expiry` differs (#125). Recipients are not compared: `PATCH` and member removal change them later | `location-share-replay.e2e-spec.ts › returns the original share for the same commandId and body`, `› answers 409 COMMAND_ID_CONFLICT when the expiry changes`, `› answers 409 COMMAND_ID_CONFLICT when the familyId changes`, `› gives the outsider 404 to a replay after the caller left the Family`; `idempotency.e2e-spec.ts › stores one share for the same commandId sent twice`, `› stores one share when the same commandId races`, `› hides another user's commandId behind the outsider 404` (the expand-phase layout is tested in `idempotency.e2e-spec.ts › writes the owner-scoped key alongside the legacy global key`, `› keeps the previous server insert and lookup shape usable on the migrated database`) |
 | `PUT /shares/:id/location` | `sampleId`, `location_samples(share_id, client_sample_id) UNIQUE`; plus monotonic `seq` | `204`, one sample | The stored sample wins | `location-sharing.e2e-spec.ts › deduplicates sampleId in PostgreSQL even when the retry has a higher seq` |
 | `POST /shares/:id/stop` | None needed: sets `STOPPED` | `204`, `revoked_at` set once | — | `location-sharing.e2e-spec.ts › T02/T03: shares a fresh sample with A2 only, then stops idempotently` |
 | `POST /conversations/:id/messages` (TEXT) | `clientMessageId`, `messages(sender_id, client_message_id) UNIQUE` | Same message | `409 CLIENT_MESSAGE_ID_REUSED` | `chat.e2e-spec.ts › stores one message for the same clientMessageId sent twice (T13)`, `› stores one row when duplicates race (T13)`, `› answers 409 when a clientMessageId is reused with another body` |
@@ -95,7 +95,7 @@ No generic `Idempotency-Key` is added. For each endpoint without a natural key:
 
 ## Gaps found
 
-1. **Fixed in this PR: concurrent `POST /shares` with the same `commandId` returned `500`.** The repository
+1. **Fixed in #279: concurrent `POST /shares` with the same `commandId` returned `500`.** The repository
    mapped the unique violation only when `meta.target` named `command_id`. With `@prisma/adapter-pg`,
    Prisma 7 leaves `meta.target` empty and puts the index name in
    `meta.driverAdapterError.cause.constraint.index`, so the losers of the race got `500`
@@ -117,8 +117,8 @@ No generic `Idempotency-Key` is added. For each endpoint without a natural key:
    version has been retired; that migration must first backfill `owner_command_id` from `command_id`
    for rows previous versions inserted during the expand window (left `NULL`), or their delayed
    retries would stop matching.
-5. **Replay status differs:** `POST /families` and moments answer `200` on replay, `POST /shares` and
-   messages answer `201`. Android treats any `2xx` as success. New endpoints should use `201` for the
+5. **Replay status differs:** `POST /families`, moments and check-ins answer `200` on replay,
+   `POST /shares` and messages answer `201`, and the DM get-or-create answers `200` every time. Android treats any `2xx` as success. New endpoints should use `201` for the
    first create and `200` for a replay.
 6. **`POST /families/:id/checkins` returns the original check-in for a changed body.** A retry with the
    same `requestId` and another `placeId` or `type` gets `200` with the first check-in instead of `409

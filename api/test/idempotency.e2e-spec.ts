@@ -188,7 +188,7 @@ describe("Idempotency audit (W3-B5)", () => {
     });
   });
 
-  describe("POST /v1/families/:id/places (name in its audience)", () => {
+  describe("POST /v1/families/:id/places (name and position in its audience)", () => {
     it("stores one Saved Place when the same place is sent twice at once", async () => {
       const { family, token } = await ownerWithFamily();
       const place = {
