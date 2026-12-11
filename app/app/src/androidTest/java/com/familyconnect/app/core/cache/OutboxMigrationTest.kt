@@ -40,7 +40,7 @@ class OutboxMigrationTest {
     }
 
     private fun open(name: String) = Room.databaseBuilder(context, FamilyConnectDatabase::class.java, name)
-        .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3).build()
+        .addMigrations(FamilyConnectDatabase.MIGRATION_1_2, FamilyConnectDatabase.MIGRATION_2_3, FamilyConnectDatabase.MIGRATION_3_4).build()
 
     private suspend fun <T> withDatabase(name: String, block: suspend (FamilyConnectDatabase) -> T): T {
         val database = open(name)
@@ -59,6 +59,10 @@ class OutboxMigrationTest {
                 sql.execSQL("INSERT INTO cached_profile(userId) VALUES ('synthetic-user')")
                 sql.execSQL("DROP TABLE sync_outbox")
                 sql.execSQL("DROP TABLE room_master_table")
+                sql.execSQL("DROP TABLE cached_messages")
+                sql.execSQL("CREATE TABLE cached_messages (conversationId TEXT NOT NULL, clientMessageId TEXT NOT NULL, familyId TEXT NOT NULL, serverId TEXT NOT NULL, senderId TEXT NOT NULL, type TEXT NOT NULL, body TEXT, createdAt TEXT NOT NULL, PRIMARY KEY(conversationId, clientMessageId))")
+                sql.execSQL("CREATE INDEX index_cached_messages_conversationId_createdAt ON cached_messages (conversationId, createdAt)")
+                sql.execSQL("CREATE INDEX index_cached_messages_familyId ON cached_messages (familyId)")
                 if (version == 2) {
                     FamilyConnectDatabase.MIGRATION_1_2.migrate(sql)
                     sql.execSQL("INSERT INTO sync_outbox VALUES ('synthetic-command', 'MESSAGE', 'synthetic-family', 'synthetic-chat', 'synthetic body', 'QUEUED', 3, 'Network', 1, 2)")
