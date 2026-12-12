@@ -239,6 +239,34 @@ const mutations = [
       "stops the old share",
     ],
   },
+  {
+    name: "343 seq guard (e2e, sample ordering on PostgreSQL)",
+    file: "src/modules/location/infrastructure/prisma-location-share.repository.ts",
+    find: `        if (data.seq <= share.last_seq) return null;`,
+    replacement: `        // seq guard removed by mutation (#343)`,
+    args: [
+      "run",
+      "test:e2e",
+      "--",
+      "test/location-sharing.e2e-spec.ts",
+      "-t",
+      "ignores seq 8|keeps seq 10",
+    ],
+  },
+  {
+    name: "343 freshness boundary (unit, 2-minute edge)",
+    file: "src/modules/location/domain/location-freshness.ts",
+    find: `    ageMs <= FRESHNESS_WINDOW_MS`,
+    replacement: `    ageMs < FRESHNESS_WINDOW_MS`,
+    args: [
+      "run",
+      "test",
+      "--",
+      "src/modules/location/domain/location-freshness.spec.ts",
+      "-t",
+      "exactly 2 minutes ago",
+    ],
+  },
 ];
 
 const reports = mkdtempSync(join(tmpdir(), "issue30-mutation-"));
