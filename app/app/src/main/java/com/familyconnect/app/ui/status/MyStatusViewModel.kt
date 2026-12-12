@@ -93,11 +93,17 @@ internal class MyStatusViewModel internal constructor(
         val ready = _state.value as? MyStatusUiState.Ready
         if (ready == null) _state.value = MyStatusUiState.Loading
         loadJob = viewModelScope.launch {
-            _state.value = when (val result = repository.mine(refresh)) {
+            val result = repository.mine(refresh)
+            val current = _state.value as? MyStatusUiState.Ready
+            _state.value = when (result) {
                 is ApiResult.Success -> result.value?.let { mine ->
-                    MyStatusUiState.Ready(mine.familyId, mine.status, editing = ready?.editing == true)
+                    if (current?.familyId == mine.familyId) {
+                        current.copy(status = mine.status)
+                    } else {
+                        MyStatusUiState.Ready(mine.familyId, mine.status)
+                    }
                 } ?: MyStatusUiState.NoFamily
-                is ApiResult.Failure -> ready ?: MyStatusUiState.Error
+                is ApiResult.Failure -> current ?: MyStatusUiState.Error
             }
         }
     }

@@ -12,11 +12,13 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -36,6 +38,7 @@ class MyStatusViewModelTest {
 
     private class FakeStatuses : MemberStatusRepository {
         var mine: ApiResult<MyFamilyStatus?> = ApiResult.Success(MyFamilyStatus("family", null))
+        var pendingMine: CompletableDeferred<ApiResult<MyFamilyStatus?>>? = null
         var setResult: ApiResult<QuickStatus?>? = null
         var clearResult: ApiResult<Unit> = ApiResult.Success(Unit)
         val setCalls = mutableListOf<Triple<String, String?, Int>>()
@@ -44,7 +47,7 @@ class MyStatusViewModelTest {
 
         override suspend fun mine(refresh: Boolean): ApiResult<MyFamilyStatus?> {
             mineRefreshes += refresh
-            return mine
+            return pendingMine?.await() ?: mine
         }
 
         override suspend fun set(familyId: String, text: String, emoji: String?, ttlSeconds: Int): ApiResult<QuickStatus?> {
@@ -97,6 +100,66 @@ class MyStatusViewModelTest {
         vm.load(refresh = true)
         advanceUntilIdle()
         assertEquals(MyStatusUiState.Ready("family", null), vm.state.value)
+    }
+
+    @Test fun refreshPreservesEditAndCancelActionsOnSuccessAndFailure() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val results = listOf(
+            ApiResult.Success(MyFamilyStatus("family", atSchool)),
+            ApiResult.Failure(ApiError.Network),
+        )
+        for (result in results) {
+            for (editing in listOf(true, false)) {
+                if (editing) vm.cancelEdit() else vm.edit()
+                val response = CompletableDeferred<ApiResult<MyFamilyStatus?>>()
+                repository.pendingMine = response
+                vm.load(refresh = true)
+                runCurrent()
+                if (editing) vm.edit() else vm.cancelEdit()
+                response.complete(result)
+                advanceUntilIdle()
+                assertEquals(editing, (vm.state.value as MyStatusUiState.Ready).editing)
+            }
+        }
+    }
+
+    @Test fun refreshPreservesValidationShownWhileLoading() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val response = CompletableDeferred<ApiResult<MyFamilyStatus?>>()
+        repository.pendingMine = response
+        vm.load(refresh = true)
+        runCurrent()
+        vm.edit()
+        vm.set("", "", StatusDuration.ONE_HOUR)
+        response.complete(ApiResult.Success(MyFamilyStatus("family", atSchool)))
+        advanceUntilIdle()
+        assertEquals(
+            MyStatusUiState.Ready("family", atSchool, editing = true, message = "Write a status or pick one."),
+            vm.state.value,
+        )
+    }
+
+    @Test fun refreshAfterJoiningAFamilyMakesStatusAvailable() = runTest {
+        repository.mine = ApiResult.Success(null)
+        val vm = viewModel()
+        advanceUntilIdle()
+        repository.mine = ApiResult.Success(MyFamilyStatus("family", null))
+        vm.load(refresh = true)
+        advanceUntilIdle()
+        assertEquals(MyStatusUiState.Ready("family", null), vm.state.value)
+        assertEquals(listOf(true, true), repository.mineRefreshes)
+    }
+
+    @Test fun refreshDoesNotCarryEditingIntoAnotherFamily() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.edit()
+        repository.mine = ApiResult.Success(MyFamilyStatus("new-family", null))
+        vm.load(refresh = true)
+        advanceUntilIdle()
+        assertEquals(MyStatusUiState.Ready("new-family", null), vm.state.value)
     }
 
     @Test fun setTrimsInputSendsTtlAndClosesTheEditor() = runTest {

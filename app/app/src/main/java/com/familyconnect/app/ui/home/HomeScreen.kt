@@ -103,7 +103,10 @@ internal fun HomeScreen(
         }
     }
     val activeShare = sharingState as? LocationSharingState.Active
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.retryPendingStopIfNeeded() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.retryPendingStopIfNeeded()
+        statusVm.load(refresh = true)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(familyVm, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
