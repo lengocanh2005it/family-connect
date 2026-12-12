@@ -191,7 +191,6 @@ internal fun HomeScreen(
                         modifier = Modifier.padding(start = AppSpacing.medium),
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
                     ) {
-                        InboxButton(unread = inboxUnread, onClick = onInbox)
                         AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
                             Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
                         }
@@ -303,6 +302,8 @@ internal fun HomeScreen(
                             onFeed = onFeed,
                             onMessages = onMessages,
                             onCamera = onCamera,
+                            inboxUnread = inboxUnread,
+                            onInbox = onInbox,
                         )
                     } else {
                         MemberCard(
@@ -376,6 +377,8 @@ private fun MapActions(
     onFeed: () -> Unit,
     onMessages: () -> Unit,
     onCamera: () -> Unit,
+    inboxUnread: Int,
+    onInbox: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Column(
@@ -389,6 +392,7 @@ private fun MapActions(
         }
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+            InboxButton(unread = inboxUnread, onClick = onInbox)
             FamilyButton(liveCount = liveCount, onClick = onFamily)
             AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
             AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
@@ -402,7 +406,7 @@ private fun InboxButton(unread: Int, onClick: () -> Unit) {
     val label = if (unread > 0) "Inbox, $unread unread" else "Inbox"
     AppIconButton(onClick = onClick, style = AppButtonStyle.Elevated) {
         BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
-            Icon(Lucide.Bell, label, modifier = Modifier.size(24.dp))
+            Icon(Lucide.Bell, label, modifier = Modifier.size(22.dp))
         }
     }
 }
