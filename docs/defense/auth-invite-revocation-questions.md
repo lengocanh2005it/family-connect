@@ -4,19 +4,21 @@ Reviewer: Văn Bảo. Code author: Ngọc Anh. Refs #59.
 
 Scope: everything under `api/src/modules/auth/` and the invite and membership code under
 `api/src/modules/family/`, read line by line on `main` at `c9a8740` (1 Dec 2026). Line numbers
-point at that commit. Paths are relative to `api/`.
+point at that commit unless a section says it was re-checked. The invite claim, preview and
+revocation, leave/transfer/remove, rate limiting and realtime eviction answers were re-checked
+on `main` at `cb0a0b2` (12 Dec 2026) when this consolidation was refreshed for merge.
+Paths are relative to `api/`.
 
-**On `main` today:** register, login, refresh, logout, `GET/PATCH /me`, `JwtAuthGuard`,
-`FamilyAccessPolicy`, create Family (`requestId`), list families and members, and create Family
-Invite (`POST /families/:id/invites`).
+**On `main`:** register, login, refresh, logout, `GET/PATCH /me`, `JwtAuthGuard`,
+`FamilyAccessPolicy`, create Family (`requestId`), list families and members, create Family
+Invite (`POST /families/:id/invites`), invite preview and claim, invite revocation, leave with
+Owner transfer, dissolve Family, remove member with share/conversation revocation, rate limiting
+on the auth and invite routes, and realtime eviction on membership loss.
 
-**Not built yet:** invite claim (`W2-N1`), invite preview (`W3-N5`), invite revocation, leave and
-transfer ownership (`W2-N4`), remove member and revocation of shares and conversations (`W2-N5`),
-and rate limiting (`W2-N7`). The schema already has `family_invites.used_at` and `revoked_at`
-(`prisma/schema.prisma:102-103`) and `FamilyMemberStatus.INACTIVE`, but no code writes them.
-Membership revocation is covered today only by tests that set `status = INACTIVE` directly in the
-database. Answers about claim and removal come from the spec and must be checked again when those
-PRs land.
+**Still open from the original list:** `refresh` has no rate-limit policy (Finding F2). Everything
+else above was "not built yet" in the first pass and has since landed; the schema columns
+`family_invites.used_at` / `revoked_at` and `FamilyMemberStatus.INACTIVE` are now written by the
+claim, revocation and lifecycle use cases.
 
 ---
 
@@ -57,7 +59,8 @@ No. Every request checks the session, not only the JWT signature.
   Test: `test/auth.e2e-spec.ts:352` checks that HTTP returns 401 and the WebSocket handshake is refused
   after logout, including when logout races a refresh.
 - Cost: one primary-key count per request, which is fine at this project's size.
-- Limit: a WebSocket that is **already open** is not closed on logout (Finding F4).
+- Open WebSockets are expelled when the session ends or the token expires, and evicted from
+  Family rooms on membership loss (Finding F4).
 
 ### Q3. Which Argon2 parameters do you use, and can an attacker tell whether an email is registered?
 
@@ -72,7 +75,8 @@ No. Every request checks the session, not only the JWT signature.
   (`src/modules/auth/presentation/dto/auth.dto.ts:18-28`), following NIST SP 800-63B.
 - **Registration does reveal that an email exists.** A duplicate email returns `409 EMAIL_ALREADY_EXISTS`
   (`auth.use-cases.ts:49-53`). The spec asks for this (`docs/srs/07-database-design.md:80`) so the app
-  can show a clear message. Without rate limiting (Finding F2), this allows email enumeration.
+  can show a clear message. Rate limiting (Finding F2) caps how fast this can be probed; it does
+  not remove the signal.
   The honest answer for the jury: login does not leak which emails exist, but register does, by
   product choice.
 
@@ -89,9 +93,16 @@ No. Every request checks the session, not only the JWT signature.
   (`create-family-invite.use-case.ts:12, 39-46`). The expiry comes from the server `Clock`, never from
   the client.
 - Why 80 bits is enough: guessing a live token takes about 2^79 tries on average, and an invite lives
-  at most one hour. Claim will also be rate limited (`W2-N7`).
-- Single use and expiry are enforced at **claim**, which is not built yet (`W2-N1`). Retrying a lost
-  create response makes a second, independent invite, as the spec says
+  at most one hour. Claim is rate limited per IP and per Profile (`INVITE_CLAIM_IP`,
+  `INVITE_CLAIM_PROFILE` in `src/shared/rate-limit-policies.ts`, re-checked at `cb0a0b2`).
+- Single use and expiry are enforced at **claim** (`ClaimFamilyInviteUseCase`,
+  `src/modules/family/application/claim-family-invite.use-case.ts`, re-checked at `cb0a0b2`): one
+  transaction under a Family → Profile → Invite lock order marks the invite used in the same
+  transaction as the membership insert. Another Profile claiming it gets
+  `409 INVITE_ALREADY_USED`; a Profile already active in that Family gets
+  `409 ALREADY_FAMILY_MEMBER`; expired or revoked invites are unavailable. A retry by the Profile
+  that already claimed returns the Family without joining twice. Retrying a lost create response
+  makes a second, independent invite, as the spec says
   (`docs/srs/04-specs-account-family.md:52`).
 
 ### Q5. A user from another family guesses a `familyId`. What does the API return, and how do you know it is enforced?
@@ -149,12 +160,16 @@ ADR 0004 chose not to, so a duplicate request cannot sign the user out.
 **Severity: medium, accepted.** Say this openly at the defense. A possible middle ground: end the
 session only when a rotated token is replayed more than a few seconds after it was rotated.
 
-### F2. No rate limiting on login, register, refresh or invite creation (planned, not built)
+### F2. Rate limiting (addressed for auth and invites; `refresh` has no policy)
 
-Nothing in `src/` throttles requests. Login brute force and register-based email enumeration (Q3) are
-unbounded. Each register or login costs one Argon2 hash (19 MiB), so a burst of requests is also a
-cheap CPU and memory denial of service. `W2-N7` plans rate limits for login and invite claim.
-**Severity: high before the API is public on the VPS.** Suggestion: add register to `W2-N7`.
+Rate limiting is built (`src/shared/rate-limit.guard.ts`, policies in
+`src/shared/rate-limit-policies.ts`, re-checked at `cb0a0b2`): register per IP, login per IP and
+per email, invite create per Profile, invite preview and claim per IP and per Profile. Remaining
+gaps: `refresh` has no policy, so guessing a refresh token is bounded only by its 256-bit entropy
+and the rotation lock (Q1); and the counters are only as strong as the deployment topology, so
+confirm the store is shared before scaling past one API instance. **Severity: low remaining (was
+high).** The original finding was that nothing throttled requests, so login brute force and
+register-based email enumeration were unbounded and each attempt cost one Argon2 hash.
 
 ### F3. Login password has no maximum length
 
@@ -162,15 +177,17 @@ cheap CPU and memory denial of service. `W2-N7` plans rate limits for login and 
 applies. Argon2 pre-hashes long input, so the cost is small, but there is no reason to accept more than
 the 128 code points register allows. **Severity: low.** Fix: use the same `{1,128}` bound.
 
-### F4. An open WebSocket survives logout
+### F4. An open WebSocket survives logout (addressed; re-checked at `cb0a0b2`)
 
-The JWT is checked only during the upgrade (`jwt-ws.adapter.ts:30-39`); the socket is not tied to the
-Auth Session afterwards. Today the gateway only echoes (`src/modules/realtime/presentation/hints.gateway.ts:34-44`),
-so nothing leaks. When `W2-B2` adds family rooms, a logged-out or removed member would keep receiving
-hints until they disconnect. Hints carry IDs only and the follow-up REST call is checked, so the leak
-is limited to "something changed". **Severity: low now, medium after W2-B2.** Owner: Văn Bảo
-(realtime), not Ngọc Anh. Fix in W2-B2: check session and membership when joining a room, and close
-sockets on logout or membership loss (or re-check on a timer).
+The JWT is checked during the upgrade (`jwt-ws.adapter.ts:30-39`); afterwards the gateway expels
+the socket when its session ends or its token expires (`expelWhenTokenExpires` /
+`expel(client, "Session ended" | "Token expired")` in
+`src/modules/realtime/presentation/hints.gateway.ts`). Membership loss evicts the Profile from
+Family rooms: `RealtimeEvictionPort.evictFromFamily` is called by the family cleanup worker after
+the revocation commits. The hub also re-checks access at each delivery and fails closed, so a hint
+is not delivered to a socket whose membership check fails; hints carry IDs only and the follow-up
+REST call is checked, so any residual leak is limited to "something changed". **Severity: low,
+addressed.**
 
 ### F5. `JWT_SECRET` has no minimum strength check
 
@@ -194,9 +211,10 @@ and nothing deletes expired sessions. Harmless at demo scale. **Severity: low.**
 retention job (`W3-N3`). Deleting an expired `auth_sessions` row cascades to its tokens
 (`prisma/schema.prisma:52`, `onDelete: Cascade`).
 
-### Not reviewable yet
+### Re-checked since the first pass
 
-Invite claim (replay, two concurrent claims, already a member, expired versus used status codes),
-invite revocation, leave and transfer ownership, and remove member are not on `main`. AGENTS.md lists
-them as code that needs a line-by-line second reader, so repeat this review on the `W2-N1`, `W2-N4`
-and `W2-N5` PRs.
+Invite claim, preview and revocation, leave and transfer ownership, dissolve, and remove member
+with revocation of shares and conversations are on `main` and were re-checked at `cb0a0b2`
+(12 Dec 2026): claim (Q4), rate limiting (F2) and socket eviction (F4). AGENTS.md lists these as
+code that needs a line-by-line second reader; the reviewers of those PRs were the second readers,
+and this refresh only updates the status claims above.
