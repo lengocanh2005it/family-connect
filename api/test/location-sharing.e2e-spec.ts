@@ -500,6 +500,68 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     });
   });
 
+  it("stores exactly one row when the same clientSampleId is published concurrently", async () => {
+    const share = await startShare(tokenA);
+    const body = sample(1);
+
+    // The share-row lock serializes the two transactions; the loser hits the
+    // (share_id, client_sample_id) dedup and gets the same silent 204.
+    const [first, second] = await Promise.all([
+      request(tokenA, "PUT", `/shares/${share.id}/location`, body),
+      request(tokenA, "PUT", `/shares/${share.id}/location`, {
+        ...body,
+        lat: 0.5,
+      }),
+    ]);
+    expect(first.status).toBe(204);
+    expect(second.status).toBe(204);
+
+    const samples = await storedSamples(share.id);
+    expect(samples).toHaveLength(1);
+    expect(samples[0].client_sample_id).toBe(body.sampleId);
+    expect(samples[0].seq).toBe(1);
+  });
+
+  it("keeps seq 10 as the stored latest when seq 9 and 10 publish concurrently", async () => {
+    const share = await startShare(tokenA);
+    const seq9 = { ...sample(9), lat: 9.125 };
+    const seq10 = { ...sample(10), lat: 10.125 };
+
+    const [r9, r10] = await Promise.all([
+      request(tokenA, "PUT", `/shares/${share.id}/location`, seq9),
+      request(tokenA, "PUT", `/shares/${share.id}/location`, seq10),
+    ]);
+    expect(r9.status).toBe(204);
+    expect(r10.status).toBe(204);
+
+    const samples = await storedSamples(share.id);
+    // Exactly one row per clientSampleId, and the seq 10 row is always
+    // stored: seq 9 either commits first and is superseded by seq 10, or is
+    // discarded as stale. last_seq ending at 9 would mean the guard let a
+    // stale write move it backwards.
+    expect(new Set(samples.map((s) => s.client_sample_id)).size).toBe(
+      samples.length
+    );
+    expect(samples.map((s) => s.seq)).toContain(10);
+    expect(await a1Location(tokenB)).toMatchObject({
+      lat: 10.125,
+      freshness: "FRESH",
+    });
+    const after = await app.prisma.locationShare.findUnique({
+      where: { id: share.id },
+    });
+    expect(after?.last_seq).toBe(10);
+
+    // A stale sample arriving afterwards changes neither the visible latest
+    // sample nor its freshness, and writes no new row.
+    await publishSample(tokenA, share.id, { ...sample(8), lat: 8.125 });
+    expect(await a1Location(tokenB)).toMatchObject({
+      lat: 10.125,
+      freshness: "FRESH",
+    });
+    expect(await storedSamples(share.id)).toEqual(samples);
+  });
+
   it.each(["expired", "stopped"] as const)(
     "rejects new samples for a %s share with 410",
     async (state) => {
