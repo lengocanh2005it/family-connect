@@ -205,6 +205,40 @@ const mutations = [
       "stops a family's hints, and leaves its rooms, once the membership ends",
     ],
   },
+  {
+    name: "336 realtime eviction (e2e, socket stays out of rooms after rejoin)",
+    file: "src/modules/realtime/application/realtime-hub.ts",
+    find: `  async evictFromFamily(userId: string, familyId: string): Promise<void> {`,
+    replacement: `  async evictFromFamily(userId: string, familyId: string): Promise<void> {
+    return;`,
+    args: [
+      "run",
+      "test:e2e",
+      "--",
+      "test/realtime.e2e-spec.ts",
+      "-t",
+      "evicts the removed member",
+    ],
+  },
+  {
+    name: "336 share revocation (e2e, old share_id stopped on member removal)",
+    file: "src/modules/location/infrastructure/prisma-location-share.repository.ts",
+    find: `    revokedAt: Date
+  ): Promise<void> {
+    await asTx(tx, this.prisma).locationShare.updateMany({`,
+    replacement: `    revokedAt: Date
+  ): Promise<void> {
+    return;
+    await asTx(tx, this.prisma).locationShare.updateMany({`,
+    args: [
+      "run",
+      "test:e2e",
+      "--",
+      "test/location-sharing.e2e-spec.ts",
+      "-t",
+      "stops the old share",
+    ],
+  },
 ];
 
 const reports = mkdtempSync(join(tmpdir(), "issue30-mutation-"));

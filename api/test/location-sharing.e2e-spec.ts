@@ -24,6 +24,7 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
   let tokenB: string;
   let tokenC: string;
   let tokenOutsider: string;
+  let tokenOwner: string;
 
   beforeAll(async () => {
     app = await startTestApp({
@@ -63,6 +64,7 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     tokenB = await loginAs(url, a2);
     tokenC = await loginAs(url, a3);
     tokenOutsider = await loginAs(url, b1);
+    tokenOwner = await loginAs(url, owner);
   });
 
   function request(
@@ -430,6 +432,41 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     );
     await expectOutsider404(response);
     expect(await storedSamples(share.id)).toEqual(before);
+  });
+
+  it("stops the old share when the Owner removes the member, so publishing with it writes nothing", async () => {
+    const share = await startShare(tokenA, [memberBId]);
+    const fix = await publishSample(tokenA, share.id);
+    expect(await a1Location(tokenB)).toMatchObject({ lat: fix.lat });
+    const before = await storedSamples(share.id);
+
+    // Real revocation path, unlike deactivateA1 above: the lifecycle
+    // transaction runs the location revocation step for the removed member.
+    const removed = await request(
+      tokenOwner,
+      "DELETE",
+      `/families/${familyId}/members/${memberAId}`,
+      { requestId: crypto.randomUUID() }
+    );
+    expect(removed.status).toBe(204);
+
+    const stopped = await app.prisma.locationShare.findUnique({
+      where: { id: share.id },
+    });
+    expect(stopped?.state).toBe("STOPPED");
+    expect(stopped?.revoked_at).not.toBeNull();
+
+    // The old share_id and old JWT now get the protected 404, and the
+    // rejected publish writes no sample.
+    const response = await request(
+      tokenA,
+      "PUT",
+      `/shares/${share.id}/location`,
+      sample(2)
+    );
+    await expectOutsider404(response);
+    expect(await storedSamples(share.id)).toEqual(before);
+    expect(await a1Location(tokenB)).toBeUndefined();
   });
 
   it("deduplicates sampleId in PostgreSQL even when the retry has a higher seq", async () => {
