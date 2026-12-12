@@ -30,6 +30,10 @@ export class ListFamilyMomentsUseCase {
     );
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
 
-    return this.moments.listByFamily(query.familyId, { cursor, limit });
+    return this.moments.listByFamily(
+      query.familyId,
+      { cursor, limit },
+      query.callerId
+    );
   }
 }

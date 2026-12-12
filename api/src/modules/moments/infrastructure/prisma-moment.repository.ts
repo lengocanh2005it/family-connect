@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import { encodeCursor } from "../domain/moment-rules.js";
+import { summarizeReactions } from "../domain/reaction.js";
 import {
   type CreateMomentData,
   type CursorPaginationOptions,
@@ -33,6 +34,11 @@ export const momentInclude = {
       },
     },
   },
+  // Every reaction row of the moment: at most one per family member, so the
+  // counts and the viewer's own reaction come from this one include.
+  reactions: {
+    select: { user_id: true, type: true },
+  },
   _count: {
     select: {
       comments: {
@@ -46,7 +52,15 @@ type PrismaMomentWithRelations = Prisma.MomentGetPayload<{
   include: typeof momentInclude;
 }>;
 
-export function mapMoment(raw: PrismaMomentWithRelations): MomentRecord {
+/** viewerId: the member the record is read for (fills myReaction). */
+export function mapMoment(
+  raw: PrismaMomentWithRelations,
+  viewerId: string
+): MomentRecord {
+  const reactions = summarizeReactions(
+    raw.reactions.map((r) => ({ userId: r.user_id, type: r.type })),
+    viewerId
+  );
   return {
     id: raw.id,
     familyId: raw.family_id,
@@ -72,7 +86,8 @@ export function mapMoment(raw: PrismaMomentWithRelations): MomentRecord {
       sortOrder: m.sort_order,
     })),
     commentCount: raw._count.comments,
-    reactionCounts: {},
+    reactionCounts: reactions.counts,
+    myReaction: reactions.mine,
   };
 }
 
@@ -93,7 +108,7 @@ export class PrismaMomentRepository implements MomentRepository {
       },
       include: momentInclude,
     });
-    return raw ? mapMoment(raw) : null;
+    return raw ? mapMoment(raw, authorId) : null;
   }
 
   async findMediaObjectsByIds(
@@ -148,7 +163,7 @@ export class PrismaMomentRepository implements MomentRepository {
           include: momentInclude,
         });
       });
-      return mapMoment(created);
+      return mapMoment(created, data.authorId);
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -179,7 +194,7 @@ export class PrismaMomentRepository implements MomentRepository {
       },
       include: momentInclude,
     });
-    return raw ? mapMoment(raw) : null;
+    return raw ? mapMoment(raw, callerId) : null;
   }
 
   async update(
@@ -200,7 +215,9 @@ export class PrismaMomentRepository implements MomentRepository {
       },
       include: momentInclude,
     });
-    return mapMoment(updated);
+    // Only the author edits a moment (UpdateMomentUseCase), so the author is
+    // the viewer of the returned record.
+    return mapMoment(updated, updated.author_id);
   }
 
   async softDelete(momentId: string, deletedAt: Date): Promise<void> {
@@ -212,7 +229,8 @@ export class PrismaMomentRepository implements MomentRepository {
 
   async listByFamily(
     familyId: string,
-    options: CursorPaginationOptions
+    options: CursorPaginationOptions,
+    viewerId: string
   ): Promise<MomentPage> {
     const where: Prisma.MomentWhereInput = {
       family_id: familyId,
@@ -242,7 +260,7 @@ export class PrismaMomentRepository implements MomentRepository {
     const last = slice[slice.length - 1];
 
     return {
-      items: slice.map(mapMoment),
+      items: slice.map((row) => mapMoment(row, viewerId)),
       nextCursor:
         hasMore && last ? encodeCursor(last.created_at, last.id) : null,
     };

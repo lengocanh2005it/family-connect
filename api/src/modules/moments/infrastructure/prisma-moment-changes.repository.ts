@@ -15,7 +15,8 @@ export class PrismaMomentChangesRepository extends MomentChangesRepository {
     familyId: string,
     after: SyncPosition | null,
     limit: number,
-    memberSince: Date
+    memberSince: Date,
+    viewerId: string
   ): Promise<MomentRecord[]> {
     const rows = await this.prisma.moment.findMany({
       where: {
@@ -37,6 +38,6 @@ export class PrismaMomentChangesRepository extends MomentChangesRepository {
       take: limit,
       include: momentInclude,
     });
-    return rows.map(mapMoment);
+    return rows.map((row) => mapMoment(row, viewerId));
   }
 }

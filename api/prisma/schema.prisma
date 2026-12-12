@@ -38,6 +38,7 @@ model Profile {
   media_objects             MediaObject[]
   moments                   Moment[]
   moment_comments           MomentComment[]
+  moment_reactions          MomentReaction[]
   stop_all_commands         StopAllSharingCommand[]
   deletion_requests         DataDeletionRequest[]
 
@@ -494,6 +495,7 @@ model Moment {
   author      Profile         @relation(fields: [author_id], references: [id], onDelete: Cascade)
   media       MomentMedia[]
   comments    MomentComment[]
+  reactions   MomentReaction[]
 
   @@unique([author_id, request_id])
   @@index([family_id, deleted_at, created_at])
@@ -530,6 +532,30 @@ model MomentComment {
   @@index([moment_id, deleted_at, created_at])
   @@index([author_id])
   @@map("moment_comments")
+}
+
+/// One reaction per member per moment (F14, W3-H6). PUT sets or changes it,
+/// DELETE removes the row.
+enum ReactionType {
+  LIKE
+  LOVE
+  HAHA
+  WOW
+  SAD
+}
+
+model MomentReaction {
+  moment_id  String       @db.Uuid
+  user_id    String       @db.Uuid
+  type       ReactionType
+  created_at DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at DateTime     @updatedAt @db.Timestamptz(6)
+  moment     Moment       @relation(fields: [moment_id], references: [id], onDelete: Cascade)
+  user       Profile      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([moment_id, user_id])
+  @@index([user_id])
+  @@map("moment_reactions")
 }
 
 enum PlaceVisibility {

@@ -46,7 +46,7 @@ export class MomentChangesController {
   @ApiOperation({
     summary: "Sync family moments changed since a cursor",
     description:
-      "Offline catch-up (F21, docs/contracts/sync.md). Oldest change first. An edit and a changed comment count are changes. A deleted moment comes back only as a tombstone, without its content. Without `since`: every live moment and no tombstones.",
+      "Offline catch-up (F21, docs/contracts/sync.md). Oldest change first. An edit, a changed comment count and a changed reaction are changes; `myReaction` is the caller's own. A deleted moment comes back only as a tombstone, without its content. Without `since`: every live moment and no tombstones.",
   })
   @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
   @ApiOkResponse({ type: MomentChangesPageDto })

@@ -368,6 +368,15 @@ const ROUTES: Record<string, RouteEntry> = {
   "GET /v1/moments/:id/comments": {
     request: ({ momentId }) => ({ path: `/v1/moments/${momentId}/comments` }),
   },
+  "PUT /v1/moments/:id/reaction": {
+    request: ({ momentId }) => ({
+      path: `/v1/moments/${momentId}/reaction`,
+      body: { type: "LIKE" },
+    }),
+  },
+  "DELETE /v1/moments/:id/reaction": {
+    request: ({ momentId }) => ({ path: `/v1/moments/${momentId}/reaction` }),
+  },
   "PATCH /v1/comments/:id": {
     actor: "owner",
     request: ({ commentId }) => ({

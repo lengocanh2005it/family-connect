@@ -408,6 +408,17 @@ describe("Golden contract responses (#158)", () => {
       200
     );
     await golden(
+      "reaction-set",
+      await call(bobToken, `${momentRoute}/reaction`, "PUT", { type: "LOVE" }),
+      200
+    );
+    await golden(
+      "reaction-remove",
+      await call(aliceToken, `${momentRoute}/reaction`, "DELETE"),
+      200
+    );
+    // Bob's view: the counts and his own reaction as a string.
+    await golden(
       "moments-page",
       await call(bobToken, `/families/${family.id}/moments`),
       200

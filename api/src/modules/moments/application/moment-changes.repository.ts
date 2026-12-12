@@ -10,11 +10,13 @@ export abstract class MomentChangesRepository {
    * nothing to delete yet.
    * `memberSince` is when the caller's membership began: older deletions are
    * left out too, whatever the (unsigned) cursor says.
+   * `viewerId` is the caller, whose own reaction fills `myReaction`.
    */
   abstract listChanges(
     familyId: string,
     after: SyncPosition | null,
     limit: number,
-    memberSince: Date
+    memberSince: Date,
+    viewerId: string
   ): Promise<MomentRecord[]>;
 }

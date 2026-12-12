@@ -1,4 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import type {
+  ReactionCounts,
+  ReactionType,
+} from "../../application/moment-reaction.repository.js";
 
 export class MomentAuthorDto {
   @ApiProperty({ description: "Author Profile ID.", format: "uuid" })
@@ -109,21 +113,22 @@ export class MomentResponseDto {
   commentCount!: number;
 
   @ApiProperty({
-    description: "Reaction counts keyed by reaction type.",
+    description:
+      "Reaction counts keyed by reaction type (F14): LIKE, LOVE, HAHA, WOW, SAD. Every type is present, 0 when nobody chose it.",
     type: "object",
     additionalProperties: { type: "integer" },
-    example: {},
+    example: { LIKE: 2, LOVE: 1, HAHA: 0, WOW: 0, SAD: 0 },
   })
-  reactionCounts!: Record<string, number>;
+  reactionCounts!: ReactionCounts;
 
   @ApiPropertyOptional({
     description:
-      "Caller's own reaction type on this moment, null when none. Populated by the reactions backend (W3-H6).",
+      "The caller's own reaction (LIKE, LOVE, HAHA, WOW or SAD), null when they have none. Always sent; set with PUT and DELETE /moments/{id}/reaction.",
     type: String,
     nullable: true,
     example: null,
   })
-  myReaction?: string | null;
+  myReaction!: ReactionType | null;
 }
 
 export class MomentPageResponseDto {

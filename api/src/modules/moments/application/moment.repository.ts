@@ -6,6 +6,7 @@ export {
   MOMENT_MEDIA_MAX_COUNT,
   MOMENT_PLACE_NAME_MAX_LENGTH,
 } from "../domain/moment-rules.js";
+import type { ReactionCounts, ReactionType } from "../domain/reaction.js";
 
 export interface MomentAuthor {
   id: string;
@@ -36,7 +37,9 @@ export interface MomentRecord {
   deletedAt: Date | null;
   media: MomentMediaItem[];
   commentCount: number;
-  reactionCounts: Record<string, number>;
+  reactionCounts: ReactionCounts;
+  /** The reaction of the member the record was read for, null when none. */
+  myReaction: ReactionType | null;
 }
 
 export interface MomentPage {
@@ -104,9 +107,11 @@ export abstract class MomentRepository {
 
   abstract softDelete(momentId: string, deletedAt: Date): Promise<void>;
 
+  /** viewerId: whose own reaction fills MomentRecord.myReaction. */
   abstract listByFamily(
     familyId: string,
-    options: CursorPaginationOptions
+    options: CursorPaginationOptions,
+    viewerId: string
   ): Promise<MomentPage>;
 }
 

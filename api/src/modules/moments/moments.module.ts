@@ -9,6 +9,9 @@ import { DeleteMomentUseCase } from "./application/delete-moment.use-case.js";
 import { GetMediaStreamUseCase } from "./application/get-media-stream.use-case.js";
 import { ImageSanitizerPort } from "./application/image-sanitizer.port.js";
 import { MomentChangesRepository } from "./application/moment-changes.repository.js";
+import { MomentReactionRepository } from "./application/moment-reaction.repository.js";
+import { RemoveReactionUseCase } from "./application/remove-reaction.use-case.js";
+import { SetReactionUseCase } from "./application/set-reaction.use-case.js";
 import { SyncMomentsUseCase } from "./application/sync-moments.use-case.js";
 import { ListFamilyMomentsUseCase } from "./application/list-family-moments.use-case.js";
 import { ListMomentCommentsUseCase } from "./application/list-moment-comments.use-case.js";
@@ -33,12 +36,14 @@ import { LocalVolumeMediaStorage } from "./infrastructure/local-volume-media-sto
 import { PrismaMediaRepository } from "./infrastructure/prisma-media.repository.js";
 import { PrismaMomentCommentRepository } from "./infrastructure/prisma-moment-comment.repository.js";
 import { PrismaMomentChangesRepository } from "./infrastructure/prisma-moment-changes.repository.js";
+import { PrismaMomentReactionRepository } from "./infrastructure/prisma-moment-reaction.repository.js";
 import { PrismaMomentRepository } from "./infrastructure/prisma-moment.repository.js";
 import { OrphanMediaCleanupWorker } from "./infrastructure/orphan-media-cleanup.worker.js";
 import { SharpImageSanitizer } from "./infrastructure/sharp-image-sanitizer.js";
 import { MediaController } from "./presentation/media.controller.js";
 import { MomentChangesController } from "./presentation/moment-changes.controller.js";
 import { MomentsController } from "./presentation/moments.controller.js";
+import { ReactionsController } from "./presentation/reactions.controller.js";
 
 /**
  * Moments & Media module – composition root.
@@ -51,7 +56,12 @@ import { MomentsController } from "./presentation/moments.controller.js";
  */
 @Module({
   imports: [FamilyModule, PrismaModule, AuthModule],
-  controllers: [MomentsController, MomentChangesController, MediaController],
+  controllers: [
+    MomentsController,
+    MomentChangesController,
+    ReactionsController,
+    MediaController,
+  ],
   providers: [
     CreateMomentUseCase,
     UpdateMomentUseCase,
@@ -62,6 +72,8 @@ import { MomentsController } from "./presentation/moments.controller.js";
     UpdateCommentUseCase,
     DeleteCommentUseCase,
     ListMomentCommentsUseCase,
+    SetReactionUseCase,
+    RemoveReactionUseCase,
     UploadMediaUseCase,
     GetMediaStreamUseCase,
     { provide: MomentRepository, useClass: PrismaMomentRepository },
@@ -72,6 +84,10 @@ import { MomentsController } from "./presentation/moments.controller.js";
     {
       provide: MomentCommentRepository,
       useClass: PrismaMomentCommentRepository,
+    },
+    {
+      provide: MomentReactionRepository,
+      useClass: PrismaMomentReactionRepository,
     },
     {
       provide: MomentNotificationPort,
