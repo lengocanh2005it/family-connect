@@ -31,6 +31,7 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
+import com.familyconnect.app.ui.status.QuickStatusPill
 import java.util.Locale
 
 private val MemberListMaxHeight = 420.dp
@@ -85,16 +86,19 @@ private fun MemberRow(
         val now = LocalNow.current
         val dimmed = Modifier.alpha(if (pin.freshness == Freshness.NOT_SHARING) DIMMED_ALPHA else 1f)
         AppAvatar(pin.displayName, dimmed.size(RowLeadingSize))
-        Column(dimmed.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = pin.displayName,
+                modifier = dimmed,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            QuickStatusPill(pin.quickStatus, Modifier.padding(vertical = 2.dp), ownerName = pin.displayName)
             Text(
                 text = pin.statusLine(now),
+                modifier = dimmed,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -102,7 +106,7 @@ private fun MemberRow(
             )
             if (showCoordinates) {
                 pin.coordinates()?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(it, modifier = dimmed, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

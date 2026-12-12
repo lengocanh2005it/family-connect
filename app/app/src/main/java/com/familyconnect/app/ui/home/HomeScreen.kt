@@ -51,6 +51,10 @@ import com.familyconnect.app.ui.home.familymap.FamilyButton
 import com.familyconnect.app.ui.home.familymap.FamilyMapUiState
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMembersSheet
+import com.familyconnect.app.ui.status.MyStatusButton
+import com.familyconnect.app.ui.status.MyStatusSheet
+import com.familyconnect.app.ui.status.MyStatusUiState
+import com.familyconnect.app.ui.status.MyStatusViewModel
 import com.familyconnect.app.ui.home.familymap.MapFallbackPanel
 import com.familyconnect.app.ui.home.familymap.MemberCard
 import com.familyconnect.app.ui.home.familymap.MemberRouteUiState
@@ -66,6 +70,7 @@ internal fun HomeScreen(
     vm: HomeViewModel,
     familyVm: FamilyMapViewModel,
     routeVm: MemberRouteViewModel,
+    statusVm: MyStatusViewModel,
     place: MomentPlace?,
     shouldCenterPlace: Boolean,
     onPlaceCentered: () -> Unit,
@@ -125,6 +130,8 @@ internal fun HomeScreen(
         )
     }
     var showFamily by rememberSaveable { mutableStateOf(false) }
+    var showStatus by rememberSaveable { mutableStateOf(false) }
+    val statusState by statusVm.state.collectAsStateWithLifecycle()
     var mapRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
     var measuringUserId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedUserId) { if (selectedUserId != measuringUserId) measuringUserId = null }
@@ -162,6 +169,7 @@ internal fun HomeScreen(
                 members = members,
                 selectedUserId = selectedUserId,
                 onMemberClick = { if (it != null || !isMeasuring) familyVm.select(it) },
+                onMeClick = { if (!isMeasuring) showStatus = true },
                 measurePath = measurePath,
                 measureDashed = routeState !is MemberRouteUiState.Ready,
                 onMapErrorChange = { mapRetry = it },
@@ -317,6 +325,14 @@ internal fun HomeScreen(
                             onCamera = onCamera,
                             inboxUnread = inboxUnread,
                             onInbox = onInbox,
+                            statusButton = {
+                                if (statusState != MyStatusUiState.NoFamily) {
+                                    MyStatusButton(
+                                        status = (statusState as? MyStatusUiState.Ready)?.status,
+                                        onClick = { showStatus = true },
+                                    )
+                                }
+                            },
                         )
                     } else {
                         MemberCard(
@@ -349,6 +365,21 @@ internal fun HomeScreen(
                         onManageFamilies()
                     },
                     onDismiss = { showFamily = false },
+                )
+            }
+            if (showStatus) {
+                LaunchedEffect(Unit) { statusVm.load(refresh = true) }
+                MyStatusSheet(
+                    state = statusState,
+                    onEdit = statusVm::edit,
+                    onCancel = statusVm::cancelEdit,
+                    onSave = statusVm::set,
+                    onClear = statusVm::clear,
+                    onRetry = { statusVm.load(refresh = true) },
+                    onDismiss = {
+                        statusVm.cancelEdit()
+                        showStatus = false
+                    },
                 )
             }
         }
@@ -392,6 +423,7 @@ private fun MapActions(
     onCamera: () -> Unit,
     inboxUnread: Int,
     onInbox: () -> Unit,
+    statusButton: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Column(
@@ -403,7 +435,15 @@ private fun MapActions(
             }
             MapModeToggle(is3D = is3D, onToggle = onToggle3D)
         }
-        Spacer(Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = AppSpacing.small)
+                .padding(bottom = AppSpacing.small),
+            contentAlignment = Alignment.Center,
+        ) {
+            statusButton()
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
             InboxButton(unread = inboxUnread, onClick = onInbox)
             FamilyButton(liveCount = liveCount, onClick = onFamily)

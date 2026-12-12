@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.family
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,8 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.formatting.rememberTickingNow
+import com.familyconnect.app.ui.status.QuickStatusPill
 
 @Composable
 internal fun FamilyDirectoryScreen(
@@ -67,6 +70,7 @@ internal fun FamilyMembersScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val current = state.content as? FamilyDirectoryState.Members
+    val now = rememberTickingNow()
     DirectoryLayout(current?.family?.name ?: "Family members", vm, state, onBack, "Couldn’t load Family members.") {
         if (state == FamilyDirectoryState.Unavailable) {
             item {
@@ -92,7 +96,12 @@ internal fun FamilyMembersScreen(
             items(current.members, key = { it.userId }) { member ->
                 ListItem(
                     headlineContent = { Text(member.displayName) },
-                    supportingContent = { Text(member.role.label) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(member.role.label)
+                            QuickStatusPill(member.quickStatus, now = now, ownerName = member.displayName)
+                        }
+                    },
                 )
             }
         }

@@ -10,6 +10,7 @@ import com.familyconnect.app.core.cache.SyncMetadataEntity
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
+import com.familyconnect.app.model.QuickStatus
 import javax.inject.Inject
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -38,7 +39,9 @@ internal data class FamilyMember(
     val statusText: String? = null,
     val statusEmoji: String? = null,
     val statusExpiresAt: String? = null,
-)
+) {
+    val quickStatus: QuickStatus? get() = QuickStatus.from(statusText, statusEmoji, statusExpiresAt)
+}
 
 @Serializable
 internal data class CreateFamilyRequest(val name: String, val requestId: String)
@@ -135,12 +138,34 @@ internal class RetrofitFamilyRepository(
             metadata = dao.metadata(key),
             ttlMs = CachePolicy.MEMBERS_TTL_MS,
             refresh = refresh,
-            cached = { dao.members(familyId).map { FamilyMember(it.userId, it.displayName, FamilyRole.valueOf(it.role)) } },
+            cached = {
+                dao.members(familyId).map {
+                    FamilyMember(
+                        it.userId,
+                        it.displayName,
+                        FamilyRole.valueOf(it.role),
+                        it.statusText,
+                        it.statusEmoji,
+                        it.statusExpiresAt,
+                    )
+                }
+            },
             fetch = { json.apiCall { service.members(familyId) } },
             save = { members ->
                 dao.replaceMembers(
                     familyId,
-                    members.mapIndexed { index, it -> CachedFamilyMemberEntity(familyId, it.userId, it.displayName, it.role.name, index) },
+                    members.mapIndexed { index, it ->
+                        CachedFamilyMemberEntity(
+                            familyId,
+                            it.userId,
+                            it.displayName,
+                            it.role.name,
+                            index,
+                            it.statusText,
+                            it.statusEmoji,
+                            it.statusExpiresAt,
+                        )
+                    },
                     SyncMetadataEntity(key, familyId, policy.now()),
                 )
             },

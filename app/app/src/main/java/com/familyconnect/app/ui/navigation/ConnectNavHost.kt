@@ -38,6 +38,7 @@ import com.familyconnect.app.ui.home.places.SavedPlacesScreen
 import com.familyconnect.app.ui.home.places.SavedPlacesViewModel
 import com.familyconnect.app.ui.home.familymap.FamilyMapViewModel
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
+import com.familyconnect.app.ui.status.MyStatusViewModel
 import com.familyconnect.app.ui.inbox.InboxBadgeViewModel
 import com.familyconnect.app.ui.inbox.InboxScreen
 import com.familyconnect.app.ui.inbox.InboxTarget
@@ -277,6 +278,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
     val vm: HomeViewModel = hiltViewModel(entry)
     val familyVm: FamilyMapViewModel = hiltViewModel(entry)
     val routeVm: MemberRouteViewModel = hiltViewModel(entry)
+    val statusVm: MyStatusViewModel = hiltViewModel(entry)
     val placeLabel by entry.savedStateHandle.getStateFlow<String?>(PLACE_LABEL_KEY, null).collectAsStateWithLifecycle()
     val placeLat by entry.savedStateHandle.getStateFlow<Double?>(PLACE_LAT_KEY, null).collectAsStateWithLifecycle()
     val placeLon by entry.savedStateHandle.getStateFlow<Double?>(PLACE_LON_KEY, null).collectAsStateWithLifecycle()
@@ -292,6 +294,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         vm = vm,
         familyVm = familyVm,
         routeVm = routeVm,
+        statusVm = statusVm,
         place = place,
         shouldCenterPlace = shouldCenterPlace,
         onPlaceCentered = { entry.savedStateHandle[PLACE_PENDING_KEY] = false },

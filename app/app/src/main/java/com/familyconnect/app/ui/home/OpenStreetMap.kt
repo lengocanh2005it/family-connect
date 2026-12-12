@@ -1,5 +1,10 @@
 package com.familyconnect.app.ui.home
 
+import com.familyconnect.app.ui.home.familymap.statusBubbleImage
+import com.familyconnect.app.ui.home.familymap.statusBubbleId
+import com.familyconnect.app.ui.home.familymap.BUBBLE_MARGIN_DP
+import com.familyconnect.app.ui.status.DEFAULT_STATUS_EMOJI
+import com.familyconnect.app.model.activeAt
 import android.content.Context
 import android.location.Location
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -114,6 +119,10 @@ private const val PROP_LETTER = "letter"
 private const val PROP_OPACITY = "opacity"
 private const val PROP_AGE = "age"
 private const val PIN_AGE_LAYER = "family-pins-age"
+private const val STATUS_BUBBLE_LAYER = "family-status-bubbles"
+private const val PROP_BUBBLE = "bubble"
+private const val BUBBLE_TIP_X = 13f
+private const val BUBBLE_TIP_Y = -50f
 private const val AGE_TEXT_SIZE = 11f
 private const val STALE_ALPHA = 0.7f
 private const val TEXT_SIZE = 18f
@@ -138,6 +147,7 @@ internal fun OpenStreetMap(
     members: List<MemberPin> = emptyList(),
     selectedUserId: String? = null,
     onMemberClick: (String?) -> Unit = {},
+    onMeClick: () -> Unit = {},
     onMapErrorChange: ((retry: (() -> Unit)?) -> Unit)? = null,
     myName: String = "Me",
     measurePath: List<LatLng> = emptyList(),
@@ -151,6 +161,7 @@ internal fun OpenStreetMap(
     val latestLocation = rememberUpdatedState(location)
     val latestOnPhotoPlaceCentered = rememberUpdatedState(onPhotoPlaceCentered)
     val latestOnMemberClick = rememberUpdatedState(onMemberClick)
+    val latestOnMeClick = rememberUpdatedState(onMeClick)
     val latestOnMapErrorChange = rememberUpdatedState(onMapErrorChange)
     val accuracyColor = MaterialTheme.colorScheme.primary.toArgb()
     val routeColor = MaterialTheme.colorScheme.secondary.toArgb()
@@ -240,11 +251,19 @@ internal fun OpenStreetMap(
                 for (pin in members) {
                     if (!pin.showsOnMap) continue
                     val target = pin.position() ?: continue
+                    val status = pin.quickStatus.activeAt(now)?.takeIf { pin.userId != selectedKey }
+                    val bubble = status?.let {
+                        val emoji = it.emoji ?: DEFAULT_STATUS_EMOJI
+                        val id = statusBubbleId(emoji, it.text, density.fontScale)
+                        if (style.getImage(id) == null) style.addImage(id, statusBubbleImage(context, emoji, it.text))
+                        id
+                    }
                     add(MapPin(
                         pin.userId, Point.fromLngLat(target.longitude, target.latitude),
                         PIN_IMAGE, firstLetter(pin.displayName),
                         if (pin.freshness == Freshness.STALE) STALE_ALPHA else 1f,
                         pin.markerAgeLabel(now),
+                        bubble,
                     ))
                 }
             }
@@ -266,6 +285,7 @@ internal fun OpenStreetMap(
                     addStringProperty(PROP_LETTER, pin.letter)
                     addNumberProperty(PROP_OPACITY, pin.opacity)
                     pin.age?.let { addStringProperty(PROP_AGE, it) }
+                    pin.bubble?.let { addStringProperty(PROP_BUBBLE, it) }
                     addBooleanProperty(PROP_SELECTED, pin.key == selectedKey)
                 }
             }))
@@ -373,11 +393,11 @@ internal fun OpenStreetMap(
                             nativeMap.addOnCameraIdleListener { vm.mapCamera = nativeMap.cameraPosition }
                             nativeMap.addOnMapClickListener { point ->
                                 val screen = nativeMap.projection.toScreenLocation(point)
-                                val key = nativeMap.queryRenderedFeatures(screen, SELECTED_PIN_LAYER, PIN_LAYER)
+                                val key = nativeMap.queryRenderedFeatures(screen, SELECTED_PIN_LAYER, STATUS_BUBBLE_LAYER, PIN_LAYER)
                                     .firstOrNull()?.getStringProperty(PROP_KEY)
                                 when (key) {
                                     null -> { meSelected = false; latestOnMemberClick.value(null) }
-                                    ME_KEY -> { latestOnMemberClick.value(null); meSelected = true }
+                                    ME_KEY -> { latestOnMemberClick.value(null); meSelected = true; latestOnMeClick.value() }
                                     else -> latestOnMemberClick.value(key)
                                 }
                                 true
@@ -425,6 +445,7 @@ private class MapPin(
     val letter: String,
     val opacity: Float,
     val age: String? = null,
+    val bubble: String? = null,
 )
 
 private fun addFamilyLayers(style: Style, context: Context) {
@@ -496,6 +517,17 @@ private fun addFamilyLayers(style: Style, context: Context) {
         ).withFilter(has(PROP_AGE)),
     )
     style.addLayer(pinLayer(PIN_LAYER, selected = false, size = 1f))
+    style.addLayer(
+        SymbolLayer(STATUS_BUBBLE_LAYER, PIN_SOURCE).withProperties(
+            iconImage(get(PROP_BUBBLE)),
+            iconAnchor(Property.ICON_ANCHOR_BOTTOM_LEFT),
+            iconOffset(arrayOf(BUBBLE_TIP_X - BUBBLE_MARGIN_DP, BUBBLE_TIP_Y + BUBBLE_MARGIN_DP)),
+            iconOpacity(get(PROP_OPACITY)),
+            iconAllowOverlap(true),
+            iconIgnorePlacement(true),
+            iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
+        ).withFilter(has(PROP_BUBBLE)),
+    )
     style.addLayer(pinLayer(SELECTED_PIN_LAYER, selected = true, size = SELECTED_SCALE))
 }
 

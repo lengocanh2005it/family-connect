@@ -48,6 +48,7 @@ import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
+import com.familyconnect.app.ui.status.QuickStatusPill
 import kotlin.math.roundToInt
 
 internal val MemberCardMaxWidth = 420.dp
@@ -90,6 +91,7 @@ internal fun MemberCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    QuickStatusPill(pin.quickStatus, Modifier.padding(vertical = 2.dp), showUntil = true, ownerName = pin.displayName)
                     Text(
                         text = pin.statusLine(now),
                         style = MaterialTheme.typography.bodySmall,
