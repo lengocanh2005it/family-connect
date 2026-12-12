@@ -118,7 +118,7 @@ class ForegroundShareUpdatesViewModelTest {
             CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), store, { "me" },
         )
         controllerOn(store).start()
-        shares.ownShareResult = { _, _ -> ApiResult.Success(OwnShareStatus("share-1", "STOPPED", FAKE_SHARE_EXPIRES, now)) }
+        shares.ownShareResult = { _, _, _ -> ApiResult.Success(OwnShareStatus("share-1", "STOPPED", FAKE_SHARE_EXPIRES, now)) }
 
         val restarted = controllerOn(store)
         val vm = ForegroundShareUpdatesViewModel(restarted, clock)

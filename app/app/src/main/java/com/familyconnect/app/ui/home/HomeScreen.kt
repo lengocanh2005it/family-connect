@@ -1,5 +1,10 @@
 package com.familyconnect.app.ui.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+
 import com.familyconnect.app.ui.common.components.OfflineBanner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -74,6 +79,7 @@ internal fun HomeScreen(
     onShareLocation: () -> Unit,
     onShareRecipients: () -> Unit,
 ) {
+    val context = LocalContext.current
     val is3D by vm.is3D.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
@@ -226,7 +232,14 @@ internal fun HomeScreen(
                     activeShare?.publishError != null && activeShare.warningMessage != null -> SharingStatusNotice(
                         message = activeShare.warningMessage,
                         onRetry = if (activeShare.publishError == PublishErrorKind.Uncertain && activeShare.pendingSample != null) {
-                            vm::retryPendingSample
+                            {
+                                fun granted(permission: String) =
+                                    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                                vm.retryPendingSample(
+                                    hasPermission = granted(Manifest.permission.ACCESS_FINE_LOCATION) ||
+                                        granted(Manifest.permission.ACCESS_COARSE_LOCATION),
+                                )
+                            }
                         } else null,
                     )
                 }

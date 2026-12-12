@@ -55,13 +55,13 @@ internal class FakeLocationShareRepository : LocationShareRepository {
         return stopResult()
     }
 
-    val ownShareCalls = mutableListOf<Pair<String, String>>()
-    var ownShareResult: suspend (familyId: String, userId: String) -> ApiResult<OwnShareStatus?> =
-        { _, _ -> ApiResult.Failure(ApiError.Network) }
+    val ownShareCalls = mutableListOf<Triple<String, String, String>>()
+    var ownShareResult: suspend (familyId: String, userId: String, shareId: String) -> ApiResult<OwnShareStatus?> =
+        { _, _, _ -> ApiResult.Failure(ApiError.Network) }
 
-    override suspend fun ownShareStatus(familyId: String, userId: String): ApiResult<OwnShareStatus?> {
-        ownShareCalls += familyId to userId
-        return ownShareResult(familyId, userId)
+    override suspend fun ownShareStatus(familyId: String, userId: String, shareId: String): ApiResult<OwnShareStatus?> {
+        ownShareCalls += Triple(familyId, userId, shareId)
+        return ownShareResult(familyId, userId, shareId)
     }
 
     override suspend fun stopAllSharing(commandId: String): ApiResult<Unit> {

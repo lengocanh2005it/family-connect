@@ -50,7 +50,7 @@ class OwnShareStatusTest {
 
     @Test fun picksTheCallersOwnEntry() = runTest {
         enqueue(other, mine)
-        val result = repository.ownShareStatus("family-1", "me")
+        val result = repository.ownShareStatus("family-1", "me", "share-1")
         assertEquals(
             ApiResult.Success(
                 OwnShareStatus("share-1", "STOPPED", Instant.parse("2026-12-05T10:30:00Z"), Instant.parse("2026-12-05T10:10:00Z")),
@@ -60,19 +60,37 @@ class OwnShareStatusTest {
         assertEquals("/v1/families/family-1/locations", server.takeRequest().path)
     }
 
+    @Test fun picksTheRestoredShareWhenAnotherDeviceHasANewerShare() = runTest {
+        val restored = mine.copy(status = "ACTIVE")
+        enqueue(restored.copy(shareId = "newer-share"), restored)
+        val result = repository.ownShareStatus("family-1", "me", "share-1") as ApiResult.Success
+        assertEquals("share-1", result.value?.shareId)
+        assertEquals("ACTIVE", result.value?.status)
+    }
+
+    @Test fun anotherOwnedShareDoesNotReplaceAMissingRestoredShare() = runTest {
+        enqueue(mine.copy(shareId = "another-device", status = "ACTIVE"))
+        assertEquals(ApiResult.Success(null), repository.ownShareStatus("family-1", "me", "share-1"))
+    }
+
+    @Test fun matchingShareIdFromAnotherOwnerIsIgnored() = runTest {
+        enqueue(other.copy(shareId = "share-1"))
+        assertEquals(ApiResult.Success(null), repository.ownShareStatus("family-1", "me", "share-1"))
+    }
+
     @Test fun noOwnEntryMeansTheServerHasNoShare() = runTest {
         enqueue(other)
-        assertEquals(ApiResult.Success(null), repository.ownShareStatus("family-1", "me"))
+        assertEquals(ApiResult.Success(null), repository.ownShareStatus("family-1", "me", "share-1"))
     }
 
     @Test fun anEntryWithoutStatusIsUnexpected() = runTest {
         enqueue(mine.copy(status = null))
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(null, null)), repository.ownShareStatus("family-1", "me"))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(null, null)), repository.ownShareStatus("family-1", "me", "share-1"))
     }
 
     @Test fun outsiderGetsNotFound() = runTest {
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":"NOT_FOUND"}"""))
-        val result = repository.ownShareStatus("family-1", "me")
+        val result = repository.ownShareStatus("family-1", "me", "share-1")
         assertEquals(404, ((result as ApiResult.Failure).error as ApiError.Unexpected).status)
     }
 }

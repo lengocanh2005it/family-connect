@@ -10,6 +10,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -33,7 +34,7 @@ class ShareRecoveryTest {
     private val fixes = FakeLocationFixSource()
     private val session = MutableStateFlow<SessionState>(SessionState.SignedIn)
     private val store = FakeActiveShareStore()
-    private val userId = "account-a"
+    private var userId = "account-a"
     private var ids = 0
     private val everyone = ShareRequest("family-1", FAKE_SHARE_EXPIRES, emptyList(), everyone = true)
 
@@ -45,7 +46,7 @@ class ShareRecoveryTest {
     private val LocationSharingController.active get() = state.value as LocationSharingState.Active
 
     private fun serverSays(status: String, shareId: String = "share-1", expiresAt: Instant = FAKE_SHARE_EXPIRES, serverTime: Instant = now) {
-        repository.ownShareResult = { _, _ -> ApiResult.Success(OwnShareStatus(shareId, status, expiresAt, serverTime)) }
+        repository.ownShareResult = { _, _, _ -> ApiResult.Success(OwnShareStatus(shareId, status, expiresAt, serverTime)) }
     }
 
     @Test fun revokedPermissionStopsTheShareAtOnceWithoutCollecting() = runTest {
@@ -80,6 +81,22 @@ class ShareRecoveryTest {
 
         assertEquals(1, repository.publishes.size)
         assertEquals(LocationSharingState.Inactive, controller.state.value)
+    }
+
+    @Test fun directRetryWithRevokedPermissionDiscardsThePendingSample() = runTest {
+        repository.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        controller.startEveryone()
+        assertTrue(controller.active.pendingSample != null)
+        repository.publishResult = { ApiResult.Success(Unit) }
+
+        assertEquals(PublishResult.PermissionLost, controller.publishUpdate(hasPermission = false, precise = false))
+
+        assertEquals(1, fixes.calls)
+        assertEquals(1, repository.publishes.size)
+        assertEquals(listOf("share-1"), repository.stops)
+        assertEquals(LocationSharingState.Inactive, controller.state.value)
+        assertNull(store.read(userId))
     }
 
     @Test fun permissionRevokedDuringTheFixStopsTheShare() = runTest {
@@ -133,7 +150,7 @@ class ShareRecoveryTest {
 
         assertEquals(LocationSharingState.Inactive, reopened.state.value)
         assertNull(store.read(userId))
-        assertEquals(listOf("family-1" to userId), repository.ownShareCalls)
+        assertEquals(listOf(Triple("family-1", userId, "share-1")), repository.ownShareCalls)
         assertTrue(repository.stops.isEmpty())
         assertEquals(1, repository.publishes.size)
         assertEquals(ENDED_ELSEWHERE_MESSAGE, reopened.restoreNotice.value)
@@ -155,7 +172,7 @@ class ShareRecoveryTest {
 
     @Test fun restoredShareTheServerNoLongerListsIsStopped() = runTest {
         controller().startEveryone()
-        repository.ownShareResult = { _, _ -> ApiResult.Success(null) }
+        repository.ownShareResult = { _, _, _ -> ApiResult.Success(null) }
 
         val reopened = controller()
         runCurrent()
@@ -217,7 +234,7 @@ class ShareRecoveryTest {
 
     @Test fun noLongerAFamilyMemberStopsTheRestoredShare() = runTest {
         controller().startEveryone()
-        repository.ownShareResult = { _, _ -> ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
+        repository.ownShareResult = { _, _, _ -> ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
         repository.stopResult = { ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
 
         val reopened = controller()
@@ -225,6 +242,27 @@ class ShareRecoveryTest {
 
         assertEquals(listOf("share-1"), repository.stops)
         assertEquals(LocationSharingState.Inactive, reopened.state.value)
+    }
+
+    @Test fun oldAccountReconciliationDoesNotNotifyTheNewAccount() = runTest {
+        controller().startEveryone()
+        repository.ownShareResult = { _, _, _ -> ApiResult.Success(null) }
+        val stopped = CompletableDeferred<ApiResult<Unit>>()
+        repository.stopResult = { stopped.await() }
+        val reopened = controller()
+        runCurrent()
+        assertTrue(reopened.state.value is LocationSharingState.Stopping)
+
+        session.value = SessionState.SignedOut
+        runCurrent()
+        userId = "account-b"
+        session.value = SessionState.SignedIn
+        runCurrent()
+        stopped.complete(ApiResult.Success(Unit))
+        runCurrent()
+
+        assertEquals(LocationSharingState.Inactive, reopened.state.value)
+        assertNull(reopened.restoreNotice.value)
     }
 
     @Test fun signingInAgainOnThisDeviceReconcilesTheSavedShare() = runTest {

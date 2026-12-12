@@ -61,11 +61,11 @@ internal class HomeViewModel @Inject constructor(
         viewModelScope.launch { sharing.retryRestore() }
     }
 
-    fun retryPendingSample() {
+    fun retryPendingSample(hasPermission: Boolean) {
         val active = sharing.state.value as? LocationSharingState.Active ?: return
         if (active.stopPending || active.pendingSample == null || active.publishError != PublishErrorKind.Uncertain) return
         viewModelScope.launch {
-            _shareMessage.value = when (val result = sharing.publishUpdate(hasPermission = false, precise = false)) {
+            _shareMessage.value = when (val result = sharing.publishUpdate(hasPermission = hasPermission, precise = false)) {
                 PublishResult.Sent -> "Location sent."
                 PublishResult.ShareEnded -> "Location sharing has ended."
                 PublishResult.PermissionLost -> PERMISSION_LOST_MESSAGE

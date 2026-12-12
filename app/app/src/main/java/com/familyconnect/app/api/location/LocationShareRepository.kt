@@ -89,7 +89,7 @@ internal data class OwnShareStatus(
 internal interface LocationShareRepository {
     suspend fun stopAllSharing(commandId: String): ApiResult<Unit>
 
-    suspend fun ownShareStatus(familyId: String, userId: String): ApiResult<OwnShareStatus?>
+    suspend fun ownShareStatus(familyId: String, userId: String, shareId: String): ApiResult<OwnShareStatus?>
     suspend fun createShare(familyId: String, expiry: Instant, commandId: String, recipients: List<String>?): ApiResult<ActiveShare>
     suspend fun publishLocation(shareId: String, sample: LocationSample): ApiResult<Unit>
     suspend fun stopShare(shareId: String): ApiResult<Unit>
@@ -121,12 +121,12 @@ internal class RetrofitLocationShareRepository @Inject constructor(
 
     override suspend fun stopAllSharing(commandId: String) = json.apiCall(empty = Unit) { service.stopAll(StopAllRequestDto(commandId)) }
 
-    override suspend fun ownShareStatus(familyId: String, userId: String): ApiResult<OwnShareStatus?> =
+    override suspend fun ownShareStatus(familyId: String, userId: String, shareId: String): ApiResult<OwnShareStatus?> =
         when (val result = json.apiCall { locations.locations(familyId) }) {
             is ApiResult.Failure -> result
             is ApiResult.Success -> {
                 val serverTime = result.value.serverTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
-                val own = result.value.members.firstOrNull { it.userId == userId }
+                val own = result.value.members.firstOrNull { it.userId == userId && it.shareId == shareId }
                 val status = own?.status
                 val expiresAt = own?.expiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
                 when {

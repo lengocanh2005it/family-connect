@@ -116,7 +116,7 @@ class HomeViewModelTest {
         val vm = vm(sharing)
         vm.shareMessage.test {
             assertNull(awaitItem())
-            vm.retryPendingSample()
+            vm.retryPendingSample(hasPermission = true)
             runCurrent()
             assertEquals("Location sent.", awaitItem())
         }
@@ -130,7 +130,7 @@ class HomeViewModelTest {
         shares.publishResult = { ApiResult.Failure(ApiError.Network) }
         sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
         val vm = vm(sharing)
-        vm.retryPendingSample()
+        vm.retryPendingSample(hasPermission = true)
         runCurrent()
         assertEquals(sharing.active.warningMessage, vm.shareMessage.value)
         assertEquals(2, shares.publishes.size)
@@ -139,11 +139,28 @@ class HomeViewModelTest {
         assertNull(vm.shareMessage.value)
     }
 
+    @Test fun retryAfterPermissionLossStopsInsteadOfSendingTheStoredSample() = runTest(dispatcher) {
+        shares.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val sharing = controller()
+        sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
+        shares.publishResult = { ApiResult.Success(Unit) }
+        val vm = vm(sharing)
+
+        vm.retryPendingSample(hasPermission = false)
+        runCurrent()
+
+        assertEquals(com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE, vm.shareMessage.value)
+        assertEquals(1, shares.publishes.size)
+        assertEquals(1, fixes.calls)
+        assertEquals(listOf("share-1"), shares.stops)
+        assertEquals(LocationSharingState.Inactive, sharing.state.value)
+    }
+
     @Test fun retryWithoutPendingSampleDoesNothing() = runTest(dispatcher) {
         val sharing = controller()
         sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
         val vm = vm(sharing)
-        vm.retryPendingSample()
+        vm.retryPendingSample(hasPermission = true)
         runCurrent()
         assertEquals(1, shares.publishes.size)
         assertNull(vm.shareMessage.value)

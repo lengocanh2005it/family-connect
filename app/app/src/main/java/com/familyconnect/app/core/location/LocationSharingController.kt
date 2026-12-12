@@ -235,7 +235,7 @@ internal class LocationSharingController(
     }
 
     private suspend fun reconcileWithServer(userId: String, shareId: String, familyId: String) {
-        val remote = repository.ownShareStatus(familyId, userId)
+        val remote = repository.ownShareStatus(familyId, userId, shareId)
         publishLock.withLock {
             val active = stateLock.withLock {
                 val current = _state.value as? LocationSharingState.Active ?: return@withLock null
@@ -244,7 +244,7 @@ internal class LocationSharingController(
             } ?: return@withLock
             val own = when (remote) {
                 is ApiResult.Failure -> {
-                    if (remote.error.endsShare && stop(userId) == StopShareResult.Stopped) _restoreNotice.value = ENDED_ELSEWHERE_MESSAGE
+                    if (remote.error.endsShare && stop(userId) == StopShareResult.Stopped) notifyRestoredShareEnded(userId)
                     return@withLock
                 }
                 is ApiResult.Success -> remote.value
@@ -253,10 +253,16 @@ internal class LocationSharingController(
                 own != null && own.shareId == shareId && own.status == SHARE_ACTIVE -> adoptServerExpiry(userId, active, own)
                 own != null && own.shareId == shareId -> {
                     endIf(userId, active)
-                    if (_state.value is LocationSharingState.Inactive) _restoreNotice.value = ENDED_ELSEWHERE_MESSAGE
+                    if (_state.value is LocationSharingState.Inactive) notifyRestoredShareEnded(userId)
                 }
-                else -> if (stop(userId) == StopShareResult.Stopped) _restoreNotice.value = ENDED_ELSEWHERE_MESSAGE
+                else -> if (stop(userId) == StopShareResult.Stopped) notifyRestoredShareEnded(userId)
             }
+        }
+    }
+
+    private suspend fun notifyRestoredShareEnded(userId: String) = stateLock.withLock {
+        if (owner == userId && signedInUserId() == userId && _state.value is LocationSharingState.Inactive) {
+            _restoreNotice.value = ENDED_ELSEWHERE_MESSAGE
         }
     }
 
@@ -680,8 +686,8 @@ internal class LocationSharingController(
                 is StopShareResult.Failed -> PublishResult.Failed(stopErrorMessage(stopped.error), stopped.error)
             }
         }
+        if (!hasPermission) return stopAfterPermissionLoss(userId)
         val sample = active.pendingSample ?: run {
-            if (!hasPermission) return stopAfterPermissionLoss(userId)
             try {
                 currentSample(precise, active.lastSeq + 1, userId)
             } catch (_: TimeoutCancellationException) {
