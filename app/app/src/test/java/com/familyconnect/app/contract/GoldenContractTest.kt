@@ -18,6 +18,7 @@ import com.familyconnect.app.api.moments.CommentPageDto
 import com.familyconnect.app.api.moments.CreatedMoment
 import com.familyconnect.app.api.moments.MomentDto
 import com.familyconnect.app.api.moments.MomentPageDto
+import com.familyconnect.app.api.moments.ReactionStateDto
 import com.familyconnect.app.api.moments.UploadedMedia
 import com.familyconnect.app.api.notifications.NotificationPageDto
 import com.familyconnect.app.api.notifications.UnreadCountDto
@@ -89,6 +90,8 @@ class GoldenContractTest {
         "comment-create" to CommentDto.serializer(),
         "comment-update" to CommentDto.serializer(),
         "comments-page" to CommentPageDto.serializer(),
+        "reaction-set" to ReactionStateDto.serializer(),
+        "reaction-remove" to ReactionStateDto.serializer(),
         "notifications-page" to NotificationPageDto.serializer(),
         "notifications-unread-count" to UnreadCountDto.serializer(),
         "error-400-validation" to ErrorBody.serializer(),
