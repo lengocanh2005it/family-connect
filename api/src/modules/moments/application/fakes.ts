@@ -3,6 +3,12 @@ import { IdGenerator } from "../../../shared/id-generator.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import type { FamilyRepository } from "../../family/application/family.repository.js";
 import { encodeCursor } from "../domain/moment-rules.js";
+import {
+  type ReactionSummary,
+  type ReactionType,
+  emptyReactionCounts,
+  summarizeReactions,
+} from "../domain/reaction.js";
 import type { MediaObjectRecord } from "../domain/media-object.js";
 import {
   type CreateMediaObjectInput,
@@ -12,6 +18,10 @@ import {
   type CommentAddedNotification,
   MomentNotificationPort,
 } from "./moment-notification.port.js";
+import {
+  MomentReactionRepository,
+  type SetReactionData,
+} from "./moment-reaction.repository.js";
 import {
   type CommentPage,
   type CommentRecord,
@@ -64,6 +74,17 @@ export class FakeMomentStore {
   readonly media = new Map<string, MediaObjectOwnership>();
   readonly moments = new Map<string, MomentRecord>();
   readonly comments = new Map<string, CommentRecord>();
+  /** Key `${momentId}:${userId}`: one reaction per member per moment. */
+  readonly reactions = new Map<string, ReactionType>();
+
+  reactionSummary(momentId: string, viewerId: string): ReactionSummary {
+    const rows: { userId: string; type: ReactionType }[] = [];
+    for (const [key, type] of this.reactions) {
+      const [id, userId] = key.split(":");
+      if (id === momentId && userId) rows.push({ userId, type });
+    }
+    return summarizeReactions(rows, viewerId);
+  }
 
   addMember(familyId: string, userId: string, familyName = "Family"): void {
     this.families.set(familyId, familyName);
@@ -118,12 +139,14 @@ export class FakeMomentRepository extends MomentRepository {
     return count;
   }
 
-  private hydrate(record: MomentRecord): MomentRecord {
+  private hydrate(record: MomentRecord, viewerId: string): MomentRecord {
+    const reactions = this.store.reactionSummary(record.id, viewerId);
     return {
       ...record,
       media: [...record.media],
       commentCount: this.countActiveComments(record.id),
-      reactionCounts: { ...record.reactionCounts },
+      reactionCounts: reactions.counts,
+      myReaction: reactions.mine,
     };
   }
 
@@ -133,7 +156,7 @@ export class FakeMomentRepository extends MomentRepository {
   ): Promise<MomentRecord | null> {
     for (const m of this.store.moments.values()) {
       if (m.authorId === authorId && m.requestId === requestId) {
-        return this.hydrate(m);
+        return this.hydrate(m, authorId);
       }
     }
     return null;
@@ -189,10 +212,11 @@ export class FakeMomentRepository extends MomentRepository {
       deletedAt: null,
       media,
       commentCount: 0,
-      reactionCounts: {},
+      reactionCounts: emptyReactionCounts(),
+      myReaction: null,
     };
     this.store.moments.set(record.id, record);
-    return this.hydrate(record);
+    return this.hydrate(record, data.authorId);
   }
 
   async findByIdForActiveMember(
@@ -202,7 +226,7 @@ export class FakeMomentRepository extends MomentRepository {
     const moment = this.store.moments.get(momentId);
     if (!moment || moment.deletedAt !== null) return null;
     if (!this.store.isActiveMember(moment.familyId, callerId)) return null;
-    return this.hydrate(moment);
+    return this.hydrate(moment, callerId);
   }
 
   async update(
@@ -222,7 +246,7 @@ export class FakeMomentRepository extends MomentRepository {
       updatedAt: data.updatedAt,
     };
     this.store.moments.set(momentId, updated);
-    return this.hydrate(updated);
+    return this.hydrate(updated, updated.authorId);
   }
 
   async softDelete(momentId: string, deletedAt: Date): Promise<void> {
@@ -233,7 +257,8 @@ export class FakeMomentRepository extends MomentRepository {
 
   async listByFamily(
     familyId: string,
-    options: CursorPaginationOptions
+    options: CursorPaginationOptions,
+    viewerId: string
   ): Promise<MomentPage> {
     const all = [...this.store.moments.values()]
       .filter((m) => m.familyId === familyId && m.deletedAt === null)
@@ -257,7 +282,7 @@ export class FakeMomentRepository extends MomentRepository {
     const hasMore = filtered.length > options.limit;
     const last = slice[slice.length - 1];
     return {
-      items: slice.map((m) => this.hydrate(m)),
+      items: slice.map((m) => this.hydrate(m, viewerId)),
       nextCursor:
         hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
     };
@@ -430,5 +455,23 @@ export class FakeMediaRepository extends MediaRepository {
       !this.attachedMediaIds.has(record.id) &&
       !this.chatAttachmentPaths.has(record.storagePath)
     );
+  }
+}
+
+export class FakeMomentReactionRepository extends MomentReactionRepository {
+  constructor(private readonly store: FakeMomentStore) {
+    super();
+  }
+
+  async set(data: SetReactionData): Promise<void> {
+    this.store.reactions.set(`${data.momentId}:${data.userId}`, data.type);
+  }
+
+  async remove(momentId: string, userId: string): Promise<void> {
+    this.store.reactions.delete(`${momentId}:${userId}`);
+  }
+
+  async summary(momentId: string, viewerId: string): Promise<ReactionSummary> {
+    return this.store.reactionSummary(momentId, viewerId);
   }
 }

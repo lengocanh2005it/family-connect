@@ -98,7 +98,14 @@ describe("Moments use cases (W2-T4)", () => {
       expect(res.moment.media).toHaveLength(1);
       expect(res.moment.media[0]?.id).toBe(MEDIA_1);
       expect(res.moment.commentCount).toBe(0);
-      expect(res.moment.reactionCounts).toEqual({});
+      expect(res.moment.reactionCounts).toEqual({
+        LIKE: 0,
+        LOVE: 0,
+        HAHA: 0,
+        WOW: 0,
+        SAD: 0,
+      });
+      expect(res.moment.myReaction).toBeNull();
     });
 
     it("uses client momentAt when provided", async () => {

@@ -33,7 +33,7 @@ export class SyncMomentsUseCase {
     const memberSince = await this.memberships.activeSince(id, callerId);
     if (memberSince === null) throw new NotFoundError("Not found");
     return this.cursors.read(`moments:${id}`, query, (after, take) =>
-      this.changes.listChanges(id, after, take, memberSince)
+      this.changes.listChanges(id, after, take, memberSince, callerId)
     );
   }
 }

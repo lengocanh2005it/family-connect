@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import { PrismaMomentCommentRepository } from "./prisma-moment-comment.repository.js";
+import type { ReactionType } from "../domain/reaction.js";
 import { PrismaMomentRepository } from "./prisma-moment.repository.js";
 
 type MembershipRow = {
@@ -27,6 +28,7 @@ type MomentRow = {
     sort_order: number;
     media: { id: string; mime_type: string; size_bytes: number };
   }>;
+  reactions: Array<{ user_id: string; type: ReactionType }>;
   _count: { comments: number };
 };
 
@@ -87,6 +89,7 @@ describe("Production Prisma Moment & Comment repository membership predicates", 
       deleted_at: null,
       author: { id: authorId, display_name: "Author", avatar_path: null },
       media: [],
+      reactions: [{ user_id: authorId, type: "LOVE" }],
       _count: { comments: 1 },
     },
   ];
@@ -168,6 +171,8 @@ describe("Production Prisma Moment & Comment repository membership predicates", 
 
     const forMember = await repo.findByIdForActiveMember(momentId, authorId);
     expect(forMember?.id).toBe(momentId);
+    expect(forMember?.reactionCounts.LOVE).toBe(1);
+    expect(forMember?.myReaction).toBe("LOVE");
 
     const forOutsider = await repo.findByIdForActiveMember(
       momentId,
