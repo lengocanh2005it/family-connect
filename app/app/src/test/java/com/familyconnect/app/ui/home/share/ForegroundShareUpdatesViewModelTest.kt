@@ -2,7 +2,10 @@ package com.familyconnect.app.ui.home.share
 
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.ActiveShare
+import com.familyconnect.app.api.location.OwnShareStatus
+import com.familyconnect.app.core.location.ENDED_ELSEWHERE_MESSAGE
 import com.familyconnect.app.core.location.FAKE_SHARE_EXPIRES
+import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.FakeActiveShareStore
 import com.familyconnect.app.core.location.FakeLocationFixSource
 import com.familyconnect.app.core.location.FakeLocationShareRepository
@@ -93,6 +96,39 @@ class ForegroundShareUpdatesViewModelTest {
             vm.clearMessage()
             assertNull(awaitItem())
         }
+    }
+
+    @Test fun revokedPermissionStopsTheShareAndSaysWhy() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        vm.message.test {
+            assertNull(awaitItem())
+            vm.publishIfDue(hasPermission = false, precise = false)
+            assertEquals(PERMISSION_LOST_MESSAGE, awaitItem())
+        }
+        assertEquals(listOf("share-1"), shares.stops)
+        assertNull(vm.liveShareId.value)
+    }
+
+    @Test fun aRestoredShareTheServerAlreadyStoppedRaisesTheNoticeOnce() = runTest(dispatcher) {
+        val store = FakeActiveShareStore()
+        fun TestScope.controllerOn(store: FakeActiveShareStore) = LocationSharingController(
+            shares, FakeLocationFixSource(), clock, MutableStateFlow(SessionState.SignedIn),
+            CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), store, { "me" },
+        )
+        controllerOn(store).start()
+        shares.ownShareResult = { _, _, _ -> ApiResult.Success(OwnShareStatus("share-1", "STOPPED", FAKE_SHARE_EXPIRES, now)) }
+
+        val restarted = controllerOn(store)
+        val vm = ForegroundShareUpdatesViewModel(restarted, clock)
+        vm.message.test {
+            assertNull(awaitItem())
+            restarted.restoredState()
+            assertEquals(ENDED_ELSEWHERE_MESSAGE, awaitItem())
+        }
+        runCurrent()
+        assertNull(restarted.restoreNotice.value)
     }
 
     @Test fun returningAfterMissingAnUpdateShowsTheBackgroundNoticeUntilDismissed() = runTest(dispatcher) {

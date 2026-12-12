@@ -79,6 +79,13 @@ class FamilyMapRepositoryImplTest {
         assertEquals(Freshness.STALE, pin.freshness)
     }
 
+    @Test fun serverLowAccuracyFlagMarksThePinApproximate() = runTest {
+        enqueue(recent.copy(accuracy = 60.0, accuracyLow = true))
+        assertEquals(true, repository.loadMembers().single().isLowAccuracy)
+        enqueue(recent.copy(accuracy = 60.0, accuracyLow = false))
+        assertEquals(false, repository.loadMembers().single().isLowAccuracy)
+    }
+
     @Test fun activeShareWinsOverEndedShareAndMissingSharesStayHidden() = runTest {
         enqueue(old.copy(freshness = "SHARING_OFF", lat = null, lon = null), recent)
         assertEquals(11.0, repository.loadMembers().single().latitude!!, 0.0)

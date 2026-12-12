@@ -14,10 +14,12 @@ internal data class MemberPin(
     val receivedAt: Instant? = null,
     val freshness: Freshness = Freshness.UNKNOWN,
     val batteryPct: Int? = null,
+    val accuracyLowFlag: Boolean = false,
 ) {
     val hasPosition: Boolean get() = latitude != null && longitude != null
 
-    val isLowAccuracy: Boolean get() = accuracyMeters != null && accuracyMeters > LOW_ACCURACY_METERS
+    val isLowAccuracy: Boolean get() =
+        accuracyMeters != null && (accuracyLowFlag || accuracyMeters > LOW_ACCURACY_METERS)
 
     val showsOnMap: Boolean get() = hasPosition && (freshness == Freshness.FRESH || freshness == Freshness.STALE)
 

@@ -3,6 +3,8 @@ package com.familyconnect.app.core.location
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.api.location.LocationSample
 import com.familyconnect.app.api.location.LocationShareRepository
+import com.familyconnect.app.api.location.OwnShareStatus
+import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import java.time.Instant
 
@@ -51,6 +53,15 @@ internal class FakeLocationShareRepository : LocationShareRepository {
     override suspend fun stopShare(shareId: String): ApiResult<Unit> {
         stops += shareId
         return stopResult()
+    }
+
+    val ownShareCalls = mutableListOf<Triple<String, String, String>>()
+    var ownShareResult: suspend (familyId: String, userId: String, shareId: String) -> ApiResult<OwnShareStatus?> =
+        { _, _, _ -> ApiResult.Failure(ApiError.Network) }
+
+    override suspend fun ownShareStatus(familyId: String, userId: String, shareId: String): ApiResult<OwnShareStatus?> {
+        ownShareCalls += Triple(familyId, userId, shareId)
+        return ownShareResult(familyId, userId, shareId)
     }
 
     override suspend fun stopAllSharing(commandId: String): ApiResult<Unit> {

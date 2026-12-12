@@ -358,10 +358,10 @@ class LocationSharingControllerTest {
         runCurrent()
         assertEquals(sample, reopened.active.pendingSample)
         assertEquals(1, repository.publishes.size)
-        assertTrue(reopened.publishUpdate(false, false) is PublishResult.Failed)
+        assertTrue(reopened.publishUpdate(true, false) is PublishResult.Failed)
         assertEquals(sample, reopened.active.pendingSample)
         repository.publishResult = { ApiResult.Success(Unit) }
-        assertEquals(PublishResult.Sent, reopened.publishUpdate(false, false))
+        assertEquals(PublishResult.Sent, reopened.publishUpdate(true, false))
         assertNull(reopened.active.pendingSample)
         assertEquals(listOf(sample, sample, sample), repository.publishes.map { it.second })
         assertEquals(1, fixes.calls)
