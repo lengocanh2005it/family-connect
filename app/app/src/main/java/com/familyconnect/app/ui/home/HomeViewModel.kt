@@ -7,6 +7,7 @@ import com.familyconnect.app.core.location.FusedLocationSource
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.PublishErrorKind
+import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.PublishResult
 import com.familyconnect.app.core.location.StopShareResult
 import com.familyconnect.app.core.network.ApiError
@@ -67,6 +68,7 @@ internal class HomeViewModel @Inject constructor(
             _shareMessage.value = when (val result = sharing.publishUpdate(hasPermission = false, precise = false)) {
                 PublishResult.Sent -> "Location sent."
                 PublishResult.ShareEnded -> "Location sharing has ended."
+                PublishResult.PermissionLost -> PERMISSION_LOST_MESSAGE
                 is PublishResult.Failed -> result.message
                 PublishResult.Busy -> null
             }

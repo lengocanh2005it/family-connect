@@ -37,6 +37,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
+import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.PublishResult
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -85,6 +87,12 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            sharing.restoreNotice.filterNotNull().collect { notice ->
+                _message.value = notice
+                sharing.clearRestoreNotice()
+            }
+        }
+        viewModelScope.launch {
             val first = sharing.state.filterIsInstance<LocationSharingState.Active>().first { !it.stopPending }
             val lastSent = first.lastSentAt ?: return@launch
             if (Duration.between(lastSent, clock.instant()) >= sharing.updateDecision().interval) missedShareId.value = first.shareId
@@ -94,8 +102,10 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
     fun publishIfDue(hasPermission: Boolean, precise: Boolean) {
         if (updateJob?.isActive == true) return
         updateJob = viewModelScope.launch {
-            if (sharing.publishUpdateIfDue(hasPermission, precise) == PublishResult.ShareEnded) {
-                _message.value = "Location sharing has ended."
+            when (sharing.publishUpdateIfDue(hasPermission, precise)) {
+                PublishResult.ShareEnded -> _message.value = "Location sharing has ended."
+                PublishResult.PermissionLost -> _message.value = PERMISSION_LOST_MESSAGE
+                else -> Unit
             }
         }
     }

@@ -2,6 +2,7 @@ package com.familyconnect.app.core.location
 
 import com.familyconnect.app.api.location.LocationSample
 import com.familyconnect.app.api.location.LocationShareRepository
+import com.familyconnect.app.api.location.OwnShareStatus
 import com.familyconnect.app.api.location.VISIBILITY_FAMILY
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
@@ -86,9 +87,13 @@ internal sealed interface UpdateRecipientsResult {
     data class Failed(val error: ApiError) : UpdateRecipientsResult
 }
 
+internal const val PERMISSION_LOST_MESSAGE = "Location access is off, so sharing stopped."
+internal const val ENDED_ELSEWHERE_MESSAGE = "Location sharing had already ended, so it stays off."
+
 internal sealed interface PublishResult {
     data object Sent : PublishResult
     data object ShareEnded : PublishResult
+    data object PermissionLost : PublishResult
     data object Busy : PublishResult
     data class Failed(val message: String, val error: ApiError? = null) : PublishResult
 }
@@ -133,8 +138,10 @@ internal class LocationSharingController(
     private val stopAllLock = Mutex()
     private val _pendingStopAll = MutableStateFlow<PendingStopAll?>(null)
     override val pendingStopAll = _pendingStopAll.asStateFlow()
+    private val _restoreNotice = MutableStateFlow<String?>(null)
+    val restoreNotice: StateFlow<String?> = _restoreNotice.asStateFlow()
     @Volatile private var revokeRequested = false
-    @Volatile private var capture: Deferred<LocationFix>? = null
+    @Volatile private var capture: Deferred<Result<LocationFix>>? = null
     @Volatile private var owner: String? = null
     @Volatile private var startCancelled = false
     @Volatile private var lastPublishAttempt: Instant? = null
@@ -187,6 +194,7 @@ internal class LocationSharingController(
 
     private suspend fun syncAccount(): String? {
         var shouldRetryStop = false
+        var toReconcile: LocationSharingState.Active? = null
         val resolved = stateLock.withLock {
             val userId = signedInUserId()
             if (owner == userId && _state.value !is LocationSharingState.RestoreFailed) return@withLock owner
@@ -194,6 +202,7 @@ internal class LocationSharingController(
             lastFixContext = UpdateContext()
             _state.value = LocationSharingState.Inactive
             _pendingStopAll.value = null
+            _restoreNotice.value = null
             revokeRequested = false
             if (userId == null) return@withLock null
 
@@ -211,13 +220,60 @@ internal class LocationSharingController(
             if (saved != null) {
                 _state.value = saved
                 shouldRetryStop = saved.stopPending || saved.expiresAt <= clock.instant()
+                if (!shouldRetryStop) toReconcile = saved
             }
             userId
         }
         if (resolved != null && shouldRetryStop) {
             scope.launch { stopSharing() }
         }
+        val restored = toReconcile
+        if (resolved != null && restored != null) {
+            scope.launch { reconcileWithServer(resolved, restored.shareId, restored.familyId) }
+        }
         return resolved
+    }
+
+    private suspend fun reconcileWithServer(userId: String, shareId: String, familyId: String) {
+        val remote = repository.ownShareStatus(familyId, userId)
+        publishLock.withLock {
+            val active = stateLock.withLock {
+                val current = _state.value as? LocationSharingState.Active ?: return@withLock null
+                if (owner != userId || signedInUserId() != userId) return@withLock null
+                current.takeIf { it.shareId == shareId && !it.stopPending }
+            } ?: return@withLock
+            val own = when (remote) {
+                is ApiResult.Failure -> {
+                    if (remote.error.endsShare && stop(userId) == StopShareResult.Stopped) _restoreNotice.value = ENDED_ELSEWHERE_MESSAGE
+                    return@withLock
+                }
+                is ApiResult.Success -> remote.value
+            }
+            when {
+                own != null && own.shareId == shareId && own.status == SHARE_ACTIVE -> adoptServerExpiry(userId, active, own)
+                own != null && own.shareId == shareId -> {
+                    endIf(userId, active)
+                    if (_state.value is LocationSharingState.Inactive) _restoreNotice.value = ENDED_ELSEWHERE_MESSAGE
+                }
+                else -> if (stop(userId) == StopShareResult.Stopped) _restoreNotice.value = ENDED_ELSEWHERE_MESSAGE
+            }
+        }
+    }
+
+    private suspend fun adoptServerExpiry(userId: String, active: LocationSharingState.Active, own: OwnShareStatus) {
+        val serverNow = own.serverTime ?: return
+        val serverExpiry = clock.instant().plus(Duration.between(serverNow, own.expiresAt).coerceAtLeast(Duration.ZERO))
+        if (serverExpiry >= active.expiresAt) return
+        stateLock.withLock {
+            if (!owns(userId, active)) return@withLock
+            val updated = active.copy(expiresAt = serverExpiry)
+            save(userId, updated)
+            _state.value = updated
+        }
+    }
+
+    fun clearRestoreNotice() {
+        _restoreNotice.value = null
     }
 
     private fun signedInUserId() = if (sessionState.value == SessionState.SignedIn) currentUserId() ?: owner else null
@@ -304,6 +360,7 @@ internal class LocationSharingController(
     suspend fun publishUpdateIfDue(hasPermission: Boolean, precise: Boolean): PublishResult? {
         val active = _state.value as? LocationSharingState.Active ?: return null
         if (active.stopPending) return null
+        if (!hasPermission) return stopForLostPermission()
         val now = clock.instant()
         val interval = updateDecision().interval
         val lastSent = active.lastSentAt
@@ -509,7 +566,7 @@ internal class LocationSharingController(
             }
             when (result) {
                 PublishResult.Sent -> StartShareResult.Started
-                PublishResult.ShareEnded -> StartShareResult.ShareEnded
+                PublishResult.ShareEnded, PublishResult.PermissionLost -> StartShareResult.ShareEnded
                 is PublishResult.Failed -> StartShareResult.StartedWithPublishError
                 PublishResult.Busy -> StartShareResult.AlreadyInProgress
             }
@@ -593,11 +650,11 @@ internal class LocationSharingController(
 
     private suspend fun currentSample(precise: Boolean, seq: Int, userId: String): LocationSample {
         if (revokeRequested) throw CancellationException("Sharing revoked")
-        val request = scope.async { withTimeout(fixTimeoutMs) { fixSource.current(precise) } }
+        val request = scope.async { runCatching { withTimeout(fixTimeoutMs) { fixSource.current(precise) } } }
         capture = request
         val fix = try {
             if (revokeRequested) request.cancel()
-            request.await()
+            request.await().getOrThrow()
         } finally {
             request.cancel()
             if (capture === request) capture = null
@@ -624,7 +681,7 @@ internal class LocationSharingController(
             }
         }
         val sample = active.pendingSample ?: run {
-            if (!hasPermission) return fixFailed(userId, active, "Allow location access to send your location.")
+            if (!hasPermission) return stopAfterPermissionLoss(userId)
             try {
                 currentSample(precise, active.lastSeq + 1, userId)
             } catch (_: TimeoutCancellationException) {
@@ -632,7 +689,7 @@ internal class LocationSharingController(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: SecurityException) {
-                return fixFailed(userId, active, "Allow location access to send your location.")
+                return stopAfterPermissionLoss(userId)
             } catch (error: Exception) {
                 return fixFailed(userId, active, error.message ?: "Unable to get your location.")
             }
@@ -648,6 +705,16 @@ internal class LocationSharingController(
             ),
             sample,
         )
+    }
+
+    private suspend fun stopForLostPermission(): PublishResult = toPermissionLost(stopSharing())
+
+    private suspend fun stopAfterPermissionLoss(userId: String): PublishResult = toPermissionLost(stop(userId))
+
+    private fun toPermissionLost(stopped: StopShareResult): PublishResult = when (stopped) {
+        StopShareResult.Stopped -> PublishResult.PermissionLost
+        StopShareResult.Busy -> PublishResult.Busy
+        is StopShareResult.Failed -> PublishResult.Failed(stopErrorMessage(stopped.error), stopped.error)
     }
 
     private suspend fun fixFailed(userId: String, active: LocationSharingState.Active, message: String): PublishResult {
@@ -849,5 +916,6 @@ internal class LocationSharingController(
         const val STOP_RETRY_BASE_MS = 30_000L
         const val MAX_STOP_RETRIES = 5
         const val EXPIRY_CHECK_MS = 30_000L
+        const val SHARE_ACTIVE = "ACTIVE"
     }
 }

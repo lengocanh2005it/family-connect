@@ -53,6 +53,7 @@ internal class FamilyMapRepositoryImpl @Inject constructor(
         receivedAt = receivedAt?.parseInstant()?.plus(skew),
         freshness = Freshness.entries.firstOrNull { it.name == freshness } ?: Freshness.UNKNOWN,
         batteryPct = batteryPct,
+        accuracyLowFlag = accuracyLow,
     )
 
     private fun String.parseInstant(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
