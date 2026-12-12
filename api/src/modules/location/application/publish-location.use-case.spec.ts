@@ -13,6 +13,9 @@
  *   ✓ Stale seq ≤ lastSeq → silently discards (returns null)
  *   ✓ Seq equal to lastSeq → also discarded (strict monotonicity)
  *   ✓ capturedAt too far in the future → ValidationError
+ *   ✓ capturedAt exactly at now / exactly +5 min accepted; +5 min + 1 ms rejected
+ *   ✓ capturedAt far in the past accepted; received_at still the server clock
+ *   ✓ Stale sample arriving after a fresh one keeps the newest sample visible
  *   ✓ Accepted sample uses server clock for received_at (not client time)
  *   ✓ batteryPct is forwarded to the sample record
  */
@@ -266,6 +269,8 @@ describe("PublishLocationUseCase", () => {
     });
 
     expect(result).toBeNull();
+    // No write happened: lastSeq is untouched by the discarded sample.
+    expect((await shareRepo.findById(SHARE_ID))?.lastSeq).toBe(5);
   });
 
   it("discards a sample with seq equal to lastSeq (not strictly newer)", async () => {
@@ -406,5 +411,104 @@ describe("PublishLocationUseCase", () => {
         capturedAt: capturedAtIso(),
       })
     ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  // ── capturedAt boundaries (F10 matrix) ──────────────────────────────────
+
+  it("accepts capturedAt exactly equal to server now", async () => {
+    shareRepo._seed(buildActiveShare());
+
+    const result = await useCase.execute({
+      callerId: CALLER_ID,
+      shareId: SHARE_ID,
+      clientSampleId: "s-now",
+      seq: 1,
+      lat: 0,
+      lon: 0,
+      accuracyM: 10,
+      capturedAt: NOW.toISOString(),
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.capturedAt.getTime()).toBe(NOW.getTime());
+    expect(result!.receivedAt.getTime()).toBe(NOW.getTime());
+  });
+
+  it("rejects capturedAt 1 ms beyond the 5-minute boundary", async () => {
+    shareRepo._seed(buildActiveShare());
+    const justTooFar = new Date(NOW.getTime() + 5 * 60_000 + 1).toISOString();
+
+    await expect(
+      useCase.execute({
+        callerId: CALLER_ID,
+        shareId: SHARE_ID,
+        clientSampleId: "s-just-too-far",
+        seq: 1,
+        lat: 0,
+        lon: 0,
+        accuracyM: 10,
+        capturedAt: justTooFar,
+      })
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("accepts capturedAt far in the past and stamps received_at from the server clock", async () => {
+    shareRepo._seed(buildActiveShare());
+    const longAgo = new Date(NOW.getTime() - 60 * 60_000).toISOString();
+
+    const result = await useCase.execute({
+      callerId: CALLER_ID,
+      shareId: SHARE_ID,
+      clientSampleId: "s-old-but-valid",
+      seq: 1,
+      lat: 0,
+      lon: 0,
+      accuracyM: 10,
+      capturedAt: longAgo,
+    });
+
+    expect(result).not.toBeNull();
+    // Client timestamp is preserved as-is; freshness derives from received_at.
+    expect(result!.capturedAt.getTime()).toBe(NOW.getTime() - 60 * 60_000);
+    expect(result!.receivedAt.getTime()).toBe(NOW.getTime());
+  });
+
+  it("keeps the newest sample visible when a stale sample arrives after a fresh one", async () => {
+    shareRepo._seed(buildActiveShare());
+
+    const fresh = await useCase.execute({
+      callerId: CALLER_ID,
+      shareId: SHARE_ID,
+      clientSampleId: "s-fresh",
+      seq: 10,
+      lat: 10.762622,
+      lon: 106.660172,
+      accuracyM: 12,
+      capturedAt: capturedAtIso(),
+    });
+    expect(fresh).not.toBeNull();
+
+    const stale = await useCase.execute({
+      callerId: CALLER_ID,
+      shareId: SHARE_ID,
+      clientSampleId: "s-stale-late",
+      seq: 8,
+      lat: 0.5,
+      lon: 0.5,
+      accuracyM: 12,
+      capturedAt: capturedAtIso(),
+    });
+    expect(stale).toBeNull();
+
+    const [visible] = await shareRepo.listFamilySharesForRecipient(
+      FAMILY_ID,
+      CALLER_ID
+    );
+    expect(visible?.latestSample).toMatchObject({
+      clientSampleId: "s-fresh",
+      seq: 10,
+      lat: 10.762622,
+    });
+    expect((await shareRepo.findById(SHARE_ID))?.lastSeq).toBe(10);
   });
 });

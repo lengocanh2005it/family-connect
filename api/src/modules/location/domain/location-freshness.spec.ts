@@ -20,6 +20,7 @@
  *   • accuracy 101 m          → ACCURACY_LOW set
  *   • no sample yet           → UNKNOWN
  *   • implausible client timestamp (captured_at far in the future) → UNKNOWN
+ *   • session expiring between two reads → FRESH, then SHARING_OFF
  */
 import {
   computeLocationFreshness,
@@ -266,5 +267,47 @@ describe("computeLocationFreshness – receivedAt takes precedence over captured
       },
     });
     expect(result.status).toBe(FreshnessStatus.STALE);
+  });
+});
+
+// ── session expiry between reads (F10 matrix) ──────────────────────────────
+
+describe("computeLocationFreshness – session expiring between reads", () => {
+  it("flips from FRESH to SHARING_OFF when the session expires between two reads", () => {
+    const session = new ShareSession({
+      id: "share-expire-between-reads" as ShareSessionId,
+      ownerId: "user-001",
+      familyId: "fam-001",
+      expiresAt: new Date(NOW.getTime() + 60_000),
+      revokedAt: null,
+    });
+    const sample = makeSample(
+      new Date(NOW.getTime() - 10_000),
+      new Date(NOW.getTime() - 10_000),
+      30
+    );
+
+    const before = computeLocationFreshness({ now: NOW, session, sample });
+    expect(before.status).toBe(FreshnessStatus.FRESH);
+
+    const after = computeLocationFreshness({
+      now: new Date(NOW.getTime() + 61_000),
+      session,
+      sample,
+    });
+    expect(after).toEqual({
+      status: FreshnessStatus.SHARING_OFF,
+      accuracyLow: false,
+    });
+  });
+
+  it("does NOT return UNKNOWN when captured_at is exactly 5 minutes ahead (boundary tolerated)", () => {
+    const capturedAt = new Date(NOW.getTime() + 5 * 60_000);
+    const result = computeLocationFreshness({
+      now: NOW,
+      session: ACTIVE_SESSION,
+      sample: makeSample(new Date(NOW.getTime() - 10_000), capturedAt, 30),
+    });
+    expect(result.status).toBe(FreshnessStatus.FRESH);
   });
 });
