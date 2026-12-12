@@ -18,10 +18,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
-import com.familyconnect.app.ui.template.TemplateScreen
-import com.familyconnect.app.ui.template.TemplateViewModel
 import com.familyconnect.app.ui.chat.ChatScreen
 import com.familyconnect.app.ui.chat.ChatViewModel
 import com.familyconnect.app.ui.family.FamilyDirectoryScreen
@@ -241,12 +238,6 @@ internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
                 },
             )
         }
-        if (BuildConfig.DEBUG) {
-            composable("state-template") {
-                val vm: TemplateViewModel = hiltViewModel()
-                TemplateScreen(vm, onBack = ::back)
-            }
-        }
         composable(
             "families/{familyId}/places",
             arguments = listOf(navArgument("familyId") { type = NavType.StringType }),
@@ -270,7 +261,6 @@ internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
             SettingsScreen(
                 vm,
                 onBack = ::back,
-                onTemplate = { nav.navigate("state-template") },
                 onContext = { nav.navigate("context") },
                 onFamilies = { nav.navigate("families") },
                 onSavedPlaces = { id -> nav.navigate("families/${Uri.encode(id)}/places") { launchSingleTop = true } },

@@ -77,8 +77,7 @@ Hilt creates the destination's VM and injects its dependencies. Keep
 ## 3. Add an entry point
 
 In `settings/SettingsScreen.kt`, add `onAbout: () -> Unit` to the existing
-`SettingsScreen` parameters, keeping `vm: SettingsViewModel`, `onBack` and the
-optional `onTemplate` callback used by the debug state sample.
+`SettingsScreen` parameters, keeping the existing ones.
 Import `com.familyconnect.app.ui.common.components.AppButton` and add this item
 to its `AppScreenLayout` content:
 
@@ -94,7 +93,6 @@ composable("settings") {
     SettingsScreen(
         vm,
         onBack = ::back,
-        onTemplate = { nav.navigate("state-template") },
         onAbout = { nav.navigate("about") },
     )
 }
@@ -138,7 +136,7 @@ test all four outcomes.
 |---|---|
 | Loading | Show an `AppLoadingOverlay` overlay covering the entire screen while the request is running. |
 | Content | Show the main screen content after a successful request with data. |
-| Empty | Show a screen-specific empty view after a successful request with no data. Design it for the feature's context; the template provides one simple example. |
+| Empty | Show a screen-specific empty view after a successful request with no data. Design it for the feature's context. |
 | Error | Hide the loading overlay, preserve the existing data and user input, and show an error toast with a **Retry** action. On an initial-load failure, preserve the initial screen background. |
 
 Retry starts a new request and shows the loading overlay again. Keep the loading
@@ -146,47 +144,18 @@ flag active only while a request is running; waiting for the user to tap Retry
 does not count as loading. A failed request must not replace existing content
 with Empty, clear the form, or report success.
 
-### Runnable state template
+### Reference screen
 
-In a debug build, open **map → Settings → State demo**. This adds a
-separate destination; existing map, messages, chat, feed, capture and QR routes
-keep their behavior. The entry and destination are absent from release builds.
+The Context screen follows this contract and is a working example to read:
 
-The sample screen and ViewModel live in
-[`template/`](../app/src/main/java/com/familyconnect/app/ui/template/):
-
-- `TemplateViewModel` exposes a `StateFlow<TemplateUiState>` with sealed Initial,
-  Loading, Content, Empty and Error states. Loading and Error retain the last
-  stable content. Concurrent load taps are ignored and cancellation is rethrown.
-- [TemplateRepository](../app/src/main/java/com/familyconnect/app/template/TemplateRepository.kt)
-  defines the loading contract. `TemplateModule` binds it to
-  `FakeTemplateRepository` in the ViewModel component, so the example has no
-  shared app store and makes no network requests.
-- `TemplateScreen` renders the state, uses `AppLoadingOverlay`, and owns a local
-  toast host. Error shows an indefinite Retry toast; leaving the destination
-  removes that toast without affecting another screen.
-
-Try these paths:
-
-1. Open the sample and tap **Load transient error** first: loading ends, the initial
-   background stays visible, and the toast offers **Retry**. Retry requests the
-   same scenario and recovers to Lorem ipsum content.
-2. With content visible, tap **Load transient error** again: the content remains
-   behind the error toast. Retry shows loading over that content and recovers.
-3. Tap **Load empty** to show the example's own empty view, then **Load content**
-   to restore content. Toolbar Back returns to Settings, then to the map.
-
-The fake delays each request by 600 ms. Its transient-error scenario alternates
-failure and recovery so Retry is repeatable. These scenario buttons are demo
-controls, not a pattern to copy into a product screen. The sample has no editable
-form; existing form ViewModels continue to own their inputs.
-
-See
-[`TemplateViewModelTest`](../app/src/test/java/com/familyconnect/app/ui/template/TemplateViewModelTest.kt)
-for state transitions, retained content, retries, duplicate requests and
-cancellation, and
-[`TemplateScreenTest`](../app/src/androidTest/java/com/familyconnect/app/ui/template/TemplateScreenTest.kt)
-for the rendered outcomes, Retry action and return to Settings/map.
+- [`ContextViewModel`](../app/src/main/java/com/familyconnect/app/ui/context/ContextViewModel.kt)
+  exposes a `StateFlow<ContextUiState>` with sealed Loading, Content, Empty and
+  Error states. Error keeps the last content.
+- [`ContextScreen`](../app/src/main/java/com/familyconnect/app/ui/context/ContextScreen.kt)
+  shows only `AppLoadingOverlay` while loading, then the content, an Empty view
+  or an indefinite error toast with **Retry**.
+- [`ContextViewModelTest`](../app/src/test/java/com/familyconnect/app/ui/context/ContextViewModelTest.kt)
+  covers the state transitions with a fake data source and Turbine.
 
 ## 5. Verify
 

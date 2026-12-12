@@ -19,7 +19,6 @@ class ServerReadingTest {
     @Test fun retriesFailedReadAndRefreshesFreshnessWithoutAnotherSend() = runTest {
         val responses = listOf(null, reading("FRESH"), reading("STALE")).iterator()
         observeServerReading(requests, online) { responses.next() }.test {
-            assertNull(awaitItem()) // Initial loading
             assertNull(awaitItem()) // First request failed
             advanceTimeBy(30_000)
             assertEquals(reading("FRESH"), awaitItem())
@@ -33,7 +32,6 @@ class ServerReadingTest {
         observeServerReading(requests, online) {
             reading(if (++reads == 1) "FRESH" else "STALE")
         }.test {
-            assertNull(awaitItem())
             assertEquals(reading("FRESH"), awaitItem())
             online.value = false
             assertNull(awaitItem())

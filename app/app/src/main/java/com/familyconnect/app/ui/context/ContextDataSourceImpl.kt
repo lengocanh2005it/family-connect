@@ -46,7 +46,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
@@ -197,6 +196,6 @@ internal fun observeServerReading(
                     delay(FRESHNESS_REFRESH_MS)
                 }
             }
-        }.onStart { emit(null) }
+        }
 
 private const val FRESHNESS_REFRESH_MS = 30_000L

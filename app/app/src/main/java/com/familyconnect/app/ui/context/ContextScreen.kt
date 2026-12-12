@@ -93,7 +93,7 @@ internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val toast = rememberAppToastState()
     val error = state as? ContextUiState.Error
-    val content = state as? ContextUiState.Content ?: error?.previous ?: (state as? ContextUiState.Loading)?.previous
+    val content = state as? ContextUiState.Content ?: error?.previous
     val reading = content?.snapshot?.reading
     var latency by remember(content?.snapshot?.share?.shortId) { mutableStateOf(emptyList<SampleLatency>()) }
     LaunchedEffect(reading?.capturedAt, reading?.receivedAt) {
@@ -138,7 +138,7 @@ internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
                     )
                 }
             }
-            if (content == null && state != ContextUiState.Empty) item { AppButton("Refresh", onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) }
+            if (error != null && content == null) item { AppButton("Refresh", onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) }
         }
         AppLoadingOverlay(state is ContextUiState.Loading)
     }

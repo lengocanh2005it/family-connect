@@ -49,10 +49,8 @@ For screens that load data, follow the
 use a full-screen `AppLoadingOverlay` overlay, main content, a context-specific Empty view,
 and an error toast with Retry that preserves existing data/input. Hide loading
 after failure, including initial-load failure; show it again when Retry starts.
-Try the [runnable state template](docs/how-to-add-a-screen.md#runnable-state-template)
-from **Cài đặt → Màn mẫu trạng thái** in a debug build. It demonstrates all four
-outcomes with a sealed StateFlow state, a repository interface/fake and Retry,
-without changing existing feature flows.
+See the [reference screen](docs/how-to-add-a-screen.md#reference-screen) for a
+working example of all four outcomes with a sealed StateFlow state and Retry.
 
 ## Verify the screen
 
@@ -81,7 +79,6 @@ Existing instrumented tests live in `app/src/androidTest/java/`:
 
 - `HomeTemplateTest`: message sheet dismissal/reopening, opening the Family
   directory, and returning from the camera screen to the feed.
-- `TemplateScreenTest`: the isolated state template, Retry and returning to Settings/map.
 - `FeatureViewModelTest`: form restoration and clearing the captured photo on Back.
 
 These tests do not launch or operate the external camera application.
