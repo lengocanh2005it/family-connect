@@ -300,6 +300,77 @@ describe("WebSocket /v1/realtime", () => {
     ]);
   });
 
+  it("evicts the removed member's open socket from family rooms when the cleanup worker runs", async () => {
+    const { bob, client, message } = await connectedMember();
+    const bobHeaders = {
+      ...clientHeaders,
+      Authorization: `Bearer ${await loginAs(t.url, bob)}`,
+      "Content-Type": "application/json",
+    };
+
+    const removed = await fetch(
+      `${t.url}/v1/families/${family.id}/members/${bob.id}`,
+      {
+        method: "DELETE",
+        headers: {
+          ...clientHeaders,
+          Authorization: `Bearer ${await loginAs(t.url, alice)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ requestId: crypto.randomUUID() }),
+      }
+    );
+    expect(removed.status).toBe(204);
+
+    // The worker is off in this suite: run the REALTIME_EVICT task by hand.
+    await expect(
+      t.app.get(FamilyCleanupWorker).processDue()
+    ).resolves.toBeGreaterThanOrEqual(1);
+
+    // Rejoin on the same socket, without reconnecting. Rooms load only at
+    // connect, so an evicted socket stays out of the family rooms even though
+    // the membership is active again; the per-delivery check alone would let
+    // these hints through, which is what makes this test able to fail.
+    const invite = await fetch(`${t.url}/v1/families/${family.id}/invites`, {
+      method: "POST",
+      headers: {
+        ...clientHeaders,
+        Authorization: `Bearer ${await loginAs(t.url, alice)}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    });
+    expect(invite.status).toBe(201);
+    const { token } = (await invite.json()) as { token: string };
+    const joined = await fetch(`${t.url}/v1/invites/claim`, {
+      method: "POST",
+      headers: bobHeaders,
+      body: JSON.stringify({ token }),
+    });
+    expect(joined.status).toBe(201);
+
+    await hints.publishToFamily(momentHint(family.id));
+    await hints.publishToConversation(message());
+    await flush(bob, client);
+
+    // The socket itself stays open with its profile room; only the family
+    // and conversation rooms were evicted.
+    expect(client.ws.readyState).toBe(WebSocket.OPEN);
+    expect(client.hints().map((h) => h.type)).toEqual([
+      "message.created",
+      "notification.created",
+    ]);
+
+    // Positive control: a fresh socket loads the rejoined rooms at connect.
+    const reconnected = await connect(bob);
+    await hints.publishToFamily(momentHint(family.id));
+    await flush(bob, reconnected);
+    expect(reconnected.hints().map((h) => h.type)).toEqual([
+      "moment.created",
+      "notification.created",
+    ]);
+  });
+
   it("ignores anything the client sends", async () => {
     const client = await connect(alice);
     client.ws.send(JSON.stringify({ event: "join", data: otherFamily.id }));
