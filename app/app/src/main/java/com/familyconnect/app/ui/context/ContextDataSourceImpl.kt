@@ -18,6 +18,8 @@ import com.familyconnect.app.core.cache.FamilyConnectDatabase
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.UpdateContext
+import com.familyconnect.app.core.location.UpdateSendLog
+import com.familyconnect.app.core.location.sendStats
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.core.network.userId
@@ -58,6 +60,7 @@ internal class ContextDataSourceImpl @Inject constructor(
     database: FamilyConnectDatabase,
     @AuthenticatedApi retrofit: Retrofit,
     private val json: Json,
+    private val sendLog: UpdateSendLog,
 ) : ContextDataSource {
     private val location = LocationServices.getFusedLocationProviderClient(context)
 
@@ -73,8 +76,9 @@ internal class ContextDataSourceImpl @Inject constructor(
             val readings = observeServerReading(requests, online) { request ->
                 ownReading(owner, request.familyId, request.shareId)
             }
-            combine(sharing.state, database.contextOutboxDao().observe(owner), deviceSnapshots(), readings, online) {
-                    share, rows, device, reading, connected ->
+            val shares = combine(sharing.state, sendLog.entries()) { state, sent -> state to sent }
+            combine(shares, database.contextOutboxDao().observe(owner), deviceSnapshots(), readings, online) {
+                    (share, sent), rows, device, reading, connected ->
                 if (share is LocationSharingState.RestoreFailed) error("Share state unavailable")
                 val lastSync = rows.firstOrNull {
                     it.state == OutboxState.SENT || it.state == OutboxState.FAILED ||
@@ -85,6 +89,7 @@ internal class ContextDataSourceImpl @Inject constructor(
                         is LocationSharingState.Active -> ContextShare(
                             share.shareId.take(8), share.expiresAt, share.lastSentAt,
                             sharing.updateDecision().takeUnless { share.stopPending },
+                            sendStats(sent, share.shareId),
                         )
                         is LocationSharingState.Stopping -> ContextShare(share.shareId.take(8), share.expiresAt, null, null)
                         else -> null

@@ -9,6 +9,7 @@ internal data class LocationFix(
     val longitude: Double,
     val accuracyMeters: Float?,
     val capturedAt: Instant? = null,
+    val speedMps: Float? = null,
 )
 
 internal fun interface LocationFixSource {
@@ -26,6 +27,7 @@ internal class FusedLocationFixSource @Inject constructor(
             longitude = location.longitude,
             accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
             capturedAt = Instant.ofEpochMilli(location.time),
+            speedMps = if (location.hasSpeed()) location.speed else null,
         )
     }
 }
