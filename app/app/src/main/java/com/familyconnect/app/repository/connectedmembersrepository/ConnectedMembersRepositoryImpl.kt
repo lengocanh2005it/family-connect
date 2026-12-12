@@ -1,5 +1,6 @@
 package com.familyconnect.app.repository.connectedmembersrepository
 
+import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.profile.ProfileService
 import com.familyconnect.app.core.network.ApiResult
@@ -18,15 +19,24 @@ internal class ConnectedMembersRepositoryImpl @Inject constructor(
 ) : ConnectedMembersRepository {
     override suspend fun connectedFamily(): ConnectedFamily {
         val familyId = families.list().orThrow().singleOrNull()?.id ?: return ConnectedFamily(null, emptyList())
-        return ConnectedFamily(familyId = familyId, members = membersOf(familyId))
+        val others = othersIn(familyId)
+        return ConnectedFamily(
+            familyId = familyId,
+            members = others.map { it.toShareMember() },
+            statuses = others.mapNotNull { member -> member.quickStatus?.let { member.userId to it } }.toMap(),
+        )
     }
 
-    override suspend fun membersOf(familyId: String): List<ShareMember> = coroutineScope {
+    override suspend fun membersOf(familyId: String): List<ShareMember> = othersIn(familyId).map { it.toShareMember() }
+
+    private suspend fun othersIn(familyId: String): List<FamilyMember> = coroutineScope {
         val members = async { families.members(familyId).orThrow() }
         val me = async { json.apiCall { profiles.me() }.orThrow() }
         val myId = me.await().id
-        members.await().filter { it.userId != myId }.map { ShareMember(id = it.userId, name = it.displayName) }
+        members.await().filter { it.userId != myId }
     }
+
+    private fun FamilyMember.toShareMember() = ShareMember(id = userId, name = displayName)
 
     private fun <T> ApiResult<T>.orThrow(): T = when (this) {
         is ApiResult.Success -> value

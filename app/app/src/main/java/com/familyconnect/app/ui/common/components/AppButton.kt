@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -56,6 +57,7 @@ fun AppButton(
     isLoading: Boolean = false,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     if (style == AppButtonStyle.TextOnly) {
         TextOnlyAppButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled && !isLoading)
@@ -71,6 +73,8 @@ fun AppButton(
                 AppButtonSize.Large -> MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp)
             },
             modifier = Modifier.weight(1f, fill = false),
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
         )
         if (!isLoading) trailingIcon?.let { ButtonIcon(size, it) }
     }

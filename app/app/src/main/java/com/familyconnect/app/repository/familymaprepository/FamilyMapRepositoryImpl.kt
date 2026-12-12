@@ -7,6 +7,7 @@ import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
+import com.familyconnect.app.model.QuickStatus
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
 import java.io.IOException
 import java.time.Clock
@@ -35,7 +36,12 @@ internal class FamilyMapRepositoryImpl @Inject constructor(
         val byUser = response.members.groupBy { it.userId }
         return family.members.map { member ->
             byUser[member.id]?.let { entries -> pickPin(entries.map { it.toPin(member.name, skew) }) }
-                ?: MemberPin(userId = member.id, displayName = member.name, freshness = Freshness.NOT_SHARING)
+                ?: MemberPin(
+                    userId = member.id,
+                    displayName = member.name,
+                    freshness = Freshness.NOT_SHARING,
+                    quickStatus = family.statuses[member.id],
+                )
         }
     }
 
@@ -54,6 +60,8 @@ internal class FamilyMapRepositoryImpl @Inject constructor(
         freshness = Freshness.entries.firstOrNull { it.name == freshness } ?: Freshness.UNKNOWN,
         batteryPct = batteryPct,
         accuracyLowFlag = accuracyLow,
+        quickStatus = QuickStatus.from(statusText, statusEmoji, statusExpiresAt)
+            ?.let { it.copy(expiresAt = it.expiresAt.plus(skew)) },
     )
 
     private fun String.parseInstant(): Instant? = runCatching { Instant.parse(this) }.getOrNull()

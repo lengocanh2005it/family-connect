@@ -18,6 +18,9 @@ internal data class CachedFamilyMemberEntity(
     val displayName: String,
     val role: String,
     val sortOrder: Int,
+    val statusText: String? = null,
+    val statusEmoji: String? = null,
+    val statusExpiresAt: String? = null,
 )
 
 @Entity(tableName = "cached_conversations", indices = [Index("familyId")])

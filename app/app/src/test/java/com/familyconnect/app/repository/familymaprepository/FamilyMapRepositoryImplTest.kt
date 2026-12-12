@@ -3,6 +3,7 @@ package com.familyconnect.app.repository.familymaprepository
 import com.familyconnect.app.api.location.FamilyLocationsResponseDto
 import com.familyconnect.app.api.location.MemberLocationDto
 import com.familyconnect.app.model.Freshness
+import com.familyconnect.app.model.QuickStatus
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
 import com.familyconnect.app.ui.home.familymap.markerAgeLabel
@@ -17,6 +18,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
@@ -35,6 +37,8 @@ class FamilyMapRepositoryImplTest {
         shareId = "recent", lat = 11.0, receivedAt = "2026-12-05T10:05:00Z", freshness = "FRESH",
     )
 
+    private var listedStatuses: Map<String, QuickStatus> = emptyMap()
+
     @Before fun setUp() {
         server.start()
         val retrofit = Retrofit.Builder()
@@ -42,7 +46,8 @@ class FamilyMapRepositoryImplTest {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
         val members = object : ConnectedMembersRepository {
-            override suspend fun connectedFamily() = ConnectedFamily("family", listOf(ShareMember("member", "Member")))
+            override suspend fun connectedFamily() =
+                ConnectedFamily("family", listOf(ShareMember("member", "Member")), listedStatuses)
             override suspend fun membersOf(familyId: String) = connectedFamily().members
         }
         repository = FamilyMapRepositoryImpl(retrofit, json, members, Clock.fixed(deviceNow, ZoneOffset.UTC))
@@ -114,5 +119,32 @@ class FamilyMapRepositoryImplTest {
     @Test fun withoutServerTimeTheReceiveTimeIsKept() = runTest {
         enqueue(recent)
         assertEquals(Instant.parse("2026-12-05T10:05:00Z"), repository.loadMembers().single().receivedAt)
+    }
+
+    @Test fun sharingMemberStatusComesFromTheLocationsReadInDeviceTime() = runTest {
+        listedStatuses = mapOf("member" to QuickStatus("Old", null, Instant.parse("2026-12-05T11:00:00Z")))
+        enqueue(
+            recent.copy(statusText = "At school", statusEmoji = "🏫", statusExpiresAt = "2026-12-05T11:00:05Z"),
+            serverTime = "2026-12-05T10:10:05Z",
+        )
+        val status = repository.loadMembers().single().quickStatus!!
+        assertEquals("At school", status.text)
+        assertEquals("🏫", status.emoji)
+        assertEquals(Instant.parse("2026-12-05T11:00:00Z"), status.expiresAt)
+    }
+
+    @Test fun sharingMemberWithoutStatusShowsNoneEvenIfTheCachedListHadOne() = runTest {
+        listedStatuses = mapOf("member" to QuickStatus("Old", null, Instant.parse("2026-12-05T11:00:00Z")))
+        enqueue(recent)
+        assertNull(repository.loadMembers().single().quickStatus)
+    }
+
+    @Test fun memberWhoIsNotSharingStillShowsTheirStatus() = runTest {
+        val status = QuickStatus("On my way home", "🏠", Instant.parse("2026-12-05T11:00:00Z"))
+        listedStatuses = mapOf("member" to status)
+        enqueue()
+        val pin = repository.loadMembers().single()
+        assertEquals(Freshness.NOT_SHARING, pin.freshness)
+        assertEquals(status, pin.quickStatus)
     }
 }

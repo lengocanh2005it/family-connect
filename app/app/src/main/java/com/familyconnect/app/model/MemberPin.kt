@@ -15,6 +15,7 @@ internal data class MemberPin(
     val freshness: Freshness = Freshness.UNKNOWN,
     val batteryPct: Int? = null,
     val accuracyLowFlag: Boolean = false,
+    val quickStatus: QuickStatus? = null,
 ) {
     val hasPosition: Boolean get() = latitude != null && longitude != null
 

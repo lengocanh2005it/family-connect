@@ -40,6 +40,15 @@ class RetrofitFamilyRepositoryTest {
         assertEquals(1, service.memberCalls)
     }
 
+    @Test fun cachedMembersKeepTheirQuickStatus() = runTest {
+        val withStatus = MEMBER_B.copy(statusText = "At school", statusEmoji = "🏫", statusExpiresAt = "2026-12-12T11:00:00Z")
+        service.members = listOf(OWNER_A, withStatus)
+        repository.members(FAMILY)
+
+        assertEquals(listOf(OWNER_A, withStatus), repository.members(FAMILY).successValue())
+        assertEquals(1, service.memberCalls)
+    }
+
     @Test fun explicitRefreshSkipsTheFreshCache() = runTest {
         repository.members(FAMILY)
         service.members = listOf(OWNER_A)
