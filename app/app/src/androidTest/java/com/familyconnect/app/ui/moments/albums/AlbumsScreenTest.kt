@@ -31,7 +31,7 @@ class AlbumsScreenTest {
 
     private val me = "01920000-0000-7000-8000-000000000001"
 
-    private class FakeFamilies : FamilyRepository {
+    private val families = object : FamilyRepository {
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
         override suspend fun list(networkOnly: Boolean) =
             ApiResult.Success(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER)))
@@ -62,7 +62,7 @@ class AlbumsScreenTest {
             initialPages = mapOf(null to (listOf(moment) to null)),
             profileId = me,
         )
-        val vm = AlbumsViewModel(SavedStateHandle(), repo, FakeFamilies())
+        val vm = AlbumsViewModel(SavedStateHandle(), repo, families)
 
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
@@ -79,12 +79,34 @@ class AlbumsScreenTest {
     }
 
     @Test
+    fun placeFilterNarrowsTheGrid() {
+        val repo = FakeMomentsRepository(
+            initialPages = mapOf(null to (listOf(moment) to null)),
+            profileId = me,
+        )
+        val vm = AlbumsViewModel(SavedStateHandle(), repo, families)
+
+        compose.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                MaterialTheme {
+                    AlbumsScreen(vm, onBack = {}, onOpenMoment = {})
+                }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onNodeWithText("Place").isDisplayed() }
+        compose.onNodeWithText("Place").performClick()
+        compose.onNodeWithText("Every place").assertIsDisplayed()
+        compose.onNodeWithText("Every place").performClick()
+        compose.onNodeWithText("+1").assertIsDisplayed()
+    }
+
+    @Test
     fun filteredEmptyStateOffersClearingTheFilters() {
         val repo = FakeMomentsRepository(
             initialPages = mapOf(null to (listOf(moment) to null)),
             profileId = me,
         )
-        val vm = AlbumsViewModel(SavedStateHandle(), repo, FakeFamilies())
+        val vm = AlbumsViewModel(SavedStateHandle(), repo, families)
         vm.selectPoster("missing")
 
         compose.setContent {

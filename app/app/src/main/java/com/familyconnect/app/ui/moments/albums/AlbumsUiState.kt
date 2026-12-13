@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.moments.albums
 
 import com.familyconnect.app.model.Moment
 import java.time.YearMonth
+import java.time.ZoneId
 
 internal data class AlbumTile(
     val moment: Moment,
@@ -14,12 +15,8 @@ internal sealed interface AlbumsUiState {
 
     data class Content(
         val tiles: List<AlbumTile>,
-        val canLoadMore: Boolean = false,
-        val loadingMore: Boolean = false,
-        val pageError: String? = null,
-        val selectedMonth: YearMonth? = null,
-        val selectedPosterId: String? = null,
-        val selectedPlace: String? = null,
+        val paging: AlbumPaging = AlbumPaging(),
+        val filters: AlbumFilters = AlbumFilters(),
         val posters: List<AlbumPosterOption> = emptyList(),
         val places: List<String> = emptyList(),
         val allMoments: List<Moment> = emptyList(),
@@ -30,7 +27,50 @@ internal sealed interface AlbumsUiState {
     data class Error(val message: String) : AlbumsUiState
 }
 
+internal data class AlbumPaging(
+    val canLoadMore: Boolean = false,
+    val loadingMore: Boolean = false,
+    val pageError: String? = null,
+)
+
+internal data class AlbumFilters(
+    val month: YearMonth? = null,
+    val posterId: String? = null,
+    val place: String? = null,
+)
+
 internal data class AlbumPosterOption(val id: String, val name: String)
 
-internal val AlbumsUiState.Content.filtersActive: Boolean
-    get() = selectedMonth != null || selectedPosterId != null || selectedPlace != null
+internal object AlbumContent {
+    fun from(
+        moments: List<Moment>,
+        paging: AlbumPaging,
+        filters: AlbumFilters,
+        timeZone: ZoneId,
+    ): AlbumsUiState.Content {
+        val sorted = moments.sortedWith(
+            compareByDescending<Moment> { it.momentAt }.thenByDescending { it.createdAt },
+        )
+        val filtered = sorted.filter { moment ->
+            (filters.month == null || YearMonth.from(moment.momentAt.atZone(timeZone)) == filters.month) &&
+                (filters.posterId == null || moment.authorId == filters.posterId) &&
+                (filters.place == null || moment.place?.label == filters.place)
+        }
+        return AlbumsUiState.Content(
+            tiles = filtered.map { moment ->
+                AlbumTile(
+                    moment = moment,
+                    mediaId = moment.mediaIds.firstOrNull()?.takeIf { it.isNotBlank() },
+                    extraPhotoCount = (moment.mediaIds.size - 1).coerceAtLeast(0),
+                )
+            },
+            paging = paging,
+            filters = filters,
+            posters = sorted.distinctBy { it.authorId }
+                .map { AlbumPosterOption(it.authorId, it.authorName) }
+                .sortedBy { it.name },
+            places = sorted.mapNotNull { it.place?.label }.distinct().sorted(),
+            allMoments = sorted,
+        )
+    }
+}

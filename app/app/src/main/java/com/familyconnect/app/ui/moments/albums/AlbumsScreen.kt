@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +60,7 @@ internal fun AlbumsScreen(
     onOpenMoment: (Moment) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val gridState = rememberLazyGridState()
+    val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         AppHeader("Albums", onBack)
@@ -109,23 +109,30 @@ private fun AlbumGrid(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
             ) {
                 if (content.tiles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    AlbumsNotice(
-                        title = "No matching moments",
-                        text = "Try another month, poster or place.",
-                        action = "Clear filters",
-                        onAction = vm::clearFilters,
-                    )
+                    if (content.filters != AlbumFilters()) {
+                        AlbumsNotice(
+                            title = "No matching moments",
+                            text = "Try another month, poster or place.",
+                            action = "Clear filters",
+                            onAction = vm::clearFilters,
+                        )
+                    } else {
+                        AlbumsNotice(
+                            title = "No moments yet",
+                            text = "Moments with photos will appear here.",
+                        )
+                    }
                 }
                 items(content.tiles, key = { it.moment.id }) { tile ->
                     AlbumTileCard(tile) { onOpenMoment(tile.moment) }
                 }
-                if (content.canLoadMore || content.loadingMore || content.pageError != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                if (content.paging.canLoadMore || content.paging.loadingMore || content.paging.pageError != null) item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth().padding(AppSpacing.regular), contentAlignment = Alignment.Center) {
                         when {
-                            content.loadingMore -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                            content.pageError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            content.paging.loadingMore -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                            content.paging.pageError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    content.pageError,
+                                    content.paging.pageError,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -146,33 +153,33 @@ private fun AlbumFilters(content: AlbumsUiState.Content, vm: AlbumsViewModel) {
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
     ) {
         FilterMenu(
-            label = content.selectedMonth?.format(DateTimeFormatter.ofPattern("MM/yyyy")) ?: "Month",
-            selected = content.selectedMonth != null,
+            label = content.filters.month?.format(DateTimeFormatter.ofPattern("MM/yyyy")) ?: "Month",
+            selected = content.filters.month != null,
         ) { close ->
-            MenuItem("All months", content.selectedMonth == null) { vm.selectMonth(null); close() }
-            content.allMoments.map { YearMonth.from(it.momentAt.atZone(vm.zone)) }.distinct().sortedDescending().forEach { month ->
-                MenuItem(month.format(DateTimeFormatter.ofPattern("MM/yyyy")), month == content.selectedMonth) {
+            MenuItem("All months", content.filters.month == null) { vm.selectMonth(null); close() }
+            content.allMoments.map { YearMonth.from(it.momentAt.atZone(vm.timeZone)) }.distinct().sortedDescending().forEach { month ->
+                MenuItem(month.format(DateTimeFormatter.ofPattern("MM/yyyy")), month == content.filters.month) {
                     vm.selectMonth(month)
                     close()
                 }
             }
         }
         FilterMenu(
-            label = content.posters.firstOrNull { it.id == content.selectedPosterId }?.name ?: "Poster",
-            selected = content.selectedPosterId != null,
+            label = content.posters.firstOrNull { it.id == content.filters.posterId }?.name ?: "Poster",
+            selected = content.filters.posterId != null,
         ) { close ->
-            MenuItem("Everyone", content.selectedPosterId == null) { vm.selectPoster(null); close() }
+            MenuItem("Everyone", content.filters.posterId == null) { vm.selectPoster(null); close() }
             content.posters.forEach { poster ->
-                MenuItem(poster.name, poster.id == content.selectedPosterId) {
+                MenuItem(poster.name, poster.id == content.filters.posterId) {
                     vm.selectPoster(poster.id)
                     close()
                 }
             }
         }
-        FilterMenu(label = content.selectedPlace ?: "Place", selected = content.selectedPlace != null) { close ->
-            MenuItem("Every place", content.selectedPlace == null) { vm.selectPlace(null); close() }
+        FilterMenu(label = content.filters.place ?: "Place", selected = content.filters.place != null) { close ->
+            MenuItem("Every place", content.filters.place == null) { vm.selectPlace(null); close() }
             content.places.forEach { place ->
-                MenuItem(place, place == content.selectedPlace) {
+                MenuItem(place, place == content.filters.place) {
                     vm.selectPlace(place)
                     close()
                 }

@@ -2,11 +2,7 @@ package com.familyconnect.app.ui.moments.albums
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
-import com.familyconnect.app.api.family.Family
-import com.familyconnect.app.api.family.FamilyMember
-import com.familyconnect.app.api.family.FamilyRepository
-import com.familyconnect.app.api.family.FamilyRole
-import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.ui.moments.FakeFamilies
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.model.Moment
@@ -34,16 +30,7 @@ import org.junit.Test
 class AlbumsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
-    private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
-        override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
-        override suspend fun list(networkOnly: Boolean) = result
-        override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
-        override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
-        override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
-        override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> = error("unused")
-    }
-
-    private val families = FakeFamilies(ApiResult.Success(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER))))
+    private val families = FakeFamilies()
 
     private fun moment(
         id: String,
@@ -97,7 +84,7 @@ class AlbumsViewModelTest {
 
             val content = awaitItem() as AlbumsUiState.Content
             assertEquals(listOf("new", "old"), content.tiles.map { it.moment.id })
-            assertTrue(content.canLoadMore)
+            assertTrue(content.paging.canLoadMore)
             assertEquals(listOf("family-1"), repo.refreshCalls)
             assertTrue(repo.loadMoreCursors.isEmpty())
             cancelAndIgnoreRemainingEvents()
@@ -116,17 +103,21 @@ class AlbumsViewModelTest {
         val vm = AlbumsViewModel(SavedStateHandle(), repo, families)
         advanceUntilIdle()
 
-        vm.loadMore()
-        advanceUntilIdle()
+        vm.state.test {
+            awaitItem()
+            vm.loadMore()
+            advanceUntilIdle()
+            assertTrue((awaitItem() as AlbumsUiState.Content).paging.loadingMore)
+            val content = awaitItem() as AlbumsUiState.Content
+            assertEquals(listOf("new", "old"), content.tiles.map { it.moment.id })
+            assertEquals(listOf("older-page"), repo.loadMoreCursors)
+            assertTrue(!content.paging.canLoadMore)
 
-        val content = vm.state.value as AlbumsUiState.Content
-        assertEquals(listOf("new", "old"), content.tiles.map { it.moment.id })
-        assertEquals(listOf("older-page"), repo.loadMoreCursors)
-        assertTrue(!content.canLoadMore)
-
-        vm.loadMore()
-        advanceUntilIdle()
-        assertEquals(listOf("older-page"), repo.loadMoreCursors)
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(listOf("older-page"), repo.loadMoreCursors)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -149,29 +140,34 @@ class AlbumsViewModelTest {
         val vm = AlbumsViewModel(SavedStateHandle(), repo, families)
         advanceUntilIdle()
 
-        vm.selectMonth(december)
-        advanceUntilIdle()
-        val decemberTiles = (vm.state.value as AlbumsUiState.Content).tiles
-        assertEquals(setOf("no-place", "other-poster"), decemberTiles.map { it.moment.id }.toSet())
-        assertEquals(december, (vm.state.value as AlbumsUiState.Content).selectedMonth)
+        vm.state.test {
+            awaitItem()
+            vm.selectMonth(december)
+            advanceUntilIdle()
+            val decemberContent = awaitItem() as AlbumsUiState.Content
+            assertEquals(setOf("no-place", "other-poster"), decemberContent.tiles.map { it.moment.id }.toSet())
+            assertEquals(december, decemberContent.filters.month)
 
-        vm.selectPoster("other")
-        advanceUntilIdle()
-        val posterTiles = (vm.state.value as AlbumsUiState.Content).tiles
-        assertEquals(listOf("other-poster"), posterTiles.map { it.moment.id })
-        assertEquals("other", (vm.state.value as AlbumsUiState.Content).selectedPosterId)
+            vm.selectPoster("other")
+            advanceUntilIdle()
+            val posterContent = awaitItem() as AlbumsUiState.Content
+            assertEquals(listOf("other-poster"), posterContent.tiles.map { it.moment.id })
+            assertEquals("other", posterContent.filters.posterId)
 
-        vm.selectPoster(null)
-        vm.selectPlace("Da Lat")
-        advanceUntilIdle()
-        val placeTiles = (vm.state.value as AlbumsUiState.Content).tiles
-        assertEquals(listOf("other-poster"), placeTiles.map { it.moment.id })
-        assertEquals("Da Lat", (vm.state.value as AlbumsUiState.Content).selectedPlace)
+            vm.selectPoster(null)
+            vm.selectPlace("Da Lat")
+            advanceUntilIdle()
+            val placeContent = awaitItem() as AlbumsUiState.Content
+            assertEquals(listOf("other-poster"), placeContent.tiles.map { it.moment.id })
+            assertEquals("Da Lat", placeContent.filters.place)
 
-        vm.selectMonth(null)
-        advanceUntilIdle()
-        assertEquals(listOf("other-poster"), (vm.state.value as AlbumsUiState.Content).tiles.map { it.moment.id })
-        assertEquals(zone, vm.zone)
+            vm.selectMonth(null)
+            advanceUntilIdle()
+            val cleared = awaitItem() as AlbumsUiState.Content
+            assertEquals(listOf("other-poster"), cleared.tiles.map { it.moment.id })
+            assertEquals(zone, vm.timeZone)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -186,13 +182,28 @@ class AlbumsViewModelTest {
         vm.selectPoster("missing")
         advanceUntilIdle()
 
-        val content = vm.state.value as AlbumsUiState.Content
-        assertTrue(content.tiles.isEmpty())
-        assertTrue(content.filtersActive)
+        vm.state.test {
+            val content = awaitItem() as AlbumsUiState.Content
+            assertTrue(content.tiles.isEmpty())
+            assertTrue(content.filters != AlbumFilters())
 
-        vm.clearFilters()
+            vm.clearFilters()
+            advanceUntilIdle()
+            assertEquals(listOf("new"), (awaitItem() as AlbumsUiState.Content).tiles.map { it.moment.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun anAlbumWithNoMomentsIsEmptyRatherThanAFilteredEmpty() = runTest(dispatcher) {
+        val repo = FakeMomentsRepository(
+            initialPages = mapOf(null to (emptyList<Moment>() to null)),
+            profileId = ME,
+        )
+        val vm = AlbumsViewModel(SavedStateHandle(), repo, families)
         advanceUntilIdle()
-        assertEquals(listOf("new"), (vm.state.value as AlbumsUiState.Content).tiles.map { it.moment.id })
+
+        assertTrue(vm.state.value is AlbumsUiState.Empty)
     }
 
     @Test
@@ -209,7 +220,7 @@ class AlbumsViewModelTest {
         val recreated = AlbumsViewModel(saved, repo, families)
         advanceUntilIdle()
 
-        assertEquals(YearMonth.of(2026, 12), (recreated.state.value as AlbumsUiState.Content).selectedMonth)
+        assertEquals(YearMonth.of(2026, 12), (recreated.state.value as AlbumsUiState.Content).filters.month)
     }
 
     @Test
@@ -330,21 +341,26 @@ class AlbumsViewModelTest {
         val vm = AlbumsViewModel(SavedStateHandle(), repo, families)
         advanceUntilIdle()
 
-        vm.loadMore()
-        advanceUntilIdle()
+        vm.state.test {
+            awaitItem()
+            vm.loadMore()
+            advanceUntilIdle()
+            assertTrue((awaitItem() as AlbumsUiState.Content).paging.loadingMore)
+            val failed = awaitItem() as AlbumsUiState.Content
+            assertEquals(listOf("new"), failed.tiles.map { it.moment.id })
+            assertTrue(failed.paging.pageError != null)
+            assertTrue(failed.paging.canLoadMore)
 
-        val failed = vm.state.value as AlbumsUiState.Content
-        assertEquals(listOf("new"), failed.tiles.map { it.moment.id })
-        assertTrue(failed.pageError != null)
-        assertTrue(failed.canLoadMore)
+            repo.loadMoreError = null
+            vm.loadMore()
+            advanceUntilIdle()
+            assertTrue((awaitItem() as AlbumsUiState.Content).paging.loadingMore)
 
-        repo.loadMoreError = null
-        vm.loadMore()
-        advanceUntilIdle()
-
-        val recovered = vm.state.value as AlbumsUiState.Content
-        assertEquals(listOf("new", "old"), recovered.tiles.map { it.moment.id })
-        assertEquals(null, recovered.pageError)
+            val recovered = awaitItem() as AlbumsUiState.Content
+            assertEquals(listOf("new", "old"), recovered.tiles.map { it.moment.id })
+            assertEquals(null, recovered.paging.pageError)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

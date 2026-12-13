@@ -23,11 +23,9 @@ import kotlinx.coroutines.launch
 
 private data class AlbumsLoadStatus(
     val loading: Boolean = false,
-    val loadingMore: Boolean = false,
     val noFamily: Boolean = false,
     val error: String? = null,
-    val canLoadMore: Boolean = false,
-    val pageError: String? = null,
+    val paging: AlbumPaging = AlbumPaging(),
 )
 
 private const val MONTH_KEY = "albums.month"
@@ -46,7 +44,7 @@ internal class AlbumsViewModel @Inject constructor(
     private val selectedPlace = savedState.getStateFlow<String?>(PLACE_KEY, null)
     private var familyId: String? = null
     private var job: Job? = null
-    internal val zone: ZoneId = ZoneId.systemDefault()
+    internal val timeZone: ZoneId = ZoneId.systemDefault()
 
     val state: StateFlow<AlbumsUiState> = combine(
         repository.moments,
@@ -61,44 +59,18 @@ internal class AlbumsViewModel @Inject constructor(
             load.loading && moments.isEmpty() -> AlbumsUiState.Loading
             load.error != null && moments.isEmpty() -> AlbumsUiState.Error(load.error)
             moments.isEmpty() -> AlbumsUiState.Empty()
-            else -> {
-                val sorted = moments.sortedWith(
-                    compareByDescending<Moment> { it.momentAt }.thenByDescending { it.createdAt },
-                )
-                val filtered = sorted.filter { moment ->
-                    (month == null || YearMonth.from(moment.momentAt.atZone(zone)) == month) &&
-                        (poster == null || moment.authorId == poster) &&
-                        (place == null || moment.place?.label == place)
-                }
-                AlbumsUiState.Content(
-                    tiles = filtered.map { moment ->
-                        AlbumTile(
-                            moment = moment,
-                            mediaId = moment.mediaIds.firstOrNull()?.takeIf { it.isNotBlank() },
-                            extraPhotoCount = (moment.mediaIds.size - 1).coerceAtLeast(0),
-                        )
-                    },
-                    canLoadMore = load.canLoadMore,
-                    loadingMore = load.loadingMore,
-                    pageError = load.pageError,
-                    selectedMonth = month,
-                    selectedPosterId = poster,
-                    selectedPlace = place,
-                    posters = sorted.distinctBy { it.authorId }
-                        .map { AlbumPosterOption(it.authorId, it.authorName) }
-                        .sortedBy { it.name },
-                    places = sorted.mapNotNull { it.place?.label }.distinct().sorted(),
-                    allMoments = sorted,
-                )
-            }
+            else -> album(moments, load.paging, AlbumFilters(month, poster, place))
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AlbumsUiState.Loading)
+
+    private fun album(moments: List<Moment>?, paging: AlbumPaging, filters: AlbumFilters) =
+        AlbumContent.from(moments.orEmpty(), paging, filters, timeZone)
 
     init {
         if (repository.moments.value.isEmpty()) {
             refresh()
         } else {
-            status.value = AlbumsLoadStatus(canLoadMore = repository.hasMore)
+            status.value = AlbumsLoadStatus(paging = AlbumPaging(canLoadMore = repository.hasMore))
         }
     }
 
@@ -109,36 +81,37 @@ internal class AlbumsViewModel @Inject constructor(
             val family = familyId ?: when (val result = families.list()) {
                 is ApiResult.Failure -> return@launch fail(result.error)
                 is ApiResult.Success -> result.value.singleOrNull()?.id?.also { familyId = it }
-                    ?: return@launch status.update { AlbumsLoadStatus(noFamily = true) }
+                    ?: return@launch showNoFamily()
             }
             when (val result = repository.refresh(family)) {
                 is ApiResult.Failure -> fail(result.error)
-                is ApiResult.Success -> status.value = AlbumsLoadStatus(canLoadMore = repository.hasMore)
+                is ApiResult.Success -> status.value =
+                    AlbumsLoadStatus(paging = AlbumPaging(canLoadMore = repository.hasMore))
             }
         }
     }
 
     fun loadMore() {
         if (job?.isActive == true || !repository.hasMore) return
-        status.update { it.copy(loadingMore = true, error = null) }
+        status.update { it.copy(paging = it.paging.copy(loadingMore = true, pageError = null), error = null) }
         job = viewModelScope.launch {
             when (val result = repository.loadMore()) {
                 is ApiResult.Failure -> {
                     if ((result.error as? ApiError.Unexpected)?.status == 404) {
-                        familyId = null
-                        status.value = AlbumsLoadStatus(noFamily = true)
+                        showNoFamily()
                     } else {
                         status.update {
                             it.copy(
-                                loadingMore = false,
-                                canLoadMore = repository.hasMore,
-                                pageError = "Couldn’t load more moments.",
+                                paging = AlbumPaging(
+                                    canLoadMore = repository.hasMore,
+                                    pageError = "Couldn’t load more moments.",
+                                ),
                             )
                         }
                     }
                 }
                 is ApiResult.Success -> status.update {
-                    it.copy(loadingMore = false, canLoadMore = repository.hasMore, pageError = null)
+                    it.copy(paging = AlbumPaging(canLoadMore = repository.hasMore))
                 }
             }
         }
@@ -164,8 +137,7 @@ internal class AlbumsViewModel @Inject constructor(
 
     private fun fail(error: ApiError) {
         if ((error as? ApiError.Unexpected)?.status == 404) {
-            familyId = null
-            status.value = AlbumsLoadStatus(noFamily = true)
+            showNoFamily()
             return
         }
         status.value = AlbumsLoadStatus(
@@ -174,8 +146,12 @@ internal class AlbumsViewModel @Inject constructor(
                 ApiError.Unauthorized -> "Your session has expired. Sign in again."
                 else -> "Unable to load albums right now."
             },
-            canLoadMore = repository.hasMore,
-            loadingMore = false,
+            paging = AlbumPaging(canLoadMore = repository.hasMore),
         )
+    }
+
+    private fun showNoFamily() {
+        familyId = null
+        status.value = AlbumsLoadStatus(noFamily = true)
     }
 }
