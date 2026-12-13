@@ -63,6 +63,8 @@ import com.familyconnect.app.ui.moments.edit.EditMomentViewModel
 import com.familyconnect.app.ui.moments.feed.FeedScreen
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.ui.moments.feed.FeedViewModel
+import com.familyconnect.app.ui.moments.albums.AlbumsScreen
+import com.familyconnect.app.ui.moments.albums.AlbumsViewModel
 import com.familyconnect.app.ui.context.ContextScreen
 import com.familyconnect.app.ui.context.ContextViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
@@ -199,6 +201,16 @@ internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
                 onPlace = { place -> nav.navigateToMomentPlace(place) },
             )
         }
+        composable("albums") {
+            val vm: AlbumsViewModel = hiltViewModel()
+            AlbumsScreen(
+                vm,
+                onBack = ::back,
+                onOpenMoment = { moment ->
+                    nav.navigate("moment/${moment.id}?familyId=${moment.familyId}") { launchSingleTop = true }
+                },
+            )
+        }
         composable(
             "moment/{${MomentDetailViewModel.MOMENT_ID_ARG}}?familyId={familyId}",
             arguments = listOf(
@@ -311,6 +323,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onManageFamilies = { nav.navigate("families") { launchSingleTop = true } },
         onMessages = onMessages,
         onFeed = { nav.navigate("feed") },
+        onAlbums = { nav.navigate("albums") },
         onCamera = { nav.navigate("capture") },
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
         onShareRecipients = { nav.navigate("share-recipients") { launchSingleTop = true } },
