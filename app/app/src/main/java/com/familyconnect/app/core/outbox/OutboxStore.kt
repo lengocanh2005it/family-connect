@@ -105,4 +105,7 @@ internal interface OutboxDao {
 
     @Query("DELETE FROM sync_outbox WHERE familyId = :familyId")
     suspend fun deleteFamily(familyId: String)
+
+    @Query("DELETE FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP') AND familyId = :familyId AND targetId = :conversationId")
+    suspend fun deleteConversation(familyId: String, conversationId: String)
 }
