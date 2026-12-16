@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
 import {
   TransactionRunner,
@@ -6,6 +6,7 @@ import {
 } from "../../../shared/transaction-runner.js";
 import { FamilyAccessPolicy } from "../../family/application/family-access.policy.js";
 import { NotificationPort } from "../../notifications/application/notification.port.js";
+import { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import { canViewPlace, verifyCheckin } from "../domain/saved-place.js";
 import {
   SavedPlacesRepository,
@@ -17,11 +18,14 @@ import {
 
 @Injectable()
 export class SavedPlacesService {
+  private readonly logger = new Logger(SavedPlacesService.name);
+
   constructor(
     private readonly repository: SavedPlacesRepository,
     private readonly familyAccess: FamilyAccessPolicy,
     private readonly transactions: TransactionRunner,
-    private readonly notifications: NotificationPort
+    private readonly notifications: NotificationPort,
+    private readonly hints: HintPublisher
   ) {}
 
   list(scope: PlaceScope) {
@@ -64,38 +68,59 @@ export class SavedPlacesService {
     });
   }
 
-  checkin(scope: PlaceScope, input: CheckinInput) {
-    return this.inFamily(scope, async (tx) => {
-      const existing = await this.repository.findCheckin(
-        tx,
-        scope,
-        input.requestId
-      );
-      if (existing) return { event: existing, created: false };
-
-      const place = await this.requirePlace(tx, scope, input.placeId);
-      const isPrivate = place.visibility === "PRIVATE";
-      const event = await this.repository.createCheckin(
-        tx,
-        scope,
-        input,
-        verifyCheckin(input, place),
-        isPrivate
-      );
-      if (!isPrivate) {
-        await this.notifications.notify(
-          {
-            type: "CHECKIN_CREATED",
-            familyId: scope.familyId,
-            actorId: scope.userId,
-            entityId: event.id,
-            occurredAt: event.createdAt,
-          },
-          tx
+  async checkin(scope: PlaceScope, input: CheckinInput) {
+    const { event, created, notified } = await this.inFamily(
+      scope,
+      async (tx) => {
+        const existing = await this.repository.findCheckin(
+          tx,
+          scope,
+          input.requestId
         );
+        if (existing) {
+          return { event: existing, created: false, notified: [] };
+        }
+
+        const place = await this.requirePlace(tx, scope, input.placeId);
+        const isPrivate = place.visibility === "PRIVATE";
+        const event = await this.repository.createCheckin(
+          tx,
+          scope,
+          input,
+          verifyCheckin(input, place),
+          isPrivate
+        );
+        const inboxRows = isPrivate
+          ? []
+          : await this.notifications.notify(
+              {
+                type: "CHECKIN_CREATED",
+                familyId: scope.familyId,
+                actorId: scope.userId,
+                entityId: event.id,
+                occurredAt: event.createdAt,
+              },
+              tx
+            );
+        return { event, created: true, notified: inboxRows };
       }
-      return { event, created: true };
-    });
+    );
+    // After commit: a rolled-back check-in must not leave a hint behind.
+    // Best effort, like every hint: a realtime failure never fails the check-in.
+    try {
+      await Promise.all(
+        notified.map(({ recipientId, notificationId }) =>
+          this.hints.publishToProfiles([recipientId], {
+            type: "notification.created",
+            notificationId,
+            occurredAt: event.createdAt,
+          })
+        )
+      );
+    } catch (error) {
+      this.logger.error(`Check-in ${event.id}: hint failed`, error);
+    }
+    return { event, created };
   }
 
   timeline(scope: PlaceScope, cursor?: string, limit = 20) {

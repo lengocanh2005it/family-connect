@@ -43,6 +43,12 @@ export type NotifyCommand = {
   parentId?: string;
   /** Omit to notify every active member of the family except the actor. */
   recipientIds?: readonly string[];
+  /**
+   * Extra dedup discriminator when the same (type, entityId) legitimately
+   * happens again: a member who left and rejoins is announced per claim, so
+   * the claim passes its invite id.
+   */
+  dedupKeySuffix?: string;
   /** Defaults to the server clock. */
   occurredAt?: Date;
 };
