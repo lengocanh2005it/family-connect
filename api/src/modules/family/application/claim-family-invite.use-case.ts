@@ -1,7 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
 import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
 import { TransactionRunner } from "../../../shared/transaction-runner.js";
+import { NotificationPort } from "../../notifications/application/notification.port.js";
+import { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import { InviteUnavailableError } from "./family-invite-errors.js";
 import {
   hashFamilyInviteToken,
@@ -32,11 +34,44 @@ export class ClaimFamilyInviteUseCase {
     private readonly invites: FamilyInviteRepository,
     private readonly reactivation: MembershipReactivationPort,
     private readonly transactions: TransactionRunner,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly notifications: NotificationPort,
+    private readonly hints: HintPublisher
   ) {}
 
   async execute(profileId: string, token: string) {
     const tokenHash = hashFamilyInviteToken(normalizeFamilyInviteToken(token));
+    const result = await this.claim(profileId, tokenHash);
+    if (result.joined) await this.announce(profileId, result.family.id);
+    return result;
+  }
+
+  /** Inbox row and hint for a member who just joined. Best effort: the join already committed. */
+  private async announce(profileId: string, familyId: string): Promise<void> {
+    try {
+      const occurredAt = this.clock.now();
+      const notified = await this.notifications.notify({
+        type: "MEMBER_JOINED",
+        familyId,
+        actorId: profileId,
+        entityId: profileId,
+        occurredAt,
+      });
+      await Promise.all(
+        notified.map(({ recipientId, notificationId }) =>
+          this.hints.publishToProfiles([recipientId], {
+            type: "notification.created",
+            notificationId,
+            occurredAt,
+          })
+        )
+      );
+    } catch (error) {
+      this.logger.error(`Member ${profileId}: notification failed`, error);
+    }
+  }
+
+  private async claim(profileId: string, tokenHash: string) {
     try {
       return await this.transactions.run<{ joined: boolean; family: MyFamily }>(
         async (tx) => {
@@ -120,4 +155,6 @@ export class ClaimFamilyInviteUseCase {
       throw error;
     }
   }
+
+  private readonly logger = new Logger(ClaimFamilyInviteUseCase.name);
 }

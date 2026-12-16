@@ -2,6 +2,8 @@ import { forwardRef, Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module.js";
 import { ChatModule } from "../chat/chat.module.js";
 import { LocationModule } from "../location/location.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
+import { RealtimeModule } from "../realtime/realtime.module.js";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { Clock, SystemClock } from "../../shared/clock.js";
 import { ClaimFamilyInviteUseCase } from "./application/claim-family-invite.use-case.js";
@@ -45,12 +47,14 @@ import { InvitesController } from "./presentation/invites.controller.js";
 import { MemberChangesController } from "./presentation/member-changes.controller.js";
 
 @Module({
-  // Location/Chat import FamilyModule for FamilyAccessPolicy; forwardRef breaks the cycle.
+  // Location/Chat/Realtime import FamilyModule for FamilyAccessPolicy; forwardRef breaks the cycle.
   imports: [
     AuthModule,
     PrismaModule,
     forwardRef(() => LocationModule),
     forwardRef(() => ChatModule),
+    NotificationsModule,
+    forwardRef(() => RealtimeModule),
   ],
   controllers: [FamilyController, InvitesController, MemberChangesController],
   providers: [

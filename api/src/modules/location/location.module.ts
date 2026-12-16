@@ -22,6 +22,7 @@ import {
 } from "./application/privacy.use-cases.js";
 
 import { NotificationsModule } from "../notifications/notifications.module.js";
+import { RealtimeModule } from "../realtime/realtime.module.js";
 import { SavedPlacesService } from "./application/saved-places.service.js";
 import { SavedPlacesRepository } from "./application/saved-places.repository.js";
 import { PrismaSavedPlacesRepository } from "./infrastructure/prisma-saved-places.repository.js";
@@ -46,6 +47,7 @@ import { SavedPlacesController } from "./presentation/saved-places.controller.js
     PrismaModule,
     AuthModule,
     NotificationsModule,
+    forwardRef(() => RealtimeModule),
   ],
   controllers: [
     LocationSharesController,
