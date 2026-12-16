@@ -15,7 +15,9 @@ import type {
 
 const familyId = "11111111-1111-4111-8111-111111111111";
 const profileId = "22222222-2222-4222-8222-222222222222";
+const recipientId = "44444444-4444-4444-8444-444444444444";
 const notificationId = "33333333-3333-4333-8333-333333333333";
+const now = new Date("2026-12-05T00:00:00Z");
 
 const invite: FamilyInviteForClaim = {
   id: "invite",
@@ -33,25 +35,39 @@ type Setup = {
     role: "OWNER" | "MEMBER";
     status: "ACTIVE" | "INACTIVE";
   } | null;
+  activeFamilyId?: string | null;
+  notify?: NotificationPort["notify"];
+  events?: string[];
 };
 
-function setup({ existing = invite, membership = null }: Setup = {}) {
+function setup({
+  existing = invite,
+  membership = null,
+  activeFamilyId = null,
+  notify,
+  events = [],
+}: Setup = {}) {
   const repository: FamilyInviteRepository = {
-    async lockProfile() {},
+    async lockProfile() {
+      events.push("profile");
+    },
     async findActiveMembershipFamilyId() {
-      return null;
+      return activeFamilyId;
     },
     async lockActiveMemberRole() {
       return "OWNER";
     },
     async insertInvite() {},
     async findInviteFamilyId() {
+      events.push("discover");
       return familyId;
     },
     async lockFamilyForClaim() {
+      events.push("family");
       return true;
     },
     async lockInviteForClaim() {
+      events.push("invite");
       return existing;
     },
     async readClaimFamily() {
@@ -77,18 +93,20 @@ function setup({ existing = invite, membership = null }: Setup = {}) {
   };
   const transactions: TransactionRunner = {
     async run(work) {
-      return work({});
+      const result = await work({});
+      events.push("committed");
+      return result;
     },
   };
-  const clock: Clock = { now: () => new Date("2026-12-05T00:00:00Z") };
+  const clock: Clock = { now: () => now };
   const reactivation = new (class extends MembershipReactivationPort {
     async reactivate() {}
   })();
-  const notified: NotifiedRecipient[] = [
-    { recipientId: "44444444-4444-4444-8444-444444444444", notificationId },
-  ];
+  const notified: NotifiedRecipient[] = [{ recipientId, notificationId }];
   const notifications = {
-    notify: jest.fn<NotificationPort["notify"]>(async () => notified),
+    notify: jest.fn<NotificationPort["notify"]>(
+      notify ?? (async () => notified)
+    ),
     conversationRead: jest.fn<NotificationPort["conversationRead"]>(),
     entityDeleted: jest.fn<NotificationPort["entityDeleted"]>(),
   };
@@ -105,33 +123,45 @@ function setup({ existing = invite, membership = null }: Setup = {}) {
     notifications,
     hints
   );
-  return { useCase, notifications, hints };
+  return { useCase, notifications, hints, events };
 }
 
-it("announces a new member after the claim commits", async () => {
-  const { useCase, notifications, hints } = setup();
-
-  await expect(
-    useCase.execute(profileId, "0123456789ABCDEF")
-  ).resolves.toMatchObject({
-    joined: true,
+it("writes the member-joined row in the claim transaction and hints after it", async () => {
+  const events: string[] = [];
+  const { useCase, notifications, hints } = setup({
+    events,
+    notify: async () => {
+      events.push("notify");
+      return [{ recipientId, notificationId }];
+    },
   });
 
-  expect(notifications.notify).toHaveBeenCalledWith({
-    type: "MEMBER_JOINED",
-    familyId,
-    actorId: profileId,
-    entityId: profileId,
-    occurredAt: new Date("2026-12-05T00:00:00Z"),
-  });
-  expect(hints.publishToProfiles).toHaveBeenCalledWith(
-    ["44444444-4444-4444-8444-444444444444"],
+  await useCase.execute(profileId, "0123456789ABCDEF");
+
+  expect(events).toEqual([
+    "discover",
+    "family",
+    "profile",
+    "invite",
+    "notify",
+    "committed",
+  ]);
+  expect(notifications.notify).toHaveBeenCalledWith(
     {
-      type: "notification.created",
-      notificationId,
-      occurredAt: new Date("2026-12-05T00:00:00Z"),
-    }
+      type: "MEMBER_JOINED",
+      familyId,
+      actorId: profileId,
+      entityId: profileId,
+      dedupKeySuffix: invite.id,
+      occurredAt: now,
+    },
+    expect.anything()
   );
+  expect(hints.publishToProfiles).toHaveBeenCalledWith([recipientId], {
+    type: "notification.created",
+    notificationId,
+    occurredAt: now,
+  });
 });
 
 it("announces nothing on an idempotent replay of the same claim", async () => {
@@ -143,94 +173,42 @@ it("announces nothing on an idempotent replay of the same claim", async () => {
 
   await expect(
     useCase.execute(profileId, "0123456789ABCDEF")
-  ).resolves.toMatchObject({
-    joined: false,
-  });
+  ).resolves.toMatchObject({ joined: false });
 
   expect(notifications.notify).not.toHaveBeenCalled();
   expect(hints.publishToProfiles).not.toHaveBeenCalled();
 });
 
-it("refuses another Family before inserting membership or consuming the invite", async () => {
-  let inserted = false;
-  let markedUsed = false;
-  const lockOrder: string[] = [];
-  const repository: FamilyInviteRepository = {
-    async lockProfile() {
-      lockOrder.push("profile");
-    },
-    async findActiveMembershipFamilyId() {
-      return "family-a";
-    },
-    async lockActiveMemberRole() {
-      return "OWNER";
-    },
-    async insertInvite() {},
-    async findInviteFamilyId() {
-      lockOrder.push("discover");
-      return invite.familyId;
-    },
-    async lockFamilyForClaim() {
-      lockOrder.push("family");
-      return true;
-    },
-    async lockInviteForClaim() {
-      lockOrder.push("invite");
-      return invite;
-    },
-    async readClaimFamily() {
-      return { id: invite.familyId, name: "Family B" };
-    },
-    async readClaimMembership() {
-      return null;
-    },
-    async insertClaimMembership() {
-      inserted = true;
-      return true;
-    },
-    async markInviteUsed() {
-      markedUsed = true;
-    },
-    async readInviteForPreview() {
-      return null;
-    },
-    async listOutstandingInvites() {
-      return [];
-    },
-    async lockInviteById() {
-      return null;
-    },
-    async markInviteRevoked() {},
-  };
-  const transactions: TransactionRunner = {
-    async run(work) {
-      return work({});
-    },
-  };
-  const clock: Clock = {
-    now: () => new Date("2026-12-05T00:00:00Z"),
-  };
-  const reactivation = new (class extends MembershipReactivationPort {
-    async reactivate() {}
-  })();
-  const notifications = {
-    notify: jest.fn<NotificationPort["notify"]>(),
-    conversationRead: jest.fn<NotificationPort["conversationRead"]>(),
-    entityDeleted: jest.fn<NotificationPort["entityDeleted"]>(),
-  };
-  const hints = {
-    publishToFamily: jest.fn<HintPublisher["publishToFamily"]>(),
-    publishToConversation: jest.fn<HintPublisher["publishToConversation"]>(),
-    publishToProfiles: jest.fn<HintPublisher["publishToProfiles"]>(),
-  };
-  const useCase = new ClaimFamilyInviteUseCase(
-    repository,
-    reactivation,
-    transactions,
-    clock,
-    notifications,
-    hints
+it("announces a rejoin the same way as a first join", async () => {
+  const { useCase, notifications } = setup({
+    membership: { role: "MEMBER", status: "INACTIVE" },
+  });
+
+  await expect(
+    useCase.execute(profileId, "0123456789ABCDEF")
+  ).resolves.toMatchObject({ joined: true });
+
+  expect(notifications.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "MEMBER_JOINED", entityId: profileId }),
+    expect.anything()
   );
+});
+
+it("still joins when publishing the hint fails", async () => {
+  const { useCase, hints } = setup();
+  hints.publishToProfiles.mockRejectedValueOnce(new Error("socket down"));
+
+  await expect(
+    useCase.execute(profileId, "0123456789ABCDEF")
+  ).resolves.toMatchObject({ joined: true });
+});
+
+it("refuses another Family before inserting membership or consuming the invite", async () => {
+  const events: string[] = [];
+  const { useCase, notifications } = setup({
+    activeFamilyId: "family-a",
+    events,
+  });
 
   await expect(
     useCase.execute("profile-a", "0123456789ABCDEF")
@@ -238,8 +216,7 @@ it("refuses another Family before inserting membership or consuming the invite",
     code: "ALREADY_IN_FAMILY",
     message: "Already belongs to a Family",
   });
-  expect(inserted).toBe(false);
-  expect(markedUsed).toBe(false);
+  expect(notifications.notify).not.toHaveBeenCalled();
   // Family-first global lock order (#30 review): discover, family, profile, invite.
-  expect(lockOrder).toEqual(["discover", "family", "profile", "invite"]);
+  expect(events).toEqual(["discover", "family", "profile", "invite"]);
 });

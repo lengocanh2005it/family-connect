@@ -12,8 +12,9 @@ import { NotificationRepository } from "./notification.repository.js";
 // Dedup key per recipient: (event type, entity). The recipient is the other half of the unique index.
 export const dedupKey = (
   type: NotifyCommand["type"],
-  entityId: string
-): string => `${type}:${entityId}`;
+  entityId: string,
+  suffix?: string
+): string => `${type}:${entityId}${suffix ? `:${suffix}` : ""}`;
 
 @Injectable()
 export class NotificationService extends NotificationPort {
@@ -44,7 +45,11 @@ export class NotificationService extends NotificationPort {
         parentId: command.parentId ?? null,
         recipientIds,
         latestAt: command.occurredAt ?? this.clock.now(),
-        dedupKey: dedupKey(command.type, command.entityId),
+        dedupKey: dedupKey(
+          command.type,
+          command.entityId,
+          command.dedupKeySuffix
+        ),
         collapse: command.type === "GROUP_MESSAGES",
       },
       transaction

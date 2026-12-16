@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
 import {
   TransactionRunner,
@@ -18,6 +18,8 @@ import {
 
 @Injectable()
 export class SavedPlacesService {
+  private readonly logger = new Logger(SavedPlacesService.name);
+
   constructor(
     private readonly repository: SavedPlacesRepository,
     private readonly familyAccess: FamilyAccessPolicy,
@@ -88,7 +90,7 @@ export class SavedPlacesService {
           verifyCheckin(input, place),
           isPrivate
         );
-        const notified = isPrivate
+        const inboxRows = isPrivate
           ? []
           : await this.notifications.notify(
               {
@@ -100,19 +102,24 @@ export class SavedPlacesService {
               },
               tx
             );
-        return { event, created: true, notified };
+        return { event, created: true, notified: inboxRows };
       }
     );
     // After commit: a rolled-back check-in must not leave a hint behind.
-    await Promise.all(
-      notified.map(({ recipientId, notificationId }) =>
-        this.hints.publishToProfiles([recipientId], {
-          type: "notification.created",
-          notificationId,
-          occurredAt: event.createdAt,
-        })
-      )
-    );
+    // Best effort, like every hint: a realtime failure never fails the check-in.
+    try {
+      await Promise.all(
+        notified.map(({ recipientId, notificationId }) =>
+          this.hints.publishToProfiles([recipientId], {
+            type: "notification.created",
+            notificationId,
+            occurredAt: event.createdAt,
+          })
+        )
+      );
+    } catch (error) {
+      this.logger.error(`Check-in ${event.id}: hint failed`, error);
+    }
     return { event, created };
   }
 
