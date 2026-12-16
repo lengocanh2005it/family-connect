@@ -1,8 +1,11 @@
+import { jest } from "@jest/globals";
 import {
   ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "../../../shared/domain-error.js";
+import type { NotificationPort } from "../../notifications/application/notification.port.js";
+import type { HintPublisher } from "../../realtime/application/hint-publisher.js";
 import { CreateCommentUseCase } from "./create-comment.use-case.js";
 import { CreateMomentUseCase } from "./create-moment.use-case.js";
 import { DeleteCommentUseCase } from "./delete-comment.use-case.js";
@@ -11,7 +14,6 @@ import {
   FakeClock,
   FakeIdGenerator,
   FakeMomentCommentRepository,
-  FakeMomentNotificationPort,
   FakeMomentRepository,
   FakeMomentStore,
   createFakeAccessPolicy,
@@ -37,18 +39,30 @@ function setup() {
   const momentRepo = new FakeMomentRepository(store);
   const commentRepo = new FakeMomentCommentRepository(store);
   const access = createFakeAccessPolicy(store);
-  const notifications = new FakeMomentNotificationPort();
+  const notifications = {
+    notify: jest.fn<NotificationPort["notify"]>(),
+    conversationRead: jest.fn<NotificationPort["conversationRead"]>(),
+    entityDeleted: jest.fn<NotificationPort["entityDeleted"]>(),
+  };
+  notifications.notify.mockResolvedValue([]);
+  const hints = {
+    publishToFamily: jest.fn<HintPublisher["publishToFamily"]>(),
+    publishToConversation: jest.fn<HintPublisher["publishToConversation"]>(),
+    publishToProfiles: jest.fn<HintPublisher["publishToProfiles"]>(),
+  };
 
   return {
     store,
     clock,
     notifications,
+    hints,
     createMoment: new CreateMomentUseCase(momentRepo, access, clock, idGen),
     deleteMoment: new DeleteMomentUseCase(momentRepo, clock),
     createComment: new CreateCommentUseCase(
       momentRepo,
       commentRepo,
       notifications,
+      hints,
       clock,
       idGen
     ),
@@ -60,8 +74,8 @@ function setup() {
 
 describe("Comments use cases (W2-T5)", () => {
   describe("CreateCommentUseCase", () => {
-    it("creates a trimmed comment and invokes notifyCommentAdded hook", async () => {
-      const { createMoment, createComment, notifications } = setup();
+    it("creates a trimmed comment and notifies the moment author", async () => {
+      const { createMoment, createComment, notifications, hints } = setup();
       const { moment } = await createMoment.execute({
         callerId: MOMENT_AUTHOR,
         familyId: FAMILY_A,
@@ -78,14 +92,61 @@ describe("Comments use cases (W2-T5)", () => {
       expect(comment.momentId).toBe(moment.id);
       expect(comment.authorId).toBe(COMMENT_AUTHOR);
       expect(comment.body).toBe("Looks delicious!");
-      expect(notifications.events).toHaveLength(1);
-      expect(notifications.events[0]).toMatchObject({
-        momentId: moment.id,
-        momentAuthorId: MOMENT_AUTHOR,
-        commentId: comment.id,
-        commentAuthorId: COMMENT_AUTHOR,
+      expect(notifications.notify).toHaveBeenCalledTimes(1);
+      expect(notifications.notify).toHaveBeenCalledWith({
+        type: "COMMENT_ADDED",
         familyId: FAMILY_A,
+        actorId: COMMENT_AUTHOR,
+        entityId: comment.id,
+        parentId: moment.id,
+        recipientIds: [MOMENT_AUTHOR],
+        occurredAt: comment.createdAt,
       });
+      expect(hints.publishToProfiles).not.toHaveBeenCalled();
+    });
+
+    it("publishes a hint to each recipient the inbox row was written for", async () => {
+      const { createMoment, createComment, notifications, hints } = setup();
+      notifications.notify.mockResolvedValue([
+        { recipientId: MOMENT_AUTHOR, notificationId: "notification-1" },
+      ]);
+      const { moment } = await createMoment.execute({
+        callerId: MOMENT_AUTHOR,
+        familyId: FAMILY_A,
+        requestId: REQ_1,
+        caption: "Family dinner",
+      });
+
+      const comment = await createComment.execute({
+        callerId: COMMENT_AUTHOR,
+        momentId: moment.id,
+        body: "Nice",
+      });
+
+      expect(hints.publishToProfiles).toHaveBeenCalledWith([MOMENT_AUTHOR], {
+        type: "notification.created",
+        notificationId: "notification-1",
+        occurredAt: comment.createdAt,
+      });
+    });
+
+    it("still creates the comment when the notification fails", async () => {
+      const { createMoment, createComment, notifications } = setup();
+      notifications.notify.mockRejectedValue(new Error("inbox down"));
+      const { moment } = await createMoment.execute({
+        callerId: MOMENT_AUTHOR,
+        familyId: FAMILY_A,
+        requestId: REQ_1,
+        caption: "Family dinner",
+      });
+
+      const comment = await createComment.execute({
+        callerId: COMMENT_AUTHOR,
+        momentId: moment.id,
+        body: "Still saved",
+      });
+
+      expect(comment.body).toBe("Still saved");
     });
 
     it("rejects blank comment body with ValidationError", async () => {

@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
+import { RealtimeModule } from "../realtime/realtime.module.js";
 import { CreateCommentUseCase } from "./application/create-comment.use-case.js";
 import { CreateMomentUseCase } from "./application/create-moment.use-case.js";
 import { DeleteCommentUseCase } from "./application/delete-comment.use-case.js";
@@ -17,10 +19,6 @@ import { ListFamilyMomentsUseCase } from "./application/list-family-moments.use-
 import { ListMomentCommentsUseCase } from "./application/list-moment-comments.use-case.js";
 import { MediaStoragePort } from "./application/media-storage.port.js";
 import { MediaRepository } from "./application/media.repository.js";
-import {
-  MomentNotificationPort,
-  NoopMomentNotificationPort,
-} from "./application/moment-notification.port.js";
 import {
   MomentCommentRepository,
   MomentRepository,
@@ -55,7 +53,13 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
  *   • SharedModule (Global) provides IdGenerator
  */
 @Module({
-  imports: [FamilyModule, PrismaModule, AuthModule],
+  imports: [
+    FamilyModule,
+    PrismaModule,
+    AuthModule,
+    NotificationsModule,
+    RealtimeModule,
+  ],
   controllers: [
     MomentsController,
     MomentChangesController,
@@ -88,10 +92,6 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
     {
       provide: MomentReactionRepository,
       useClass: PrismaMomentReactionRepository,
-    },
-    {
-      provide: MomentNotificationPort,
-      useClass: NoopMomentNotificationPort,
     },
     { provide: ImageSanitizerPort, useClass: SharpImageSanitizer },
     {
