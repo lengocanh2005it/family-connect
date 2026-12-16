@@ -248,7 +248,11 @@ internal class RoomMessageOutbox @Inject constructor(
                     }
                     else -> {
                         val error = (result as ApiResult.Failure).error
-                        if (result.isNotFound) dao.deleteFamily(item.familyId) else dao.delete(key)
+                        when {
+                            !result.isNotFound -> dao.delete(key)
+                            conversation is ApiResult.Failure -> dao.deleteFamily(item.familyId)
+                            conversation is ApiResult.Success -> dao.deleteConversation(item.familyId, conversation.value)
+                        }
                         SendOutcome.Rejected(error)
                     }
                 }

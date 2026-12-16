@@ -87,6 +87,11 @@ internal class FakeOutboxDao : OutboxDao {
     override suspend fun deleteFamily(familyId: String) {
         rows.value = rows.value.filterValues { it.familyId != familyId }
     }
+    override suspend fun deleteConversation(familyId: String, conversationId: String) {
+        rows.value = rows.value.filterValues {
+            !(it.kind != OutboxEntity.KIND_MOMENT && it.familyId == familyId && it.targetId == conversationId)
+        }
+    }
 }
 
 private class SendingChat : ChatRepository {
@@ -104,7 +109,8 @@ private class SendingChat : ChatRepository {
     }
 
     override suspend fun myUserId(): ApiResult<String> = error("unused")
-    override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = error("unused")
+    var group: (String) -> ApiResult<ConversationDto> = { error("unused") }
+    override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = group(familyId)
     override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
@@ -256,7 +262,7 @@ class RoomMessageOutboxTest {
     }
 
     @Test
-    fun aRevokedMemberHasNothingResentForThatFamily() = runTest {
+    fun aNotFoundConversationHasNothingMoreResentToIt() = runTest {
         outbox.send("family-1", "conv-1", "c-1", "first")
         outbox.send("family-1", "conv-1", "c-2", "second")
         chat.sent.clear()
@@ -267,6 +273,47 @@ class RoomMessageOutboxTest {
         assertEquals(listOf("c-1" to "first"), chat.sent)
         assertTrue(dao.rows.value.isEmpty())
     }
+
+    @Test
+    fun aNotFoundDirectConversationDropsOnlyItsOwnQueuedMessages() = runTest {
+        outbox.send("family-1", "dm-gone", "dm-1", "to a member who left")
+        outbox.send("family-1", "dm-gone", "dm-2", "also to them")
+        outbox.send("family-1", "group-1", "g-1", "to everyone")
+        dao.insert(queuedMoment("m-1", "family-1"))
+        chat.sent.clear()
+        chat.result = { id -> if (id.startsWith("dm-")) ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) else stored(id) }
+
+        assertTrue(outbox.flush())
+
+        assertEquals(listOf("dm-1" to "to a member who left", "g-1" to "to everyone"), chat.sent)
+        assertNull(dao.rows.value["dm-1"])
+        assertNull(dao.rows.value["dm-2"])
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("g-1").state)
+        assertEquals(listOf("m-1"), moments.delivered)
+    }
+
+    @Test
+    fun aFamilyWhoseGroupChatIsNotFoundHasItsWholeOutboxCleared() = runTest {
+        chat.group = { ApiResult.Failure(ApiError.Network) }
+        outbox.sendToGroup("family-1", "g-1", "to everyone")
+        outbox.send("family-1", "dm-1", "d-1", "to one member")
+        dao.insert(queuedMoment("m-1", "family-1"))
+        outbox.send("family-2", "other-group", "o-1", "another family")
+        chat.sent.clear()
+        chat.group = { ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
+        chat.result = ::stored
+
+        assertTrue(outbox.flush())
+
+        assertTrue(chat.sent.none { it.first == "d-1" })
+        assertTrue(moments.delivered.isEmpty())
+        assertEquals(setOf("o-1"), dao.rows.value.keys)
+    }
+
+    private fun queuedMoment(key: String, familyId: String) = OutboxEntity(
+        key, OutboxEntity.KIND_MOMENT, familyId, familyId, "{}", OutboxState.QUEUED, 0, null,
+        clock.millis(), clock.millis(), ownerUserId = "me",
+    )
 
     @Test
     fun aRejectedMessageLeavesTheOutboxInsteadOfRetrying() = runTest {

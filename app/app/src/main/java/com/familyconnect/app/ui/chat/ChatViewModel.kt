@@ -266,7 +266,7 @@ internal class ChatViewModel @Inject constructor(
      * conversation, new and empty after a rejoin, which replaces the held one here; or with 404
      * ([Reopen.CLOSED]) while the two are not both Family Members. Messages not yet sent stay on
      * screen as failed, under new ids, so a tap sends them to the new conversation; the outbox
-     * still holds the old ones for the archived conversation, where the server rejects them.
+     * drops the old ones for the archived conversation at its first 404 there.
      * [resending] is the one the caller delivers again itself.
      */
     private suspend fun reopenDirect(held: OpenConversation, resending: String? = null): Reopen {
