@@ -47,7 +47,7 @@ import { SavedPlacesController } from "./presentation/saved-places.controller.js
     PrismaModule,
     AuthModule,
     NotificationsModule,
-    forwardRef(() => RealtimeModule),
+    RealtimeModule,
   ],
   controllers: [
     LocationSharesController,
