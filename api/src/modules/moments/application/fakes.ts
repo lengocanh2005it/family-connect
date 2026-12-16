@@ -15,10 +15,6 @@ import {
   MediaRepository,
 } from "./media.repository.js";
 import {
-  type CommentAddedNotification,
-  MomentNotificationPort,
-} from "./moment-notification.port.js";
-import {
   MomentReactionRepository,
   type SetReactionData,
 } from "./moment-reaction.repository.js";
@@ -373,14 +369,6 @@ export class FakeMomentCommentRepository extends MomentCommentRepository {
       nextCursor:
         hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
     };
-  }
-}
-
-export class FakeMomentNotificationPort extends MomentNotificationPort {
-  readonly events: CommentAddedNotification[] = [];
-
-  async notifyCommentAdded(event: CommentAddedNotification): Promise<void> {
-    this.events.push(event);
   }
 }
 
