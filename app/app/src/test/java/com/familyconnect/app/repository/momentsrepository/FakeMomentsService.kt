@@ -36,6 +36,7 @@ internal class FakeMomentsService(
     val updates = mutableListOf<Pair<String, JsonObject>>()
     val deletedMoments = mutableListOf<String>()
     val addedComments = mutableListOf<Pair<String, String>>()
+    val addedCommentIds = mutableListOf<String?>()
     val editedComments = mutableListOf<Pair<String, String>>()
     val deletedComments = mutableListOf<String>()
     val reactionCalls = mutableListOf<Pair<String, String?>>()
@@ -96,6 +97,7 @@ internal class FakeMomentsService(
 
     override suspend fun addComment(momentId: String, body: CommentBodyDto): Response<CommentDto> {
         addedComments += momentId to body.body
+        addedCommentIds += body.clientCommentId
         addGate?.await()
         if (addStatus != 201) return error(addStatus)
         return Response.success(201, commentDto("server-${nextComment++}", momentId = momentId, body = body.body))

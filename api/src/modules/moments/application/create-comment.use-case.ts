@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
-import { NotFoundError } from "../../../shared/domain-error.js";
+import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
 import { NotificationPort } from "../../notifications/application/notification.port.js";
 import { HintPublisher } from "../../realtime/application/hint-publisher.js";
@@ -16,6 +16,16 @@ export interface CreateCommentCommand {
   callerId: string;
   momentId: string;
   body: string;
+  /** Natural idempotency key (#333); null or absent for an old build. */
+  clientCommentId?: string | null;
+}
+
+export class ClientCommentIdReusedError extends ConflictError {
+  readonly code = "CLIENT_COMMENT_ID_REUSED";
+
+  constructor() {
+    super("clientCommentId was already used for a different comment");
+  }
 }
 
 @Injectable()
@@ -45,13 +55,24 @@ export class CreateCommentUseCase {
       id: this.idGen.next(),
       momentId: moment.id,
       authorId: command.callerId,
+      clientCommentId: command.clientCommentId ?? null,
       body,
       now,
     });
 
-    await this.announce(moment, comment);
+    // A retry must return the original, never a second row or a new notification.
+    if (!comment.created) {
+      const stored = comment.comment;
+      // A deleted comment is not revived by a late retry.
+      if (stored.deletedAt !== null) throw new NotFoundError("Not found");
+      if (stored.momentId !== moment.id || stored.body !== body) {
+        throw new ClientCommentIdReusedError();
+      }
+      return stored;
+    }
 
-    return comment;
+    await this.announce(moment, comment.comment);
+    return comment.comment;
   }
 
   /**

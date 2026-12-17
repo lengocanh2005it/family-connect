@@ -525,6 +525,8 @@ model MomentComment {
   id         String    @id @default(uuid()) @db.Uuid
   moment_id  String    @db.Uuid
   author_id  String    @db.Uuid
+  /// Natural idempotency key from the client (#333); null for old builds.
+  client_comment_id String? @db.Uuid
   body       String
   created_at DateTime  @default(now()) @db.Timestamptz(6)
   updated_at DateTime  @updatedAt @db.Timestamptz(6)
@@ -534,6 +536,7 @@ model MomentComment {
 
   @@index([moment_id, deleted_at, created_at])
   @@index([author_id])
+  @@unique([author_id, client_comment_id])
   @@map("moment_comments")
 }
 

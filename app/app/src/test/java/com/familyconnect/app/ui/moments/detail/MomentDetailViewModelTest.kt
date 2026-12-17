@@ -175,6 +175,26 @@ class MomentDetailViewModelTest {
     }
 
     @Test
+    fun aResendOfTheSameTextReusesTheCommentIdButNewTextGetsAnother() = runTest {
+        val vm = vm(loadedRepository())
+        service.addStatus = 500
+        vm.updateDraft("hello")
+        vm.submit()
+        advanceUntilIdle()
+        vm.submit()
+        advanceUntilIdle()
+        vm.updateDraft("changed")
+        vm.submit()
+        advanceUntilIdle()
+
+        val ids = service.addedCommentIds
+        assertEquals(3, ids.size)
+        assertEquals(ids[0], ids[1])
+        assertNotEquals(ids[1], ids[2])
+        assertTrue(ids.all { it != null })
+    }
+
+    @Test
     fun onlyOwnCommentsCanBeChanged() = runTest {
         val vm = vm(loadedRepository())
         val (mine, theirs) = vm.state.value.comments

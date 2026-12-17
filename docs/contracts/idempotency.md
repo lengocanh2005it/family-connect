@@ -54,7 +54,7 @@ Paths omit the `/v1` prefix. Tests are named `file › test name` under `api/tes
 | `POST /families/:id/places` (F08, #294) | None: the place itself is the key. No unique index; `name` (case-insensitive) + `lat` + `lon` in one audience (SHARED, or the creator's PRIVATE places) is checked under the Family lock that every place command takes | One Saved Place; the retry gets `409`, not a replay (the client reloads the list), also concurrently | Another name or position is a new place | `location-saved-places.e2e-spec.ts › validates coordinates, radius, names and rejects duplicates in the same audience`; **new:** `idempotency.e2e-spec.ts › stores one Saved Place when the same place is sent twice at once` |
 | `POST /families/:id/checkins` (F09, #45, #294) | `requestId`, `checkins(family_id, user_id, request_id) UNIQUE`, under the Family lock | `201`, then `200` with the same check-in and one inbox notification, also concurrently | The original check-in is returned for another `placeId` or `type` (gap 6) | `location-saved-places.e2e-spec.ts › returns one event and one deduplicated notification for concurrent retries` |
 | `POST /families/:id/media` | None | A second, unattached media object | — | None needed (see below) |
-| `POST /moments/:id/comments` | None | A second comment | — | None needed (see below) |
+| `POST /moments/:id/comments` (#333) | `clientCommentId`, `moment_comments(author_id, client_comment_id) UNIQUE`. Optional, so an old build's null key stores a second comment | `201` with the original comment, also concurrently; not announced again | `409 CLIENT_COMMENT_ID_REUSED` for another text or another Moment; `404` once the original is deleted | `moments.e2e-spec.ts › stores one comment for concurrent sends with the same clientCommentId (#333)` |
 
 Routes that create nothing set a target state, so a retry changes nothing more: `GET`s (including
 `POST /invites/preview`, which only reads, and the sync `…/changes` routes), `PATCH /me`,
@@ -88,11 +88,9 @@ No generic `Idempotency-Key` is added. For each endpoint without a natural key:
   retry (W3-H1) never posts twice.
 - **`POST /families/:id/places`.** The place is its own key (see the table); a generic key would
   only turn the retry's `409` into a replay, and places are not in the offline outbox.
-- **`POST /moments/:id/comments`.** A retry after a lost response shows the comment twice. Comments are
-  not in the offline outbox (W3-H1 covers messages, posts and check-ins), so a duplicate needs a manual
-  resend, and the author can delete it. Not clearly required, so no change here. If comments join the
-  outbox, the moments owner should add a natural key (`clientCommentId`, `UNIQUE(author_id,
-  client_comment_id)`) like `clientMessageId`, not a generic header.
+- **`POST /moments/:id/comments`.** A natural key (`clientCommentId`) like `clientMessageId`, not a
+  generic header (#333). A replay returns the original comment and does not notify again; the key is
+  optional only so old builds keep working.
 
 ## Gaps found
 

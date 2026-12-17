@@ -8,6 +8,7 @@ import {
   type CommentWithFamily,
   type CreateCommentData,
   type CursorPaginationOptions,
+  type StoredComment,
   MomentCommentRepository,
 } from "../application/moment.repository.js";
 
@@ -46,19 +47,39 @@ function mapComment(raw: PrismaCommentWithAuthor): CommentRecord {
 export class PrismaMomentCommentRepository implements MomentCommentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(data: CreateCommentData): Promise<CommentRecord> {
-    const created = await this.prisma.momentComment.create({
-      data: {
-        id: data.id,
-        moment_id: data.momentId,
-        author_id: data.authorId,
-        body: data.body,
-        created_at: data.now,
-        updated_at: data.now,
+  async create(data: CreateCommentData): Promise<StoredComment> {
+    const fields = {
+      moment_id: data.momentId,
+      author_id: data.authorId,
+      client_comment_id: data.clientCommentId,
+      body: data.body,
+      created_at: data.now,
+      updated_at: data.now,
+    };
+    // An old build sends no key: no unique index applies to a null key.
+    if (data.clientCommentId === null) {
+      const created = await this.prisma.momentComment.create({
+        data: { id: data.id, ...fields },
+        include: commentInclude,
+      });
+      return { comment: mapComment(created), created: true };
+    }
+    // UNIQUE(author_id, client_comment_id) decides, so a duplicate never
+    // overwrites the stored comment.
+    const { count } = await this.prisma.momentComment.createMany({
+      data: { id: data.id, ...fields },
+      skipDuplicates: true,
+    });
+    const row = await this.prisma.momentComment.findUniqueOrThrow({
+      where: {
+        author_id_client_comment_id: {
+          author_id: data.authorId,
+          client_comment_id: data.clientCommentId,
+        },
       },
       include: commentInclude,
     });
-    return mapComment(created);
+    return { comment: mapComment(row), created: count === 1 };
   }
 
   async findByIdForActiveMember(
