@@ -192,6 +192,18 @@ class RetrofitChatRepositoryTest {
         assertTrue(purger.purgedFamilies.isEmpty())
     }
 
+    @Test fun aPhotoRefusedForItsMediaKeepsTheFamilyData() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        repository.messages(conversation.id, cursor = null)
+        service.status = 404 // the media expired as an orphan; the family is still there
+
+        assertTrue(repository.sendPhoto(conversation.id, "c-3", "media-1") is ApiResult.Failure)
+
+        assertTrue(purger.purgedFamilies.isEmpty())
+        assertEquals(2, dao.messageRows.size)
+    }
+
     @Test fun sentMessageIsNotCachedOnItsOwn() = runTest {
         val repository = repository()
         val conversation = repository.groupConversation(FAMILY).successValue()
@@ -254,10 +266,11 @@ class RetrofitChatRepositoryTest {
         override suspend fun send(conversationId: String, request: SendMessageRequest, session: AccessToken?): Response<MessageDto> {
             sendGate?.await()
             if (offline) throw IOException("Synthetic offline")
+            if (status != 200) return error(status)
             lastRequest = request
             val sent = MessageDto(
                 "m-3", conversationId, "me", request.clientMessageId, request.type ?: "TEXT",
-                request.body, "2026-12-01T00:03:00Z", request.location,
+                request.body, "2026-12-01T00:03:00Z", request.location, request.mediaId,
             )
             newest = listOf(sent) + newest
             return Response.success(sent)

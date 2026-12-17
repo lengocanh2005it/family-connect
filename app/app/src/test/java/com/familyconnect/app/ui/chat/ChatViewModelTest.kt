@@ -140,6 +140,9 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
     val items = MutableStateFlow<List<OutboxMessage>>(emptyList())
     var whenRetryable: SendOutcome = SendOutcome.Queued
     var failureReason: String? = null
+    var photoResults: ArrayDeque<SendOutcome> = ArrayDeque()
+    val photoTargets = mutableListOf<String>()
+    val photoMediaIds = mutableListOf<String>()
 
     /** The conversation each sent item was queued for; items a test sets directly belong to any. */
     private val conversationOf = mutableMapOf<String, String>()
@@ -152,6 +155,9 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
         familyId: String, conversationId: String, clientMessageId: String, mediaId: String,
     ): SendOutcome {
         lastPhotoMediaId = mediaId
+        photoTargets += conversationId
+        photoMediaIds += mediaId
+        photoResults.removeFirstOrNull()?.let { return it }
         items.value = items.value.filterNot { it.clientMessageId == clientMessageId } +
             OutboxMessage(clientMessageId, "📷 Photo", OutboxState.QUEUED, mediaId = mediaId)
         return SendOutcome.Queued
@@ -287,6 +293,21 @@ class ChatViewModelTest {
         assertEquals("media-1", outbox.lastPhotoMediaId)
         assertTrue(repo.sends.isEmpty())
         assertEquals(uploadsBefore, uploads.uploaded.size)
+    }
+
+    @Test
+    fun aPhotoSentToAnArchivedDirectChatKeepsItsMediaIdOnThePairsNewConversation() = runTest(dispatcher) {
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.direct = dm2
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
+        outbox.photoResults = ArrayDeque(listOf(SendOutcome.Rejected(ApiError.Unexpected(404, null)), SendOutcome.Queued))
+
+        vm.sendPhoto("content://photo/1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("dm-1", "dm-2"), outbox.photoTargets)
+        assertEquals(listOf("media-1", "media-1"), outbox.photoMediaIds)
     }
 
 

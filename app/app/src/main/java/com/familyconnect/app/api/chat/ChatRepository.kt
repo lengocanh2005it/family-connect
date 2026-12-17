@@ -235,7 +235,11 @@ internal class RetrofitChatRepository(
 
     private suspend fun post(conversationId: String, request: SendMessageRequest, session: AccessToken?): ApiResult<MessageDto> {
         val result = json.apiCall { service.send(conversationId, request, session) }
-        if (result.isNotFound) dao.familyOfConversation(conversationId)?.let { purger.purgeFamily(it) }
+        // A 404 can also be about the media (expired orphan, someone else's photo):
+        // only a refused conversation means the family data is gone.
+        if (result.isNotFound && request.mediaId == null) {
+            dao.familyOfConversation(conversationId)?.let { purger.purgeFamily(it) }
+        }
         return result
     }
 
