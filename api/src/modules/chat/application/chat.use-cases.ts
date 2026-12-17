@@ -107,7 +107,12 @@ function isRetryOf(message: MessageRecord, content: MessageContent): boolean {
         sameSnapshot(message.location, content.location)
       );
     case "PHOTO":
-      return message.type === "PHOTO" && message.mediaId === content.mediaId;
+      // PostgreSQL returns the stored UUID in lowercase, while the request may
+      // carry an uppercase one, which validation accepts.
+      return (
+        message.type === "PHOTO" &&
+        message.mediaId?.toLowerCase() === content.mediaId.toLowerCase()
+      );
     case "HELP":
       return (
         message.type === "HELP" &&

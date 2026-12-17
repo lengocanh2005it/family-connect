@@ -33,7 +33,7 @@ class FakeMediaAccess extends MediaAccess {
 
   isOwnedBy(mediaId: string, uploaderId: string, familyId: string) {
     return Promise.resolve(
-      this.owned.has(`${familyId}:${uploaderId}:${mediaId}`)
+      this.owned.has(`${familyId}:${uploaderId}:${mediaId.toLowerCase()}`)
     );
   }
 }
@@ -188,7 +188,9 @@ class FakeChat extends ChatRepository {
           content.type === "LOCATION" || content.type === "PHOTO"
             ? null
             : content.body,
-        mediaId: content.type === "PHOTO" ? content.mediaId : null,
+        // Like the uuid column: stored and returned in lowercase.
+        mediaId:
+          content.type === "PHOTO" ? content.mediaId.toLowerCase() : null,
         // A copy, like a database row: later edits to the input change nothing.
         location:
           (content.type === "LOCATION" || content.type === "HELP") &&
@@ -970,6 +972,17 @@ describe("SendMessageUseCase with a PHOTO (F18)", () => {
     const first = await sendIt();
 
     await expect(sendIt()).resolves.toEqual(first);
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  it("accepts a retry whose media id is the stored UUID in another case", async () => {
+    const mixedCase = "9F3B6C1E-2A4D-4E5F-8A7B-0C1D2E3F4A5B";
+    const { sendIt, chat, media } = await sendPhoto(mixedCase);
+    media.owned.add(`${FAMILY}:${ALICE}:${mixedCase.toLowerCase()}`);
+
+    const upper = await sendIt(mixedCase);
+    await expect(sendIt(mixedCase)).resolves.toEqual(upper);
+    expect(upper.mediaId).toBe(mixedCase.toLowerCase());
     expect(chat.messages).toHaveLength(1);
   });
 
