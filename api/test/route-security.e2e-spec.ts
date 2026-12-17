@@ -22,9 +22,10 @@
  *     Owner (or the fixture author/share owner); steps 1 and 3 then use the
  *     Owner token and deactivate the Owner, keeping outsider checks intact.
  *   - `{ exempt: "reason" }` for a route with no Family resource in it.
- *   - `public: true` on a route anyone may call without a token (health,
- *     landing pages, register and login). Every other route is checked to
- *     answer 401 without one.
+ *   - `public: true` on a route anyone may call without an access token
+ *     (health, landing pages, register and login, and logout, which acts on
+ *     the refresh token in the body). Every other route, exempt or not, is
+ *     checked to answer 401 without one.
  * Need a new kind of id? Add it to `Ids`, build it in `arrangeTwoFamilies` and
  * give it a random value in `guessedIds`.
  */
@@ -73,7 +74,7 @@ interface ClientRequest {
 }
 
 type RouteEntry =
-  | { exempt: string; public?: boolean }
+  | { exempt: string; public?: boolean; anonymousBody?: unknown }
   | {
       request: (ids: Ids) => ClientRequest;
       /**
@@ -125,8 +126,16 @@ const ROUTES: Record<string, RouteEntry> = {
     exempt: "Anonymous; returns the caller's tokens.",
     public: true,
   },
-  "POST /v1/auth/refresh": { exempt: "Acts on the caller's own token." },
-  "POST /v1/auth/logout": { exempt: "Acts on the caller's own token." },
+  "POST /v1/auth/refresh": {
+    exempt: "Acts on the caller's own token.",
+    // A well-formed but unknown token, so the 401 comes from the token check.
+    anonymousBody: { refreshToken: `${"A".repeat(42)}A` },
+  },
+  "POST /v1/auth/logout": {
+    exempt: "Acts on the caller's own token.",
+    // 204 for any token, known or not: it ends the session it names, if any.
+    public: true,
+  },
   "GET /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
   "PATCH /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
   "GET /v1/me/privacy": {
@@ -531,13 +540,29 @@ describe("Route security table (T12)", () => {
     const arranged = await arrangeTwoFamilies();
     const unauthenticated: string[] = [];
     for (const [route, entry] of Object.entries(ROUTES)) {
-      if (!("request" in entry)) continue;
-      const { method } = parseRoute(route);
-      // The real conversation id, so the only refusal can be the missing token.
-      const response = await fetch(
-        `${api.url}${entry.request(arranged.ids).path}`,
-        { method, headers: clientHeaders }
-      );
+      if (entry.public) continue;
+      const { method, pattern } = parseRoute(route);
+      // Real ids where the table has a request, so the only refusal can be the
+      // missing token; a route without one is reached by its pattern.
+      const path =
+        "request" in entry
+          ? entry.request(arranged.ids).path
+          : pattern.replaceAll(/:[^/]+/g, () => crypto.randomUUID());
+      const anonymousBody =
+        "anonymousBody" in entry ? entry.anonymousBody : undefined;
+      const response = await fetch(`${api.url}${path}`, {
+        method,
+        headers: {
+          ...clientHeaders,
+          ...(anonymousBody !== undefined && {
+            "Content-Type": "application/json",
+          }),
+        },
+        body:
+          anonymousBody === undefined
+            ? undefined
+            : JSON.stringify(anonymousBody),
+      });
       if (response.status !== 401)
         unauthenticated.push(`${route}: ${response.status}`);
     }
