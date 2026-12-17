@@ -1,5 +1,6 @@
 import { jest } from "@jest/globals";
 import {
+  GoneError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -221,7 +222,7 @@ describe("Comments use cases (W2-T5)", () => {
       });
 
       await expect(createComment.execute(command)).rejects.toBeInstanceOf(
-        NotFoundError
+        GoneError
       );
     });
 

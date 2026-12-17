@@ -1,6 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Clock } from "../../../shared/clock.js";
-import { ConflictError, NotFoundError } from "../../../shared/domain-error.js";
+import {
+  ConflictError,
+  GoneError,
+  NotFoundError,
+} from "../../../shared/domain-error.js";
 import { IdGenerator } from "../../../shared/id-generator.js";
 import { NotificationPort } from "../../notifications/application/notification.port.js";
 import { HintPublisher } from "../../realtime/application/hint-publisher.js";
@@ -63,8 +67,11 @@ export class CreateCommentUseCase {
     // A retry must return the original, never a second row or a new notification.
     if (!comment.created) {
       const stored = comment.comment;
-      // A deleted comment is not revived by a late retry.
-      if (stored.deletedAt !== null) throw new NotFoundError("Not found");
+      // A deleted comment is not revived by a late retry. 410, not 404: the
+      // Moment still exists, and the app must not evict it.
+      if (stored.deletedAt !== null) {
+        throw new GoneError("This comment was deleted");
+      }
       if (stored.momentId !== moment.id || stored.body !== body) {
         throw new ClientCommentIdReusedError();
       }

@@ -351,6 +351,23 @@ class MomentDetailViewModelTest {
     }
 
     @Test
+    fun aDeletedCommentReplayReportsTheErrorWithoutClosingTheMoment() = runTest {
+        val repository = loadedRepository()
+        val vm = vm(repository)
+        service.addStatus = 410 // the comment was deleted; the Moment is still there
+
+        vm.eventFlow.test {
+            vm.updateDraft("hi")
+            vm.submit()
+
+            val shown = awaitItem() as MomentDetailEvent.Show
+            assertTrue(shown.message.isError)
+            expectNoEvents()
+        }
+        assertNotNull(vm.moment.value)
+    }
+
+    @Test
     fun likeIsSharedWithTheFeed() = runTest {
         val repository = loadedRepository()
         vm(repository).toggleReaction(ReactionType.LIKE)
