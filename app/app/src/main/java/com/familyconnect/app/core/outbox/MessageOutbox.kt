@@ -287,6 +287,9 @@ internal class RoomMessageOutbox @Inject constructor(
                         val error = (result as ApiResult.Failure).error
                         when {
                             !result.isNotFound -> dao.delete(key)
+                            // A photo's 404 may be its expired media, not a closed
+                            // conversation: drop that row only, never the others.
+                            item.kind == OutboxEntity.KIND_PHOTO -> dao.delete(key)
                             conversation is ApiResult.Failure -> dao.deleteFamily(item.familyId)
                             conversation is ApiResult.Success -> dao.deleteConversation(item.familyId, conversation.value)
                         }

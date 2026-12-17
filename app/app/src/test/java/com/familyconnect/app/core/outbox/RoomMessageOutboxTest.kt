@@ -301,6 +301,19 @@ class RoomMessageOutboxTest {
     }
 
     @Test
+    fun aPhotoRefusedForItsMediaIsDroppedAlone() = runTest {
+        outbox.sendPhoto("family-1", "conv-1", "p-1", "media-1")
+        outbox.send("family-1", "conv-1", "c-1", "still here")
+        chat.result = { id -> if (id == "p-1") ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) else stored(id) }
+
+        assertTrue(outbox.flush())
+
+        // The photo's media may be gone; the conversation and its other rows are not.
+        assertNull(dao.rows.value["p-1"])
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
+    }
+
+    @Test
     fun aFamilyWhoseGroupChatIsNotFoundHasItsWholeOutboxCleared() = runTest {
         chat.group = { ApiResult.Failure(ApiError.Network) }
         outbox.sendToGroup("family-1", "g-1", "to everyone")
