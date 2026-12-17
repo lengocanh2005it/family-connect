@@ -39,6 +39,7 @@ internal sealed interface ShareLocationUiState {
         val familyId: String? = null,
         val isStarting: Boolean = false,
         val startError: String? = null,
+        val keepInBackground: Boolean = false,
     ) : ShareLocationUiState {
         val everyone: Boolean get() = members.isNotEmpty() && members.all { it.id in selectedIds }
         val canStart: Boolean get() = familyId != null && selectedIds.isNotEmpty() && expiryError == null && !isStarting

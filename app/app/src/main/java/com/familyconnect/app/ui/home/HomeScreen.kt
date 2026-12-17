@@ -59,6 +59,8 @@ import com.familyconnect.app.ui.home.familymap.MapFallbackPanel
 import com.familyconnect.app.ui.home.familymap.MemberCard
 import com.familyconnect.app.ui.home.familymap.MemberRouteUiState
 import com.familyconnect.app.ui.home.familymap.MemberRouteViewModel
+import com.familyconnect.app.ui.home.share.PILL_BACKGROUND_HINT
+import com.familyconnect.app.ui.home.share.PILL_FOREGROUND_HINT
 import com.familyconnect.app.ui.home.share.ShareLocationButton
 import com.familyconnect.app.ui.home.share.SharingAudience
 import com.familyconnect.app.ui.home.share.SharingNowPill
@@ -104,6 +106,7 @@ internal fun HomeScreen(
         }
     }
     val activeShare = sharingState as? LocationSharingState.Active
+    val backgroundShareId by vm.backgroundShareId.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         vm.retryPendingStopIfNeeded()
         statusVm.load(refresh = true)
@@ -229,6 +232,7 @@ internal fun HomeScreen(
                             accuracyMeters = accuracyMeters,
                             onClick = onShareRecipients,
                             modifier = Modifier.padding(top = AppSpacing.small),
+                            updatesHint = if (backgroundShareId == activeShare.shareId) PILL_BACKGROUND_HINT else PILL_FOREGROUND_HINT,
                         )
                     }
                 }

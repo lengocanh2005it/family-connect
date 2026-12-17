@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.home
 
 import app.cash.turbine.test
+import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.FakeActiveShareStore
 import com.familyconnect.app.core.location.FAKE_SHARE_EXPIRES
 import com.familyconnect.app.core.location.FakeLocationFixSource
@@ -57,7 +58,7 @@ class HomeViewModelTest {
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
     )
 
-    private fun vm(sharing: LocationSharingController) = HomeViewModel(mockk(relaxed = true), sharing)
+    private fun vm(sharing: LocationSharingController) = HomeViewModel(mockk(relaxed = true), sharing, BackgroundSharing(sharing))
 
     private val LocationSharingController.active get() = state.value as LocationSharingState.Active
 

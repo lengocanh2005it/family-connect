@@ -3,6 +3,8 @@ package com.familyconnect.app.ui.home.share
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.api.location.OwnShareStatus
+import com.familyconnect.app.core.location.BackgroundAccess
+import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.ENDED_ELSEWHERE_MESSAGE
 import com.familyconnect.app.core.location.FAKE_SHARE_EXPIRES
 import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
@@ -10,6 +12,7 @@ import com.familyconnect.app.core.location.FakeActiveShareStore
 import com.familyconnect.app.core.location.FakeLocationFixSource
 import com.familyconnect.app.core.location.FakeLocationShareRepository
 import com.familyconnect.app.core.location.LocationSharingController
+import com.familyconnect.app.core.location.START_FAILED_MESSAGE
 import com.familyconnect.app.core.location.StartShareResult
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
@@ -23,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -60,12 +64,17 @@ class ForegroundShareUpdatesViewModelTest {
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
     )
 
+    private fun viewModel(sharing: LocationSharingController, background: BackgroundSharing = BackgroundSharing(sharing)) =
+        ForegroundShareUpdatesViewModel(sharing, clock, background)
+
+    private val allowed = BackgroundAccess(hasLocation = true, precise = true, notificationsVisible = true)
+
     private suspend fun LocationSharingController.start() =
         startSharing(request, "cmd-1", hasPermission = true, precise = true)
 
     @Test fun liveShareIdFollowsTheShareFromStartToStop() = runTest(dispatcher) {
         val sharing = controller()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         vm.liveShareId.test {
             assertNull(awaitItem())
             sharing.start()
@@ -78,7 +87,7 @@ class ForegroundShareUpdatesViewModelTest {
     @Test fun dueUpdatePublishesAndAnEndedShareRaisesAMessage() = runTest(dispatcher) {
         val sharing = controller()
         sharing.start()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         vm.message.test {
             assertNull(awaitItem())
 
@@ -101,7 +110,7 @@ class ForegroundShareUpdatesViewModelTest {
     @Test fun revokedPermissionStopsTheShareAndSaysWhy() = runTest(dispatcher) {
         val sharing = controller()
         sharing.start()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         vm.message.test {
             assertNull(awaitItem())
             vm.publishIfDue(hasPermission = false, precise = false)
@@ -121,7 +130,7 @@ class ForegroundShareUpdatesViewModelTest {
         shares.ownShareResult = { _, _, _ -> ApiResult.Success(OwnShareStatus("share-1", "STOPPED", FAKE_SHARE_EXPIRES, now)) }
 
         val restarted = controllerOn(store)
-        val vm = ForegroundShareUpdatesViewModel(restarted, clock)
+        val vm = viewModel(restarted)
         vm.message.test {
             assertNull(awaitItem())
             restarted.restoredState()
@@ -134,7 +143,7 @@ class ForegroundShareUpdatesViewModelTest {
     @Test fun returningAfterMissingAnUpdateShowsTheBackgroundNoticeUntilDismissed() = runTest(dispatcher) {
         val sharing = controller()
         sharing.start()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         runCurrent()
 
         vm.onBackgrounded()
@@ -151,7 +160,7 @@ class ForegroundShareUpdatesViewModelTest {
     @Test fun aShortTripToTheBackgroundShowsNoNotice() = runTest(dispatcher) {
         val sharing = controller()
         sharing.start()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
 
         vm.onBackgrounded()
         now = now.plusSeconds(29)
@@ -161,7 +170,7 @@ class ForegroundShareUpdatesViewModelTest {
     }
 
     @Test fun noNoticeWithoutALiveShare() = runTest(dispatcher) {
-        val vm = ForegroundShareUpdatesViewModel(controller(), clock)
+        val vm = viewModel(controller())
 
         vm.onBackgrounded()
         now = now.plusSeconds(600)
@@ -175,14 +184,14 @@ class ForegroundShareUpdatesViewModelTest {
         sharing.start()
         now = now.plusSeconds(120)
 
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         runCurrent()
         assertTrue(vm.backgroundGapNotice.value)
     }
 
     @Test fun aShareStartedWhileTheAppIsOpenShowsNoNotice() = runTest(dispatcher) {
         val sharing = controller()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         runCurrent()
 
         sharing.start()
@@ -193,7 +202,7 @@ class ForegroundShareUpdatesViewModelTest {
     @Test fun theNoticeDisappearsWhenTheShareEnds() = runTest(dispatcher) {
         val sharing = controller()
         sharing.start()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         vm.onBackgrounded()
         now = now.plusSeconds(60)
         vm.onForegrounded()
@@ -208,7 +217,7 @@ class ForegroundShareUpdatesViewModelTest {
     @Test fun aNewShareAfterAnEndedOneDoesNotInheritItsNotice() = runTest(dispatcher) {
         val sharing = controller()
         sharing.start()
-        val vm = ForegroundShareUpdatesViewModel(sharing, clock)
+        val vm = viewModel(sharing)
         vm.onBackgrounded()
         now = now.plusSeconds(60)
         vm.onForegrounded()
@@ -224,5 +233,112 @@ class ForegroundShareUpdatesViewModelTest {
         runCurrent()
         assertEquals("share-2", vm.liveShareId.value)
         assertFalse(vm.backgroundGapNotice.value)
+    }
+
+    @Test fun theForegroundLoopYieldsWhileTheServiceRuns() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val background = BackgroundSharing(sharing)
+        val vm = viewModel(sharing, background)
+        val service = launch { background.run("share-1") { allowed } }
+        runCurrent()
+
+        now = now.plusSeconds(30)
+        vm.publishIfDue(hasPermission = true, precise = true)
+        runCurrent()
+        assertEquals(1, shares.publishes.size)
+
+        service.cancel()
+        runCurrent()
+        vm.publishIfDue(hasPermission = true, precise = true)
+        runCurrent()
+        assertEquals(2, shares.publishes.size)
+    }
+
+    @Test fun updatesSentByTheServiceShowNoGapNotice() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val background = BackgroundSharing(sharing)
+        val vm = viewModel(sharing, background)
+        val service = launch { background.run("share-1") { allowed } }
+        runCurrent()
+        vm.onBackgrounded()
+        now = now.plusSeconds(600)
+        assertEquals(StartShareResult.AlreadyInProgress, sharing.start())
+        sharing.publishUpdate(hasPermission = true, precise = true)
+        now = now.plusSeconds(40)
+
+        vm.onForegrounded()
+        runCurrent()
+        assertFalse(vm.backgroundGapNotice.value)
+        service.cancel()
+    }
+
+    @Test fun aServiceThatDiedInTheBackgroundStillLeavesTheGapNotice() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val vm = viewModel(sharing)
+        runCurrent()
+        vm.onBackgrounded()
+        now = now.plusSeconds(60)
+        sharing.publishUpdate(hasPermission = true, precise = true)
+        now = now.plusSeconds(600)
+
+        vm.onForegrounded()
+        runCurrent()
+        assertTrue(vm.backgroundGapNotice.value)
+    }
+
+    @Test fun theServiceIsStartedOnlyForTheRequestedLiveShareAndOnlyOnce() = runTest(dispatcher) {
+        val sharing = controller()
+        val background = BackgroundSharing(sharing)
+        val vm = viewModel(sharing, background)
+        sharing.start()
+        runCurrent()
+        assertNull(vm.backgroundStart.value)
+
+        background.requestForActiveShare()
+        runCurrent()
+        assertEquals("share-1", vm.backgroundStart.value)
+
+        val service = launch { background.run("share-1") { allowed } }
+        runCurrent()
+        assertNull(vm.backgroundStart.value)
+
+        service.cancel()
+        runCurrent()
+        assertNull(vm.backgroundStart.value)
+    }
+
+    @Test fun aRefusedServiceStartIsExplainedOnce() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val background = BackgroundSharing(sharing)
+        background.requestForActiveShare()
+        val vm = viewModel(sharing, background)
+        runCurrent()
+
+        vm.backgroundStartFailed()
+        runCurrent()
+
+        assertEquals(START_FAILED_MESSAGE, vm.message.value)
+        assertNull(vm.backgroundStart.value)
+        assertNull(background.notice.value)
+        assertEquals("share-1", vm.liveShareId.value)
+    }
+
+    @Test fun anUnconfirmedStopIsReportedUntilTheServerAnswers() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val vm = viewModel(sharing)
+        shares.stopResult = { ApiResult.Failure(ApiError.Network) }
+        sharing.stopSharing()
+        runCurrent()
+        assertTrue(vm.stopUnconfirmed.value)
+
+        shares.stopResult = { ApiResult.Success(Unit) }
+        sharing.stopSharing()
+        runCurrent()
+        assertFalse(vm.stopUnconfirmed.value)
     }
 }

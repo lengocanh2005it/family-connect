@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.home.share
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.ActiveShare
+import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.FakeActiveShareStore
 import com.familyconnect.app.core.location.FAKE_SHARE_EXPIRES
 import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
@@ -82,6 +83,7 @@ class ShareLocationViewModelTest {
 
     private val shares = FakeLocationShareRepository()
     private val fixes = FakeLocationFixSource()
+    private lateinit var background: BackgroundSharing
 
     private fun TestScope.newVm(
         savedState: SavedStateHandle = SavedStateHandle(),
@@ -90,7 +92,8 @@ class ShareLocationViewModelTest {
     ): ShareLocationViewModel {
         val controllerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val controller = LocationSharingController(shares, fixes, clock, MutableStateFlow(SessionState.SignedIn), controllerScope, FakeActiveShareStore(), { "me" })
-        return ShareLocationViewModel(savedState, repository, clock, controller)
+        background = BackgroundSharing(controller)
+        return ShareLocationViewModel(savedState, repository, clock, controller, background)
     }
 
     private fun TestScope.loadedVm(
@@ -440,5 +443,60 @@ class ShareLocationViewModelTest {
         assertEquals("Couldn't get your location in time. Try again outdoors.", vm.editing.startError)
         assertTrue(shares.creates.isEmpty())
         assertNull(vm.started.value)
+    }
+
+    @Test fun sharingStaysForegroundOnlyUnlessTheUserAsksForMore() = runTest(dispatcher) {
+        val vm = loadedVm()
+        assertFalse(vm.editing.keepInBackground)
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals("Sharing your location.", vm.started.value?.toast)
+        assertNull(background.requestedShareId.value)
+    }
+
+    @Test fun keepingItInTheBackgroundIsRequestedForTheStartedShare() = runTest(dispatcher) {
+        val vm = loadedVm()
+        vm.setKeepInBackground(true)
+        vm.start(hasPermission = true, precise = true)
+        assertNull(background.requestedShareId.value)
+        advanceUntilIdle()
+        assertEquals("share-1", background.requestedShareId.value)
+    }
+
+    @Test fun aFailedStartRequestsNothingInTheBackground() = runTest(dispatcher) {
+        shares.createResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.setKeepInBackground(true)
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertNull(background.requestedShareId.value)
+    }
+
+    @Test fun switchingBackgroundSharingKeepsTheCommandIdOfARetry() = runTest(dispatcher) {
+        shares.createResult = { ApiResult.Failure(ApiError.Network) }
+        val vm = loadedVm()
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        vm.setKeepInBackground(true)
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+        assertEquals(1, shares.creates.map { it.commandId }.distinct().size)
+        assertEquals(2, shares.creates.size)
+    }
+
+    @Test fun withoutNotificationsTheSwitchGoesOffAndNothingStarts() = runTest(dispatcher) {
+        val vm = loadedVm()
+        vm.setKeepInBackground(true)
+        vm.notificationsUnavailable()
+        advanceUntilIdle()
+        assertFalse(vm.editing.keepInBackground)
+        assertTrue(vm.editing.startError!!.startsWith("Background sharing needs notifications."))
+        assertTrue(shares.creates.isEmpty())
+    }
+
+    @Test fun recreatedViewModelRestoresTheBackgroundChoice() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        loadedVm(savedState = saved).setKeepInBackground(true)
+        assertTrue(loadedVm(savedState = saved).editing.keepInBackground)
     }
 }

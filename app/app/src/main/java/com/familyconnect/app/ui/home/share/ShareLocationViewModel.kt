@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.home.share
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.StartShareResult
 import com.familyconnect.app.core.network.ApiError
@@ -30,6 +31,7 @@ internal class ShareLocationViewModel @Inject constructor(
     private val repository: ConnectedMembersRepository,
     @DeviceZoneClock private val clock: Clock,
     private val sharing: LocationSharingController,
+    private val background: BackgroundSharing,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ShareLocationUiState>(ShareLocationUiState.Loading)
     val state: StateFlow<ShareLocationUiState> = _state.asStateFlow()
@@ -69,6 +71,17 @@ internal class ShareLocationViewModel @Inject constructor(
         current.copy(selectedIds = if (current.everyone) emptySet() else current.members.mapTo(mutableSetOf()) { it.id })
     }
 
+    fun setKeepInBackground(keep: Boolean) = updateBackground(keep, error = null)
+
+    fun notificationsUnavailable() = updateBackground(keep = false, error = NOTIFICATIONS_NEEDED_MESSAGE)
+
+    private fun updateBackground(keep: Boolean, error: String?) {
+        val current = _state.value as? ShareLocationUiState.Editing ?: return
+        if (current.isStarting) return
+        savedState[KEY_BACKGROUND] = keep
+        _state.value = current.copy(keepInBackground = keep, startError = error)
+    }
+
     fun confirm(): ShareRequest? {
         val current = _state.value as? ShareLocationUiState.Editing ?: return null
         val checked = validated(current)
@@ -84,12 +97,16 @@ internal class ShareLocationViewModel @Inject constructor(
 
     fun start(hasPermission: Boolean, precise: Boolean) {
         val request = confirm() ?: return
+        val keepInBackground = (_state.value as? ShareLocationUiState.Editing)?.keepInBackground == true
         val commandId = pendingCommandId ?: UUID.randomUUID().toString().also { pendingCommandId = it }
         _state.update { (it as? ShareLocationUiState.Editing)?.copy(isStarting = true, startError = null) ?: it }
         viewModelScope.launch {
             val result = sharing.startSharing(request, commandId, hasPermission, precise)
             if (result == StartShareResult.Started || result == StartShareResult.StartedWithPublishError || result == StartShareResult.ShareEnded) {
                 pendingCommandId = null
+            }
+            if (keepInBackground && (result == StartShareResult.Started || result == StartShareResult.StartedWithPublishError)) {
+                background.requestForActiveShare()
             }
             val error = when (result) {
                 StartShareResult.Started -> null.also { _started.value = ShareStarted("Sharing your location.") }
@@ -154,6 +171,7 @@ internal class ShareLocationViewModel @Inject constructor(
                             selectedIds = restored?.filterTo(mutableSetOf()) { it in ids } ?: ids,
                             expiry = restoredExpiry(),
                             familyId = family.familyId,
+                            keepInBackground = savedState.get<Boolean>(KEY_BACKGROUND) == true,
                         ),
                     ),
                 )
@@ -200,7 +218,10 @@ internal class ShareLocationViewModel @Inject constructor(
         const val KEY_SELECTED = "share_selected"
         const val KEY_DURATION = "share_duration"
         const val KEY_EXACT = "share_exact"
+        const val KEY_BACKGROUND = "share_background"
         const val MIN_LEAD_MINUTES = 1L
         const val NO_FAMILY_MESSAGE = "Join or create a family to share your location."
+        const val NOTIFICATIONS_NEEDED_MESSAGE =
+            "Background sharing needs notifications. Turn them on in system settings, or share only while the app is open."
     }
 }

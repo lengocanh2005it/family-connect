@@ -507,6 +507,55 @@ class LocationSharingControllerTest {
         assertEquals(LocationSharingState.Inactive, controller.state.value)
     }
 
+    @Test fun stopDoesNotWaitForAFixThatNeverArrives() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        fixes.fix = { awaitCancellation() }
+        now = now.plusSeconds(60)
+        val update = async { controller.publishUpdate(hasPermission = true, precise = true) }
+        runCurrent()
+
+        val stop = async { controller.stopSharing() }
+        runCurrent()
+
+        assertTrue(stop.isCompleted)
+        assertEquals(StopShareResult.Stopped, stop.await())
+        assertEquals(PublishResult.Busy, update.await())
+        assertEquals(1, repository.publishes.size)
+        assertEquals(LocationSharingState.Inactive, controller.state.value)
+    }
+
+    @Test fun stopDuringStartLeavesTheStartingFixAlone() = runTest {
+        val fix = CompletableDeferred<LocationFix>()
+        fixes.fix = { fix.await() }
+        val controller = controller()
+        val start = async { controller.startEveryone() }
+        runCurrent()
+
+        assertEquals(StopShareResult.Busy, controller.stopSharing())
+        fix.complete(LocationFix(10.0, 106.0, 12.5f))
+
+        assertEquals(StartShareResult.Started, start.await())
+    }
+
+    @Test fun expiryDuringAHangingFixEndsTheShareWithoutSending() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        fixes.fix = { awaitCancellation() }
+        now = FAKE_SHARE_EXPIRES.minusSeconds(1)
+        val update = async { controller.publishUpdate(hasPermission = true, precise = true) }
+        runCurrent()
+
+        now = FAKE_SHARE_EXPIRES
+        val stop = async { controller.stopSharing() }
+        runCurrent()
+
+        assertTrue(stop.isCompleted)
+        assertEquals(PublishResult.Busy, update.await())
+        assertEquals(1, repository.publishes.size)
+        assertEquals(listOf("share-1"), repository.stops)
+    }
+
     @Test fun foregroundUpdatesAreThrottledToTheRefreshInterval() = runTest {
         val controller = controller()
         controller.startEveryone()

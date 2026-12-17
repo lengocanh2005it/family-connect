@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import android.location.Location
 import com.familyconnect.app.core.location.FusedLocationSource
+import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.PublishErrorKind
@@ -26,8 +27,10 @@ import kotlinx.coroutines.withTimeout
 internal class HomeViewModel @Inject constructor(
     private val locationSource: FusedLocationSource,
     private val sharing: LocationSharingController,
+    background: BackgroundSharing,
 ) : ViewModel() {
     val sharingState: StateFlow<LocationSharingState> = sharing.state
+    val backgroundShareId: StateFlow<String?> = background.runningShareId
     private val _shareMessage = MutableStateFlow<String?>(null)
     val shareMessage = _shareMessage.asStateFlow()
     fun clearShareMessage() { _shareMessage.value = null }
