@@ -2,6 +2,9 @@ package com.familyconnect.app.ui.home.share
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
@@ -28,6 +34,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.core.location.ShareForegroundService
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppSegmentedControl
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -47,6 +55,15 @@ internal fun ShareLocationScreen(
     val started by vm.started.collectAsStateWithLifecycle()
     LaunchedEffect(started) { started?.let { onStarted(it.toast) } }
     val context = LocalContext.current
+    fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    fun start() {
+        val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        vm.start(hasPermission = precise || granted(Manifest.permission.ACCESS_COARSE_LOCATION), precise = precise)
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (ShareForegroundService.notificationsVisible(context)) start() else vm.notificationsUnavailable()
+    }
     ShareLocationContent(
         state = state,
         onBack = onBack,
@@ -57,11 +74,15 @@ internal fun ShareLocationScreen(
         onToggleMember = vm::toggleMember,
         onToggleEveryone = vm::toggleEveryone,
         onRetry = vm::retry,
+        onKeepInBackground = vm::setKeepInBackground,
         onStart = {
-            fun granted(permission: String) =
-                ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-            val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
-            vm.start(hasPermission = precise || granted(Manifest.permission.ACCESS_COARSE_LOCATION), precise = precise)
+            val keepInBackground = (state as? ShareLocationUiState.Editing)?.keepInBackground == true
+            when {
+                !keepInBackground || ShareForegroundService.notificationsVisible(context) -> start()
+                Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS) ->
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else -> vm.notificationsUnavailable()
+            }
         },
     )
 }
@@ -77,6 +98,7 @@ internal fun ShareLocationContent(
     onToggleMember: (String) -> Unit,
     onToggleEveryone: () -> Unit,
     onRetry: () -> Unit,
+    onKeepInBackground: (Boolean) -> Unit,
     onStart: () -> Unit,
 ) {
     val editing = state as? ShareLocationUiState.Editing
@@ -99,9 +121,12 @@ internal fun ShareLocationContent(
                 is ShareLocationUiState.Editing -> {
                     SectionLabel("Stop sharing")
                     StopCard(state, onSelectDuration, onSelectExact, onExactDate, onExactTime)
+                    if (BuildConfig.BACKGROUND_SHARING) {
+                        BackgroundCard(state.keepInBackground, onKeepInBackground, Modifier.padding(top = AppSpacing.medium))
+                    }
                     Text(
                         "Only the people you pick below can see where you are. You can stop sharing at any time. " +
-                            FOREGROUND_ONLY_NOTICE,
+                            if (state.keepInBackground) BACKGROUND_SHARING_NOTICE else FOREGROUND_ONLY_NOTICE,
                         modifier = Modifier.padding(start = AppSpacing.tiny, top = AppSpacing.medium, end = AppSpacing.tiny),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -137,6 +162,25 @@ private fun startLabel(state: ShareLocationUiState.Editing?): String {
     }
 }
 
+@Composable
+private fun BackgroundCard(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    ShareCard(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+                .padding(horizontal = AppSpacing.regular, vertical = AppSpacing.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Keep sharing when I leave the app",
+                modifier = Modifier.weight(1f).padding(end = AppSpacing.medium),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Switch(checked = checked, onCheckedChange = null)
+        }
+    }
+}
 
 @Composable
 private fun StopCard(

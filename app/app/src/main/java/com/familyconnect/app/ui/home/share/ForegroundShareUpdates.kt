@@ -35,10 +35,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
+import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.PublishResult
+import com.familyconnect.app.core.location.SHARE_ENDED_MESSAGE
+import com.familyconnect.app.core.location.ShareForegroundService
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -66,10 +69,22 @@ import kotlinx.coroutines.launch
 internal class ForegroundShareUpdatesViewModel @Inject constructor(
     private val sharing: LocationSharingController,
     private val clock: Clock,
+    private val background: BackgroundSharing,
 ) : ViewModel() {
     val liveShareId: StateFlow<String?> = sharing.state
         .map { state -> state.liveShareId() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val backgroundStart: StateFlow<String?> =
+        combine(background.requestedShareId, background.runningShareId, liveShareId) { requested, running, live ->
+            requested?.takeIf { running == null && it == live }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun backgroundStartFailed() = background.startFailed()
+
+    val stopUnconfirmed: StateFlow<Boolean> =
+        sharing.state.map { (it as? LocationSharingState.Active)?.stopPending == true }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, (sharing.state.value as? LocationSharingState.Active)?.stopPending == true)
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
@@ -95,15 +110,22 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
         viewModelScope.launch {
             val first = sharing.state.filterIsInstance<LocationSharingState.Active>().first { !it.stopPending }
             val lastSent = first.lastSentAt ?: return@launch
-            if (Duration.between(lastSent, clock.instant()) >= sharing.updateDecision().interval) missedShareId.value = first.shareId
+            if (missedUpdateSince(lastSent)) missedShareId.value = first.shareId
+        }
+        viewModelScope.launch {
+            background.notice.filterNotNull().collect { notice ->
+                _message.value = notice
+                background.clearNotice()
+            }
         }
     }
 
     fun publishIfDue(hasPermission: Boolean, precise: Boolean) {
+        if (background.runningShareId.value != null) return
         if (updateJob?.isActive == true) return
         updateJob = viewModelScope.launch {
             when (sharing.publishUpdateIfDue(hasPermission, precise)) {
-                PublishResult.ShareEnded -> _message.value = "Location sharing has ended."
+                PublishResult.ShareEnded -> _message.value = SHARE_ENDED_MESSAGE
                 PublishResult.PermissionLost -> _message.value = PERMISSION_LOST_MESSAGE
                 else -> Unit
             }
@@ -117,8 +139,14 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
     fun onForegrounded() {
         val since = backgroundedAt ?: return
         backgroundedAt = null
-        val shareId = sharing.state.value.liveShareId() ?: return
-        if (Duration.between(since, clock.instant()) >= sharing.updateDecision().interval) missedShareId.value = shareId
+        val active = sharing.state.value as? LocationSharingState.Active ?: return
+        if (active.stopPending) return
+        if (missedUpdateSince(maxOf(since, active.lastSentAt ?: since))) missedShareId.value = active.shareId
+    }
+
+    private fun missedUpdateSince(instant: Instant): Boolean {
+        val slack = if (background.runningShareId.value != null) RUNNING_SERVICE_SLACK else Duration.ZERO
+        return Duration.between(instant, clock.instant()) >= sharing.updateDecision().interval + slack
     }
 
     fun dismissBackgroundGapNotice() { missedShareId.value = null }
@@ -154,6 +182,16 @@ internal fun ForegroundShareUpdates(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch {
+                vm.stopUnconfirmed.collect { pending -> if (!pending) ShareForegroundService.clearEndNotification(context) }
+            }
+            vm.backgroundStart.filterNotNull().collect {
+                if (!ShareForegroundService.start(context)) vm.backgroundStartFailed()
+            }
+        }
     }
     LaunchedEffect(liveShareId, lifecycleOwner) {
         if (liveShareId == null) return@LaunchedEffect
@@ -211,8 +249,12 @@ private fun BackgroundGapBanner(onDismiss: () -> Unit, modifier: Modifier = Modi
 
 internal const val FOREGROUND_ONLY_NOTICE =
     "Updates are sent only while Family Connect is open. They may stop when the app is in the background."
+internal const val BACKGROUND_SHARING_NOTICE =
+    "A notification with a Stop button stays on while you share. Android may still pause updates to save battery."
 internal const val PILL_FOREGROUND_HINT = "Updates pause when the app is closed"
+internal const val PILL_BACKGROUND_HINT = "Also updating in the background"
 internal const val BACKGROUND_GAP_TEXT =
     "Location updates paused while Family Connect was in the background. They resume while the app is open."
+private val RUNNING_SERVICE_SLACK: Duration = Duration.ofSeconds(30)
 private const val POLL_MS = 5_000L
 private const val GAP_NOTICE_MS = 10_000L

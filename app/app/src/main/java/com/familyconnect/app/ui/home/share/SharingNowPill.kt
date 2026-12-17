@@ -67,6 +67,7 @@ internal fun SharingNowPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accuracyMeters: Int? = null,
+    updatesHint: String = PILL_FOREGROUND_HINT,
 ) {
     val label = audienceLabel(audience)
     val until = expiresAt.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -76,7 +77,7 @@ internal fun SharingNowPill(
         modifier = modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label until $until.$accuracyDescription $PILL_FOREGROUND_HINT. Change who can see you."
+                contentDescription = "$label until $until.$accuracyDescription $updatesHint. Change who can see you."
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -114,7 +115,7 @@ internal fun SharingNowPill(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    PILL_FOREGROUND_HINT,
+                    updatesHint,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

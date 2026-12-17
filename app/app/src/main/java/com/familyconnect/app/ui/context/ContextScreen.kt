@@ -59,6 +59,7 @@ import com.composables.icons.lucide.Settings as SettingsIcon
 import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.WifiOff
+import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.core.location.SendStats
 import com.familyconnect.app.core.location.UpdateDecision
 import com.familyconnect.app.core.outbox.OutboxState
@@ -351,6 +352,7 @@ private fun PermissionsSection(data: ContextUiState.Content, onOpenSettings: () 
     }
     if (data.missingPermissions) Footnote(
         if (data.snapshot.foreground == LocationPermission.DENIED) "Allow location while in use to send updates."
+        else if (BuildConfig.BACKGROUND_SHARING) "Updates are sent only while Family Connect is open, unless you keep sharing in the background."
         else "Updates are sent only while Family Connect is open.",
     )
 }

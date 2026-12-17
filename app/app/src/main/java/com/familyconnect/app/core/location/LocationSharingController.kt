@@ -381,6 +381,7 @@ internal class LocationSharingController(
         val userId = syncAccount() ?: return@async StopShareResult.Failed(ApiError.Storage)
         if (_state.value is LocationSharingState.Stopping) return@async StopShareResult.Busy
         pendingStops.incrementAndGet()
+        if (_state.value is LocationSharingState.Active) capture?.cancel()
         try {
             publishLock.withLock { stop(userId) }
         } finally {
@@ -659,7 +660,8 @@ internal class LocationSharingController(
         val request = scope.async { runCatching { withTimeout(fixTimeoutMs) { fixSource.current(precise) } } }
         capture = request
         val fix = try {
-            if (revokeRequested) request.cancel()
+            val stopping = pendingStops.get() > 0 && _state.value is LocationSharingState.Active
+            if (revokeRequested || stopping) request.cancel()
             request.await().getOrThrow()
         } finally {
             request.cancel()
@@ -693,6 +695,7 @@ internal class LocationSharingController(
             } catch (_: TimeoutCancellationException) {
                 return fixFailed(userId, active, "Location request timed out. Try again outdoors.")
             } catch (error: CancellationException) {
+                if (pendingStops.get() > 0) return PublishResult.Busy
                 throw error
             } catch (_: SecurityException) {
                 return stopAfterPermissionLoss(userId)
