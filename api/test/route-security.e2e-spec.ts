@@ -540,7 +540,7 @@ describe("Route security table (T12)", () => {
     const arranged = await arrangeTwoFamilies();
     const unauthenticated: string[] = [];
     for (const [route, entry] of Object.entries(ROUTES)) {
-      if (entry.public) continue;
+      if ("public" in entry && entry.public) continue;
       const { method, pattern } = parseRoute(route);
       // Real ids where the table has a request, so the only refusal can be the
       // missing token; a route without one is reached by its pattern.
