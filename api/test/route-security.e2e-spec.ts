@@ -22,6 +22,9 @@
  *     Owner (or the fixture author/share owner); steps 1 and 3 then use the
  *     Owner token and deactivate the Owner, keeping outsider checks intact.
  *   - `{ exempt: "reason" }` for a route with no Family resource in it.
+ *   - `public: true` on a route anyone may call without a token (health,
+ *     landing pages, register and login). Every other route is checked to
+ *     answer 401 without one.
  * Need a new kind of id? Add it to `Ids`, build it in `arrangeTwoFamilies` and
  * give it a random value in `guessedIds`.
  */
@@ -70,7 +73,7 @@ interface ClientRequest {
 }
 
 type RouteEntry =
-  | { exempt: string }
+  | { exempt: string; public?: boolean }
   | {
       request: (ids: Ids) => ClientRequest;
       /**
@@ -100,17 +103,28 @@ async function photoForm(): Promise<FormData> {
 }
 
 const ROUTES: Record<string, RouteEntry> = {
-  "GET /health": { exempt: "Public liveness probe, no user data." },
+  "GET /health": {
+    exempt: "Public liveness probe, no user data.",
+    public: true,
+  },
   "GET /join": {
+    public: true,
     exempt:
       "Public invite landing page; the token stays in the browser fragment and no user data is served.",
   },
   "GET /.well-known/assetlinks.json": {
+    public: true,
     exempt:
       "Public Android App Links declaration; serves only the configured certificate fingerprints.",
   },
-  "POST /v1/auth/register": { exempt: "Anonymous; creates the caller only." },
-  "POST /v1/auth/login": { exempt: "Anonymous; returns the caller's tokens." },
+  "POST /v1/auth/register": {
+    exempt: "Anonymous; creates the caller only.",
+    public: true,
+  },
+  "POST /v1/auth/login": {
+    exempt: "Anonymous; returns the caller's tokens.",
+    public: true,
+  },
   "POST /v1/auth/refresh": { exempt: "Acts on the caller's own token." },
   "POST /v1/auth/logout": { exempt: "Acts on the caller's own token." },
   "GET /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
@@ -501,6 +515,33 @@ describe("Route security table (T12)", () => {
       missingFromTable: registered.filter((route) => !listed.includes(route)),
       stale: listed.filter((route) => !registered.includes(route)),
     }).toEqual({ missingFromTable: [], stale: [] });
+  });
+
+  it("serves every versioned route under /v1", () => {
+    expect(
+      registered.filter(
+        (route) =>
+          !parseRoute(route).pattern.startsWith("/v1/") &&
+          !parseRoute(route).pattern.startsWith("/.")
+      )
+    ).toEqual(["GET /health", "GET /join"]);
+  });
+
+  it("answers 401 without a token on every route that is not public", async () => {
+    const arranged = await arrangeTwoFamilies();
+    const unauthenticated: string[] = [];
+    for (const [route, entry] of Object.entries(ROUTES)) {
+      if (!("request" in entry)) continue;
+      const { method } = parseRoute(route);
+      // The real conversation id, so the only refusal can be the missing token.
+      const response = await fetch(
+        `${api.url}${entry.request(arranged.ids).path}`,
+        { method, headers: clientHeaders }
+      );
+      if (response.status !== 401)
+        unauthenticated.push(`${route}: ${response.status}`);
+    }
+    expect(unauthenticated).toEqual([]);
   });
 
   async function send(
