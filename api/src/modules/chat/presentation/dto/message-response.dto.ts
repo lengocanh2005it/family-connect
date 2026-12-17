@@ -25,8 +25,8 @@ export class MessageResponseDto {
 
   @ApiProperty({
     description:
-      "TEXT, LOCATION or HELP (a request for help to the family, F20; not an emergency service). PHOTO arrives later with F18. Clients must tolerate unknown values.",
-    enum: ["TEXT", "LOCATION", "HELP"],
+      "TEXT, PHOTO, LOCATION or HELP (a request for help to the family, F20; not an emergency service). Clients must tolerate unknown values.",
+    enum: ["TEXT", "PHOTO", "LOCATION", "HELP"],
     example: "TEXT",
   })
   type!: string;
@@ -39,6 +39,15 @@ export class MessageResponseDto {
     example: "Dinner at 7?",
   })
   body!: string | null;
+
+  @ApiProperty({
+    description:
+      "Media ID of a PHOTO message. Download it with GET /v1/media/{mediaId}. Null for every other type.",
+    type: String,
+    nullable: true,
+    format: "uuid",
+  })
+  mediaId!: string | null;
 
   @ApiProperty({
     description:
@@ -64,6 +73,7 @@ export const toMessageDto = (message: MessageRecord): MessageResponseDto => ({
   clientMessageId: message.clientMessageId,
   type: message.type,
   body: message.body,
+  mediaId: message.mediaId,
   location: message.location && {
     ...message.location,
     capturedAt: message.location.capturedAt.toISOString(),

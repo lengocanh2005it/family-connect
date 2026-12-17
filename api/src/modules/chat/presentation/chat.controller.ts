@@ -85,6 +85,8 @@ const toSnapshot = (dto: LocationSnapshotDto): LocationSnapshot => ({
 /** The validated request as the use case's content; `type` defaults to TEXT. */
 const toContent = (dto: SendMessageDto): MessageContent => {
   switch (dto.type) {
+    case "PHOTO":
+      return { type: "PHOTO", mediaId: dto.mediaId! };
     case "LOCATION":
       return { type: "LOCATION", location: toSnapshot(dto.location!) };
     case "HELP":

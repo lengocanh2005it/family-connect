@@ -333,6 +333,8 @@ const ROUTES: Record<string, RouteEntry> = {
   },
   "GET /v1/media/:id": {
     request: ({ mediaId }) => ({ path: `/v1/media/${mediaId}` }),
+    // #42: unattached media is uploader-only, so the control is its uploader.
+    actor: "owner",
   },
   "POST /v1/families/:id/moments": {
     request: ({ familyId }) => ({
@@ -570,6 +572,11 @@ describe("Route security table (T12)", () => {
         request_id: crypto.randomUUID(),
         caption: "Synthetic moment",
       },
+    });
+    // Attach the uploaded photo to the Moment, so every active Family member
+    // may read it (the outsider and leaver checks below still apply).
+    await api.prisma.momentMedia.create({
+      data: { moment_id: moment.id, media_id: media.id },
     });
     const comment = await api.prisma.momentComment.create({
       data: { moment_id: moment.id, author_id: owner.id, body: "Hello" },

@@ -5,6 +5,7 @@ import { FamilyModule } from "../family/family.module.js";
 import { NotificationsModule } from "../notifications/notifications.module.js";
 import { RealtimeModule } from "../realtime/realtime.module.js";
 import { CreateCommentUseCase } from "./application/create-comment.use-case.js";
+import { AttachmentAccessRegistry } from "./application/attachment-access.js";
 import { CreateMomentUseCase } from "./application/create-moment.use-case.js";
 import { DeleteCommentUseCase } from "./application/delete-comment.use-case.js";
 import { DeleteMomentUseCase } from "./application/delete-moment.use-case.js";
@@ -80,6 +81,7 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
     RemoveReactionUseCase,
     UploadMediaUseCase,
     GetMediaStreamUseCase,
+    AttachmentAccessRegistry,
     { provide: MomentRepository, useClass: PrismaMomentRepository },
     {
       provide: MomentChangesRepository,
@@ -104,6 +106,6 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
     { provide: MediaRepository, useClass: PrismaMediaRepository },
     OrphanMediaCleanupWorker,
   ],
-  exports: [MediaRepository, MediaStoragePort],
+  exports: [MediaRepository, MediaStoragePort, AttachmentAccessRegistry],
 })
 export class MomentsModule {}

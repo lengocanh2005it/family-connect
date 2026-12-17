@@ -16,18 +16,23 @@ export type LocationSnapshot = {
 
 export type TextContent = { type: "TEXT"; body: string };
 export type LocationContent = { type: "LOCATION"; location: LocationSnapshot };
+/** A sanitized photo already stored by the media module (F18). */
+export type PhotoContent = { type: "PHOTO"; mediaId: string };
 export type HelpContent = {
   type: "HELP";
   body: string;
   location: LocationSnapshot | null;
 };
-export type MessageContent = TextContent | LocationContent | HelpContent;
+export type MessageContent =
+  TextContent | LocationContent | PhotoContent | HelpContent;
 
 export type MessageType = MessageContent["type"];
 
 /** The snapshot a message carries, whatever its type; null when it has none. */
 export function snapshotOf(content: MessageContent): LocationSnapshot | null {
-  return content.type === "TEXT" ? null : content.location;
+  return content.type === "TEXT" || content.type === "PHOTO"
+    ? null
+    : content.location;
 }
 
 /**

@@ -23,6 +23,11 @@ import {
 } from "./media.repository.js";
 import { GetMediaStreamUseCase } from "./get-media-stream.use-case.js";
 import { UploadMediaUseCase } from "./upload-media.use-case.js";
+import {
+  AttachmentAccessChecker,
+  AttachmentAccessRegistry,
+  type AttachmentDecision,
+} from "./attachment-access.js";
 
 const FAMILY_ID = "11111111-1111-4111-8111-111111111111";
 const MEMBER_ID = "22222222-2222-4222-8222-222222222222";
@@ -70,6 +75,17 @@ class FakeMediaRepository extends MediaRepository {
     if (!record) return null;
     if (!this.activeMembers.has(`${record.familyId}:${callerId}`)) return null;
     return record;
+  }
+
+  readonly momentMediaIds = new Set<string>();
+
+  async isAttachedToMoment(mediaId: string) {
+    return this.momentMediaIds.has(mediaId);
+  }
+
+  async isOwnedBy(mediaId: string, uploaderId: string, familyId: string) {
+    const record = this.records.get(mediaId);
+    return record?.uploaderId === uploaderId && record.familyId === familyId;
   }
 
   async findOrphansCreatedBefore(createdBefore: Date, limit: number) {
@@ -167,7 +183,8 @@ describe("Media use cases", () => {
     getMediaStream = new GetMediaStreamUseCase(
       familyPolicy,
       mediaRepo,
-      storage
+      storage,
+      new AttachmentAccessRegistry()
     );
   });
 
@@ -309,5 +326,86 @@ describe("Media use cases", () => {
         "sanitized-image-bytes"
       );
     });
+
+    class FakeChecker extends AttachmentAccessChecker {
+      decisions = new Map<string, AttachmentDecision>();
+
+      check(_callerId: string, mediaId: string) {
+        return Promise.resolve(this.decisions.get(mediaId) ?? "NOT_ATTACHED");
+      }
+    }
+
+    async function uploadedBy(uploaderId = MEMBER_ID) {
+      mediaRepo.activeMembers.add(`${FAMILY_ID}:${uploaderId}`);
+      await uploadMedia.execute({
+        callerId: uploaderId,
+        familyId: FAMILY_ID,
+        buffer: VALID_JPEG_HEADER,
+      });
+    }
+
+    it("lets a conversation reader download a chat photo, and hides it from another family member", async () => {
+      const OTHER_MEMBER = "55555555-5555-4555-8555-555555555555";
+      mediaRepo.activeMembers.add(`${FAMILY_ID}:${OTHER_MEMBER}`);
+      const checker = new FakeChecker();
+      checker.decisions.set(MEDIA_ID, "DENIED");
+      const stream = new GetMediaStreamUseCase(
+        familyPolicy,
+        mediaRepo,
+        storage,
+        registryWith(checker)
+      );
+      await uploadedBy();
+
+      await expect(
+        stream.execute({ callerId: MEMBER_ID, mediaId: MEDIA_ID })
+      ).rejects.toThrow(NotFoundError);
+
+      checker.decisions.set(MEDIA_ID, "ALLOWED");
+      await expect(
+        stream.execute({ callerId: OTHER_MEMBER, mediaId: MEDIA_ID })
+      ).resolves.toBeDefined();
+    });
+
+    it("keeps Moment media readable by every active family member", async () => {
+      const OTHER_MEMBER = "55555555-5555-4555-8555-555555555555";
+      mediaRepo.activeMembers.add(`${FAMILY_ID}:${OTHER_MEMBER}`);
+      const checker = new FakeChecker();
+      checker.decisions.set(MEDIA_ID, "DENIED");
+      const stream = new GetMediaStreamUseCase(
+        familyPolicy,
+        mediaRepo,
+        storage,
+        registryWith(checker)
+      );
+      await uploadedBy();
+      mediaRepo.momentMediaIds.add(MEDIA_ID);
+
+      await expect(
+        stream.execute({
+          callerId: OTHER_MEMBER,
+          mediaId: MEDIA_ID,
+        })
+      ).resolves.toBeDefined();
+    });
+
+    it("serves unattached media to its uploader only", async () => {
+      const OTHER_MEMBER = "55555555-5555-4555-8555-555555555555";
+      mediaRepo.activeMembers.add(`${FAMILY_ID}:${OTHER_MEMBER}`);
+      await uploadedBy();
+
+      await expect(
+        getMediaStream.execute({ callerId: OTHER_MEMBER, mediaId: MEDIA_ID })
+      ).rejects.toThrow(NotFoundError);
+      await expect(
+        getMediaStream.execute({ callerId: MEMBER_ID, mediaId: MEDIA_ID })
+      ).resolves.toBeDefined();
+    });
+
+    function registryWith(checker: AttachmentAccessChecker) {
+      const registry = new AttachmentAccessRegistry();
+      registry.register(checker);
+      return registry;
+    }
   });
 });

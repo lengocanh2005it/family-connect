@@ -26,6 +26,8 @@ export type MessageRecord = {
   type: MessageType;
   /** Text of a TEXT or HELP message; null for other types. */
   body: string | null;
+  /** Media id of a PHOTO message; null otherwise. */
+  mediaId: string | null;
   /** Snapshot of a LOCATION message, or of a HELP message sent with one; null otherwise. */
   location: LocationSnapshot | null;
   createdAt: Date;
@@ -91,6 +93,11 @@ export abstract class ChatRepository {
 
   /** Members of the conversation who have not left. */
   abstract activeMemberIds(conversationId: string): Promise<string[]>;
+
+  /** Conversations whose messages reference this media object. */
+  abstract listConversationsWithMedia(
+    mediaId: string
+  ): Promise<ConversationRecord[]>;
 
   /**
    * Stores the message unless (senderId, clientMessageId) already exists, and

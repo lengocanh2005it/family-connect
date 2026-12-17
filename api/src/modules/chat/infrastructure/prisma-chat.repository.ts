@@ -36,6 +36,7 @@ export const messageFields = {
   client_message_id: true,
   type: true,
   body: true,
+  media_id: true,
   location_snapshot: true,
   created_at: true,
 } as const;
@@ -54,6 +55,7 @@ type MessageRow = {
   client_message_id: string;
   type: string;
   body: string | null;
+  media_id: string | null;
   location_snapshot: unknown;
   created_at: Date;
 };
@@ -91,6 +93,7 @@ export const toMessage = (row: MessageRow): MessageRecord => ({
   clientMessageId: row.client_message_id,
   type: row.type as MessageType,
   body: row.body,
+  mediaId: row.media_id,
   location: row.location_snapshot
     ? fromStoredSnapshot(row.location_snapshot as StoredSnapshot)
     : null,
@@ -321,6 +324,16 @@ export class PrismaChatRepository extends ChatRepository {
     return members.map((member) => member.user_id);
   }
 
+  async listConversationsWithMedia(
+    mediaId: string
+  ): Promise<ConversationRecord[]> {
+    const rows = await this.prisma.conversation.findMany({
+      where: { messages: { some: { media_id: mediaId } } },
+      select: conversationFields,
+    });
+    return rows.map(toConversation);
+  }
+
   async insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
     const { content } = message;
     const snapshot = snapshotOf(content);
@@ -332,7 +345,11 @@ export class PrismaChatRepository extends ChatRepository {
         sender_id: message.senderId,
         client_message_id: message.clientMessageId,
         type: content.type,
-        body: content.type === "LOCATION" ? null : content.body,
+        body:
+          content.type === "LOCATION" || content.type === "PHOTO"
+            ? null
+            : content.body,
+        media_id: content.type === "PHOTO" ? content.mediaId : null,
         ...(snapshot && { location_snapshot: toStoredSnapshot(snapshot) }),
       },
       skipDuplicates: true,

@@ -26,6 +26,7 @@ import {
   ConversationRecord,
   MessageRecord,
 } from "./chat.repository.js";
+import { MediaAccess } from "./media-access.port.js";
 
 export const DEFAULT_PAGE_SIZE = 30;
 
@@ -105,6 +106,8 @@ function isRetryOf(message: MessageRecord, content: MessageContent): boolean {
         message.location !== null &&
         sameSnapshot(message.location, content.location)
       );
+    case "PHOTO":
+      return message.type === "PHOTO" && message.mediaId === content.mediaId;
     case "HELP":
       return (
         message.type === "HELP" &&
@@ -125,7 +128,8 @@ export class SendMessageUseCase {
     private readonly access: ConversationAccessPolicy,
     private readonly clock: Clock,
     private readonly notifications: NotificationPort,
-    private readonly hints: HintPublisher
+    private readonly hints: HintPublisher,
+    private readonly media: MediaAccess
   ) {}
 
   async execute(command: SendMessageCommand): Promise<MessageRecord> {
@@ -142,6 +146,18 @@ export class SendMessageUseCase {
     if (
       conversation.type === "DIRECT" &&
       (await this.chat.hasDepartedMember(conversation.id))
+    ) {
+      throw new NotFoundError("Not found");
+    }
+    // A photo may reference only media the sender uploaded to this family;
+    // someone else's, another family's, and a random id all get the same 404.
+    if (
+      content.type === "PHOTO" &&
+      !(await this.media.isOwnedBy(
+        content.mediaId,
+        command.callerId,
+        conversation.familyId
+      ))
     ) {
       throw new NotFoundError("Not found");
     }

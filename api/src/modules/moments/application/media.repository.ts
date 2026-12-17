@@ -21,6 +21,16 @@ export abstract class MediaRepository {
     callerId: string
   ): Promise<MediaObjectRecord | null>;
 
+  /** True when a Moment references this media object. */
+  abstract isAttachedToMoment(mediaId: string): Promise<boolean>;
+
+  /** True when `uploaderId` uploaded this media to `familyId`. */
+  abstract isOwnedBy(
+    mediaId: string,
+    uploaderId: string,
+    familyId: string
+  ): Promise<boolean>;
+
   /** Returns bounded orphan candidates created strictly before `createdBefore`. */
   abstract findOrphansCreatedBefore(
     createdBefore: Date,

@@ -14,7 +14,7 @@ The communication module gives a family a private place to talk and a way to lea
 - **Location snapshots (F18):** a one-off point with accuracy and capture time, sent as a chat message and never updated *(in review: #150; Android display #162)*. The composer button that takes one fix, shows a preview and sends only on Send is *(not on `main` yet)* <!-- PENDING: location snapshot button in chat (Tuấn Anh, #42) -->.
 - **Cursor sync (F21):** `.../changes` routes that return what changed since a signed cursor, with tombstones *(in review: #144–#149)*.
 
-Photo messages are planned on top of private media storage *(not on `main` yet)* <!-- PENDING: private photo storage (Tuấn Anh, #32); chat photo messages, API (Văn Bảo, #42); chat photo messages, Android (Văn Bảo, #42) -->: a `PHOTO` may reference only a photo the sender uploaded to that family, and only someone who may read the conversation can download it. On `main` a photo send still returns `400`. There is no push notification when the app is killed; see the limits chapter.
+Photo messages are built on private media storage: a `PHOTO` may reference only a photo the sender uploaded to that family, and only someone who may read the conversation can download it (ADR 0011). The Android send/show is *(not on `main` yet)* <!-- PENDING: chat photo messages, Android (Văn Bảo, #42) -->. There is no push notification when the app is killed; see the limits chapter.
 
 ## 2. Architecture
 
