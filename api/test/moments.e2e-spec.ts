@@ -276,6 +276,58 @@ describe("Moments, Comments & Media E2E and Security (W2-T6)", () => {
     });
   });
 
+  it("stores one comment for concurrent sends with the same clientCommentId (#333)", async () => {
+    const { familyA, a1Token, a2, a2Token } = await setupTwoFamilies();
+    const momentRes = await fetch(
+      `${api.url}/v1/families/${familyA.id}/moments`,
+      {
+        method: "POST",
+        headers: {
+          ...authHeaders(a1Token),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          requestId: crypto.randomUUID(),
+          caption: "Race",
+        }),
+      }
+    );
+    const moment = (await momentRes.json()) as { id: string };
+    const clientCommentId = crypto.randomUUID();
+    const send = () =>
+      fetch(`${api.url}/v1/moments/${moment.id}/comments`, {
+        method: "POST",
+        headers: {
+          ...authHeaders(a2Token),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ body: "Once", clientCommentId }),
+      });
+
+    const [first, second] = await Promise.all([send(), send()]);
+
+    expect([first.status, second.status]).toEqual([201, 201]);
+    const ids = await Promise.all([first.json(), second.json()]).then((rows) =>
+      rows.map((row) => (row as { id: string }).id)
+    );
+    expect(new Set(ids).size).toBe(1);
+    expect(
+      await api.prisma.momentComment.count({
+        where: { author_id: a2.id, client_comment_id: clientCommentId },
+      })
+    ).toBe(1);
+
+    const changed = await fetch(`${api.url}/v1/moments/${moment.id}/comments`, {
+      method: "POST",
+      headers: { ...authHeaders(a2Token), "Content-Type": "application/json" },
+      body: JSON.stringify({ body: "Changed", clientCommentId }),
+    });
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toMatchObject({
+      code: "CLIENT_COMMENT_ID_REUSED",
+    });
+  });
+
   it("enforces outsider 404 across all family, media, moment, and comment endpoints and 403 for non-author member edits", async () => {
     const { familyA, a1, a2, a1Token, a2Token, b1Token } =
       await setupTwoFamilies();

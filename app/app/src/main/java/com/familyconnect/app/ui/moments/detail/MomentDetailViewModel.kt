@@ -67,6 +67,13 @@ internal class MomentDetailViewModel @Inject constructor(
     private val status = MutableStateFlow(MomentDetailUiState())
     private val events = Channel<MomentDetailEvent>(Channel.BUFFERED)
     private var closing = false
+    /**
+     * The id of the comment being sent, kept after a failure so a resend of the
+     * same text is a retry the server can deduplicate (#333); dropped once it
+     * succeeds or the text changes.
+     */
+    private var pendingCommentId: String? = null
+    private var pendingCommentText: String? = null
     private var hadMoment = repository.moments.value.any { it.id == momentId }
 
     val moment: StateFlow<Moment?> = repository.moments
@@ -255,6 +262,13 @@ internal class MomentDetailViewModel @Inject constructor(
     private fun send() {
         val text = draft.value.trim()
         if (text.isEmpty() || status.value.sending) return
+        val clientCommentId = if (pendingCommentText == text && pendingCommentId != null) {
+            pendingCommentId!!
+        } else {
+            UUID.randomUUID().toString()
+        }
+        pendingCommentId = clientCommentId
+        pendingCommentText = text
         val now = Instant.now()
         val temp = MomentComment(
             id = "local-${UUID.randomUUID()}",
@@ -268,15 +282,19 @@ internal class MomentDetailViewModel @Inject constructor(
         status.update { it.copy(comments = it.comments + temp, sending = true) }
         updateDraft("")
         viewModelScope.launch {
-            when (val result = repository.addComment(momentId, text)) {
-                is ApiResult.Success -> status.update { state ->
-                    val real = result.value
-                    val list = if (state.comments.any { it.id == temp.id }) {
-                        state.comments.map { if (it.id == temp.id) real else it }
-                    } else {
-                        state.comments + real
+            when (val result = repository.addComment(momentId, text, clientCommentId)) {
+                is ApiResult.Success -> {
+                    pendingCommentId = null
+                    pendingCommentText = null
+                    status.update { state ->
+                        val real = result.value
+                        val list = if (state.comments.any { it.id == temp.id }) {
+                            state.comments.map { if (it.id == temp.id) real else it }
+                        } else {
+                            state.comments + real
+                        }
+                        state.copy(comments = list.distinctBy { it.id }, sending = false)
                     }
-                    state.copy(comments = list.distinctBy { it.id }, sending = false)
                 }
                 is ApiResult.Failure -> {
                     status.update { state -> state.copy(comments = state.comments.filterNot { it.id == temp.id }, sending = false) }

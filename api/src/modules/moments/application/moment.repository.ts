@@ -139,12 +139,24 @@ export interface CreateCommentData {
   id: string;
   momentId: string;
   authorId: string;
+  clientCommentId: string | null;
   body: string;
   now: Date;
 }
 
+/** `created` is false when the author's key already stored a comment. */
+export interface StoredComment {
+  comment: CommentRecord;
+  created: boolean;
+}
+
 export abstract class MomentCommentRepository {
-  abstract create(data: CreateCommentData): Promise<CommentRecord>;
+  /**
+   * Stores the comment unless (authorId, clientCommentId) already exists, and
+   * returns the stored one either way. Concurrent duplicates store one row,
+   * and only the call that stored it gets `created: true`.
+   */
+  abstract create(data: CreateCommentData): Promise<StoredComment>;
 
   abstract findByIdForActiveMember(
     commentId: string,

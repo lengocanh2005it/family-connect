@@ -147,7 +147,7 @@ internal class FakeMomentsRepository(
     override suspend fun loadComments(momentId: String, cursor: String?): ApiResult<CommentPage> =
         ApiResult.Success(CommentPage(fakeComments[momentId].orEmpty().toList(), null))
 
-    override suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment> {
+    override suspend fun addComment(momentId: String, body: String, clientCommentId: String?): ApiResult<MomentComment> {
         val now = Instant.now()
         val comment = MomentComment(
             id = "fake-comment-${++fakeCommentCounter}",

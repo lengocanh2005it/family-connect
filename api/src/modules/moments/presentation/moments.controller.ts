@@ -303,6 +303,7 @@ export class MomentsController {
       callerId: req.userId,
       momentId,
       body: body.body,
+      clientCommentId: body.clientCommentId,
     });
     return toCommentDto(comment);
   }

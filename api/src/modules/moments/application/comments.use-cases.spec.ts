@@ -1,12 +1,16 @@
 import { jest } from "@jest/globals";
 import {
+  GoneError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "../../../shared/domain-error.js";
 import type { NotificationPort } from "../../notifications/application/notification.port.js";
 import type { HintPublisher } from "../../realtime/application/hint-publisher.js";
-import { CreateCommentUseCase } from "./create-comment.use-case.js";
+import {
+  ClientCommentIdReusedError,
+  CreateCommentUseCase,
+} from "./create-comment.use-case.js";
 import { CreateMomentUseCase } from "./create-moment.use-case.js";
 import { DeleteCommentUseCase } from "./delete-comment.use-case.js";
 import { DeleteMomentUseCase } from "./delete-moment.use-case.js";
@@ -147,6 +151,79 @@ describe("Comments use cases (W2-T5)", () => {
       });
 
       expect(comment.body).toBe("Still saved");
+    });
+
+    it("returns the stored comment on a replay with the same key and text, and notifies once", async () => {
+      const { createMoment, createComment, notifications } = setup();
+      const { moment } = await createMoment.execute({
+        callerId: MOMENT_AUTHOR,
+        familyId: FAMILY_A,
+        requestId: REQ_1,
+        caption: "Family dinner",
+      });
+      const command = {
+        callerId: COMMENT_AUTHOR,
+        momentId: moment.id,
+        body: "Nice",
+        clientCommentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      };
+
+      const first = await createComment.execute(command);
+      const replay = await createComment.execute({ ...command });
+
+      expect(replay).toEqual(first);
+      expect(notifications.notify).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects a reused key with another text", async () => {
+      const { createMoment, createComment } = setup();
+      const { moment } = await createMoment.execute({
+        callerId: MOMENT_AUTHOR,
+        familyId: FAMILY_A,
+        requestId: REQ_1,
+        caption: "Family dinner",
+      });
+      const clientCommentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      await createComment.execute({
+        callerId: COMMENT_AUTHOR,
+        momentId: moment.id,
+        body: "First",
+        clientCommentId,
+      });
+
+      await expect(
+        createComment.execute({
+          callerId: COMMENT_AUTHOR,
+          momentId: moment.id,
+          body: "Changed",
+          clientCommentId,
+        })
+      ).rejects.toBeInstanceOf(ClientCommentIdReusedError);
+    });
+
+    it("does not revive a deleted comment on a late retry", async () => {
+      const { createMoment, createComment, deleteComment } = setup();
+      const { moment } = await createMoment.execute({
+        callerId: MOMENT_AUTHOR,
+        familyId: FAMILY_A,
+        requestId: REQ_1,
+        caption: "Family dinner",
+      });
+      const command = {
+        callerId: COMMENT_AUTHOR,
+        momentId: moment.id,
+        body: "Gone soon",
+        clientCommentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      };
+      const stored = await createComment.execute(command);
+      await deleteComment.execute({
+        callerId: COMMENT_AUTHOR,
+        commentId: stored.id,
+      });
+
+      await expect(createComment.execute(command)).rejects.toBeInstanceOf(
+        GoneError
+      );
     });
 
     it("rejects blank comment body with ValidationError", async () => {

@@ -61,7 +61,7 @@ internal data class CommentDto(
 internal data class CommentPageDto(val items: List<CommentDto>, val nextCursor: String? = null)
 
 @Serializable
-internal data class CommentBodyDto(val body: String)
+internal data class CommentBodyDto(val body: String, val clientCommentId: String? = null)
 
 @Serializable
 internal data class ReactionBodyDto(val type: String)

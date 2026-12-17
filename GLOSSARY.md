@@ -113,7 +113,7 @@ _Avoid_: author, uploader
 
 ## MomentComment
 
-A text reply by an active **Family Member** on a non-deleted **Moment** in their **Family**. Only the comment's author may edit or soft-delete it.
+A text reply by an active **Family Member** on a non-deleted **Moment** in their **Family**. Only the comment's author may edit or soft-delete it. Its **clientCommentId** is the author's idempotency key: a retry with the same key and text returns the same comment.
 
 ## Media Object
 

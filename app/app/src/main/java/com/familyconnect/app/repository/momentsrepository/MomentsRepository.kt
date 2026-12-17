@@ -32,7 +32,7 @@ internal interface MomentsRepository {
 
     suspend fun loadComments(momentId: String, cursor: String? = null): ApiResult<CommentPage>
 
-    suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment>
+    suspend fun addComment(momentId: String, body: String, clientCommentId: String? = null): ApiResult<MomentComment>
 
     suspend fun editComment(commentId: String, body: String): ApiResult<MomentComment>
 

@@ -30,6 +30,7 @@ import {
   type MomentPage,
   type MomentRecord,
   MomentRepository,
+  type StoredComment,
   type UpdateMomentData,
 } from "./moment.repository.js";
 
@@ -70,6 +71,8 @@ export class FakeMomentStore {
   readonly media = new Map<string, MediaObjectOwnership>();
   readonly moments = new Map<string, MomentRecord>();
   readonly comments = new Map<string, CommentRecord>();
+  /** Comment id to the author's clientCommentId (#333). */
+  readonly commentKeys = new Map<string, string>();
   /** Key `${momentId}:${userId}`: one reaction per member per moment. */
   readonly reactions = new Map<string, ReactionType>();
 
@@ -290,7 +293,16 @@ export class FakeMomentCommentRepository extends MomentCommentRepository {
     super();
   }
 
-  async create(data: CreateCommentData): Promise<CommentRecord> {
+  async create(data: CreateCommentData): Promise<StoredComment> {
+    const existing =
+      data.clientCommentId === null
+        ? undefined
+        : [...this.store.comments.values()].find(
+            (c) =>
+              c.authorId === data.authorId &&
+              this.store.commentKeys.get(c.id) === data.clientCommentId
+          );
+    if (existing) return { comment: { ...existing }, created: false };
     const record: CommentRecord = {
       id: data.id,
       momentId: data.momentId,
@@ -306,7 +318,10 @@ export class FakeMomentCommentRepository extends MomentCommentRepository {
       deletedAt: null,
     };
     this.store.comments.set(record.id, record);
-    return { ...record };
+    if (data.clientCommentId !== null) {
+      this.store.commentKeys.set(record.id, data.clientCommentId);
+    }
+    return { comment: { ...record }, created: true };
   }
 
   async findByIdForActiveMember(

@@ -235,9 +235,9 @@ internal class MomentsRepositoryImpl @Inject constructor(
             is ApiResult.Success -> ApiResult.Success(CommentPage(result.value.items.map(CommentDto::toComment), result.value.nextCursor))
         }
 
-    override suspend fun addComment(momentId: String, body: String): ApiResult<MomentComment> {
+    override suspend fun addComment(momentId: String, body: String, clientCommentId: String?): ApiResult<MomentComment> {
         val epoch = policy.epoch()
-        return when (val result = sessionCall { service.addComment(momentId, CommentBodyDto(body.trim())) }) {
+        return when (val result = sessionCall { service.addComment(momentId, CommentBodyDto(body.trim(), clientCommentId)) }) {
             is ApiResult.Failure -> result.also { dropIfGone(momentId, it.error) }
             is ApiResult.Success -> {
                 updateMoment(momentId) { it.copy(commentCount = it.commentCount + 1) }
