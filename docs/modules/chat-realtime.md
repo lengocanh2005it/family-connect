@@ -22,13 +22,14 @@ The module gives a family a private place to talk and a way to learn that someth
 
 - **Family group chat (F16, P0).** One conversation per family, text messages, history newest first, safe retries.
 - **Direct messages (F17, P1).** Exactly one conversation per pair of members in a family, even if both open it at once.
-- **Location snapshots in chat (F18, backend).** A one-off point with accuracy and capture time, stored once and never updated *(in review: #150; Android display #162)*.
+- **Location snapshots in chat (F18, backend).** A one-off point with accuracy and capture time, stored once and never updated.
+- **Photo messages in chat (F18, backend).** A message carries a media id of a photo the sender uploaded to the family; only the readers of a conversation it was sent in may download it. Android send/show is *(not on `main` yet)* <!-- PENDING: chat photo messages, Android (Văn Bảo, #42) -->.
 - **Real-time hints.** A WebSocket that tells a connected device "something changed, go and look". It carries ids only; the device refetches over REST.
 - **Activity inbox (F19, P1).** Notification rows written by other modules through a port, with group chat messages collapsed into one row per conversation.
 - **Cursor sync (F21).** `.../changes` routes that return what changed after a signed cursor, with tombstones for deleted rows.
 - **Test harness.** The shared e2e tooling, the route security suite and the contract checks every module uses.
 
-Out of scope here: photo messages (the contract and port are in #150; the real adapter is *(not on `main` yet)* <!-- PENDING: chat photo messages, API (Văn Bảo, #42); chat photo messages, Android (Văn Bảo, #42) --> on top of private media storage *(not on `main` yet)* <!-- PENDING: private photo storage (Tuấn Anh, #32) -->, see Section 8), push notifications when the app is killed (FCM is optional, F19), the Android Room cache and outbox (*(not on `main` yet)* <!-- PENDING: Room offline cache (Huy, #38); chat outbox (Huy, #39) -->: chat sends go through a Room `sync_outbox` and a WorkManager job that resends with the same `clientMessageId`), and the composer button that sends a location snapshot (*(not on `main` yet)* <!-- PENDING: location snapshot button in chat (Tuấn Anh, #42) -->: one fix, a preview, nothing sent until Send, and a tapped location card centers the map on it). Both use the send contract below unchanged.
+Out of scope here: the Android photo composer (picker, upload, retry: *(not on `main` yet)* <!-- PENDING: chat photo messages, Android (Văn Bảo, #42) -->), push notifications when the app is killed (FCM is optional, F19), and the Android Room cache and outbox (*(not on `main` yet)* <!-- PENDING: Room offline cache (Huy, #38); chat outbox (Huy, #39) -->: chat sends go through a Room `sync_outbox` and a WorkManager job that resends with the same `clientMessageId`). They use the send contract below unchanged.
 
 ## 2. Module boundaries and ports
 
@@ -40,7 +41,7 @@ flowchart LR
     CC[ChatController] --> CU["SendMessage / ListMessages /<br/>OpenDirectConversation / SyncMessages"]
     CU --> CAP[ConversationAccessPolicy]
     CU --> CR[["ChatRepository (port)"]]
-    CU --> MA[["MediaAccess (port; adapter not on main yet)"]]
+    CU --> MA[["MediaAccess (port)"]]
     PCR[PrismaChatRepository] -.implements.-> CR
     LMC[ListMemberConversationsUseCase]
   end
@@ -84,8 +85,8 @@ flowchart LR
 | `ListMessagesUseCase` (first page) | `NotificationPort.conversationOpened` | Reading the newest page releases the collapsed row | *(in review: #142)* |
 | group and DM get-or-create | `ConversationRooms.joinConversation` | Sockets already connected hear a new conversation | *(in review: #142)* |
 | `NotificationService` | `HintPublisher.publishToProfiles` | `notification.created` to each recipient, after commit | *(in review: #142)* |
-| `SendMessageUseCase` (PHOTO) | `MediaAccess.assertAttachable` | Media must be the sender's own upload to the conversation's family | Port and reject-all stand-in *(in review: #150)*; real adapter `MediaModuleAccess` over the media module's exported `MediaAttachments.isOwnedBy` *(not on `main` yet)* <!-- PENDING: chat photo messages, API (Văn Bảo, #42); private photo storage (Tuấn Anh, #32) --> |
-| `GET /v1/media/:id` (media) | `AttachmentAccess` registered by chat (`ChatAttachmentAccess`) | A chat photo is readable only by someone who may read a conversation it was sent in | *(not on `main` yet)* <!-- PENDING: chat photo messages, API (Văn Bảo, #42) -->; media defines the port and registry, chat registers in `onModuleInit`, so media never imports chat |
+| `SendMessageUseCase` (PHOTO) | `MediaAccess.isOwnedBy` | Media must be the sender's own upload to the conversation's family; else `404` | `MediaModuleAccess` over the media module's `MediaRepository` port |
+| `GET /v1/media/:id` (media) | `AttachmentAccessRegistry` registered by chat (`ChatAttachmentAccess`) | A chat photo is readable only by someone who may read a conversation it was sent in; unattached media is uploader-only | Media defines the port and registry, chat registers in its module constructor, so media never imports chat. See ADR 0011 |
 | `JwtWsAdapter` (realtime) | `AccessTokenVerifier` (auth) | Same token and session check as HTTP | *(in review: #128)* |
 | `FamilyModuleMemberships` (realtime) | `ListMyFamiliesUseCase` (family) | Rooms for active families only | *(in review: #127)* |
 | `ChatModuleConversationMemberships` (realtime) | `ListMemberConversationsUseCase` (chat) | Group chat of every active family plus DMs not left | *(in review: #142)* |

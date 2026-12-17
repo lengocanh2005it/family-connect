@@ -7,6 +7,7 @@ import { FamilyAccessPolicy } from "../../family/application/family-access.polic
 import { ImageSanitizerPort } from "../application/image-sanitizer.port.js";
 import { MediaStoragePort } from "../application/media-storage.port.js";
 import { MediaRepository } from "../application/media.repository.js";
+import { AttachmentAccessRegistry } from "../application/attachment-access.js";
 import { GetMediaStreamUseCase } from "../application/get-media-stream.use-case.js";
 import { UploadMediaUseCase } from "../application/upload-media.use-case.js";
 import { MediaController } from "./media.controller.js";
@@ -23,6 +24,7 @@ describe("Media OpenAPI contract", () => {
         { provide: ImageSanitizerPort, useValue: {} },
         { provide: MediaStoragePort, useValue: {} },
         { provide: MediaRepository, useValue: {} },
+        { provide: AttachmentAccessRegistry, useValue: {} },
         { provide: IdGenerator, useValue: {} },
       ],
     })

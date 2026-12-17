@@ -222,8 +222,9 @@ describe("Moments, Comments & Media E2E and Security (W2-T6)", () => {
     expect(feed.items[0]!.media.map((m) => m.id)).toEqual([uploaded.id]);
 
     // A2 downloads the photo from private media endpoint
+    // #42: unattached media is uploader-only, so the uploader downloads it.
     const downloadRes = await fetch(`${api.url}/v1/media/${uploaded.id}`, {
-      headers: authHeaders(a2Token),
+      headers: authHeaders(a1Token),
     });
     expect(downloadRes.status).toBe(200);
     expect(downloadRes.headers.get("content-type")).toBe("image/jpeg");
@@ -573,7 +574,7 @@ describe("Moments, Comments & Media E2E and Security (W2-T6)", () => {
   });
 
   it("strips 100% of EXIF and GPS tags from uploaded JPEG while keeping the image readable (Section 13)", async () => {
-    const { familyA, a1Token, a2Token } = await setupTwoFamilies();
+    const { familyA, a1Token } = await setupTwoFamilies();
     const inputWithExifAndGps = await createTestJpeg({ withExifAndGps: true });
 
     const beforeMeta = await sharp(inputWithExifAndGps).metadata();
@@ -590,8 +591,9 @@ describe("Moments, Comments & Media E2E and Security (W2-T6)", () => {
     expect(uploadRes.status).toBe(201);
     const uploaded = (await uploadRes.json()) as { id: string };
 
+    // #42: unattached media is uploader-only, so the uploader downloads it.
     const downloadRes = await fetch(`${api.url}/v1/media/${uploaded.id}`, {
-      headers: authHeaders(a2Token),
+      headers: authHeaders(a1Token),
     });
     expect(downloadRes.status).toBe(200);
     const downloadedBuffer = Buffer.from(await downloadRes.arrayBuffer());

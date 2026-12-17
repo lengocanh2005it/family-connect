@@ -26,6 +26,17 @@ import {
   MarkConversationReadUseCase,
   SendMessageUseCase,
 } from "./chat.use-cases.js";
+import { MediaAccess } from "./media-access.port.js";
+
+class FakeMediaAccess extends MediaAccess {
+  readonly owned = new Set<string>();
+
+  isOwnedBy(mediaId: string, uploaderId: string, familyId: string) {
+    return Promise.resolve(
+      this.owned.has(`${familyId}:${uploaderId}:${mediaId.toLowerCase()}`)
+    );
+  }
+}
 
 class FakeFamilies extends FamilyRepository {
   readonly active = new Set<string>();
@@ -149,6 +160,16 @@ class FakeChat extends ChatRepository {
     );
   }
 
+  listConversationsWithMedia(mediaId: string): Promise<ConversationRecord[]> {
+    return Promise.resolve(
+      this.conversations.filter((c) =>
+        this.messages.some(
+          (m) => m.conversationId === c.id && m.mediaId === mediaId
+        )
+      )
+    );
+  }
+
   insertMessageOnce(message: NewMessage): Promise<StoredMessage> {
     let stored = this.messages.find(
       (m) =>
@@ -159,20 +180,28 @@ class FakeChat extends ChatRepository {
     if (!stored) {
       this.tick += 1;
       const { content, ...fields } = message;
-      stored = {
+      const row: MessageRecord = {
         ...fields,
         id: `00000000-0000-4000-8000-${String(this.tick).padStart(12, "0")}`,
         type: content.type,
-        body: content.type === "LOCATION" ? null : content.body,
+        body:
+          content.type === "LOCATION" || content.type === "PHOTO"
+            ? null
+            : content.body,
+        // Like the uuid column: stored and returned in lowercase.
+        mediaId:
+          content.type === "PHOTO" ? content.mediaId.toLowerCase() : null,
         // A copy, like a database row: later edits to the input change nothing.
         location:
-          content.type !== "TEXT" && content.location
+          (content.type === "LOCATION" || content.type === "HELP") &&
+          content.location
             ? { ...content.location }
             : null,
         // Two messages share each timestamp so the id tie-break is exercised.
         createdAt: new Date(Math.ceil(this.tick / 2) * 1000),
       };
-      this.messages.push(stored);
+      stored = row;
+      this.messages.push(row);
     }
     return Promise.resolve({ message: stored, created });
   }
@@ -220,14 +249,16 @@ function fakeAnnouncers() {
 function sendUseCase(
   chat: ChatRepository,
   access: ConversationAccessPolicy,
-  { notifications, hints } = fakeAnnouncers()
+  { notifications, hints } = fakeAnnouncers(),
+  media = new FakeMediaAccess()
 ) {
   return new SendMessageUseCase(
     chat,
     access,
     { now: () => NOW },
     notifications,
-    hints
+    hints,
+    media
   );
 }
 
@@ -238,13 +269,15 @@ function setup() {
   const policy = new FamilyAccessPolicy(families);
   const access = new ConversationAccessPolicy(chat, policy);
   const { notifications, hints } = fakeAnnouncers();
+  const media = new FakeMediaAccess();
   return {
     families,
     chat,
     notifications,
     hints,
+    media,
     getGroup: new GetGroupConversationUseCase(chat, policy),
-    send: sendUseCase(chat, access, { notifications, hints }),
+    send: sendUseCase(chat, access, { notifications, hints }, media),
     list: new ListMessagesUseCase(chat, access),
     markRead: new MarkConversationReadUseCase(access, notifications),
   };
@@ -902,6 +935,99 @@ describe("SendMessageUseCase with a HELP message (F20)", () => {
     await expect(sendIt(help, OUTSIDER)).rejects.toBeInstanceOf(NotFoundError);
     expect(chat.messages).toHaveLength(1);
     expect(chat.messages[0]?.senderId).toBe(ALICE);
+  });
+});
+
+describe("SendMessageUseCase with a PHOTO (F18)", () => {
+  const MEDIA = "44444444-4444-4444-8444-444444444444";
+
+  async function sendPhoto(mediaId = MEDIA, callerId = ALICE) {
+    const ctx = setup();
+    const group = await ctx.getGroup.execute(ALICE, FAMILY);
+    const sendIt = (id = mediaId, caller = callerId) =>
+      ctx.send.execute({
+        callerId: caller,
+        conversationId: group.id,
+        clientMessageId: "cmid-photo",
+        content: { type: "PHOTO", mediaId: id },
+      });
+    return { ...ctx, group, sendIt };
+  }
+
+  it("stores the media id with no text", async () => {
+    const { sendIt, media } = await sendPhoto();
+    media.owned.add(`${FAMILY}:${ALICE}:${MEDIA}`);
+
+    await expect(sendIt()).resolves.toMatchObject({
+      type: "PHOTO",
+      body: null,
+      mediaId: MEDIA,
+      location: null,
+    });
+  });
+
+  it("returns the stored message on a retry with the same media id", async () => {
+    const { sendIt, chat, media } = await sendPhoto();
+    media.owned.add(`${FAMILY}:${ALICE}:${MEDIA}`);
+    const first = await sendIt();
+
+    await expect(sendIt()).resolves.toEqual(first);
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  it("accepts a retry whose media id is the stored UUID in another case", async () => {
+    const mixedCase = "9F3B6C1E-2A4D-4E5F-8A7B-0C1D2E3F4A5B";
+    const { sendIt, chat, media } = await sendPhoto(mixedCase);
+    media.owned.add(`${FAMILY}:${ALICE}:${mixedCase.toLowerCase()}`);
+
+    const upper = await sendIt(mixedCase);
+    await expect(sendIt(mixedCase)).resolves.toEqual(upper);
+    expect(upper.mediaId).toBe(mixedCase.toLowerCase());
+    expect(chat.messages).toHaveLength(1);
+  });
+
+  it("rejects a resend with another media id", async () => {
+    const { sendIt, media } = await sendPhoto();
+    media.owned.add(`${FAMILY}:${ALICE}:${MEDIA}`);
+    media.owned.add(`${FAMILY}:${ALICE}:55555555-5555-4555-8555-555555555555`);
+    await sendIt();
+
+    await expect(
+      sendIt("55555555-5555-4555-8555-555555555555")
+    ).rejects.toBeInstanceOf(ClientMessageIdReusedError);
+  });
+
+  it.each([
+    ["someone else's photo", "another uploader", FAMILY],
+    ["a photo from another family", ALICE, "family-2"],
+  ])(
+    "returns not found for %s and stores nothing",
+    async (_case, uploader, family) => {
+      const { sendIt, media, chat } = await sendPhoto();
+      media.owned.add(`${family}:${uploader}:${MEDIA}`);
+
+      await expect(sendIt()).rejects.toBeInstanceOf(NotFoundError);
+      expect(chat.messages).toHaveLength(0);
+    }
+  );
+
+  it("goes to a direct conversation too", async () => {
+    const ctx = setup();
+    const BOB = "bob";
+    ctx.families.active.add(`${FAMILY}:${BOB}`);
+    const dm = await ctx.chat.findOrCreateDirect(FAMILY, ALICE, BOB);
+    ctx.chat.conversationMembers.add(`${dm.id}:${ALICE}`);
+    ctx.chat.conversationMembers.add(`${dm.id}:${BOB}`);
+    ctx.media.owned.add(`${FAMILY}:${ALICE}:${MEDIA}`);
+
+    await expect(
+      ctx.send.execute({
+        callerId: ALICE,
+        conversationId: dm.id,
+        clientMessageId: "cmid-dm",
+        content: { type: "PHOTO", mediaId: MEDIA },
+      })
+    ).resolves.toMatchObject({ type: "PHOTO", mediaId: MEDIA });
   });
 });
 

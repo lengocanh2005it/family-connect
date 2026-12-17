@@ -51,7 +51,7 @@ it("deletes only media older than 24 hours with no Moment or chat reference", as
   );
   repo.records.set("chat", record({ id: "chat", storagePath: "chat.jpg" }));
   repo.attachedMediaIds.add("attached");
-  repo.chatAttachmentPaths.add("chat.jpg");
+  repo.chatMediaIds.add("chat");
 
   await worker.processDue();
 

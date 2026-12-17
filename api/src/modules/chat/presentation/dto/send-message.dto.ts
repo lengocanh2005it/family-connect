@@ -18,13 +18,17 @@ export const MESSAGE_BODY_MAX_LENGTH = 4000;
 
 export const MESSAGE_TYPES: readonly MessageType[] = [
   "TEXT",
+  "PHOTO",
   "LOCATION",
   "HELP",
 ];
 
 const typeOf = (dto: SendMessageDto): MessageType => dto.type ?? "TEXT";
 
-const hasBody = (dto: SendMessageDto) => typeOf(dto) !== "LOCATION";
+const hasBody = (dto: SendMessageDto) =>
+  typeOf(dto) !== "LOCATION" && typeOf(dto) !== "PHOTO";
+
+const hasMedia = (dto: SendMessageDto) => typeOf(dto) === "PHOTO";
 
 /** LOCATION needs a snapshot; HELP may carry one, and null means none. */
 const hasLocation = (dto: SendMessageDto) =>
@@ -35,7 +39,7 @@ const hasLocation = (dto: SendMessageDto) =>
  * POST /v1/conversations/:id/messages – send a message (F16, F18, F20).
  *
  * `type` picks the payload: `body` for TEXT, `location` for LOCATION, `body`
- * and an optional `location` for HELP.
+ * and an optional `location` for HELP, `mediaId` for PHOTO.
  *
  * There is deliberately no `senderId`: the sender is always the caller from
  * the JWT, and the global ValidationPipe strips any forged one.
@@ -72,6 +76,15 @@ export class SendMessageDto {
   @Matches(/\S/, { message: "body must not be blank" })
   @MaxLength(MESSAGE_BODY_MAX_LENGTH)
   body?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Media ID of an uploaded photo, required for PHOTO. The sender must have uploaded it to the conversation's family.",
+    format: "uuid",
+  })
+  @ValidateIf(hasMedia)
+  @IsUUID("all")
+  mediaId?: string;
 
   @ApiPropertyOptional({
     description:

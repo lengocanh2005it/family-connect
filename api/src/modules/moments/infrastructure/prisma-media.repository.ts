@@ -71,6 +71,24 @@ export class PrismaMediaRepository extends MediaRepository {
     return found ? toRecord(found) : null;
   }
 
+  async isAttachedToMoment(mediaId: string): Promise<boolean> {
+    const count = await this.prisma.momentMedia.count({
+      where: { media_id: mediaId },
+    });
+    return count > 0;
+  }
+
+  async isOwnedBy(
+    mediaId: string,
+    uploaderId: string,
+    familyId: string
+  ): Promise<boolean> {
+    const count = await this.prisma.mediaObject.count({
+      where: { id: mediaId, uploader_id: uploaderId, family_id: familyId },
+    });
+    return count === 1;
+  }
+
   async findOrphansCreatedBefore(createdBefore: Date, limit: number) {
     const rows = await this.prisma.$queryRaw<MediaObjectRecord[]>`
       SELECT
@@ -87,7 +105,7 @@ export class PrismaMediaRepository extends MediaRepository {
           SELECT 1 FROM moment_media mm WHERE mm.media_id = mo.id
         )
         AND NOT EXISTS (
-          SELECT 1 FROM messages m WHERE m.attachment_path = mo.storage_path
+          SELECT 1 FROM messages m WHERE m.media_id = mo.id
         )
       ORDER BY mo.created_at ASC, mo.id ASC
       LIMIT ${limit}
@@ -127,7 +145,7 @@ export class PrismaMediaRepository extends MediaRepository {
             SELECT 1 FROM moment_media mm WHERE mm.media_id = mo.id
           )
           AND NOT EXISTS (
-            SELECT 1 FROM messages m WHERE m.attachment_path = mo.storage_path
+            SELECT 1 FROM messages m WHERE m.media_id = mo.id
           )
       `;
       if (eligible.length === 0) return 0;

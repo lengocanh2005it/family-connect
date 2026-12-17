@@ -433,8 +433,8 @@ model Message {
   client_message_id String       @db.Uuid
   type              MessageType  @default(TEXT)
   body              String?
-  /// Private storage path for PHOTO (F18).
-  attachment_path   String?
+  /// Sanitized photo of a PHOTO message (F18); its family is the conversation's.
+  media_id          String?      @db.Uuid
   /// Coordinate/time snapshot for LOCATION (F18), never a live share.
   location_snapshot Json?
   /// Millisecond precision so a cursor built from a JS Date matches exactly.
@@ -445,10 +445,12 @@ model Message {
   updated_at        DateTime     @default(now()) @db.Timestamptz(3)
   conversation      Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
   sender            Profile      @relation(fields: [sender_id], references: [id], onDelete: Cascade)
+  media             MediaObject? @relation(fields: [media_id], references: [id], onDelete: Restrict)
 
   @@unique([sender_id, client_message_id])
   @@index([conversation_id, created_at(sort: Desc), id(sort: Desc)])
   @@index([conversation_id, updated_at, id])
+  @@index([media_id])
   @@map("messages")
 }
 
@@ -467,6 +469,7 @@ model MediaObject {
   family       Family        @relation(fields: [family_id], references: [id], onDelete: Cascade)
   uploader     Profile       @relation(fields: [uploader_id], references: [id], onDelete: Cascade)
   moment_media MomentMedia[]
+  messages     Message[]
 
   @@index([family_id])
   @@index([uploader_id])

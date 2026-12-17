@@ -87,6 +87,7 @@ describe("chat contract in Swagger", () => {
       "body",
       "clientMessageId",
       "location",
+      "mediaId",
       "type",
     ]);
   });

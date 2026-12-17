@@ -117,7 +117,9 @@ A text reply by an active **Family Member** on a non-deleted **Moment** in their
 
 ## Media Object
 
-A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage, and access is restricted to active members of the owning family.
+A sanitized photo belonging to a single **Family**, uploaded by an active **Family Member**. All embedded metadata (EXIF, GPS coordinates, device info) is stripped before storage. Access is restricted to active members of the owning family, except that a photo attached to a chat message is readable only by the readers of that conversation, and one attached to nothing is readable only by its uploader.
+
+**Attachment**: a **Media Object** referenced by another object, such as a Moment or a chat photo message. Its reader rule is set by the module that attaches it.
 
 ## Place Tag
 

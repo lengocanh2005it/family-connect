@@ -382,7 +382,7 @@ export interface FakeCleanupTask {
 export class FakeMediaRepository extends MediaRepository {
   readonly records = new Map<string, MediaObjectRecord>();
   readonly attachedMediaIds = new Set<string>();
-  readonly chatAttachmentPaths = new Set<string>();
+  readonly chatMediaIds = new Set<string>();
   readonly cleanupTasks: FakeCleanupTask[] = [];
 
   async create(input: CreateMediaObjectInput): Promise<MediaObjectRecord> {
@@ -405,6 +405,15 @@ export class FakeMediaRepository extends MediaRepository {
     // Membership is covered by dedicated media tests; this fake is for cleanup.
     void callerId;
     return record;
+  }
+
+  async isAttachedToMoment(mediaId: string) {
+    return this.attachedMediaIds.has(mediaId);
+  }
+
+  async isOwnedBy(mediaId: string, uploaderId: string, familyId: string) {
+    const record = this.records.get(mediaId);
+    return record?.uploaderId === uploaderId && record.familyId === familyId;
   }
 
   async findOrphansCreatedBefore(createdBefore: Date, limit: number) {
@@ -441,7 +450,7 @@ export class FakeMediaRepository extends MediaRepository {
     return (
       record.createdAt.getTime() < createdBefore.getTime() &&
       !this.attachedMediaIds.has(record.id) &&
-      !this.chatAttachmentPaths.has(record.storagePath)
+      !this.chatMediaIds.has(record.id)
     );
   }
 }

@@ -263,7 +263,7 @@ describe("Retention predicates (real PostgreSQL)", () => {
         sender_id: owner.id,
         client_message_id: crypto.randomUUID(),
         type: "PHOTO",
-        attachment_path: "chat.jpg",
+        media_id: chatOnly.id,
       },
     });
 

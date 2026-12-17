@@ -108,9 +108,16 @@ describe("SendMessageDto with a LOCATION snapshot", () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it("rejects a type it does not support yet", async () => {
+  it("accepts a PHOTO with a media id and rejects one without", async () => {
+    const mediaId = "9f3b6c1e-2a4d-4e5f-8a7b-0c1d2e3f4a5b";
     await expect(
-      validateBody({ clientMessageId, type: "PHOTO", body: "hi" })
+      validateBody({ clientMessageId, type: "PHOTO", mediaId })
+    ).resolves.toEqual({ clientMessageId, type: "PHOTO", mediaId });
+    await expect(
+      validateBody({ clientMessageId, type: "PHOTO" })
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      validateBody({ clientMessageId, type: "PHOTO", mediaId: "abc" })
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
