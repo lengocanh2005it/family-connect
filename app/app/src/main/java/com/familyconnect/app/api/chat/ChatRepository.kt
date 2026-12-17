@@ -57,6 +57,8 @@ internal data class MessageDto(
     val createdAt: String,
     /** The snapshot of a LOCATION message, or of a HELP message sent with one. */
     val location: LocationSnapshotDto? = null,
+    /** Media ID of a PHOTO message; download it with GET /v1/media/{mediaId}. */
+    val mediaId: String? = null,
 )
 
 @Serializable
@@ -69,9 +71,11 @@ internal data class SendMessageRequest(
     val body: String? = null,
     val type: String? = null,
     val location: LocationSnapshotDto? = null,
+    val mediaId: String? = null,
 )
 
 internal const val LOCATION = "LOCATION"
+internal const val PHOTO = "PHOTO"
 
 internal interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
@@ -81,6 +85,13 @@ internal interface ChatRepository {
     suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean = false): ApiResult<MessagePageDto>
     suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken? = null): ApiResult<MessageDto>
     suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto>
+    /** Sends a PHOTO message that references media already uploaded to the Family (F18). */
+    suspend fun sendPhoto(
+        conversationId: String,
+        clientMessageId: String,
+        mediaId: String,
+        session: AccessToken? = null,
+    ): ApiResult<MessageDto>
     /** Sends a HELP message (F20): a request for help to the family, with an optional location snapshot. */
     suspend fun sendHelp(
         conversationId: String,
@@ -214,9 +225,13 @@ internal class RetrofitChatRepository(
     override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto) =
         post(conversationId, SendMessageRequest(clientMessageId, type = LOCATION, location = location), session = null)
 
+    override suspend fun sendPhoto(
+        conversationId: String, clientMessageId: String, mediaId: String, session: AccessToken?,
+    ) = post(conversationId, SendMessageRequest(clientMessageId, type = PHOTO, mediaId = mediaId), session)
+
     override suspend fun sendHelp(
         conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
-    ) = post(conversationId, SendMessageRequest(clientMessageId, body, HELP, location), session)
+    ) = post(conversationId, SendMessageRequest(clientMessageId, body, HELP, location = location), session)
 
     private suspend fun post(conversationId: String, request: SendMessageRequest, session: AccessToken?): ApiResult<MessageDto> {
         val result = json.apiCall { service.send(conversationId, request, session) }
@@ -238,9 +253,11 @@ private fun CachedConversationEntity.toDto() = ConversationDto(id, familyId, typ
 private fun MessageDto.toEntity(familyId: String, json: Json) = CachedMessageEntity(
     conversationId, clientMessageId, familyId, id, senderId, type, body, createdAt,
     location?.let { json.encodeToString(LocationSnapshotDto.serializer(), it) },
+    mediaId,
 )
 
 private fun CachedMessageEntity.toDto(json: Json) = MessageDto(
     serverId, conversationId, senderId, clientMessageId, type, body, createdAt,
     locationJson?.let { json.decodeFromString(LocationSnapshotDto.serializer(), it) },
+    mediaId,
 )

@@ -35,6 +35,9 @@ internal data class OutboxEntity(
 
         /** A HELP chat message (F20); the payload is JSON with the text and the optional location. */
         const val KIND_HELP = "HELP"
+
+        /** A PHOTO chat message (F18); the payload is JSON with the media id. */
+        const val KIND_PHOTO = "PHOTO"
     }
 }
 
@@ -52,7 +55,7 @@ internal interface OutboxDao {
     @Query("SELECT * FROM sync_outbox WHERE state = 'QUEUED' ORDER BY createdAtEpochMs")
     suspend fun queued(): List<OutboxEntity>
 
-    @Query("SELECT * FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP') AND targetId = :conversationId ORDER BY createdAtEpochMs")
+    @Query("SELECT * FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP', 'PHOTO') AND targetId = :conversationId ORDER BY createdAtEpochMs")
     fun messages(conversationId: String): Flow<List<OutboxEntity>>
 
     @Query("SELECT * FROM sync_outbox WHERE kind = 'MOMENT' AND familyId = :familyId ORDER BY createdAtEpochMs")
@@ -106,6 +109,6 @@ internal interface OutboxDao {
     @Query("DELETE FROM sync_outbox WHERE familyId = :familyId")
     suspend fun deleteFamily(familyId: String)
 
-    @Query("DELETE FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP') AND familyId = :familyId AND targetId = :conversationId")
+    @Query("DELETE FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP', 'PHOTO') AND familyId = :familyId AND targetId = :conversationId")
     suspend fun deleteConversation(familyId: String, conversationId: String)
 }

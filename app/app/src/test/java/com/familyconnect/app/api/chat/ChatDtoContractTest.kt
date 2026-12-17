@@ -50,6 +50,22 @@ class ChatDtoContractTest {
         )
     }
 
+    @Test fun aPhotoRequestCarriesOnlyItsMediaId() {
+        val dto = json.decodeFromString(
+            MessageDto.serializer(),
+            """{"id":"m-4","conversationId":"g-1","senderId":"u-1","clientMessageId":"c-4","type":"PHOTO","body":null,""" +
+                """"mediaId":"a-media","location":null,"createdAt":"2026-12-01T09:02:00.000Z"}""",
+        )
+
+        assertEquals("PHOTO", dto.type)
+        assertEquals("a-media", dto.mediaId)
+        assertEquals(null, dto.body)
+        assertEquals(
+            """{"clientMessageId":"c-5","type":"PHOTO","mediaId":"a-media"}""",
+            json.encodeToString(SendMessageRequest.serializer(), SendMessageRequest("c-5", type = "PHOTO", mediaId = "a-media")),
+        )
+    }
+
     /** Tolerant reader (06-api-versioning.md, 6.7.3): the gate lets the server add message types. */
     @Test fun aMessageTypeThisVersionDoesNotKnowDecodesAndDoesNotFailThePage() {
         val page = json.decodeFromString(

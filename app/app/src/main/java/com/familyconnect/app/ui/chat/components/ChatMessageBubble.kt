@@ -17,6 +17,7 @@ import com.familyconnect.app.ui.chat.Sender
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.moments.feed.components.MediaImage
 
 import java.time.Instant
 import java.time.ZoneId
@@ -59,7 +60,14 @@ private fun MessageBody(message: ChatMessage, onRetry: () -> Unit, onOpenSnapsho
             contentColor = if (message.isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         ) {
             val snapshot = message.location
-            if (snapshot == null) {
+            val mediaId = message.mediaId
+            if (mediaId != null) {
+                MediaImage(
+                    mediaId,
+                    "Photo",
+                    Modifier.widthIn(max = 290.dp).heightIn(max = 290.dp).aspectRatio(4f / 3f),
+                )
+            } else if (snapshot == null) {
                 Text(message.text, Modifier.padding(AppSpacing.medium))
             } else {
                 val capturedAt = remember(snapshot.capturedAt) {
