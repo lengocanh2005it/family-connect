@@ -99,7 +99,15 @@ private class SendingChat : ChatRepository {
     var result: (String) -> ApiResult<MessageDto> = { ApiResult.Failure(ApiError.Network) }
     val sent = mutableListOf<Pair<String, String>>()
     val helpSent = mutableListOf<Triple<String, String, LocationSnapshotDto?>>()
+    val photoSent = mutableListOf<Pair<String, String>>()
     override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> = error("unused")
+
+    override suspend fun sendPhoto(
+        conversationId: String, clientMessageId: String, mediaId: String, session: AccessToken?,
+    ): ApiResult<MessageDto> {
+        photoSent += clientMessageId to mediaId
+        return result(clientMessageId)
+    }
 
     override suspend fun sendHelp(
         conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
@@ -293,6 +301,19 @@ class RoomMessageOutboxTest {
     }
 
     @Test
+    fun aPhotoRefusedForItsMediaIsDroppedAlone() = runTest {
+        outbox.sendPhoto("family-1", "conv-1", "p-1", "media-1")
+        outbox.send("family-1", "conv-1", "c-1", "still here")
+        chat.result = { id -> if (id == "p-1") ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) else stored(id) }
+
+        assertTrue(outbox.flush())
+
+        // The photo's media may be gone; the conversation and its other rows are not.
+        assertNull(dao.rows.value["p-1"])
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
+    }
+
+    @Test
     fun aFamilyWhoseGroupChatIsNotFoundHasItsWholeOutboxCleared() = runTest {
         chat.group = { ApiResult.Failure(ApiError.Network) }
         outbox.sendToGroup("family-1", "g-1", "to everyone")
@@ -369,6 +390,38 @@ class RoomMessageOutboxTest {
         assertTrue(outbox.sendHelp("family-1", "conv-1", "h-1", "Please call me", null) is SendOutcome.Sent)
 
         assertEquals(listOf(Triple("h-1", "Please call me", null)), chat.helpSent)
+    }
+
+    @Test
+    fun aPhotoIsQueuedWithItsMediaIdAndRetriedWithoutUploadingAgain() = runTest {
+        chat.result = { ApiResult.Failure(ApiError.Network) }
+
+        assertEquals(SendOutcome.Queued, outbox.sendPhoto("family-1", "conv-1", "p-1", "media-1"))
+        val pending = outbox.messages("conv-1").first().single()
+        assertEquals("media-1", pending.mediaId)
+        assertEquals("📷 Photo", pending.body)
+
+        chat.result = ::stored
+        assertTrue(outbox.flush())
+
+        // Two attempts, one media id: the payload survives the retry.
+        assertEquals(listOf("p-1" to "media-1", "p-1" to "media-1"), chat.photoSent)
+        assertEquals(OutboxState.SENT, outbox.messages("conv-1").first().single().state)
+    }
+
+    @Test
+    fun aPhotoRowThatCannotBeReadIsDroppedAndNeverPostedAsText() = runTest {
+        dao.insert(
+            OutboxEntity("p-1", OutboxEntity.KIND_PHOTO, "family-1", "conv-1", "not json", OutboxState.QUEUED, 0, null, 0, 0, ownerUserId = "me"),
+        )
+        chat.result = ::stored
+
+        assertTrue(outbox.messages("conv-1").first().isEmpty())
+        assertTrue(outbox.flush())
+
+        assertTrue(chat.sent.isEmpty())
+        assertTrue(chat.photoSent.isEmpty())
+        assertTrue(dao.rows.value.isEmpty())
     }
 
     @Test

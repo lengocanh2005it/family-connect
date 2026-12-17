@@ -6,6 +6,7 @@ import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,6 +48,10 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
             grants[ACCESS_COARSE_LOCATION] == true -> false
             else -> null
         })
+    }
+    // The Photo Picker needs no storage permission.
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { vm.sendPhoto(it.toString()) }
     }
     LaunchedEffect(vm) {
         vm.notices.collect { notice ->
@@ -96,6 +101,15 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
             AppTextField(draft, vm::updateDraft, "Say hello…", Modifier.weight(1f), singleLine = false, maxLines = 4)
+            (state as? ChatUiState.Content)?.let { content ->
+                AppIconButton(enabled = !content.sendingPhoto, onClick = {
+                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) {
+                    if (content.sendingPhoto) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else Icon(Lucide.Image, "Gửi ảnh")
+                }
+            }
             (state as? ChatUiState.Content)?.takeUnless { it.isDirect }?.let { content ->
                 AppIconButton(enabled = !content.capturingSnapshot, onClick = {
                     when {

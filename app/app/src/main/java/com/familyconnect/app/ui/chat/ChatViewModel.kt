@@ -8,9 +8,12 @@ import com.familyconnect.app.api.chat.LOCATION
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
+import com.familyconnect.app.api.chat.PHOTO
+import com.familyconnect.app.api.moments.MomentUploadRepository
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.drafts.DraftStore
 import com.familyconnect.app.core.location.LocationFixSource
+import com.familyconnect.app.core.media.UploadPhotoEncoder
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.MessageOutbox
@@ -54,6 +57,7 @@ internal sealed interface ChatUiState {
         /** A direct conversation names no senders: the only other one is in the title. */
         val isDirect: Boolean = false,
         val capturingSnapshot: Boolean = false,
+        val sendingPhoto: Boolean = false,
         val mapSnapshot: LocationSnapshotDto? = null,
     ) : ChatUiState {
         /** Group chats name senders next to an avatar column; a DM has one other sender, in the title. */
@@ -86,6 +90,8 @@ internal class ChatViewModel @Inject constructor(
     private val hints: RealtimeHints,
     private val fixes: LocationFixSource,
     private val drafts: DraftStore,
+    private val uploads: MomentUploadRepository,
+    private val encoder: UploadPhotoEncoder,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     private val peerUserId: String? = savedState["peer"]
@@ -356,6 +362,50 @@ internal class ChatViewModel @Inject constructor(
         _state.value = content.copy(mapSnapshot = location)
     }
 
+    /**
+     * Picks a photo (a content URI from the Photo Picker), re-encodes it to a
+     * bounded JPEG, uploads it once, then queues the PHOTO message with the
+     * returned media id. A retry of the message reuses the stored id.
+     */
+    fun sendPhoto(uri: String) {
+        val conversation = openConversation ?: return
+        val content = _state.value as? ChatUiState.Content ?: return
+        if (content.sendingPhoto) return
+        _state.value = content.copy(sendingPhoto = true)
+        viewModelScope.launch {
+            try {
+                // The encoder already switches to IO for the decode and compress.
+                val jpeg = encoder.encode(uri)
+                when (val uploaded = uploads.uploadPhoto(familyId, jpeg) { }) {
+                    is ApiResult.Success -> {
+                        val id = UUID.randomUUID().toString()
+                        mergeIntoContent(
+                            listOf(
+                                unsent(id, "📷 Photo", MessageStatus.PENDING, conversation.myUserId)
+                                    .copy(mediaId = uploaded.value.id)
+                            )
+                        )
+                        when (val outcome = outbox.sendPhoto(familyId, conversation.id, id, uploaded.value.id)) {
+                            is SendOutcome.Sent -> {
+                                sentIds += outcome.message.id
+                                mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
+                            }
+                            SendOutcome.Queued, SendOutcome.Failed -> Unit
+                            is SendOutcome.Rejected -> handlePhotoRejected(id, uploaded.value.id, outcome.error)
+                        }
+                    }
+                    is ApiResult.Failure -> notify(uploaded.error)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                events.trySend(ChatNotice("Couldn't read that photo. Pick another one."))
+            } finally {
+                _state.update { if (it is ChatUiState.Content) it.copy(sendingPhoto = false) else it }
+            }
+        }
+    }
+
     fun closeSnapshot() {
         val content = _state.value as? ChatUiState.Content ?: return
         _state.value = content.copy(mapSnapshot = null)
@@ -432,7 +482,40 @@ internal class ChatViewModel @Inject constructor(
         val failed = content.messages.firstOrNull { it.clientMessageId == clientMessageId && it.status == MessageStatus.FAILED } ?: return
         val conversation = openConversation ?: return
         if (failed.location != null) deliverSnapshot(conversation, failed)
+        else if (failed.mediaId != null) deliverPhoto(failed.clientMessageId, failed.mediaId)
         else deliver(failed.clientMessageId, failed.text)
+    }
+
+    /** Sends a PHOTO message whose media is uploaded already: a retry never uploads again. */
+    private fun deliverPhoto(clientMessageId: String, mediaId: String) {
+        val conversation = openConversation ?: return
+        mergeIntoContent(listOf(unsent(clientMessageId, "📷 Photo", MessageStatus.PENDING, conversation.myUserId).copy(mediaId = mediaId)))
+        viewModelScope.launch {
+            when (val outcome = outbox.sendPhoto(familyId, conversation.id, clientMessageId, mediaId)) {
+                is SendOutcome.Sent -> {
+                    sentIds += outcome.message.id
+                    mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
+                }
+                SendOutcome.Queued, SendOutcome.Failed -> Unit
+                is SendOutcome.Rejected -> handlePhotoRejected(clientMessageId, mediaId, outcome.error)
+            }
+        }
+    }
+
+    /** Like a text send, a refused photo reopens an archived DM before it is dropped. */
+    private suspend fun handlePhotoRejected(clientMessageId: String, mediaId: String, error: ApiError) {
+        val conversation = openConversation ?: return
+        val reopen = if (error.isNotFound) reopenDirect(conversation, resending = clientMessageId) else Reopen.SAME
+        if (reopen == Reopen.MOVED) return deliverPhoto(clientMessageId, mediaId)
+        if (reopen == Reopen.UNREACHABLE) {
+            return mergeIntoContent(listOf(unsent(clientMessageId, "📷 Photo", MessageStatus.FAILED, conversation.myUserId).copy(mediaId = mediaId)))
+        }
+        _state.update { current ->
+            if (current is ChatUiState.Content) current.copy(messages = current.messages.filterNot {
+                it.id == null && it.clientMessageId == clientMessageId
+            }) else current
+        }
+        if (reopen == Reopen.CLOSED) events.trySend(ChatNotice(closedDirectMessage)) else notify(error)
     }
 
     private fun deliver(clientMessageId: String, text: String) {
@@ -514,6 +597,7 @@ private fun MessageDto.displayText(): String = when (type) {
     "TEXT" -> body.orEmpty()
     "HELP" -> helpText(body.orEmpty())
     LOCATION -> "📍 Shared a location"
+    PHOTO -> "📷 Photo"
     else -> "This message needs a newer version of the app."
 }
 
@@ -526,6 +610,7 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     status = MessageStatus.SENT,
     senderId = senderId,
     location = location.takeIf { type == LOCATION },
+    mediaId = mediaId.takeIf { type == PHOTO },
 )
 
 private fun OutboxMessage.toModel(myUserId: String) = unsent(
@@ -537,7 +622,7 @@ private fun OutboxMessage.toModel(myUserId: String) = unsent(
         else -> MessageStatus.PENDING
     },
     myUserId,
-).copy(failureReason = failureReason)
+).copy(failureReason = failureReason, mediaId = mediaId)
 
 private val ApiError.isNotFound: Boolean get() = (this as? ApiError.Unexpected)?.status == 404
 

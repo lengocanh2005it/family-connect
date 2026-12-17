@@ -20,4 +20,6 @@ internal data class ChatMessage(
     val senderId: String,
     val failureReason: String? = null,
     val location: LocationSnapshotDto? = null,
+    /** The photo of a PHOTO message, uploaded already; null for other types. */
+    val mediaId: String? = null,
 )

@@ -51,13 +51,19 @@ private class FakeChat : ChatRepository {
         error("a help message is never posted as plain text")
     override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> = error("unused")
 
+    override suspend fun sendPhoto(
+        conversationId: String, clientMessageId: String, mediaId: String, session: AccessToken?,
+    ): ApiResult<MessageDto> = error("unused")
+
     override suspend fun sendHelp(
         conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?, session: AccessToken?,
     ): ApiResult<MessageDto> {
         if (!online) return ApiResult.Failure(ApiError.Network)
         rejection?.let { return ApiResult.Failure(it) }
         posts += Triple(clientMessageId, body, location)
-        return ApiResult.Success(MessageDto("s-$clientMessageId", conversationId, "me", clientMessageId, "HELP", body, "2026-12-11T08:00:00Z", location))
+        return ApiResult.Success(
+            MessageDto("s-$clientMessageId", conversationId, "me", clientMessageId, "HELP", body, "2026-12-11T08:00:00Z", location = location),
+        )
     }
 }
 

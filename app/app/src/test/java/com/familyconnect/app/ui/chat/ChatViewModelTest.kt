@@ -17,6 +17,12 @@ import com.familyconnect.app.core.drafts.FakeDraftStore
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.network.AccessToken
+import com.familyconnect.app.api.moments.MomentUploadRepository
+import com.familyconnect.app.api.moments.UploadedMedia
+import com.familyconnect.app.api.moments.CreateMomentRequest
+import com.familyconnect.app.api.moments.CreatedMoment
+import com.familyconnect.app.core.media.UploadPhotoEncoder
+import com.familyconnect.app.core.media.PhotoCrop
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.MessageOutbox
@@ -81,6 +87,10 @@ private class FakeChatRepository : ChatRepository {
         return snapshotResult
     }
 
+    override suspend fun sendPhoto(
+        conversationId: String, clientMessageId: String, mediaId: String, session: AccessToken?,
+    ): ApiResult<MessageDto> = error("unused")
+
     override suspend fun myUserId(): ApiResult<String> = ApiResult.Success(ME)
 
     override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> {
@@ -130,6 +140,9 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
     val items = MutableStateFlow<List<OutboxMessage>>(emptyList())
     var whenRetryable: SendOutcome = SendOutcome.Queued
     var failureReason: String? = null
+    var photoResults: ArrayDeque<SendOutcome> = ArrayDeque()
+    val photoTargets = mutableListOf<String>()
+    val photoMediaIds = mutableListOf<String>()
 
     /** The conversation each sent item was queued for; items a test sets directly belong to any. */
     private val conversationOf = mutableMapOf<String, String>()
@@ -137,6 +150,20 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
     override suspend fun sendHelp(
         familyId: String, conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?,
     ): SendOutcome = error("unused")
+
+    override suspend fun sendPhoto(
+        familyId: String, conversationId: String, clientMessageId: String, mediaId: String,
+    ): SendOutcome {
+        lastPhotoMediaId = mediaId
+        photoTargets += conversationId
+        photoMediaIds += mediaId
+        photoResults.removeFirstOrNull()?.let { return it }
+        items.value = items.value.filterNot { it.clientMessageId == clientMessageId } +
+            OutboxMessage(clientMessageId, "📷 Photo", OutboxState.QUEUED, mediaId = mediaId)
+        return SendOutcome.Queued
+    }
+
+    var lastPhotoMediaId: String? = null
 
     override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome =
         when (val result = repo.send(conversationId, clientMessageId, body)) {
@@ -187,6 +214,8 @@ class ChatViewModelTest {
     private val outbox = FakeOutbox(repo)
     private val drafts = FakeDraftStore()
     private val hints = FakeHints()
+    private val uploads = FakeUploads()
+    private val encoder = FakeEncoder()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -195,7 +224,7 @@ class ChatViewModelTest {
     private fun viewModel(
         saved: SavedStateHandle = SavedStateHandle(mapOf("familyId" to "family-1", "name" to "Home")),
         fixes: LocationFixSource = LocationFixSource { error("Unexpected location request") },
-    ) = ChatViewModel(saved, repo, family, outbox, hints, fixes, drafts)
+    ) = ChatViewModel(saved, repo, family, outbox, hints, fixes, drafts, uploads, encoder)
 
     @Test
     fun aSnapshotRetriesWithTheSameFixAndIdThenAppearsOnceInChat() = runTest(dispatcher) {
@@ -233,6 +262,52 @@ class ChatViewModelTest {
             assertEquals(location, sent.location)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun aPickedPhotoIsEncodedUploadedOnceAndQueuedWithItsMediaId() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.sendPhoto("content://photo/1")
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("family-1" to byteArrayOf(1, 2, 3).toList()),
+            uploads.uploaded.map { it.first to it.second.toList() },
+        )
+        assertEquals("media-1", outbox.lastPhotoMediaId)
+    }
+
+    @Test
+    fun retryingAFailedPhotoResendsThePhotoAndNeverPostsItsText() = runTest(dispatcher) {
+        outbox.lastPhotoMediaId = null
+        outbox.items.value = listOf(OutboxMessage("c-photo", "📷 Photo", OutboxState.FAILED, mediaId = "media-1"))
+        val vm = viewModel()
+        advanceUntilIdle()
+        val uploadsBefore = uploads.uploaded.size
+
+        vm.retrySend("c-photo")
+        advanceUntilIdle()
+
+        assertEquals("media-1", outbox.lastPhotoMediaId)
+        assertTrue(repo.sends.isEmpty())
+        assertEquals(uploadsBefore, uploads.uploaded.size)
+    }
+
+    @Test
+    fun aPhotoSentToAnArchivedDirectChatKeepsItsMediaIdOnThePairsNewConversation() = runTest(dispatcher) {
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.direct = dm2
+        repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
+        outbox.photoResults = ArrayDeque(listOf(SendOutcome.Rejected(ApiError.Unexpected(404, null)), SendOutcome.Queued))
+
+        vm.sendPhoto("content://photo/1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("dm-1", "dm-2"), outbox.photoTargets)
+        assertEquals(listOf("media-1", "media-1"), outbox.photoMediaIds)
     }
 
 
@@ -1038,6 +1113,8 @@ class ChatViewModelTest {
         hints,
         LocationFixSource { error("Unexpected location request") },
         drafts,
+        uploads,
+        encoder,
     )
 
     @Test
@@ -1067,7 +1144,7 @@ class ChatViewModelTest {
                 listOf(
                     MessageDto("4", "conv-1", OTHER, "c-4", "FUTURE_TYPE", null, "2026-12-01T10:03:00Z"),
                     MessageDto("3", "conv-1", OTHER, "c-3", "TEXT", "still readable", "2026-12-01T10:02:00Z"),
-                    MessageDto("2", "conv-1", OTHER, "c-2", "PHOTO", null, "2026-12-01T10:01:00Z"),
+                    MessageDto("2", "conv-1", OTHER, "c-2", "PHOTO", null, "2026-12-01T10:01:00Z", mediaId = "m-2"),
                     MessageDto("1", "conv-1", OTHER, "c-1", "LOCATION", null, "2026-12-01T10:00:00Z"),
                 ),
                 nextCursor = null,
@@ -1079,7 +1156,7 @@ class ChatViewModelTest {
         assertEquals(
             listOf(
                 "📍 Shared a location",
-                "This message needs a newer version of the app.",
+                "📷 Photo",
                 "still readable",
                 "This message needs a newer version of the app.",
             ),
@@ -1237,4 +1314,31 @@ class ChatViewModelTest {
 
         assertEquals(listOf("dm-1"), repo.markedRead)
     }
+}
+
+private class FakeUploads : MomentUploadRepository {
+    val uploaded = mutableListOf<Pair<String, ByteArray>>()
+    var result: ApiResult<UploadedMedia> = ApiResult.Success(UploadedMedia("media-1"))
+
+    override suspend fun uploadPhoto(
+        familyId: String,
+        jpeg: ByteArray,
+        session: AccessToken?,
+        onProgress: (Float) -> Unit,
+    ): ApiResult<UploadedMedia> {
+        uploaded += familyId to jpeg
+        return result
+    }
+
+    override suspend fun createMoment(
+        familyId: String,
+        request: CreateMomentRequest,
+        session: AccessToken?,
+    ): ApiResult<CreatedMoment> = error("unused")
+}
+
+private class FakeEncoder : UploadPhotoEncoder {
+    var bytes = byteArrayOf(1, 2, 3)
+
+    override suspend fun encode(uri: String, rotation: Int, crop: PhotoCrop?): ByteArray = bytes
 }

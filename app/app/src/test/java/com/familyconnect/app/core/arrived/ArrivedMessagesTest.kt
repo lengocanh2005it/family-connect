@@ -63,6 +63,10 @@ private class FakeServer : ChatRepository {
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
     override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> = error("unused")
 
+    override suspend fun sendPhoto(
+        conversationId: String, clientMessageId: String, mediaId: String, session: AccessToken?,
+    ): ApiResult<MessageDto> = error("unused")
+
     override suspend fun sendHelp(
         conversationId: String, clientMessageId: String, body: String,
         location: com.familyconnect.app.api.chat.LocationSnapshotDto?, session: AccessToken?,
