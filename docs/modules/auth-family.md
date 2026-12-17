@@ -8,7 +8,7 @@
 
 - **Account (F01).** Register, log in, rotate a refresh token, log out, and read or edit your own Profile.
 - **Family (F02).** Create a Family (idempotent by `requestId`), list your Families and members, edit your member status, and sync member changes.
-- **Invite (F03).** Owner or member creates a time-limited invite; anyone previews it and claims it to join; it can be listed and revoked.
+- **Invite (F03).** The Owner creates a time-limited invite (a member gets `403`); anyone previews it and claims it to join; it can be listed and revoked.
 - **Revocation and privacy (F22).** Leave, transfer ownership, dissolve, remove a member. Every removal revokes shares and closes conversations in the same transaction, and stops realtime delivery.
 
 Out of scope here: rate limiting internals (`shared/`), location and chat content (their own modules), and the Android screens.
