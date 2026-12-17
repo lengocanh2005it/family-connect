@@ -273,6 +273,22 @@ class ChatViewModelTest {
         assertEquals("media-1", outbox.lastPhotoMediaId)
     }
 
+    @Test
+    fun retryingAFailedPhotoResendsThePhotoAndNeverPostsItsText() = runTest(dispatcher) {
+        outbox.lastPhotoMediaId = null
+        outbox.items.value = listOf(OutboxMessage("c-photo", "📷 Photo", OutboxState.FAILED, mediaId = "media-1"))
+        val vm = viewModel()
+        advanceUntilIdle()
+        val uploadsBefore = uploads.uploaded.size
+
+        vm.retrySend("c-photo")
+        advanceUntilIdle()
+
+        assertEquals("media-1", outbox.lastPhotoMediaId)
+        assertTrue(repo.sends.isEmpty())
+        assertEquals(uploadsBefore, uploads.uploaded.size)
+    }
+
 
     @Test
     fun deniedLocationPermissionPromptsWithoutReadingGpsOrSending() = runTest(dispatcher) {

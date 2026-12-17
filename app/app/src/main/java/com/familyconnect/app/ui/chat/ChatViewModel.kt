@@ -489,7 +489,30 @@ internal class ChatViewModel @Inject constructor(
         val failed = content.messages.firstOrNull { it.clientMessageId == clientMessageId && it.status == MessageStatus.FAILED } ?: return
         val conversation = openConversation ?: return
         if (failed.location != null) deliverSnapshot(conversation, failed)
+        else if (failed.mediaId != null) deliverPhoto(conversation, failed.clientMessageId, failed.mediaId)
         else deliver(failed.clientMessageId, failed.text)
+    }
+
+    /** Sends a PHOTO message whose media is uploaded already: a retry never uploads again. */
+    private fun deliverPhoto(conversation: OpenConversation, clientMessageId: String, mediaId: String) {
+        mergeIntoContent(listOf(unsent(clientMessageId, "📷 Photo", MessageStatus.PENDING, conversation.myUserId).copy(mediaId = mediaId)))
+        viewModelScope.launch {
+            when (val outcome = outbox.sendPhoto(familyId, conversation.id, clientMessageId, mediaId)) {
+                is SendOutcome.Sent -> {
+                    sentIds += outcome.message.id
+                    mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
+                }
+                SendOutcome.Queued, SendOutcome.Failed -> Unit
+                is SendOutcome.Rejected -> {
+                    _state.update { current ->
+                        if (current is ChatUiState.Content) current.copy(messages = current.messages.filterNot {
+                            it.id == null && it.clientMessageId == clientMessageId
+                        }) else current
+                    }
+                    notify(outcome.error)
+                }
+            }
+        }
     }
 
     private fun deliver(clientMessageId: String, text: String) {
