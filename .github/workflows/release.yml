@@ -42,7 +42,7 @@ jobs:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
           RELEASE_STORE_FILE: ${{ runner.temp }}/familyconnect-release.jks
         run: |
-          for name in ANDROID_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD RELEASE_API_BASE_URL MAPS_API_KEY; do
+          for name in ANDROID_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD RELEASE_API_BASE_URL; do
             if [[ -z "${!name}" ]]; then
               echo "Missing release configuration: $name" >&2
               exit 1
