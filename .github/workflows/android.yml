@@ -6,12 +6,14 @@ on:
       - "app/**"
       - "contracts/**"
       - ".github/workflows/android.yml"
+      - ".github/workflows/release.yml"
   push:
     branches: [main]
     paths:
       - "app/**"
       - "contracts/**"
       - ".github/workflows/android.yml"
+      - ".github/workflows/release.yml"
 
 permissions:
   contents: read
@@ -41,12 +43,6 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      # local.properties không có trên CI. build.gradle.kts đọc nó với
-      # takeIf { it.exists() } nên khi file vắng mặt, Gradle fallback sang
-      # giá trị mặc định "http://10.0.2.2:3000/" — không cần tạo file giả.
-      # Không có Google Maps API key nào được nhúng vào debug build config,
-      # nên CI chạy hoàn toàn không cần secret nào.
-
       - name: Assemble Debug
         run: ./gradlew assembleDebug
 
@@ -56,15 +52,5 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
-      # TODO [W4-T2]: Bổ sung bước assembleRelease tại đây sau khi:
-      #   1. Cấu hình release build type với isMinifyEnabled = true,
-      #      ProGuard/R8 rules và cleartext off.
-      #   2. Release keystore được lưu vào GitHub Secrets (không commit vào git).
-      #   3. Maps API key cho SHA-1 của release keystore đã được cấp.
-      # Ví dụ bước sẽ thêm:
-      #   - name: Assemble Release
-      #     env:
-      #       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-      #       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-      #       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-      #     run: ./gradlew assembleRelease
+      - name: Assemble Release (unsigned)
+        run: ./gradlew assembleRelease
