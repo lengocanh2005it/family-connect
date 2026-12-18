@@ -11,6 +11,8 @@ deploy/.env*
 build/
 .run/
 local.properties
+*.jks
+*.keystore
 *.iml
 .idea/
 captures/
