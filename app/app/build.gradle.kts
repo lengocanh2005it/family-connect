@@ -1,3 +1,6 @@
+import java.net.URI
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,6 +20,29 @@ val env: Map<String, String> = rootProject.file(".env").takeIf { it.exists() }
     }
     .orEmpty()
 
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+
+fun releaseProperty(name: String): String? =
+    sequenceOf(System.getenv(name), providers.gradleProperty(name).orNull, localProperties.getProperty(name))
+        .firstOrNull { !it.isNullOrBlank() }
+
+val releaseUrl = (releaseProperty("RELEASE_API_BASE_URL") ?: "https://api.ngocanh2005it.site/")
+    .trimEnd('/') + "/"
+val releaseUri = URI(releaseUrl)
+require(releaseUri.scheme == "https" && releaseUri.host != null && releaseUri.path == "/" &&
+    releaseUri.userInfo == null && releaseUri.query == null && releaseUri.fragment == null) {
+    "RELEASE_API_BASE_URL must be an HTTPS base URL (https://<domain>/)."
+}
+val releaseStoreFile = releaseProperty("RELEASE_STORE_FILE")
+val releaseStorePassword = releaseProperty("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = releaseProperty("RELEASE_KEY_ALIAS")
+val releaseKeyPassword = releaseProperty("RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { it != null }
+val mapsApiKey = releaseProperty("MAPS_API_KEY").orEmpty()
+
 android {
     namespace = "com.familyconnect.app"
     compileSdk = 35
@@ -26,8 +52,20 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "MAPS_API_KEY", "\"${mapsApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = rootProject.file(requireNotNull(releaseStoreFile))
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -40,10 +78,13 @@ android {
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "API_BASE_URL", "\"https://api.example.com/\"")
-            buildConfigField("String", "APP_LINK_HOST", "\"api.ngocanh2005it.site\"")
+            buildConfigField("String", "API_BASE_URL", "\"$releaseUrl\"")
+            buildConfigField("String", "APP_LINK_HOST", "\"${releaseUri.host}\"")
             buildConfigField("boolean", "BACKGROUND_SHARING", "false")
-            manifestPlaceholders["APP_LINK_HOST"] = "api.ngocanh2005it.site"
+            manifestPlaceholders["APP_LINK_HOST"] = releaseUri.host
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
