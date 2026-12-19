@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 internal sealed interface HelpUiState {
     data object Loading : HelpUiState
@@ -50,6 +52,9 @@ internal sealed interface HelpUiState {
     }
 }
 
+@Serializable
+private data class ConfirmedHelpRequest(val familyId: String, val request: HelpRequest)
+
 @HiltViewModel
 internal class HelpViewModel @Inject constructor(
     private val families: FamilyRepository,
@@ -70,27 +75,37 @@ internal class HelpViewModel @Inject constructor(
         if (loadJob?.isActive == true || _state.value is HelpUiState.Ready) return
         _state.value = HelpUiState.Loading
         loadJob = viewModelScope.launch {
-            _state.value = when (val result = families.list()) {
-                is ApiResult.Success -> result.value.singleOrNull()?.let {
-                    HelpUiState.Ready(it, text = savedState["helpText"] ?: "")
-                } ?: if (result.value.isEmpty()) HelpUiState.NoFamily else HelpUiState.LoadError
-                is ApiResult.Failure -> HelpUiState.LoadError
-            }
-            val ready = _state.value as? HelpUiState.Ready ?: return@launch
+            val family = when (val result = families.list()) {
+                is ApiResult.Success -> result.value.singleOrNull().also {
+                    if (it == null) _state.value = if (result.value.isEmpty()) HelpUiState.NoFamily else HelpUiState.LoadError
+                }
+                is ApiResult.Failure -> { _state.value = HelpUiState.LoadError; null }
+            } ?: return@launch
+            val confirmed = savedState.get<String>("helpConfirmedRequest")?.let {
+                Json.decodeFromString(ConfirmedHelpRequest.serializer(), it)
+            }?.takeIf { it.familyId == family.id }
             requestsJob?.cancel()
             requestsJob = viewModelScope.launch {
-                help.requests(ready.family.id).collect { requests ->
-                    updateReady { current ->
-                        val dropped = current.requests.any { previous ->
-                            previous.delivery != HelpDelivery.STORED && requests.none { it.clientMessageId == previous.clientMessageId }
-                        }
-                        current.copy(
-                            requests = requests,
-                            retryRequest = current.retryRequest?.takeUnless { retry -> requests.any { it.clientMessageId == retry.clientMessageId } },
-                            notice = if (dropped) "Not sent. A waiting request was refused or removed; your family access may have changed." else current.notice,
-                            noticeFailed = dropped || current.noticeFailed,
-                        )
+                help.requests(family.id).collect { requests ->
+                    val current = _state.value as? HelpUiState.Ready ?: HelpUiState.Ready(
+                        family, text = savedState["helpText"] ?: "",
+                        retryRequest = confirmed?.request?.copy(delivery = HelpDelivery.FAILED),
+                    )
+                    val recovered = !current.sending && current.retryRequest?.let { retry ->
+                        requests.any { it.clientMessageId == retry.clientMessageId }
+                    } == true
+                    if (recovered) clearConfirmedDraft()
+                    val dropped = current.requests.any { previous ->
+                        previous.delivery != HelpDelivery.STORED && requests.none { it.clientMessageId == previous.clientMessageId }
                     }
+                    _state.value = current.copy(
+                        text = if (recovered) "" else current.text,
+                        location = if (recovered) null else current.location,
+                        requests = requests,
+                        retryRequest = current.retryRequest.takeUnless { recovered },
+                        notice = if (dropped) "Not sent. A waiting request was refused or removed; your family access may have changed." else current.notice,
+                        noticeFailed = dropped || current.noticeFailed,
+                    )
                 }
             }
         }
@@ -162,6 +177,10 @@ internal class HelpViewModel @Inject constructor(
 
     private fun send(current: HelpUiState.Ready, request: HelpRequest) {
         val clearDraft = current.confirming || current.retryRequest?.clientMessageId == request.clientMessageId
+        // Save before suspending: cancellation can leave a request queued while the draft is still present.
+        if (clearDraft) savedState["helpConfirmedRequest"] = Json.encodeToString(
+            ConfirmedHelpRequest.serializer(), ConfirmedHelpRequest(current.family.id, request),
+        )
         _state.value = current.copy(sending = true, confirming = false, notice = null)
         viewModelScope.launch {
             val outcome = try {
@@ -173,19 +192,22 @@ internal class HelpViewModel @Inject constructor(
             }
             updateReady { latest ->
                 when (outcome) {
-                    is SendOutcome.Rejected -> latest.copy(sending = false, retryRequest = null, noticeFailed = true,
-                        notice = when (outcome.error) {
-                            ApiError.Unauthorized -> "Not sent. Sign in again before asking for help."
-                            ApiError.Storage -> "Not sent. The request couldn't be saved on this phone."
-                            is ApiError.Unexpected -> if (outcome.error.code == "CLIENT_MESSAGE_ID_REUSED") {
-                                "Not sent. This request id already holds different content. Open family chat to check the original request."
-                            } else "Not sent. The request was refused; check your family access before trying again."
-                            else -> "Not sent. The request was refused; check your family access before trying again."
+                    is SendOutcome.Rejected -> {
+                        if (clearDraft) savedState.remove<String>("helpConfirmedRequest")
+                        latest.copy(sending = false, retryRequest = null, noticeFailed = true,
+                            notice = when (outcome.error) {
+                                ApiError.Unauthorized -> "Not sent. Sign in again before asking for help."
+                                ApiError.Storage -> "Not sent. The request couldn't be saved on this phone."
+                                is ApiError.Unexpected -> if (outcome.error.code == "CLIENT_MESSAGE_ID_REUSED") {
+                                    "Not sent. This request id already holds different content. Open family chat to check the original request."
+                                } else "Not sent. The request was refused; check your family access before trying again."
+                                else -> "Not sent. The request was refused; check your family access before trying again."
                         })
-                    null -> latest.copy(sending = false, retryRequest = request.copy(delivery = HelpDelivery.FAILED), noticeFailed = true,
+                    }
+                    null -> latest.copy(sending = false, retryRequest = request.copy(delivery = HelpDelivery.FAILED).takeIf { clearDraft }, noticeFailed = true,
                         notice = "Couldn't confirm this request. Retry this same request to avoid a duplicate.")
                     else -> {
-                        if (clearDraft) savedState["helpText"] = ""
+                        if (clearDraft) clearConfirmedDraft()
                         latest.copy(text = if (clearDraft) "" else latest.text,
                             location = if (clearDraft) null else latest.location,
                             locationError = if (clearDraft) null else latest.locationError, sending = false, retryRequest = null,
@@ -199,6 +221,11 @@ internal class HelpViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun clearConfirmedDraft() {
+        savedState["helpText"] = ""
+        savedState.remove<String>("helpConfirmedRequest")
     }
 
     private fun edit(change: (HelpUiState.Ready) -> HelpUiState.Ready) = updateReady {

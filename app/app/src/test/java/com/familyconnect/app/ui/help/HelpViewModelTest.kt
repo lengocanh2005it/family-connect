@@ -267,6 +267,22 @@ class HelpViewModelTest {
         assertEquals("", vm.ready().text)
     }
 
+    @Test fun retryFailureDoesNotTurnAnUnrelatedDraftIntoTheConfirmedRequest() = runTest(dispatcher) {
+        val request = HelpRequest("same-id", "Original help", here, HelpDelivery.FAILED)
+        help.rows.value = listOf(request)
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved); advanceUntilIdle()
+        vm.updateText("A different draft")
+        help.throws = true
+        vm.retry(request.clientMessageId); advanceUntilIdle()
+        assertNull(vm.ready().retryRequest)
+        help.throws = false
+        vm.retry(request.clientMessageId); advanceUntilIdle()
+        assertEquals("A different draft", vm.ready().text)
+        assertEquals("A different draft", viewModel(saved).also { advanceUntilIdle() }.ready().text)
+        assertEquals(help.sends.first(), help.sends.last())
+    }
+
     @Test fun noFamilyAndLoadFailureAreExplicitAndRetryable() = runTest(dispatcher) {
         families.result = ApiResult.Failure(ApiError.Network)
         val vm = viewModel(); advanceUntilIdle()
@@ -277,6 +293,78 @@ class HelpViewModelTest {
         families.result = ApiResult.Success(listOf(family))
         vm.load(); advanceUntilIdle()
         assertEquals(family, vm.ready().family)
+    }
+
+    @Test fun recreationReconcilesTheConfirmedRequestWithEveryRetainedDeliveryState() = runTest(dispatcher) {
+        for (delivery in HelpDelivery.entries) {
+            help.rows.value = emptyList()
+            val saved = SavedStateHandle()
+            val vm = viewModel(saved); advanceUntilIdle()
+            vm.captureLocation(true); advanceUntilIdle()
+            help.gate = CompletableDeferred()
+            vm.submit(); runCurrent()
+            val request = help.sends.last().second
+            help.rows.value = listOf(request.copy(delivery = delivery)); runCurrent()
+            val restored = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+            store.clear()
+            val recreated = viewModel(restored); advanceUntilIdle()
+            assertEquals("", recreated.ready().text)
+            assertNull(recreated.ready().retryRequest)
+            assertEquals(request.copy(delivery = delivery), recreated.ready().requests.single())
+            recreated.review(); recreated.confirm(); runCurrent()
+            assertEquals(delivery.ordinal + 1, help.sends.size)
+            store.clear()
+        }
+    }
+
+    @Test fun recreationBeforeEnqueueRetriesTheConfirmedIdAndExactLocation() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved); advanceUntilIdle()
+        vm.captureLocation(true); advanceUntilIdle()
+        help.gate = CompletableDeferred()
+        vm.submit(); runCurrent()
+        val request = help.sends.single().second
+        val restored = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        store.clear()
+        val recreated = viewModel(restored); advanceUntilIdle()
+        assertEquals(request.copy(delivery = HelpDelivery.FAILED), recreated.ready().retryRequest)
+        assertFalse(recreated.ready().canReview)
+        recreated.updateText("Changed"); recreated.review(); recreated.confirm(); runCurrent()
+        assertEquals(1, help.sends.size)
+        help.gate = null
+        recreated.retry(request.clientMessageId); advanceUntilIdle()
+        assertEquals(help.sends.first(), help.sends.last())
+        assertEquals("", recreated.ready().text)
+        assertNull(viewModel(restored).also { advanceUntilIdle() }.ready().retryRequest)
+    }
+
+    @Test fun restoredRequestAppearingLaterClearsTheConfirmedDraft() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved); advanceUntilIdle()
+        help.gate = CompletableDeferred()
+        vm.submit(); runCurrent()
+        val request = help.sends.single().second
+        store.clear()
+        val recreated = viewModel(saved); advanceUntilIdle()
+        assertNotNull(recreated.ready().retryRequest)
+        help.rows.value = listOf(request); advanceUntilIdle()
+        assertNull(recreated.ready().retryRequest)
+        assertEquals("", recreated.ready().text)
+        recreated.updateText("A new request")
+        help.rows.value = listOf(request.copy(delivery = HelpDelivery.STORED)); advanceUntilIdle()
+        assertEquals("A new request", recreated.ready().text)
+    }
+
+    @Test fun rejectedRequestRestoresAsAnEditableDraft() = runTest(dispatcher) {
+        help.outcome = SendOutcome.Rejected(ApiError.Unexpected(404, "NOT_FOUND"))
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved); advanceUntilIdle()
+        vm.submit(); advanceUntilIdle()
+        store.clear()
+        val recreated = viewModel(saved); advanceUntilIdle()
+        assertEquals("Please call me", recreated.ready().text)
+        assertNull(recreated.ready().retryRequest)
+        assertTrue(recreated.ready().canReview)
     }
 
     @Test fun recreationKeepsDraftButRequiresNewLocationConsentAndConfirmation() = runTest(dispatcher) {

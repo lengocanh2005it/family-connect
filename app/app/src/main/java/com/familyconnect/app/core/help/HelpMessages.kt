@@ -13,6 +13,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 
 /**
  * Where a help message is. [STORED] means the server has it and the family will see it in the
@@ -27,6 +28,7 @@ internal enum class HelpDelivery {
     FAILED,
 }
 
+@Serializable
 internal data class HelpRequest(
     val clientMessageId: String,
     val text: String,
