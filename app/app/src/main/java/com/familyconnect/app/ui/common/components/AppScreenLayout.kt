@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.ChevronLeft
@@ -28,16 +29,20 @@ fun AppScreenLayout(
     title: String,
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(AppSpacing.regular),
+    itemSpacing: Dp = AppSpacing.regular,
     content: LazyListScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         AppHeader(title = title, onBack = onBack, actions = actions)
         LazyColumn(
-            modifier = Modifier.fillMaxSize().imePadding().testTag("page-list"),
-            contentPadding = PaddingValues(AppSpacing.regular),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.regular),
+            modifier = Modifier.weight(1f).fillMaxWidth().imePadding().testTag("page-list"),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
             content = content,
         )
+        bottomBar()
     }
 }
 

@@ -13,6 +13,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 
 /**
  * Where a help message is. [STORED] means the server has it and the family will see it in the
@@ -26,6 +27,14 @@ internal enum class HelpDelivery {
     /** Retries ran out or the app must be updated. Sending the same text and location again with the same id starts over. */
     FAILED,
 }
+
+@Serializable
+internal data class HelpRequest(
+    val clientMessageId: String,
+    val text: String,
+    val location: LocationSnapshotDto?,
+    val delivery: HelpDelivery,
+)
 
 /**
  * A request for help written by a member to the Family's group chat (F20). It is an ordinary chat
@@ -49,6 +58,9 @@ internal interface HelpMessages {
      * outbox forgets sent entries after 24 hours; the message itself stays in the chat history).
      */
     fun delivery(clientMessageId: String): Flow<HelpDelivery?>
+
+    /** The caller's retained requests, including failures queued before the group chat was known. */
+    fun requests(familyId: String): Flow<List<HelpRequest>>
 }
 
 internal class OutboxHelpMessages @Inject constructor(
@@ -74,6 +86,16 @@ internal class OutboxHelpMessages @Inject constructor(
             OutboxState.QUEUED, OutboxState.SENDING -> HelpDelivery.WAITING
             OutboxState.SENT -> HelpDelivery.STORED
             OutboxState.FAILED -> HelpDelivery.FAILED
+        }
+    }.distinctUntilChanged()
+
+    override fun requests(familyId: String): Flow<List<HelpRequest>> = outbox.helpMessages(familyId).map { items ->
+        items.map {
+            HelpRequest(it.clientMessageId, it.body, it.location, when (it.state) {
+                OutboxState.QUEUED, OutboxState.SENDING -> HelpDelivery.WAITING
+                OutboxState.SENT -> HelpDelivery.STORED
+                OutboxState.FAILED -> HelpDelivery.FAILED
+            })
         }
     }.distinctUntilChanged()
 }

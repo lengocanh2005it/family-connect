@@ -223,4 +223,31 @@ class HelpMessagesTest {
         assertEquals(here, LocationFix(10.5, 106.5, 12.5f).toHelpSnapshot(at))
         assertNull(LocationFix(10.5, 106.5, null).toHelpSnapshot(at))
     }
+
+    @Test
+    fun requestsSurviveReopeningBeforeChatIsKnownAndKeepTheExactRetryPayload() = runTest {
+        chat.online = false
+        help.send("family-1", "h-1", "Please call me", here)
+        repeat(RoomMessageOutbox.MAX_ATTEMPTS) { outbox.flush() }
+        val reopened = OutboxHelpMessages(outbox, chat)
+        assertEquals(listOf(HelpRequest("h-1", "Please call me", here, HelpDelivery.FAILED)), reopened.requests("family-1").first())
+        chat.online = true
+        reopened.send("family-1", "h-1", "Please call me", here)
+        assertEquals(HelpDelivery.STORED, reopened.requests("family-1").first().single().delivery)
+        assertEquals(listOf(Triple("h-1", "Please call me", here)), chat.posts)
+    }
+
+    @Test
+    fun requestsExcludeOtherOwnersFamiliesAndUnreadablePayloads() = runTest {
+        chat.online = false
+        help.send("family-1", "mine", "Please call me", here)
+        val row = dao.rows.value.getValue("mine")
+        dao.insert(row.copy(idempotencyKey = "other-owner", ownerUserId = "another-profile"))
+        dao.insert(row.copy(idempotencyKey = "other-family", familyId = "family-2"))
+        dao.insert(row.copy(idempotencyKey = "invalid", payload = "broken"))
+        dao.insert(row.copy(idempotencyKey = "text", kind = OutboxEntity.KIND_MESSAGE, payload = "ordinary text"))
+        assertEquals(listOf(HelpRequest("mine", "Please call me", here, HelpDelivery.WAITING)), help.requests("family-1").first())
+        dao.deleteFamily("family-1")
+        assertTrue(help.requests("family-1").first().isEmpty())
+    }
 }

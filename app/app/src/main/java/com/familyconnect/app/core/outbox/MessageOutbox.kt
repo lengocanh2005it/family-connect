@@ -41,6 +41,7 @@ internal data class OutboxMessage(
     val isHelp: Boolean = false,
     /** The media id of a PHOTO message (F18); [body] is then its display text. */
     val mediaId: String? = null,
+    val location: LocationSnapshotDto? = null,
 )
 
 /** What a queued HELP message carries: stored whole, so a retry sends exactly what the user confirmed. */
@@ -162,6 +163,11 @@ internal class RoomMessageOutbox @Inject constructor(
         item?.takeIf { it.kind in CHAT_KINDS && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
     }
 
+    fun helpMessages(familyId: String): Flow<List<OutboxMessage>> = dao.helpMessages(familyId).map { items ->
+        val owner = tokens.current()?.userId()
+        items.filter { it.ownerUserId == owner }.mapNotNull { it.toMessage() }
+    }
+
     /** [sendHelp] to the Family's group conversation, looked up at delivery time like [sendToGroup]. */
     suspend fun sendHelpToGroup(familyId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?): SendOutcome =
         sendHelp(familyId, UNRESOLVED_GROUP, clientMessageId, body, location)
@@ -171,15 +177,16 @@ internal class RoomMessageOutbox @Inject constructor(
     /** Null for a HELP row that cannot be read: it is not shown, and the next delivery attempt drops it. */
     private fun OutboxEntity.toMessage(): OutboxMessage? {
         val isHelp = kind == OutboxEntity.KIND_HELP
+        val help = if (isHelp) help() ?: return null else null
         val photo = if (kind == OutboxEntity.KIND_PHOTO) photo() ?: return null else null
         val body = when {
-            isHelp -> help()?.body ?: return null
+            help != null -> help.body
             photo != null -> "📷 Photo"
             else -> payload
         }
         return OutboxMessage(
             idempotencyKey, body, state, sentMessage(), lastError.takeIf { state == OutboxState.FAILED },
-            isHelp, photo?.mediaId,
+            isHelp, photo?.mediaId, help?.location,
         )
     }
 

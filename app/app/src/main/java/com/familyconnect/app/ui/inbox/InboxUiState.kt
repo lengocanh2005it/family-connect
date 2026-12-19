@@ -8,9 +8,14 @@ internal data class InboxItem(
     val detail: String?,
     val latestAt: Instant,
     val unread: Boolean,
-    /** A family member asked for help (F20): the row carries its own icon so it stands out. */
-    val isHelp: Boolean = false,
-)
+    val kind: NotificationType,
+) {
+    /** A family member asked for help (F20): the row is highlighted so it stands out. */
+    val isHelp: Boolean get() = kind == NotificationType.HELP_REQUESTED
+}
+
+/** The Swagger enum `NotificationType`; [Unknown] keeps rows of a newer server readable. */
+internal enum class NotificationType { MEMBER_JOINED, COMMENT_ADDED, CHECKIN_CREATED, DM_RECEIVED, GROUP_MESSAGES, HELP_REQUESTED, Unknown }
 
 /** The screen a row opens. */
 internal sealed interface InboxTarget {

@@ -204,9 +204,6 @@ private const val NO_LONGER_AVAILABLE = "This is no longer available. It may hav
 private val byLatest: Comparator<NotificationDto> =
     compareBy<NotificationDto> { Instant.parse(it.latestAt) }.thenBy { it.id }
 
-/** The Swagger enum `NotificationType`; [Unknown] keeps rows of a newer server readable. */
-private enum class NotificationType { MEMBER_JOINED, COMMENT_ADDED, CHECKIN_CREATED, DM_RECEIVED, GROUP_MESSAGES, HELP_REQUESTED, Unknown }
-
 private val NotificationDto.kind: NotificationType
     get() = NotificationType.entries.firstOrNull { it.name == type } ?: NotificationType.Unknown
 
@@ -233,5 +230,5 @@ private fun NotificationDto.toItem(): InboxItem {
         NotificationType.HELP_REQUESTED -> "$actor asked for help" to "In the family chat"
         NotificationType.Unknown -> "New activity" to null
     }
-    return InboxItem(id, title, detail, Instant.parse(latestAt), readAt == null, isHelp = kind == NotificationType.HELP_REQUESTED)
+    return InboxItem(id, title, detail, Instant.parse(latestAt), readAt == null, kind)
 }

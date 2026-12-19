@@ -61,6 +61,9 @@ internal interface OutboxDao {
     @Query("SELECT * FROM sync_outbox WHERE kind = 'MOMENT' AND familyId = :familyId ORDER BY createdAtEpochMs")
     fun moments(familyId: String): Flow<List<OutboxEntity>>
 
+    @Query("SELECT * FROM sync_outbox WHERE kind = 'HELP' AND familyId = :familyId ORDER BY createdAtEpochMs DESC, idempotencyKey")
+    fun helpMessages(familyId: String): Flow<List<OutboxEntity>>
+
     @Query(
         "UPDATE sync_outbox SET state = 'SENDING', attemptCount = attemptCount + 1, updatedAtEpochMs = :now " +
             "WHERE idempotencyKey = :key AND state = 'QUEUED'",

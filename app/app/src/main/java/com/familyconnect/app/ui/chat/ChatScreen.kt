@@ -1,12 +1,11 @@
 package com.familyconnect.app.ui.chat
 
-import com.familyconnect.app.ui.common.components.OfflineBanner
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,24 +16,29 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
-import com.familyconnect.app.core.location.LocationFix
-import com.familyconnect.app.ui.moments.capture.components.CaptureMiniMap
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
 import com.familyconnect.app.ui.common.components.AppAvatar
+import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.components.OfflineBanner
+import com.familyconnect.app.ui.common.formatting.accuracyLabel
+import com.familyconnect.app.ui.common.formatting.capturedLabel
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
 import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.moments.capture.components.CaptureMiniMap
+import com.familyconnect.app.ui.moments.capture.components.rememberPlaceName
+import com.familyconnect.app.ui.moments.capture.components.toFix
 
 @Composable
 internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
@@ -129,14 +133,18 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
         }
     }
     (state as? ChatUiState.Content)?.mapSnapshot?.let { snapshot ->
+        val placeName by rememberPlaceName(snapshot)
         AlertDialog(
             onDismissRequest = vm::closeSnapshot,
-            title = { Text("Shared location") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text(placeName ?: "Shared location", style = MaterialTheme.typography.titleLarge) },
             text = {
-                val fix = LocationFix(snapshot.lat, snapshot.lon, snapshot.accuracy.toFloat())
-                CaptureMiniMap(fix, Modifier.fillMaxWidth().height(300.dp), showStaticPin = true)
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
+                    CaptureMiniMap(snapshot.toFix(), Modifier.fillMaxWidth().height(300.dp), showStaticPin = true)
+                    Text("${snapshot.capturedLabel()}\n${snapshot.accuracyLabel()}", style = MaterialTheme.typography.bodySmall)
+                }
             },
-            confirmButton = { TextButton(onClick = vm::closeSnapshot) { Text("Close") } },
+            confirmButton = { AppButton("Close", vm::closeSnapshot) },
         )
     }
     AppLoadingOverlay(isLoading = state is ChatUiState.Loading)
@@ -170,6 +178,7 @@ private fun MessageTimeline(
                 message, content.senderAt(index), showsAvatarColumn = content.showsSenders,
                 onRetry = { onRetry(message.clientMessageId) },
                 onOpenSnapshot = { onOpenSnapshot(message.clientMessageId) },
+                placeName = message.location?.let { rememberPlaceName(it).value },
             )
         }
     }
