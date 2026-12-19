@@ -27,6 +27,13 @@ internal enum class HelpDelivery {
     FAILED,
 }
 
+internal data class HelpRequest(
+    val clientMessageId: String,
+    val text: String,
+    val location: LocationSnapshotDto?,
+    val delivery: HelpDelivery,
+)
+
 /**
  * A request for help written by a member to the Family's group chat (F20). It is an ordinary chat
  * message with the chat's access rules, never a call to an emergency or rescue service.
@@ -49,6 +56,9 @@ internal interface HelpMessages {
      * outbox forgets sent entries after 24 hours; the message itself stays in the chat history).
      */
     fun delivery(clientMessageId: String): Flow<HelpDelivery?>
+
+    /** The caller's retained requests, including failures queued before the group chat was known. */
+    fun requests(familyId: String): Flow<List<HelpRequest>>
 }
 
 internal class OutboxHelpMessages @Inject constructor(
@@ -74,6 +84,16 @@ internal class OutboxHelpMessages @Inject constructor(
             OutboxState.QUEUED, OutboxState.SENDING -> HelpDelivery.WAITING
             OutboxState.SENT -> HelpDelivery.STORED
             OutboxState.FAILED -> HelpDelivery.FAILED
+        }
+    }.distinctUntilChanged()
+
+    override fun requests(familyId: String): Flow<List<HelpRequest>> = outbox.helpMessages(familyId).map { items ->
+        items.map {
+            HelpRequest(it.clientMessageId, it.body, it.location, when (it.state) {
+                OutboxState.QUEUED, OutboxState.SENDING -> HelpDelivery.WAITING
+                OutboxState.SENT -> HelpDelivery.STORED
+                OutboxState.FAILED -> HelpDelivery.FAILED
+            })
         }
     }.distinctUntilChanged()
 }

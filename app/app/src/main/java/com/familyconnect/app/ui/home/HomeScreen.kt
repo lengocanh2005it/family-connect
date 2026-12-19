@@ -86,6 +86,7 @@ internal fun HomeScreen(
     onCamera: () -> Unit,
     onShareLocation: () -> Unit,
     onShareRecipients: () -> Unit,
+    onHelp: () -> Unit,
 ) {
     val context = LocalContext.current
     val is3D by vm.is3D.collectAsStateWithLifecycle()
@@ -208,13 +209,8 @@ internal fun HomeScreen(
                             isBusy = isShareBusy,
                         )
                     }
-                    Row(
-                        modifier = Modifier.padding(start = AppSpacing.medium),
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
-                    ) {
-                        AppIconButton(onClick = onSettings, style = AppButtonStyle.Elevated) {
-                            Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
-                        }
+                    AppIconButton(onClick = onSettings, modifier = Modifier.padding(start = AppSpacing.medium), style = AppButtonStyle.Elevated) {
+                        Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
                     }
                 }
                 OfflineBanner(Modifier.padding(top = AppSpacing.small))
@@ -329,11 +325,12 @@ internal fun HomeScreen(
                             liveCount = liveCount,
                             onFamily = { showFamily = true },
                             onFeed = onFeed,
-                            onAlbums = onAlbums,
                             onMessages = onMessages,
                             onCamera = onCamera,
                             inboxUnread = inboxUnread,
                             onInbox = onInbox,
+                            onAlbums = onAlbums,
+                            onHelp = onHelp,
                             statusButton = {
                                 if (statusState != MyStatusUiState.NoFamily) {
                                     MyStatusButton(
@@ -428,11 +425,12 @@ private fun MapActions(
     liveCount: Int,
     onFamily: () -> Unit,
     onFeed: () -> Unit,
-    onAlbums: () -> Unit,
     onMessages: () -> Unit,
     onCamera: () -> Unit,
     inboxUnread: Int,
     onInbox: () -> Unit,
+    onAlbums: () -> Unit,
+    onHelp: () -> Unit,
     statusButton: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -458,8 +456,8 @@ private fun MapActions(
             InboxButton(unread = inboxUnread, onClick = onInbox)
             FamilyButton(liveCount = liveCount, onClick = onFamily)
             AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
-            AppIconButton(onClick = onAlbums, style = AppButtonStyle.Elevated) { Icon(Lucide.Images, "Albums", Modifier.size(22.dp)) }
             AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
+            HomeMoreButton(onAlbums = onAlbums, onHelp = onHelp)
             AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }
         }
     }

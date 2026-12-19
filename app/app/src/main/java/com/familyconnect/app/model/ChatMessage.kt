@@ -22,4 +22,5 @@ internal data class ChatMessage(
     val location: LocationSnapshotDto? = null,
     /** The photo of a PHOTO message, uploaded already; null for other types. */
     val mediaId: String? = null,
+    val isHelp: Boolean = false,
 )

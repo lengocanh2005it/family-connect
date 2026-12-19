@@ -32,6 +32,8 @@ import com.familyconnect.app.ui.family.invite.JoinFamilyScreen
 import com.familyconnect.app.ui.family.invite.JoinFamilyViewModel
 import com.familyconnect.app.ui.home.HomeScreen
 import com.familyconnect.app.ui.home.HomeViewModel
+import com.familyconnect.app.ui.help.HelpScreen
+import com.familyconnect.app.ui.help.HelpViewModel
 import com.familyconnect.app.ui.home.places.CheckInScreen
 import com.familyconnect.app.ui.home.places.CheckInViewModel
 import com.familyconnect.app.ui.home.places.SavedPlacesScreen
@@ -117,6 +119,12 @@ internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
         composable("inbox") {
             val vm: InboxViewModel = hiltViewModel()
             InboxScreen(vm, onBack = ::back, onOpen = { target -> nav.openInboxTarget(target) })
+        }
+        composable("help") {
+            val vm: HelpViewModel = hiltViewModel()
+            HelpScreen(vm, onBack = ::back, onFamilies = { nav.navigate("families") }, onChat = { familyId ->
+                nav.navigate("chat/${Uri.encode(familyId)}") { launchSingleTop = true }
+            })
         }
         composable("families") {
             val vm: FamilyDirectoryViewModel = hiltViewModel()
@@ -320,6 +328,7 @@ private fun MapDestination(nav: NavHostController, entry: NavBackStackEntry, onM
         onCamera = { nav.navigate("capture") },
         onShareLocation = { nav.navigate("share-location") { launchSingleTop = true } },
         onShareRecipients = { nav.navigate("share-recipients") { launchSingleTop = true } },
+        onHelp = { nav.navigate("help") { launchSingleTop = true } },
     )
 }
 

@@ -54,6 +54,10 @@ internal class FakeOutboxDao : OutboxDao {
     override fun moments(familyId: String): Flow<List<OutboxEntity>> = rows.map { all ->
         all.values.filter { it.kind == OutboxEntity.KIND_MOMENT && it.familyId == familyId }.sortedBy { it.createdAtEpochMs }
     }
+    override fun helpMessages(familyId: String): Flow<List<OutboxEntity>> = rows.map { all ->
+        all.values.filter { it.kind == OutboxEntity.KIND_HELP && it.familyId == familyId }
+            .sortedWith(compareByDescending<OutboxEntity> { it.createdAtEpochMs }.thenBy { it.idempotencyKey })
+    }
     override suspend fun updateFailure(key: String, reason: String, now: Long) {
         change(key) { if (it.state == OutboxState.FAILED) it.copy(lastError = reason, updatedAtEpochMs = now) else null }
     }

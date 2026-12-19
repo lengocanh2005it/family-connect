@@ -82,6 +82,20 @@ class RetrofitChatRepositoryTest {
         assertEquals(listOf("m-3", "m-2", "m-1"), dao.messages(conversation.id).map { it.serverId })
     }
 
+    @Test fun helpTextAndSnapshotSurviveAnOfflineCacheReadAfterReopening() = runTest {
+        val repository = repository()
+        val conversation = repository.groupConversation(FAMILY).successValue()
+        val location = LocationSnapshotDto(12.5, 45.5, 8.0, "2026-12-01T00:02:30Z")
+        repository.sendHelp(conversation.id, "help-id", "Please call me", location).successValue()
+        repository.messages(conversation.id, null, refresh = true).successValue()
+        service.offline = true
+        clock.nowMs += 60 * 60_000L
+        val cached = repository().messages(conversation.id, null).successValue().items.first()
+        assertEquals("HELP", cached.type)
+        assertEquals("Please call me", cached.body)
+        assertEquals(location, cached.location)
+    }
+
     @Test fun overlappingPagesAndSentMessagesNeverDuplicate() = runTest {
         val repository = repository()
         val conversation = repository.groupConversation(FAMILY).successValue()

@@ -146,10 +146,15 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
 
     /** The conversation each sent item was queued for; items a test sets directly belong to any. */
     private val conversationOf = mutableMapOf<String, String>()
+    val helpRetries = mutableListOf<Triple<String, String, LocationSnapshotDto?>>()
 
     override suspend fun sendHelp(
         familyId: String, conversationId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?,
-    ): SendOutcome = error("unused")
+    ): SendOutcome {
+        helpRetries += Triple(clientMessageId, body, location)
+        items.value = items.value.map { if (it.clientMessageId == clientMessageId) it.copy(state = OutboxState.QUEUED) else it }
+        return SendOutcome.Queued
+    }
 
     override suspend fun sendPhoto(
         familyId: String, conversationId: String, clientMessageId: String, mediaId: String,
@@ -1125,7 +1130,7 @@ class ChatViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        assertEquals(listOf("Asked for help: Please call me"), vm.content().messages.map { it.text })
+        assertEquals(listOf("Please call me"), vm.content().messages.map { it.text })
     }
 
     @Test
@@ -1134,7 +1139,37 @@ class ChatViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        assertEquals(listOf("Asked for help: Please call me"), vm.content().messages.map { it.text })
+        assertEquals(listOf("Please call me"), vm.content().messages.map { it.text })
+    }
+
+    @Test
+    fun aHelpSnapshotIsVisibleToTheRecipientAndOpensLikeOtherSnapshots() = runTest(dispatcher) {
+        val snapshot = LocationSnapshotDto(10.5, 106.5, 12.0, "2026-12-01T09:00:00Z")
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(
+            MessageDto("1", "conv-1", OTHER, "help-id", "HELP", "Please call me", "2026-12-01T10:00:00Z", snapshot),
+        ), null))
+        val vm = viewModel(); advanceUntilIdle()
+        val message = vm.content().messages.single()
+        assertTrue(message.isHelp)
+        assertEquals("Please call me", message.text)
+        assertEquals(snapshot, message.location)
+        vm.openSnapshot("help-id")
+        assertEquals(snapshot, vm.content().mapSnapshot)
+    }
+
+    @Test
+    fun aFailedHelpRetryKeepsItsTypeOriginalTextAndOptionalSnapshot() = runTest(dispatcher) {
+        val snapshot = LocationSnapshotDto(10.5, 106.5, 12.0, "2026-12-01T09:00:00Z")
+        outbox.items.value = listOf(
+            OutboxMessage("help-location", "Please call me", OutboxState.FAILED, isHelp = true, location = snapshot),
+            OutboxMessage("help-text", "Still here", OutboxState.FAILED, isHelp = true),
+        )
+        val vm = viewModel(); advanceUntilIdle()
+        vm.retrySend("help-location"); advanceUntilIdle()
+        vm.retrySend("help-text"); advanceUntilIdle()
+        assertEquals(listOf(Triple("help-location", "Please call me", snapshot), Triple("help-text", "Still here", null)), outbox.helpRetries)
+        assertTrue(repo.sends.isEmpty())
+        assertTrue(repo.snapshots.isEmpty())
     }
 
     @Test

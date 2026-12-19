@@ -481,7 +481,28 @@ internal class ChatViewModel @Inject constructor(
         val content = _state.value as? ChatUiState.Content ?: return
         val failed = content.messages.firstOrNull { it.clientMessageId == clientMessageId && it.status == MessageStatus.FAILED } ?: return
         val conversation = openConversation ?: return
-        if (failed.location != null) deliverSnapshot(conversation, failed)
+        if (failed.isHelp) {
+            val request = outboxItems.firstOrNull { it.clientMessageId == clientMessageId && it.isHelp } ?: return
+            mergeIntoContent(listOf(failed.copy(status = MessageStatus.PENDING)))
+            viewModelScope.launch {
+                when (val outcome = outbox.sendHelp(familyId, conversation.id, clientMessageId, request.body, request.location)) {
+                    is SendOutcome.Sent -> {
+                        sentIds += outcome.message.id
+                        mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
+                    }
+                    SendOutcome.Queued, SendOutcome.Failed -> Unit
+                    is SendOutcome.Rejected -> {
+                        _state.update { current ->
+                            if (current is ChatUiState.Content) current.copy(messages = current.messages.filterNot {
+                                it.id == null && it.clientMessageId == clientMessageId
+                            }) else current
+                        }
+                        notify(outcome.error)
+                    }
+                }
+            }
+        }
+        else if (failed.location != null) deliverSnapshot(conversation, failed)
         else if (failed.mediaId != null) deliverPhoto(failed.clientMessageId, failed.mediaId)
         else deliver(failed.clientMessageId, failed.text)
     }
@@ -589,13 +610,9 @@ private fun unsent(clientMessageId: String, text: String, status: MessageStatus,
 private fun List<MessageDto>.toModels(conversation: OpenConversation) =
     mergeMessages(emptyList(), map { it.toModel(conversation.myUserId) })
 
-/** A request for help reads the same while it waits in the outbox and once it is stored. */
-private fun helpText(body: String) = "Asked for help: $body"
-
-/** TEXT shows its body, HELP its body marked as a request for help. Other types get a line, never an empty bubble, until the app shows them. */
+/** TEXT and HELP show their body; the bubble marks a request for help. Other types get a line, never an empty bubble, until the app shows them. */
 private fun MessageDto.displayText(): String = when (type) {
-    "TEXT" -> body.orEmpty()
-    "HELP" -> helpText(body.orEmpty())
+    "TEXT", "HELP" -> body.orEmpty()
     LOCATION -> "📍 Shared a location"
     PHOTO -> "📷 Photo"
     else -> "This message needs a newer version of the app."
@@ -609,20 +626,21 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     createdAt = Instant.parse(createdAt),
     status = MessageStatus.SENT,
     senderId = senderId,
-    location = location.takeIf { type == LOCATION },
+    location = location.takeIf { type == LOCATION || type == "HELP" },
     mediaId = mediaId.takeIf { type == PHOTO },
+    isHelp = type == "HELP",
 )
 
 private fun OutboxMessage.toModel(myUserId: String) = unsent(
     clientMessageId,
-    if (isHelp) helpText(body) else body,
+    body,
     when (state) {
         OutboxState.QUEUED -> MessageStatus.QUEUED
         OutboxState.FAILED -> MessageStatus.FAILED
         else -> MessageStatus.PENDING
     },
     myUserId,
-).copy(failureReason = failureReason, mediaId = mediaId)
+).copy(failureReason = failureReason, mediaId = mediaId, location = location, isHelp = isHelp)
 
 private val ApiError.isNotFound: Boolean get() = (this as? ApiError.Unexpected)?.status == 404
 
