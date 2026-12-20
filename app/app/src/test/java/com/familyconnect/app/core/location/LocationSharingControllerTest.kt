@@ -205,6 +205,73 @@ class LocationSharingControllerTest {
         assertNull(controller.active.warningMessage)
     }
 
+    @Test fun pendingSampleIsStillResentAtExactlyTwoMinutes() = runTest {
+        repository.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        controller.startEveryone()
+        val pending = controller.active.pendingSample!!
+
+        now = now.plus(Duration.ofMinutes(2))
+        repository.publishResult = { ApiResult.Success(Unit) }
+        assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
+
+        assertEquals(pending, repository.publishes.last().second)
+        assertEquals(1, fixes.calls)
+    }
+
+    @Test fun pendingSampleOlderThanTwoMinutesIsReplacedByANewFix() = runTest {
+        repository.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        controller.startEveryone()
+        val old = controller.active.pendingSample!!
+
+        now = now.plus(Duration.ofMinutes(2)).plusMillis(1)
+        fixes.fix = { LocationFix(11.0, 107.0, 8f) }
+        repository.publishResult = { ApiResult.Success(Unit) }
+        assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
+
+        val sent = repository.publishes.last().second
+        assertNotEquals(old.sampleId, sent.sampleId)
+        assertEquals(11.0, sent.lat, 0.0)
+        assertEquals(now, sent.capturedAt)
+        assertEquals(old.seq + 1, sent.seq)
+        assertEquals(sent.seq, controller.active.lastSeq)
+        assertNull(controller.active.pendingSample)
+    }
+
+    @Test fun oldPendingSampleIsNotSentWhenTheNewFixFails() = runTest {
+        repository.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        controller.startEveryone()
+
+        now = now.plus(Duration.ofMinutes(10))
+        repository.publishResult = { ApiResult.Success(Unit) }
+        fixes.fix = { throw IllegalStateException("No location fix was returned.") }
+        assertTrue(controller.publishUpdate(hasPermission = true, precise = true) is PublishResult.Failed)
+        assertEquals(1, repository.publishes.size)
+        assertEquals(PublishErrorKind.LocationUnavailable, controller.active.publishError)
+
+        fixes.fix = { LocationFix(11.0, 107.0, 8f) }
+        assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
+        assertEquals(2, repository.publishes.last().second.seq)
+        assertNull(controller.active.publishError)
+    }
+
+    @Test fun sampleDroppedAfterAnUncertainSendNeverReusesItsSeq() = runTest {
+        repository.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val controller = controller()
+        controller.startEveryone()
+        repository.publishResult = { ApiResult.Failure(ApiError.Unauthorized) }
+        assertTrue(controller.publishUpdate(hasPermission = true, precise = true) is PublishResult.Failed)
+        assertNull(controller.active.pendingSample)
+        assertEquals(1, store.read(userId)?.lastSeq)
+
+        repository.publishResult = { ApiResult.Success(Unit) }
+        assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
+        assertEquals(listOf(1, 1, 2), repository.publishes.map { it.second.seq })
+        assertEquals(2, controller.active.lastSeq)
+    }
+
     @Test fun nextSampleIncrementsSeqWithNewSampleId() = runTest {
         val controller = controller()
         controller.startEveryone()
