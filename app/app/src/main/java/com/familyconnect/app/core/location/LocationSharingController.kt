@@ -689,9 +689,10 @@ internal class LocationSharingController(
             }
         }
         if (!hasPermission) return stopAfterPermissionLoss(userId)
-        val sample = active.pendingSample ?: run {
+        val pending = active.pendingSample
+        val sample = pending?.takeUnless(::isTooOldToResend) ?: run {
             try {
-                currentSample(precise, active.lastSeq + 1, userId)
+                currentSample(precise, (pending?.seq ?: active.lastSeq) + 1, userId)
             } catch (_: TimeoutCancellationException) {
                 return fixFailed(userId, active, "Location request timed out. Try again outdoors.")
             } catch (error: CancellationException) {
@@ -715,6 +716,9 @@ internal class LocationSharingController(
             sample,
         )
     }
+
+    private fun isTooOldToResend(sample: LocationSample): Boolean =
+        Duration.between(sample.capturedAt, clock.instant()) > MAX_RESEND_AGE
 
     private suspend fun stopForLostPermission(): PublishResult = toPermissionLost(stopSharing())
 
@@ -781,6 +785,7 @@ internal class LocationSharingController(
                 } else {
                     val (kind, message, keepSample) = classifyPublishError(result.error)
                     val failedActive = pending.copy(
+                        lastSeq = if (keepSample) pending.lastSeq else sample.seq,
                         pendingSample = if (keepSample) sample else null,
                         warningMessage = message,
                         publishError = kind,
@@ -925,6 +930,7 @@ internal class LocationSharingController(
         const val STOP_RETRY_BASE_MS = 30_000L
         const val MAX_STOP_RETRIES = 5
         const val EXPIRY_CHECK_MS = 30_000L
+        val MAX_RESEND_AGE: Duration = Duration.ofMinutes(2)
         const val SHARE_ACTIVE = "ACTIVE"
     }
 }

@@ -117,7 +117,7 @@ class HomeViewModelTest {
         val vm = vm(sharing)
         vm.shareMessage.test {
             assertNull(awaitItem())
-            vm.retryPendingSample(hasPermission = true)
+            vm.retryPendingSample(hasPermission = true, precise = true)
             runCurrent()
             assertEquals("Location sent.", awaitItem())
         }
@@ -131,7 +131,7 @@ class HomeViewModelTest {
         shares.publishResult = { ApiResult.Failure(ApiError.Network) }
         sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
         val vm = vm(sharing)
-        vm.retryPendingSample(hasPermission = true)
+        vm.retryPendingSample(hasPermission = true, precise = true)
         runCurrent()
         assertEquals(sharing.active.warningMessage, vm.shareMessage.value)
         assertEquals(2, shares.publishes.size)
@@ -147,7 +147,7 @@ class HomeViewModelTest {
         shares.publishResult = { ApiResult.Success(Unit) }
         val vm = vm(sharing)
 
-        vm.retryPendingSample(hasPermission = false)
+        vm.retryPendingSample(hasPermission = false, precise = false)
         runCurrent()
 
         assertEquals(com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE, vm.shareMessage.value)
@@ -161,7 +161,7 @@ class HomeViewModelTest {
         val sharing = controller()
         sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
         val vm = vm(sharing)
-        vm.retryPendingSample(hasPermission = true)
+        vm.retryPendingSample(hasPermission = true, precise = true)
         runCurrent()
         assertEquals(1, shares.publishes.size)
         assertNull(vm.shareMessage.value)

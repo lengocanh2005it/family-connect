@@ -247,9 +247,10 @@ internal fun HomeScreen(
                             {
                                 fun granted(permission: String) =
                                     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                                val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
                                 vm.retryPendingSample(
-                                    hasPermission = granted(Manifest.permission.ACCESS_FINE_LOCATION) ||
-                                        granted(Manifest.permission.ACCESS_COARSE_LOCATION),
+                                    hasPermission = precise || granted(Manifest.permission.ACCESS_COARSE_LOCATION),
+                                    precise = precise,
                                 )
                             }
                         } else null,
