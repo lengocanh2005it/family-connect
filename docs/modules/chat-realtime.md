@@ -117,7 +117,7 @@ Key files:
 ```mermaid
 erDiagram
   families ||--o{ conversations : has
-  conversations ||--o{ conversation_members : "DM only"
+  conversations ||--o{ conversation_members : has
   profiles ||--o{ conversation_members : joins
   conversations ||--o{ messages : contains
   profiles ||--o{ messages : sends
@@ -144,7 +144,7 @@ erDiagram
     text body
     jsonb location_snapshot "LOCATION, optional on HELP"
     uuid media_id FK "PHOTO only"
-    timestamptz created_at "database clock"
+    timestamptz created_at "history order"
     timestamptz updated_at "database clock"
     timestamptz deleted_at
   }
@@ -175,9 +175,9 @@ Each invariant is enforced by the database, not only by code, so it holds under 
 | A text message has a body | `CHECK (type <> 'TEXT' OR body IS NOT NULL)` | "rejects a text message without a body" |
 | One inbox row per (recipient, event, entity) | `UNIQUE(recipient_id, dedup_key)`, `dedup_key = "<event_type>:<entity_id>"` | `notifications.integration-spec.ts` "dedups concurrent replays of one event to one row" |
 | One *unread* group row per recipient per conversation | Same index; reading a `GROUP_MESSAGES` row sets its `dedup_key` to `NULL`, so the next message starts a new row | `notifications.integration-spec.ts` "starts a new group row once the chat is opened" |
-| Sync timestamps come from one clock | `BEFORE INSERT` / `BEFORE UPDATE` triggers stamp `updated_at` (and a message's `created_at`) with `clock_timestamp()` | `sync-messages.e2e-spec.ts` "pages through every change exactly once, also rows stamped in the same millisecond" |
+| Sync timestamps come from one clock | `BEFORE INSERT` / `BEFORE UPDATE` triggers stamp `updated_at` with `clock_timestamp()` | `sync-messages.e2e-spec.ts` "pages through every change exactly once, also rows stamped in the same millisecond" |
 
-Group access follows active family membership, so a group has no `conversation_members` rows; DMs do. `family_members.active_since` records when the current membership started, so sync never sends a rejoined member the deletions from before they joined.
+Group access follows active family membership alone: the group's `conversation_members` rows (added when a member opens the group, given `left_at` on leave, cleared on rejoin) are never checked for access. For a DM they are. `family_members.active_since` records when the current membership started, so sync never sends a rejoined member the deletions from before they joined.
 
 ## 4. Key flows
 
@@ -325,7 +325,7 @@ sequenceDiagram
   N->>DB: no conflict: a new row with count = 1
 ```
 
-The other event types (`MEMBER_JOINED`, `COMMENT_ADDED`, `CHECKIN_CREATED`, `DM_RECEIVED`, `HELP_REQUESTED`) use `ON CONFLICT DO NOTHING`, so a replayed event leaves one row and, through `RETURNING`, sends no hint. `HELP_REQUESTED` is one row per help message and never joins the collapsed group row, so it stands out in the inbox. One SQL statement writes all recipients and the recipient list is filtered by the `family_members` join, so a caller cannot notify the actor or an outsider even by mistake. `entityDeleted(id)` soft-deletes rows whose entity or parent was deleted, so the inbox never points at a missing object and sync sends a tombstone. The inbox query also hides rows of a family the caller has left. Tests: `notifications.e2e-spec.ts` "collapses five group messages into one row with a count and the latest time", "opening the chat marks the row read and the next message starts a new row", "hides the rows of a family the caller has left"; `chat-announcements.e2e-spec.ts` "collapses group messages into one inbox row for each other member, never the sender or another family", "gives a member who left the family no notification and no hint".
+The other event types (`MEMBER_JOINED`, `COMMENT_ADDED`, `CHECKIN_CREATED`, `DM_RECEIVED`, `HELP_REQUESTED`) use `ON CONFLICT DO NOTHING`, so a replayed event leaves one row and, through `RETURNING`, sends no hint. `HELP_REQUESTED` is one row per help message and never joins the collapsed group row, so it stands out in the inbox. One SQL statement writes all recipients and the recipient list is filtered by the `family_members` join, so a caller cannot notify the actor or an outsider even by mistake. `entityDeleted(id)` handles rows whose entity or parent was deleted: an active recipient's row is soft-deleted, so sync sends a tombstone, and a recipient who already left the family loses the row for good, so they never hear about later deletions there. The inbox never points at a missing object. The inbox query also hides rows of a family the caller has left. Tests: `notifications.e2e-spec.ts` "collapses five group messages into one row with a count and the latest time", "opening the chat marks the row read and the next message starts a new row", "hides the rows of a family the caller has left"; `chat-announcements.e2e-spec.ts` "collapses group messages into one inbox row for each other member, never the sender or another family", "gives a member who left the family no notification and no hint".
 
 ### 4.6 Cursor sync (F21)
 
@@ -406,11 +406,11 @@ A reviewer still has to repeat this once per PR (`AGENTS.md`, Security).
 | Idempotency by natural key + unique index + `ON CONFLICT DO NOTHING` | `Idempotency-Key` table; catching the unique error | No extra state; correct under races; independent of Prisma's error shape (Section 9.4) |
 | `409` when a `clientMessageId` is reused with other content | Silently return the old message | A reused key with different content is a client bug and must be visible |
 | An archived DM stays closed; a rejoin gets a new DM | Reopen the old DM | A member who left must not regain history written while they were gone (#289) |
-| Group access follows family membership (no member rows) | Copy every member into the group | Revocation needs one write, not two that can drift |
+| Group access follows family membership; group member rows are never checked | Check group member rows like a DM's | Revocation needs one write, not two that can drift |
 | `HELP` is a message type in the group, with its own inbox row | A separate help entity | One send path, one idempotency rule, one offline queue; the inbox row keeps it from disappearing into "5 new messages" (F20) |
 | Unsigned sync cursor | HMAC-signed cursor | The cursor is a position, not a credential: access is checked first and the query is scoped to the stream (#285) |
-| **Database clock** for `updated_at` and a message's `created_at` | Prisma `@default(now())` (API clock) | Cursors are compared on the database clock; mixing clocks lost rows (Section 9.1) |
-| Notifications soft delete | Tombstone table | One `(updated_at, id)` order without a `UNION` |
+| **Database clock** for `updated_at` | Prisma `@default(now())` (API clock) | Cursors are compared on the database clock; mixing clocks lost rows (Section 9.1) |
+| Notifications soft delete for active recipients | Tombstone table | One `(updated_at, id)` order without a `UNION` |
 | In-memory `RealtimeHub` | Redis pub/sub | The MVP runs one API instance |
 
 ## 8. Known limits and future work
@@ -431,7 +431,7 @@ Each was found by a test, not by a user, and the fix went into the product code,
 
 - **Symptom.** A sync test that pages through rows stamped in the same millisecond failed now and then on a laptop, never on CI.
 - **Cause.** Cursors are measured on the database clock, but Prisma's `@default(now())` stamped rows with the API server's clock. With the API host behind the database (the colima VM was tens of milliseconds ahead), a new row was stamped *before* a cursor already handed out, so that client never received it.
-- **Fix.** `BEFORE INSERT` triggers stamp `updated_at` (and a message's `created_at`) with `clock_timestamp()` whatever the API sends, in `20261211_family_members_updated_at`, `20261212_chat_messages_updated_at` and `20261212_sync_moments_notifications`.
+- **Fix.** `BEFORE INSERT` triggers stamp `updated_at` with `clock_timestamp()` whatever the API sends, in `20261211_family_members_updated_at`, `20261212_chat_messages_updated_at` and `20261212_sync_moments_notifications`.
 - **Lesson.** One ordering key needs one clock.
 
 ### 9.2 Android treated a `4001` close as a network drop
