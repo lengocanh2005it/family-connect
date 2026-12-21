@@ -141,3 +141,78 @@
 **Exceptions:** speed unavailable (use the default); GPS jitter while stationary; poor accuracy (never speeds the interval up); the session ends or the user stops.
 
 **Done when:** the policy is a pure function with unit tests; it uses the speed of the fused location fix and `BatteryManager`, so it needs no extra permission (no `ActivityRecognition`); the server's expiry and freshness rules are unchanged; the report states the measured number of sends against the fixed baseline, with the test conditions.
+
+### F29 extension: Replay experiment (issue #98)
+
+**Purpose:** define the offline, deterministic **Replay Experiment** that feeds one synthetic journey through update policies and reports a comparison. It measures tracking quality only. It does not measure battery and must not be used to claim an algorithm is better.
+
+**Placement:** Kotlin, in the `app` module `test` source set, package `com.familyconnect.app.core.location.replay`. It reuses the production `UpdatePolicy` types (`FixedUpdatePolicy`, `AdaptiveUpdatePolicy`) unchanged and they stay `internal`. No new Gradle module, production endpoint or screen.
+
+**Entry point:** `ReplayRunner.run(fixturePath, configPath, outPath)`. A thin JUnit entry reads `REPLAY_FIXTURE`, `REPLAY_CONFIG` and `REPLAY_OUT` from the environment and writes JSON to `app/app/build/replay/` by default. With no variables it runs every fixture in `app/app/src/test/resources/replay/fixtures/` with the default config. Needs no phone, no network service and no production data.
+
+```
+REPLAY_FIXTURE=<file> REPLAY_CONFIG=<file> ./gradlew :app:testDebugUnitTest --tests '*ReplayEntry'
+```
+
+PowerShell form: `$env:REPLAY_FIXTURE=<file>; $env:REPLAY_CONFIG=<file>; ./gradlew :app:testDebugUnitTest --tests '*ReplayEntry'`
+
+#### Fixture input (JSON, schemaVersion 1)
+
+All times are integer milliseconds relative to journey start (`tMs`, first value 0), never wall-clock.
+
+- `id` (string), `description`, `durationMs`.
+- `truth`: `{tMs, lat, lon}` array with strictly increasing `tMs`; position between points is linearly interpolated; the evaluation grid ends at `durationMs`, so the last truth point sits at `durationMs`.
+- `observations`: `{tMs, lat, lon, accuracyM, speedMps?}` array with strictly increasing `tMs` (what the device reported; `speedMps` optional). A missing fix is the absence of observations over a range.
+- `battery`: optional `{tMs, pct}` array, a step function whose value holds until the next entry; absent means the policy sees `batteryPct = null`.
+- `network`: events over window `[fromMs, toMs)`: `outage` fails every send whose `sentAt` falls in the window and the sender sees the failure; `delay` delivers a send in the window at `sentAt + delayMs` (delay is 0 outside any delay window); `loss` makes a send in the window look successful but never delivers it.
+
+Validation rejects the whole fixture with an error naming the file, the field path or line, and the reason: non-finite coordinates or `lat` outside `[-90,90]` or `lon` outside `[-180,180]` (NaN and infinity included); negative or non-finite `accuracyM`; negative or non-finite `speedMps` when present; `battery.pct` outside 0..100; non-strictly-increasing `tMs` in `truth`, `observations` or `battery`; a `network` window with `toMs <= fromMs`; negative `delayMs`. Fixtures use synthetic coordinates only and never contain production data.
+
+#### Config (JSON)
+
+- `policies`: list of `{name: "fixed"|"adaptive"}`; parameters are recorded in the report.
+- `seed`: integer, default fixed value; affects only random loss.
+- `gridMs` 1000, `fixWindowMs` 5000, `freshnessMs` 120000 (the `FreshnessWindow`), `maxResendAgeMs` 120000 (mirrors the app's `MAX_RESEND_AGE`).
+- `randomLoss`: default off as `{enabled: false, probability: 0}`; when enabled, loss is drawn from a PRNG initialised from `seed`. With random loss off the output does not depend on `seed`.
+
+#### Sender model (mirrors the production send loop, per policy run)
+
+- First attempt at `t = 0`.
+- At attempt time `t`, take the observation nearest to `t` within `[t - fixWindowMs, t + fixWindowMs]` (ties go to the earlier one); `capturedAt` is that observation's `tMs` and `sentAt = max(t, capturedAt)`. If none exists it is a fix failure: nothing is sent, it is not an attempt, and the next attempt is `t + min(interval, 30 s)` with `interval` from the policy using the last known context (default context if none yet).
+- The context for the next interval is the speed and accuracy of the latest fix taken (as production keeps `lastFixContext`) plus the battery percentage at `sentAt`. After a successful send, `nextAttempt = sentAt + policy.next(context).interval`.
+- A send whose `sentAt` is inside an `outage` window fails: `failedSends` increases, the sample is kept and retried at `sentAt + min(interval, 30 s)`; if at retry time `retryTime - capturedAt > maxResendAgeMs` the sample is discarded and a new fix is taken instead.
+- Every send reaching the network layer counts in `attempted` (failed and lost ones included); `delivered` counts samples that reached the receiver. Delivery is at `deliveredAt = sentAt + delay`. The sender stops at `durationMs`.
+
+#### Receiver model
+
+The receiver holds the last delivered sample, the **Receiver View**. A delivery at `deliveredAt` replaces the held sample only if its `capturedAt` is newer (older out-of-order samples are ignored). Events at time `t` are applied before the grid point at `t` is measured. Before the first delivery the view is unknown.
+
+#### Evaluation grid and metrics
+
+- Grid points at `t = 0, gridMs, 2*gridMs, ...` up to and including `durationMs` (with 1000 ms that is `durationMs/1000 + 1` points).
+- `unknownSeconds`: grid points before the first delivery, reported separately and excluded from error and capture-age statistics.
+- `noUsableInformationSeconds` (**Usable Information**): unknown grid points plus grid points where `t - heldDeliveredAt > freshnessMs`.
+- Position error at a grid point is the great-circle (haversine, `R = 6371008.8 m`) distance between interpolated truth and the held sample position. Median and P95 cover all known grid points, stale ones included.
+- Capture age at a grid point is `t - heldCapturedAt`; report median, P95 and max in seconds.
+- Percentiles are nearest-rank on sorted values, `rank = ceil(p * n)`, 1-based (median is `p = 0.5`). The grid is uniform, so time-weighted equals counting grid points.
+- Numbers are rounded to three decimals when written.
+
+#### Report (JSON output)
+
+Fields: `schemaVersion`; `fixture {id, sha256}` (`sha256` of the fixture file bytes); `config` with every effective setting, policy names and parameters, and `seed`; and `policies[]`, each with `name`, `attempted`, `fixFailures`, `failedSends`, `lost`, `delivered`, `gridPoints`, `knownPoints`, `unknownSeconds`, `noUsableInformationSeconds`, `positionErrorM {median, p95}` and `captureAgeS {median, p95, max}`.
+
+The report holds no wall-clock time and no absolute paths, so the same fixture, config and seed give byte-identical output. It compares tracking quality in replay; it does not measure battery and must not be used to claim an algorithm is better.
+
+#### Planned fixtures
+
+PR 2 and PR 3 add the fixtures below.
+
+| Fixture | Purpose |
+|---|---|
+| `stationary-offset` | Known, hand-checkable error. |
+| `stationary-jitter` | GPS jitter while stationary. |
+| `steady-travel` | Constant movement. |
+| `stop-start` | Movement with pauses. |
+| `turn` | Direction change. |
+| `missing-fixes` | Gaps in observations. |
+| `outage-delay` | Network outage and delayed delivery. |

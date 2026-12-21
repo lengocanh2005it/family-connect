@@ -103,3 +103,21 @@ Run locally on a fresh PostgreSQL 16 database, on `main` at `56e2649d`:
 **Issues found in this run:**
 - #365: the Help screen keeps saying "Waiting" after delivery. Found earlier in the #256 run.
 - #369: placeholder text on sign-in, "In 0 minutes" comment times, Vietnamese labels on the chat icons, and "Couldn't load…" right after removal.
+
+## 12.5. Replay experiment tests (F29 extension)
+
+These tests cover the F29 extension in `04-specs-location.md`. They run in the `app` module `test` source set with no phone, network service or production data.
+
+1. **Determinism:** the same fixture, config and seed run twice give byte-identical reports. With random loss enabled, a different seed changes the result.
+
+2. **Known-error fixture `stationary-offset`:** setup: `durationMs` 300000; truth is one fixed point; an observation every 1000 ms at exactly 10 m from truth (`accuracyM` 5, `speedMps` 0); one network event `{"type":"delay","fromMs":0,"toMs":1000,"delayMs":2000}`; config with only the `fixed` policy. Hand check: sends at `t = 0, 30, ..., 300 s`, so `attempted` = 11 and `delivered` = 11. The first delivery is at 2 s, so `unknownSeconds` = 2, `gridPoints` = 301 and `knownPoints` = 299; `noUsableInformationSeconds` = 2 because gaps between deliveries are 30 s, below the 120 s freshness window. The held **Receiver View** sits at the 10 m offset, so position error median and P95 both equal 10 m (within 0.001 m). Capture age in seconds is `t mod 30` for `t` in 2..300 (age 0 at `t = 300`), giving median 15, P95 28 and max 29 (n = 299; median rank 150, P95 rank 285).
+
+3. **Outage/delay:** use the `outage-delay` fixture. Assert specific properties, not the whole file: failed sends are counted; retry spacing is `min(interval, 30 s)`; `deliveredAt = sentAt + delay`; maximum capture age grows during the outage; `noUsableInformationSeconds` > 0; a sample older than `maxResendAgeMs` is discarded.
+
+4. **Validation:** one test per rejection rule in the F29 extension (`04-specs-location.md`), each asserting the error names the field and the reason: non-finite or out-of-range coordinates, negative or non-finite `accuracyM`, negative or non-finite `speedMps`, `battery.pct` outside 0..100, non-strictly-increasing `tMs`, a `network` window with `toMs <= fromMs`, and negative `delayMs`.
+
+5. **Reuse of the production policy:** the `adaptive` policy used in replay is the production class; a test fails if replay reimplements its thresholds. Sanity property only: a stationary observation stream makes `adaptive` send fewer times than `fixed`. No claim about battery.
+
+6. **Remaining fixtures:** `stationary-jitter`, `steady-travel`, `stop-start`, `turn` and `missing-fixes` only need to run and produce a valid report. No golden file.
+
+Every replay test must be able to fail: break the rule it checks once, for example loosen validation or bypass the production policy check, and confirm the test goes red, as required by `AGENTS.md`.
