@@ -2,77 +2,26 @@
 
 Step-by-step script for running the end-to-end flows ([05-e2e-flows.md](../srs/05-e2e-flows.md)) and the mandatory tests T01–T15 ([12-test-plan.md §12.1](../srs/12-test-plan.md#121-mandatory-end-to-end-demos)) on two real phones.
 
-- W4-B2 (#61): first run, on staging.
-- W5-B1 (#64): second run, on the `v1.0.0` release APK and the production server.
+- W4-B2 (#61): first run, on a debug build of `main` against the deployed server.
+- W5-B1 (#64): second run, on the `v1.0.0` release APK. Only `v1.0.0-rc1` is tagged so far; the final tag is #62.
 - The demo recording (#68) can reuse the same preparation and accounts.
 
-A step marked **(needs #N)** depends on a feature that was not on `main` when this runbook was written. If that issue is still open on the day of the run, mark the test `blocked` and name the issue. Do not try to work around it.
+Every step below matches `main` as of 22 Dec 2026. The UI labels in quotes are the labels on screen.
 
-### Status of the needed issues (1 Dec 2026)
+### Status
 
-Checked against `main`, the open pull requests and the issue tracker. *In review* means the code exists in an open PR with green CI (all of Văn Bảo's PRs also passed together on an integration branch). *(not on `main` yet)* means the feature is not merged; the `PENDING` marker after it names the owner and issue. A feature is usable on the day of the run only once merged and deployed. Re-check this table the day before each run.
+Every test and flow runs on `main`. The open issues below do not block a test; they only explain what you will not see, or what not to count as a failure.
 
-**Short names used below.** `A → B` means B is stacked on A, so A merges first.
-
-| Name | Chain | Owner |
+| Test or flow | Open issue that still touches it | What it means for the run |
 |---|---|---|
-| API chat | #78 → #112 → #122 → #123 → #134 → #142 → #144 → #145 → #146 → #149 → #150 (with the realtime and notification PRs #116, #120, #121, #126-#128) | Văn Bảo, in review |
-| App chat | #130 → #131 → #139 → #141 → #143 → #151 → #160 → #162 (realtime client #135 → #136 → #137 inside #143) | Văn Bảo, in review |
-
-Every other app or API feature the run needs is *(not on `main` yet)*; the table below names it by issue and owner. A phone build must contain every feature of the tests it runs, so the run build needs them merged together.
-
-| Issue | Feature | Status on 1 Dec | Runnable once these merge | Used by |
-|---|---|---|---|---|
-| #16 | Register in the app | In review (#119) | #119 | T01 |
-| #18 | Create a family in the app | *(not on `main` yet)* <!-- PENDING: create a family and members screen (Ngọc Anh, #18) -->: `POST /v1/families` with one `requestId` per create (a retry of the same name reuses it), then the members screen with the caller as Owner. Entry: Messages → + → Create group | #18, #22 | T01, Flow A |
-| #19 | QR invite and join | Invite creation API on `main`. Claim and Owner revoke, join by typed code, QR invite and scan, and the invite link are *(not on `main` yet)* <!-- PENDING: invite claim, revoke, QR and invite link (Ngọc Anh, #19) -->. QR: New connection → Invite with QR shows the QR `https://<host>/join#<code>`, the typed code and a countdown (900 s, renewed up to 3 times); Join a family → Scan QR code uses the Google code scanner (no camera permission) and rejects any other QR without a server call. Invite link: `GET /join` page reads the code from the fragment, makes no request, offers "Open in FamilyConnect"; `/.well-known/assetlinks.json` from `ANDROID_APP_PACKAGE` and `ANDROID_APP_SHA256_FINGERPRINTS`; a verified App Link and `familyconnect://join?code=` open the Join screen with the code prefilled; nothing is claimed until Join | #19 | T01, Flow A (step 4: link) |
-| #21 | Start and stop sharing from the app | API on `main`. App *(not on `main` yet)* <!-- PENDING: start and stop sharing (Huy, #21) -->: one fix (20 s timeout, permission must already be granted from the map's location button), then `POST /v1/shares` and one `PUT .../location`. Durations 15 min, 30 min, 1 hour or a custom end time. Stop bar on the map for the whole share. The share is saved per profile, restored after process death, stopped on sign-out, and a second share cannot start while one is active. Without repeated updates there are no periodic updates and the marker is `STALE` two minutes after the start | #18, #21, #22 (server stop fix: #117 → #156) | T02, T03, T11, T15, Flow B |
-| #22 | Map reads `/locations` | *(not on `main` yet)* <!-- PENDING: family map from the locations API (Huy, #22) -->: reads `GET /v1/families/{id}/locations` every 30 s while visible and when the Family sheet opens; badge from the server's `freshness`; `accuracyLow` from the server; no pull-to-refresh | #22 | T02, T14, Flow B, Flow E |
-| #23 | Choose recipients | *(not on `main` yet)* <!-- PENDING: share recipients (Huy, #23) -->: "Everyone" or picked members, sent as `recipients`; a retry resends the same recipients. Changing recipients of a running share is not possible (`PATCH /v1/shares/:id` is a stub on `main`) | #21, #23 | T02 step 5 |
-| #27 | Group chat | API in review (API chat); app in review (App chat) | API chat, App chat | T04, T06, T09, T13, Flow D |
-| #28 | Realtime hints | API in review (#120-#128, #142); app in review (#135-#137, #143) | API chat, App chat | Flow A step 1 (optional) |
-| #30 | Remove a member | *(not on `main` yet)* <!-- PENDING: leave, transfer and remove member with revocation, API and members screen (Ngọc Anh, #30) -->. API: leave, transfer ownership and remove member with revocation in one transaction. App: on the members screen the Owner has "Make owner" and "Remove" for each other member, anyone has "Leave family" (an Owner with other members must choose a new owner first); after a leave, or a `404` meaning "no longer a member", the app drops that family's local data and returns to the map with a toast | #30 | T10, Flow D step 2 |
-| #32-#36 | Photo storage, moments, feed, comments, reactions | *(not on `main` yet)* <!-- PENDING: private photo storage (Tuấn Anh, #32); moments, feed and comments (Tuấn Anh, Huy, Ngọc Anh, #33 #34 #35); reactions (Huy, Ngọc Anh, #36) -->. App: feed, post (1-10 photos, typed place), detail and comments; reaction bar | #32-#36 | T04 step 4, T08, Flow C |
-| #38-#41 | Room cache, outbox, drafts, offline UI | *(not on `main` yet)* <!-- PENDING: Room offline cache (Huy, #38); chat outbox (Huy, #39); message drafts (Huy, #40); offline banner and delivery chips (Huy, #41) -->: Room cache (chat, members, inbox; sync cursor saved; purge on sign-out and on a family `404`), outbox (chat sends only, WorkManager, same `clientMessageId`), offline banner and "Sending…" / "Not sent" chips on the chat screens, message drafts. Moments are not cached and the feed has no banner | #38-#41 | T05, T06, Flow B step 4, Flow D |
-| #42 | Location in chat | API and app built. Send button: one fix, a preview, nothing sent until Send; tapping a card centers the map on it. Photo in chat: API built; Android send/show is *(not on `main` yet)* <!-- PENDING: chat photo messages, Android (Văn Bảo, #42) --> | API chat; App chat; #42 | T09 |
-| #44, #45 | Saved places, check-in | *(not on `main` yet)* <!-- PENDING: saved places (Tuấn Anh, #44); check-in and timeline (Tuấn Anh, #45) -->. App: Places screen (map-pin button on Home), places with typed coordinates, Check in / Check out with the current fix only if location is already allowed, timeline with `MANUAL` and `VERIFIED`/`UNVERIFIED` | #44, #45 | T07 |
-| #48 | Context screen | *(not on `main` yet)* <!-- PENDING: Context screen (Tuấn Anh, #48) -->: network, permission, Location setting, last fix, battery, own share and own latency; interval from a fixed 30 s policy | #48 | (optional) T05 step 1 |
-| #50 | Permission revoke recovery | *(not on `main` yet)* <!-- PENDING: location permission recovery and stop on revoke (Huy, #50) -->: revoke or Location off stops the map's fix and shows a banner with a settings link; approximate keeps coarse fixes; resumes by itself. Stop on revoke: a revoke or Location off also stops an active share (retried on the next change if offline), shows a toast, never resumes it; approximate or offline keep it | #22, #50; stop on revoke also #21, #23 | T04 |
-| #21, #50 | Share reconcile on sign-in and start (T11) | *(not on `main` yet)* <!-- PENDING: share reconcile, API and app (Huy, Tuấn Anh, #50) -->. API: `GET /v1/shares?owner=me&active=true` lists the caller's `ACTIVE`, unexpired shares. App: a saved share the server does not list is dropped without Stop or re-create; a running server share is adopted (Stop bar) so it can be stopped; offline keeps the saved share | #21, #23, #50 | T11 |
-| #21 | Repeated location updates during a share | *(not on `main` yet)* <!-- PENDING: repeated foreground location updates (Huy, #21) -->: while a share is active and the app is in the **foreground**, a fresh fix every 30 s; skips a tick with no new fix, backs off to 60 and 90 s on failures, stops on Stop, expiry or `410`; nothing is queued. The Stop bar says "Updates only while FamilyConnect is open". Nothing is sent in the background <!-- PENDING: background sharing F24 stays future work, not scheduled (skeleton closed; W5-N3, Ngọc Anh, records it) --> | #21, #23 | Flow B step 2, T06 step 4 |
-| #54 | Update-required screen | API `MinAppVersionGuard` on `main`. App *(not on `main` yet)* <!-- PENDING: update-required screen (Ngọc Anh, #54) -->: on `426 APP_UPDATE_REQUIRED` a blocking "Update required" screen with the minimum version, Update and "View saved data"; the latter shows the app again under a banner | #54 | Section 1.1 step 6 (staging only) |
-| #43 | Inbox rows and hints for joins and moments | *(not on `main` yet)* <!-- PENDING: notifications wiring for invite, moments and check-in (Văn Bảo, #43) -->: `MEMBER_JOINED` to every other active member on a claim (keyed by the membership: a replay or a rejoin of the same family adds nothing), `moment.created` hint to the family room, `COMMENT_ADDED` to the moment author only; reactions notify nobody | #43 (with #19, #30, #33-#36, #45) | Flow A step 3, T08 step 3 (optional) |
-| — | Demo seed (`seed:demo`, [demo-seed.md](demo-seed.md)) | In review (#153); it creates accounts, families and a share, not chat or notifications | #153 | Section 1.2 |
-| — | Server-side share expiry | On `main` (#97) | — | T15, Flow E |
-
-### What each test and flow needs
-
-"Runnable" means every step runs on the phones once these are merged and deployed; steps that stay blocked are named.
-
-| Test | Runnable once these merge | Still blocked |
-|---|---|---|
-| T01 | #119; #18, #19, #22 | — |
-| T02 | #18, #21, #22; step 5: #23; a marker that stays fresh: repeated updates (#21) | — |
-| T03 | #18, #21, #22; #117 → #156 | — |
-| T04 | #18, #21, #22, #23, #50 (stop on revoke); step 4: App chat and #33-#35 | — (with permission recovery alone the share is not stopped: write it in Notes) |
-| T05 | #38-#41 on phone A; #18, #21, #22 on phone A for the share and #22 on phone B | Feed offline: moments not cached (step 2, feed part) |
-| T06 | #38, #39, #41; API chat; step 4: repeated updates (#21, #23) on phone A | — |
-| T07 | API chat; #44, #45 | — |
-| T08 | #32-#35; the `COMMENT_ADDED` inbox row: #43 | — |
-| T09 | API chat; App chat; #42 (send button) | — |
-| T10 | API chat; #30; Offline app (#38) for the cache purge on phone B | — (without the members screen, step 1 from the laptop) |
-| T11 | #18, #21, #22, #23, #50 (reconcile API and app) | — (with start/stop alone, step 3's `/v1/shares` call and step 4 are blocked: no reconcile) |
-| T12 | `main` (laptop) | — |
-| T13 | API chat (#122); App chat for step 4 | — |
-| T14 | #22; the seeded share (#153) | — |
-| T15 | #18, #21, #22 (5-minute share via Custom end time) | — |
-| Flow A | as T01; step 1 inbox row: #43; step 4: the invite link (#19) | — (step 4 needs a host whose `assetlinks.json` lists the build's signing key) |
-| Flow B | #18, #21, #22, #23 with repeated updates | — (background updates are future work, F24) |
-| Flow C | #32-#36 (API and app) | — |
-| Flow D | API chat; #38-#41; step 2: #30 (API and members screen) | — (without the members screen, the removal from the laptop) |
-| Flow E | #22; the seeded share (#153) | — |
-
-A step run from the laptop instead of the phone counts as `pass` only for its server-side check; write "API only, screen not built" in Notes.
+| T01–T13, T15 | — | Fully runnable |
+| T07 | #254 Arrived one-tap check-in, #332 replay with a changed body | Only the manual check-in is tested. #332 is server-side only, with no device step |
+| T14 | #254 | The app must not say "Arrived" for a low-accuracy fix |
+| Flow B | #98–#102 F29 adaptive sharing, #259 background sharing PoC | Updates every ~30 s, foreground only. Updates pausing when the app is closed is the expected behaviour, not a failure |
+| Flow C | #255 albums | Albums (More → Albums) are not part of Flow C |
+| Flow D | #365 Help keeps saying "Waiting" | Help (More → Ask for help) is not part of Flow D. Do not use it as evidence |
+| All | #369 UI polish (Lorem ipsum on sign-in, "In 0 minutes" comments, Vietnamese chat icon labels) | Cosmetic. Note it, do not fail a test for it |
+| #64 run | #62 `v1.0.0` tag and final deploy | The second run waits for the tag |
 
 ## 1. Preparation (about 20 minutes)
 
@@ -82,78 +31,81 @@ A step run from the laptop instead of the phone counts as `pass` only for its se
 |---|---|---|
 | Signed in as | Owner A | Member A |
 | Role in §12.1 | "A": shares, posts, goes offline | "B": views, comments, gets removed |
-| Needs | Location on, can toggle Wi-Fi and mobile data | Google Play services (the QR scanner downloads its module at install; no camera permission is asked) |
+| Needs | Location on, can toggle Wi-Fi and mobile data | A camera for the QR scan |
 
-1. Install the same build on both phones: the debug APK built from `main` (with the merged stacks of the table above) for #61, the release APK `v1.0.0` for #64. Write down its `versionName` and the commit or tag.
-2. Point both phones at the server: staging for #61 (`API_BASE_URL` of the build), production for #64.
+1. Install the same build on both phones: the debug APK built from `main` for #61, the release APK `v1.0.0` for #64. Write down its `versionName` and the commit or tag.
+2. Check that the build points at the server you test (`API_BASE_URL` of the build).
 3. Check that the API answers: open `<api>/health` in the phone browser. You should see `{"status":"ok"}`.
 4. Turn off battery optimisation for the app on phone A, so the OS does not stop it in the middle of a test. Undo this for T15.
 5. Set both phones to automatic time. Freshness is computed against the server clock.
-6. Staging only, optional (needs #54, not on `main` yet): set `MIN_SUPPORTED_APP_VERSION=9.0.0` on the staging API and restart it. Open the app on phone B. → A blocking "Update required" screen with the minimum version and an Update button. Tap "View saved data". → The app is back under a banner, and screens keep what they showed. Screenshot `<run>_SEC15_B.png`. Reset the variable and restart before any other step. Never do this on production.
+6. Optional, never on production: set `MIN_SUPPORTED_APP_VERSION=9.0.0` on a test API and restart it. Open the app on phone B. → A blocking "Update Family Connect" screen with "You're using version …", "Update app" and "View cached data". Tap "View cached data". → The app is back and screens keep what they showed. Screenshot `<run>_SEC15_B.png`. Reset the variable and restart before any other step.
 
 ### 1.2 Accounts and data
 
-On staging, run the demo seed from your laptop ([demo-seed.md](demo-seed.md)):
+There is no demo seed on `main`. Register the accounts in the app (Sign in → "Sign up" → Your name, Email, Password → "Create account"; it returns to Sign in with the email prefilled → "Sign in"). Use `@demo.familyconnect.test` emails and generated passwords. If an email is already registered from an earlier run, add a suffix such as `-2212`.
 
-```bash
-cd api && SEED_DEMO=1 DATABASE_URL=<staging, through an ssh tunnel> bun run seed:demo
-```
+| Account | Email prefix | Use |
+|---|---|---|
+| Owner A | `owner-a` | Phone A. Creates Family A in T01 |
+| Member A | `member-a` | Phone B. Joins Family A by QR in T01 |
+| Member A2 | `member-a2` | Optional. Second member of Family A for the recipient check (T02 step 5) |
+| Outsider B | `outsider-b` | Creates Family B in T01. Used for every "another family" check (T08, T12) |
+| Member B | `member-b` | Joins Family B by typed code in T01 |
 
-Copy the printed table into your own notes, not into the repo, an issue or an AI agent. You get:
+A profile belongs to at most one active Family. Creating or joining a second one is refused ("You already belong to a Family"), so each account above has one role only.
 
-| Account | Use |
-|---|---|
-| Owner A | Phone A |
-| Member A | Phone B |
-| Member A2 | Second member for recipient checks (T02) and removal (T10) |
-| Outsider B | Family B. Used for every "another family" check (T08, T12) |
-
-The seed also leaves one active share by Owner A around "Demo Park", a fictional place. Its newest point is `FRESH` for 2 minutes, then `STALE`. Use it for Flow E and T14, which then need no waiting.
-
-For #64 on production: the seed refuses to run there. Register the four accounts in the app with `@demo.familyconnect.test` emails and generated passwords, then build Family A and Family B through the app (Flow A).
+Keep the passwords in your own notes, not in the repo, an issue or an AI agent.
 
 Rules for every run:
 
 - Use synthetic data only: demo accounts, test photos (a plant, a mug), test captions. Never use a real person's name, face or address.
-- To run outdoors, walk around a public place. Never start or check in at a home or school address. For check-in (T07), create a saved place named "Demo School" at a public spot.
-- Re-run the seed between full runs to reset accounts, families and the share. It also deletes accounts you registered with the demo email domain.
+- To run outdoors, walk around a public place. Never share from, or save a place at, a home or school address. For check-in (T07), save the place "Demo School" at a public spot such as a park.
 
 ### 1.3 API helper (laptop)
 
 Some checks are faster with `curl` than with a phone. Tokens expire, so log in again when you get a `401`. Never paste a token or password into an AI agent.
 
 ```bash
-export API=https://<staging-host>        # no trailing slash
+export API=https://<api-host>        # no trailing slash
 login() {  # usage: login owner-a ; asks for the password without echoing it
   read -rs "pw?password for $1: "; echo
   curl -s "$API/v1/auth/login" -H 'content-type: application/json' \
     -d "{\"email\":\"$1@demo.familyconnect.test\",\"password\":\"$pw\"}" | jq -r .accessToken
 }
-OWNER=$(login owner-a); MEMBER=$(login member-a); OUTSIDER=$(login outsider-b)
-FAMILY_A=<from the seed output>; FAMILY_B=<from the seed output>
 call() { curl -s -w '\nHTTP %{http_code}\n' -H "authorization: Bearer $1" "${@:2}"; }
+OWNER=$(login owner-a); MEMBER=$(login member-a); OUTSIDER=$(login outsider-b)
+# after T01, when both families exist:
+FAMILY_A=$(call $OWNER $API/v1/families | head -1 | jq -r '.[0].id')
+FAMILY_B=$(call $OUTSIDER $API/v1/families | head -1 | jq -r '.[0].id')
 ```
 
-(`read -rs "pw?..."` is zsh syntax. In bash use `read -rsp "password for $1: " pw`.)
+(`read -rs "pw?..."` is zsh syntax. In bash use `read -rsp "password for $1: " pw`.) Swagger at `<api>/docs` is the reference for every route.
 
 ### 1.4 Evidence
 
-- Folder: one per run, for example `w4-staging/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
-- Screenshot name: `<run>_<ID>_s<step>_<phone>.png`, for example `w4_T03_s4_B.png`. Use the step number from this runbook and the phone letter, or `api` for terminal output.
+- Folder: one per run, for example `w4-main/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
+- Screenshot name: `<run>_<ID>_s<step>_<phone>.png`, for example `w4_T03_s2_B.png`. Use the step number from this runbook and the phone letter, or `api` for terminal output.
 - Screen recording: `<run>_<ID>_<phone>.mp4`. Record only where a step says so (T05, T06, T15).
 - API output: paste the `call ...` output into `<run>_<ID>_api.txt`. Delete the `Bearer` token first.
 - Run log: start each run with one line saying date, tester, phone A model and Android version, phone B model and Android version, network (Wi-Fi or mobile), app `versionName`, and server commit or tag.
 - Bugs: every `fail` gets an issue labelled P0, P1 or P2 with the screenshot attached. Put the issue number in the result cell.
 
-### 1.5 Suggested order
+### 1.5 Recording results
 
-To avoid redoing setup, run: T12 → T13 → Flow A/T01 → T02 → T14 → T03 → Flow B → T07 → T08 → Flow C → T09 → T04 → T05 → T06 → Flow D step 1 → T11 → Flow E → T15 → T10 with Flow D step 2 (last, because it removes phone B from the family).
+Record each result in the "Real devices" column of the results table in [12-test-plan.md §12.4.2](../srs/12-test-plan.md). That section arrives in a parallel PR (branch `wi/61-test-results`); if it is not on `main` yet on the day, fill the per-test tables below and copy them over once it lands. Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or device is missing: name the issue. Put a short reason for every `fail` or `blocked`. A step run from the laptop instead of the phone counts as `pass` only for its server-side check; say so in the notes.
 
-Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or device is missing. Name the issue.
+### 1.6 Suggested order and shared terms
 
-"Refresh the map" on phone B means: open the Family sheet, or wait up to 30 seconds. The map (#22) polls every 30 s while it is visible and has no pull-to-refresh gesture.
+To avoid redoing setup, run: T01/Flow A → T12 → T13 → T02 → T14 → T03 → Flow B → T07 → T08 → Flow C → T09 → T04 → T05 → T06 → Flow D step 1 → T11 → Flow E → T15 → T10 with Flow D step 2 (last, because it removes phone B from the family).
 
-A share started from the app sends one fix at start (#21), then a fresh fix every 30 s **only while the app is in the foreground** (repeated updates, #21). Keep phone A's app on screen during steps that need a fresh marker; once it leaves the foreground, the marker turns `STALE` two minutes after the last upload. On a build without repeated updates, the marker is `FRESH` for 2 minutes after the start, then `STALE`, until a new share.
+- **Open the family list** on a phone: Map → the bottom chip "Family locations, N live". Tapping a person opens their card: "Updated just now" (or the age), "Live" or "Last seen", "±N m", and "Chat now".
+- **Refresh the map** on phone B: open the family list, or wait up to 15 s. The map polls the server every 15 s while it is visible.
+- **Freshness**: a person is "Live" for up to 2 minutes after the server received their last sample, then "Last seen" with the age.
+- **Updates**: a share sends a fix at start, then about every 30 s **only while the app is in the foreground**. The sharing bar says "Updates pause when the app is closed". Keep phone A's app on screen when a step needs a Live marker.
+- **Start a share** on phone A: Map → "Share my location" → 15 min / 30 min / 1 hour / Custom → "Everyone" or individual people → "Share with everyone" (or the button for the people picked). The bar reads "Your family can see you · until HH:mm · ±N m · Updates pause when the app is closed".
+- **Stop a share**: tap "Stop sharing location" on the bar. There is no confirm.
+- **Family screen**: the family list chip → "Manage Families".
+- **Sign out**: Settings (gear) → "Stop All Sharing and Sign Out" or "Sign Out Only" → "Confirm".
 
 ---
 
@@ -161,16 +113,18 @@ A share started from the app sends one fix at start (#21), then a fresh fix ever
 
 ### T01: Owner A creates a family, B joins through the QR
 
-**Needs:** #18 (create family), #19 (claim, typed code, QR invite and scan), #16 (register in the app). If the scanner is unavailable on a phone (Play services module not downloaded), do steps 4–6 by typing the code on New connection → Join a family; the app accepts lowercase, spaces and hyphens.
-**Start:** phone A signed in as Owner A. Phone B signed out.
+**Start:** both phones signed out. Register the accounts of §1.2 as you go.
 
-1. Phone B: register a new account `t01-<ddmm>@demo.familyconnect.test`. → Signed in, no family yet.
-2. Phone A: Messages → + → Create group, name it `T01 Family`, Create. → The members screen shows Owner A as Owner. Screenshot `s2_A`.
-3. Phone A: New connection → Invite with QR. → QR, the code as `XXXX-XXXX-XXXX-XXXX` and a `m:ss` countdown from about 15:00. Screenshot `s3_A`. (The QR invite goes to Owner A's newest-joined family, which is `T01 Family`.)
-4. Phone B: New connection → Join a family → Scan QR code, scan phone A's screen. → It joins at once (no confirm screen): toast "You're in T01 Family", then the map. Scanning any other QR (a web link) shows a toast and joins nothing. Phone A's member list shows the new account after a refresh. Screenshots `s4_A`, `s4_B`.
-5. Replay: phone B scans the same QR (or types the code) again. → Succeeds as "already a member" (`200`), and phone A's list still has one membership for it. Then sign phone B in as Member A2 and use the same code. → "This code is invalid or has expired. Ask the family owner for a new one." (`410 INVITE_UNAVAILABLE`), no new member. Screenshot `s5_B`.
-6. Expired code: create an invite, wait until it expires (or use one from an earlier day), then join with it on phone B. → The same "invalid or has expired" message, no new membership. Screenshot `s6_B`.
-7. Revoked code (laptop, needs invite revoke, #19): create an invite as Owner A, note its `id`, then `call $OWNER -X DELETE $API/v1/families/$FAMILY_A/invites/<id>`. → `HTTP 204`. Claim it: `call $MEMBER -X POST $API/v1/invites/claim -H 'content-type: application/json' -d '{"token":"<code>"}'` → `HTTP 410`. Save as `T01_api.txt`.
+1. Phone A: sign up and sign in as Owner A. Map → family list chip → "Manage Families" → "Create Family", name it `Family A`. → The Family screen lists Owner A as the only member, as Owner. Screenshot `s1_A`.
+2. Phone A: "Invite to Family" → "Create code". → A QR, the code as `XXXX-XXXX-XXXX-XXXX`, its expiry, "Share invite" and "New code". Screenshot `s2_A`.
+3. Phone B: sign up and sign in as Member A. Map → family list chip → "Manage Families" → "Join family" → "Scan QR code", scan phone A's screen. → "Check code" shows "Family: Family A", "Invited by Owner A" and the expiry. Nothing is joined yet. Screenshot `s3_B`.
+4. Phone B: "Join family". → Family A opens. Phone A: tap "Refresh" on the Family screen. → Member A is listed as a Member. Screenshots `s4_A`, `s4_B`.
+5. Replay: phone B enters the same code again. → Family A opens again or the app says "You already belong to this Family"; nothing new is created, and after "Refresh" phone A still lists Member A once. Screenshot `s5_B`.
+6. Used code: phone B signs out ("Sign Out Only"), signs up as Member A2 and types the same code. → "This invite code was already used. Ask the Family Owner for a new one.", no new member. Screenshot `s6_B`. Optional for T02 step 5: phone A taps "New code", Member A2 joins with it.
+7. New family, manual entry: phone A signs out and signs up as Outsider B; creates `Family B` and a code. Phone B signs out and signs up as Member B; "Join family", **type** the code in lowercase and without dashes → "Check code" → "Join family". → Joined Family B. Screenshot `s7_B`.
+8. Expired code: create a code, wait until its expiry (15 minutes by default) or use a code from an earlier day, and check it on phone B. → "This code has expired." or "This invite code is no longer available. Ask the Family Owner for a new one.", no new membership. Screenshot `s8_B`.
+9. Revoked code (laptop; the app has no revoke button, "New code" leaves the old code usable until it expires or is used): as Owner A, `call $OWNER -X POST $API/v1/families/$FAMILY_A/invites -H 'content-type: application/json' -d '{}'` → note `token`; `call $OWNER $API/v1/families/$FAMILY_A/invites` → note its `id`; `call $OWNER -X POST $API/v1/families/$FAMILY_A/invites/<id>/revoke` → `HTTP 200` with `revokedAt`. Claim it: `call $OUTSIDER -X POST $API/v1/invites/claim -H 'content-type: application/json' -d '{"token":"<token>"}'` → refused (`410 INVITE_UNAVAILABLE`, or `409 ALREADY_IN_FAMILY` since Outsider B has a family; either way no membership). Save as `T01_api.txt`.
+10. Sign phone A back in as Owner A and phone B as Member A.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -178,14 +132,13 @@ A share started from the app sends one fix at start (#21), then a fresh fix ever
 
 ### T02: A shares a location, B opens the map
 
-**Needs:** #21, #22, #23 for step 5.
 **Start:** phone A = Owner A, phone B = Member A, both in Family A, location on for phone A.
 
-1. Phone A: if the app shows the seeded share as active, tap Stop Sharing first.
-2. Phone A: tap the location button on the map and allow location (the share screen does not ask). Then Share Location, Everyone, 30 min, Share. → The bar "Sharing your location until HH:mm · Stop" on the map. Screenshot `s2_A`. Keep phone A's app on screen (repeated updates send a fix every 30 s only in the foreground); without them, do step 3 within 2 minutes.
-3. Phone B: open the map, refresh. → Owner A's marker with "updated X ago" and accuracy. Screenshot `s3_B`.
-4. Only permitted data: run `call $OUTSIDER $API/v1/families/$FAMILY_A/locations`. → `HTTP 404`. Save as `T02_api.txt`.
-5. Recipients (needs #23): Stop, then open Share Location (the editor is back), pick Member A2 only, Share. Phone B refreshes. → No marker for Owner A on phone B. Screenshot `s5_B`. While a share is running, opening Share Location shows the current share ("Stop sharing", "Stop and start new") instead of a second one.
+1. Phone A: tap "Share my location". If location is not allowed yet, the app shows the explainer first ("Continue" / "Not now") and then the OS dialog.
+2. Phone A: 30 min → "Everyone" → "Share with everyone". → The bar "Your family can see you · until HH:mm · ±N m · Updates pause when the app is closed". Screenshot `s2_A`. Keep phone A's app on screen.
+3. Phone B: open the family list and tap Owner A. → A card with "Updated just now", "Live" and "±N m". Screenshot `s3_B`.
+4. Only permitted data: `call $OUTSIDER $API/v1/families/$FAMILY_A/locations`. → `HTTP 404`. Save as `T02_api.txt`.
+5. Recipients (needs Member A2 in Family A, T01 step 6): stop, then share again and pick only Member A2. Phone B refreshes. → No location for Owner A on phone B. Screenshot `s5_B`. Stop that share and start one with "Everyone" for T14 and T03.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -193,12 +146,11 @@ A share started from the app sends one fix at start (#21), then a fresh fix ever
 
 ### T03: A taps Stop Sharing
 
-**Needs:** #21.
-**Start:** after T02 (phone A is sharing with the family).
+**Start:** phone A is sharing with everyone.
 
-1. Phone A: tap Stop on the map's sharing bar. → The bar disappears. Screenshot `s1_A`.
-2. Phone B: open the Family sheet (or wait up to 30 s; the map has no pull-to-refresh). → Owner A shows "Sharing off", with no marker. Screenshot `s2_B`.
-3. Server check: `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → Owner A has no position, or is missing from `members`. Save as `T03_api.txt`.
+1. Phone A: tap "Stop sharing location". → The bar disappears, with no confirm. Screenshot `s1_A`.
+2. Phone B: refresh the map and open Owner A. → "Sharing off" or "Not sharing their location with you", no live location. Screenshot `s2_B`.
+3. Server check: `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → Owner A has status `SHARING_OFF` and no position. Save as `T03_api.txt`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -206,14 +158,13 @@ A share started from the app sends one fix at start (#21), then a fresh fix ever
 
 ### T04: A revokes location permission
 
-**Needs:** #50 (permission recovery; stop on revoke). Chat (#27) and Moments (#34) for step 4.
-**Start:** phone A has location on (blue dot on the map) and is sharing.
+**Start:** phone A has location allowed and is sharing.
 
 1. Phone A: Android Settings → Apps → FamilyConnect → Permissions → Location → Don't allow. Return to the app.
-2. Phone A: → No crash. The banner "Location access was turned off" with a button to the app's settings; the blue dot is gone; no new fixes go out. With stop on revoke the share is stopped too: a warning toast explains why, the sharing bar goes, and the share does not come back when the permission is restored. Screenshot `s2_A`. On a build with permission recovery but not stop on revoke the share is **not** stopped: write it in Notes.
-3. Phone B: refresh. → With stop on revoke, Owner A shows "Sharing off" with no marker. Without it, after 2 minutes the marker is `STALE`, never live. Screenshot `s3_B`. Optional: repeat with Location off in Quick Settings instead of the revoke (same result), and with airplane mode (the share is kept).
-4. Phone A: send a chat message and open the Moments feed. → Both work. Screenshot `s4_A`.
-5. Phone A: give the permission back (Allow only while using the app) and return. → The blue dot comes back without a tap. Optional: Precise → Approximate shows "Only approximate location"; Location off in Quick Settings with the map open shows a banner and resumes when on.
+2. Phone A: → No crash. The app says location access is off and sharing stopped ("Location access is off, so sharing stopped."), the bar is gone, and the map shows "Get location". Screenshot `s2_A`.
+3. Phone B: refresh. → Owner A shows "Sharing off", not Live. Screenshot `s3_B`.
+4. Phone A: send a chat message in "Messages" → "Family group chat" and open the feed. → Both work. Screenshot `s4_A`.
+5. Phone A: tap "Get location" → explainer → "Continue" → the OS dialog → allow while using the app. → The location comes back. The old share does **not** restart by itself. Optional: Location off in Quick Settings has the same effect as the revoke.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -221,13 +172,12 @@ A share started from the app sends one fix at start (#21), then a fresh fix ever
 
 ### T05: A loses the network for 5 minutes
 
-**Needs:** #38, #39, #40, #41 (offline app).
-**Start:** phone A is sharing. Phone B is on the map. Start a screen recording on phone B (`T05_B.mp4`).
+**Start:** phone A is sharing with everyone, app on screen. Phone B is on the map. Start a screen recording on phone B (`T05_B.mp4`).
 
 1. Phone A: turn off Wi-Fi and mobile data. Keep location on. Note the time.
-2. Phone A: open Messages and the family chat. → Cached messages, with the banner "Offline — showing saved data" (and " · updated N min ago" once the saved chat is over 2 minutes old). Type a draft, swipe the app away, reopen the chat. → The draft is back. Screenshot `s2_A`. The feed is not cached and has no banner: write "feed not cached" in Notes. <!-- PENDING: moments cache and the feed banner (Huy, #38 #41) -->
-3. Phone B: after 2 minutes, refresh. → Owner A shows "updated X min ago" or `STALE`, never live. Screenshot `s3_B`.
-4. Wait until 5 minutes have passed. Phone B: refresh. → Still `STALE`, and the age has grown. Screenshot `s4_B`. Stop the recording.
+2. Phone A: open "Messages" → "Family group chat". → The banner "You're offline" and the cached messages. Type a draft, swipe the app away, reopen the chat. → The draft is back. Open the feed. → The cached posts. Screenshot `s2_A`.
+3. Phone B: after 2 minutes, refresh and open Owner A. → "Last seen" with the age, never "Live". Screenshot `s3_B`.
+4. When 5 minutes have passed, phone B refreshes. → Still "Last seen", and the age has grown. Screenshot `s4_B`. Stop the recording.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -235,13 +185,12 @@ A share started from the app sends one fix at start (#21), then a fresh fix ever
 
 ### T06: A restores the network
 
-**Needs:** #39 (outbox with WorkManager retry), #27 (chat).
-**Start:** directly after T05, phone A still offline. Start a screen recording on phone A (`T06_A.mp4`).
+**Start:** directly after T05, phone A still offline and still sharing. Start a screen recording on phone A (`T06_A.mp4`).
 
-1. Phone A, still without network: send 2 chat messages, `T06 one` and `T06 two`. → Both show "Sending…". Optional: swipe the app away; the rows stay in the Room outbox. Screenshot `s1_A`.
-2. Phone A: turn Wi-Fi or mobile data back on. → WorkManager sends both (backoff starts at 15 s, so allow about a minute); the chips go away. Stop the recording.
+1. Phone A, still offline: send `T06 one` and `T06 two` in the family chat. → Both show "Waiting to send". Screenshot `s1_A`.
+2. Phone A: turn Wi-Fi or mobile data back on. → Both are delivered about 5 s after the network returns and the chips go away. Stop the recording.
 3. Phone B: open the chat. → Each message appears exactly once, in order. Screenshot `s3_B`.
-4. Phone A: keep the app in the foreground with the share from T05 still active (needs repeated updates, #21). Phone B: refresh within 2 minutes of the network coming back. → Owner A is `FRESH` again (the loop backs off to at most 90 s while offline, so the next fix goes out within 90 s), and no burst of old samples arrives: the marker jumps to the current point. Screenshot `s4_B`. Without repeated updates, write "blocked: #21 repeated updates" in Notes.
+4. Phone A: keep the app on screen. Phone B: refresh within a minute. → Owner A is "Live" again at the current point; no burst of old samples is replayed. Screenshot `s4_B`. Stop the share.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -249,25 +198,13 @@ A share started from the app sends one fix at start (#21), then a fresh fix ever
 
 ### T07: A checks in manually
 
-**Needs:** #44 (saved places), #45 (check-in and timeline), API and screens (Tuấn Anh).
-**Start:** phone A has a SHARED saved place "Demo School" at a public spot. A check-in at a PRIVATE place is visible to its creator only and notifies nobody.
+**Start:** phone A = Owner A, location allowed.
 
-**Laptop fallback if the check-in screens are not merged** (counts for the server side only):
-
-```bash
-PLACE=$(call $OWNER -X POST $API/v1/families/$FAMILY_A/places -H 'content-type: application/json' \
-  -d "{\"requestId\":\"$(uuidgen)\",\"name\":\"Demo School\",\"lat\":10.7769,\"lon\":106.7009,\"visibility\":\"SHARED\"}" | head -1 | jq -r .id)
-call $OWNER -X POST $API/v1/families/$FAMILY_A/checkins -H 'content-type: application/json' \
-  -d "{\"requestId\":\"$(uuidgen)\",\"placeId\":\"$PLACE\",\"type\":\"IN\"}"   # → 201, source MANUAL, verification UNVERIFIED (no fix sent)
-call $MEMBER "$API/v1/families/$FAMILY_A/checkins?limit=5"                     # → the IN event with placeName, MANUAL, UNVERIFIED
-```
-
-The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the place, accurate to 50 m or better and at most 2 minutes old. A second `IN` at the same place gets `409 ALREADY_CHECKED_IN`; `OUT` without an open `IN` gets `409 NOT_CHECKED_IN`. Save as `T07_api.txt`.
-
-0. Phone A: Home → map-pin button → Places → Add: name "Demo School", type the latitude and longitude (or "Use my current location" if location is allowed), Shared. → Listed.
-1. Phone A: Check in on "Demo School". → The result shows `MANUAL` and `VERIFIED` or `UNVERIFIED`. Screenshot `s1_A`. A second Check in gets an explanation (`ALREADY_CHECKED_IN`), not a second event.
-2. Phone B: open the timeline (or the inbox notification). → The event shows `MANUAL` and `UNVERIFIED` (or `VERIFIED` if phone A sent a fix within 150 m, accurate to 50 m and under 2 minutes old). Screenshot `s2_B`.
-3. Phone A: Check out. Phone B: refresh. → A check-out event is shown. Screenshot `s3_B`.
+1. Phone A: Settings (gear) → "Saved Places" → "Add a place" → Name `Demo School`, an Arrival radius (for example 150 m), SHARED → "Pick on map" → move to a public spot → "Use this point" → "Save place". → Listed. A PRIVATE place is visible to its creator only.
+2. Phone A: Settings → "Check-in & Timeline" → "Choose a saved place" → `Demo School` → "Check-in (IN)". → The timeline shows `IN · MANUAL · VERIFIED` or `IN · MANUAL · UNVERIFIED`. Screenshot `s2_A`. It is VERIFIED only when the fix is inside the radius with accuracy ≤ 100 m; away from the spot, or with a poor fix, it is UNVERIFIED.
+3. Phone B: Settings → "Check-in & Timeline". → The same event with `MANUAL` and the same verification. Screenshot `s3_B`.
+4. Phone A: "Check-out (OUT)". Phone B: reopen the timeline. → The OUT event is shown. Screenshot `s4_B`.
+5. Optional, laptop: `call $MEMBER "$API/v1/families/$FAMILY_A/checkins?limit=5"` → the two events, `source` `MANUAL`. Save as `T07_api.txt`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -275,12 +212,10 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 ### T08: A posts a photo and a place tag, B comments
 
-**Needs:** #32 (photo storage), #33 (post), #34 (feed), #35 (comments), API and app.
-
-1. Phone A: new moment, a test photo from the Photo Picker, caption `T08`, type the place "Demo Park". Post. → The post is in the feed. Screenshot `s1_A`.
-2. Phone B: open the feed. → The same photo, caption and place. Comment `T08 comment`. Screenshot `s2_B`.
-3. Phone A: open the post (pull to refresh the feed first). → The comment from Member A is shown. Screenshot `s3_A`. With the notifications wiring (#43), Owner A (the author) also has one `COMMENT_ADDED` inbox row; Member A gets none for their own comment.
-4. Outsider: run `call $OUTSIDER "$API/v1/families/$FAMILY_A/moments"` and `call $OUTSIDER $API/v1/media/<mediaId of the T08 photo>`. → `HTTP 404` each, with the same body as for a random id. The same photo with no token: `curl -s -o /dev/null -w '%{http_code}\n' $API/v1/media/<mediaId>` → `401`. Save as `T08_api.txt`. (Routes from #32, #33, #34; there is no public photo URL.)
+1. Phone A: Map → "Create post" → "Tap to take a photo" (the camera opens), photograph a test object → Done → turn on "Add location" (it shows a place label) → caption `T08` → "Post". → The post is in the feed. Screenshot `s1_A`.
+2. Phone B: open the feed. → The same photo, caption and place label. "Comments" → "Write a comment…" → `T08 comment` → "Send comment". Screenshot `s2_B`.
+3. Phone A: open the post's comments. → Member A's comment is shown. Screenshot `s3_A`.
+4. Outsider, laptop: `call $MEMBER "$API/v1/families/$FAMILY_A/moments"` → note the T08 photo's media id. Then `call $OUTSIDER "$API/v1/families/$FAMILY_A/moments"` and `call $OUTSIDER $API/v1/media/<mediaId>`. → `HTTP 404` each, with the same body as for a random id. With no token: `curl -s -o /dev/null -w '%{http_code}\n' $API/v1/media/<mediaId>` → `401`. Save as `T08_api.txt`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -288,11 +223,9 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 ### T09: A sends coordinates in the chat
 
-**Needs:** #42 (location in chat; send button), #27. The server side is already tested (`chat-message-types.e2e-spec.ts`, #150): the snapshot is stored once, never updated, and a changed resend gets `409`. If the send button is not merged, send the snapshot from the laptop as in T13 with `"type":"LOCATION","location":{"lat":10.7746,"lon":106.6925,"accuracy":15,"capturedAt":"<now, ISO>"}`, then do steps 2–3 on phone B, and note it in the result.
-
-1. Phone A: in the family chat, tap the map-pin button, allow location if asked, check the preview (coordinates, accuracy, time) and tap Send. → A location bubble with its capture time. Screenshot `s1_A`.
-2. Phone B: tap the bubble. → The family map opens centered on that point with the "Shared location" label. Screenshot `s2_B`.
-3. Wait 2 minutes and move phone A a little. Phone B: reopen the snapshot. → Same point. The snapshot does not follow phone A. Screenshot `s3_B`.
+1. Phone A: in the family chat, tap the current-location button in the composer, allow location if asked, and send. → A location card with its capture time and accuracy. Screenshot `s1_A`.
+2. Phone B: tap the card. → A "Snapshot location" map at that point. Screenshot `s2_B`.
+3. Wait 2 minutes and move phone A a little. Phone B: reopen the card. → Same point and time. The snapshot does not follow phone A, and no share started. Screenshot `s3_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -300,12 +233,12 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 ### T10: B is removed from the family
 
-**Needs:** #30 (remove member API; members screen), #38 (cache purge on `404`). Run this last, or re-run the seed afterwards. Without the members screen, do step 1 from the laptop: `call $OWNER -X DELETE $API/v1/families/$FAMILY_A/members/<Member A userId>` → `HTTP 204`.
-**Start:** phone B signed in as Member A, the map and chat have loaded once.
+Run this last: it removes phone B from Family A.
+**Start:** phone B signed in as Member A; its map and chat have loaded once.
 
-1. Phone A: Family → members → Remove on Member A, confirm. → The list reloads and Member A is gone. Screenshot `s1_A`. Optional before this step: "Leave family" as Owner A with other members shows "Choose a new owner first" and sends nothing.
-2. Laptop: `call $MEMBER $API/v1/families/$FAMILY_A/members` and `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → Both return `HTTP 404`. If Member A was sharing, `call $OWNER $API/v1/families/$FAMILY_A/locations` no longer shows a position for them (their share is `STOPPED` in the same transaction, #30). Save as `T10_api.txt`.
-3. Phone B: reopen the app and open Messages and the map. → Family A's chat and map are gone or show "no longer a member"; with the Room cache (#38) the `404` on members deletes that family's cached members, chats, messages and cursors, and with the members screen (#30) it drops that family's local data and returns to the map with a toast. Screenshot `s3_B`.
+1. Phone A: Family screen → "Remove Member A" → "Remove member?" → "Remove". → Member A is gone from the list. Screenshot `s1_A`.
+2. Laptop: `call $MEMBER $API/v1/families/$FAMILY_A/members` and `call $MEMBER $API/v1/families/$FAMILY_A/locations`. → `HTTP 404` each. If Member A was sharing, `call $OWNER $API/v1/families/$FAMILY_A/locations` no longer shows a position for them. Save as `T10_api.txt`.
+3. Phone B: reopen the app, then open the map, "Messages" and the feed. → Family A's chat, members and posts are no longer shown; the app shows no Family ("You don't belong to a Family yet." or "This Family is no longer available."). Screenshot `s3_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -313,13 +246,13 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 ### T11: B signs in on another device
 
-**Needs:** #21; reconcile: #50 (API and app). Uses phone A as the "other device" for Member A.
-**Start:** phone B (Member A) had a share and stopped it, or let it expire.
+Phone A is the "other device" for Member A.
+**Start:** phone B = Member A, phone A = Owner A, nobody sharing.
 
-1. Phone B: start sharing for 5 minutes, then Stop Sharing.
-2. Phone A: sign out (Settings; this also stops any share of Owner A's), then sign in as Member A. → No sharing bar; nothing starts sharing by itself. A share saved by Owner A on this phone is dropped without a stop call. Screenshot `s2_A`.
-3. Laptop: `call $OWNER $API/v1/families/$FAMILY_A/locations` → Member A is not sharing. `call $MEMBER "$API/v1/shares?owner=me&active=true"` → `{"shares":[]}`. Save as `T11_api.txt`.
-4. Reconcile, the other way round (needs #50, API and app): phone B (Member A) starts sharing for 15 minutes. Phone A, still signed in as Member A: swipe the app away and reopen it (restore runs on app start and on sign-in). → The Stop bar shows phone B's share (adopted from the server). Tap Stop on phone A. Phone B: swipe the app away and reopen it. → Its Stop bar is gone and it does not start a new share. Screenshots `s4_A`, `s4_B`.
+1. Phone B: share for 15 min, then "Stop sharing location".
+2. Phone A: Settings → "Stop All Sharing and Sign Out" → "Confirm", then sign in as Member A. → No sharing bar; nothing starts sharing by itself. Screenshot `s2_A`.
+3. Laptop: `call $MEMBER $API/v1/me/privacy` → `sessions` is empty. `call $OWNER $API/v1/families/$FAMILY_A/locations` → Member A is `SHARING_OFF`. Save as `T11_api.txt`.
+4. Stop from the other device: phone B (Member A) shares for 15 min. Phone A (still Member A): Settings → "Stop All Sharing and Sign Out" → "Confirm" ("Stopping revokes every active share on all your devices"). Phone B: swipe the app away and reopen it. → The bar is gone ("Location sharing had already ended, so it stays off.") and no new share starts. Screenshot `s4_B`. A phone shows a sharing bar only for a share it started itself; a share started on phone B is not shown on phone A.
 5. Phone A: sign back in as Owner A.
 
 | Result | Evidence | Issue |
@@ -328,7 +261,7 @@ The server says `VERIFIED` only when a `fix` is sent that is within 150 m of the
 
 ### T12: A client guesses another `family_id`
 
-**Needs:** nothing. Runs from the laptop.
+Runs from the laptop.
 
 1. `call $OUTSIDER $API/v1/families/$FAMILY_A`, `.../members` and `.../locations`. → `HTTP 404` each, with the same error body as for a random UUID.
 2. `call $OUTSIDER $API/v1/families/$(uuidgen | tr A-Z a-z)`. → `HTTP 404`, same body as in step 1.
@@ -343,13 +276,12 @@ Save all output as `T12_api.txt`.
 
 ### T13: The same `client_message_id` sent twice
 
-**Needs:** #27 (group chat API, in review: #122). Runs from the laptop. The paths below match the chat controller; Swagger at `<api>/docs` is the reference.
+Runs from the laptop; step 4 on phone B.
 
 1. `CONV=$(call $MEMBER $API/v1/families/$FAMILY_A/conversations/group | head -1 | jq -r .id)`
 2. `ID=$(uuidgen)`, then send twice: `call $MEMBER -X POST $API/v1/conversations/$CONV/messages -H 'content-type: application/json' -d "{\"clientMessageId\":\"$ID\",\"body\":\"T13\"}"`. → `HTTP 201` both times, and both responses carry the same message `id`.
-3a. Same `ID`, another body (`"body":"T13 changed"`). → `HTTP 409` with `"code":"CLIENT_MESSAGE_ID_REUSED"`, and nothing new is stored.
-3. `call $MEMBER $API/v1/conversations/$CONV/messages`. → Exactly one `T13` message.
-4. Phone B: open the chat. → One `T13` bubble. Screenshot `s4_B`.
+3. Same `ID`, another body (`"body":"T13 changed"`). → `HTTP 409` with `"code":"CLIENT_MESSAGE_ID_REUSED"`, and nothing new is stored.
+4. `call $MEMBER $API/v1/conversations/$CONV/messages`. → Exactly one `T13` message. Phone B: open the chat. → One `T13` bubble. Screenshot `s4_B`.
 
 Save as `T13_api.txt`.
 
@@ -359,13 +291,12 @@ Save as `T13_api.txt`.
 
 ### T14: A fix with very low accuracy
 
-**Needs:** #22 (map shows the accuracy flag from `/locations`).
-**Start:** the seeded share by Owner A is active (re-run the seed if it expired).
+A real phone can produce a low-accuracy fix on its own: indoors, away from windows, or with the app's location set to approximate (Android Settings → Apps → FamilyConnect → Permissions → Location → turn off "Use precise location"). The same can turn a T07 check-in UNVERIFIED or make T02 show a large "±N m"; that is correct behaviour, not a failure.
 
-1. Laptop: publish a 500 m sample on the seeded share (`SHARE` from the seed output):
-   `call $OWNER -X PUT $API/v1/shares/$SHARE/location -H 'content-type: application/json' -d "{\"sampleId\":\"t14-$(date +%s)\",\"seq\":100,\"lat\":10.7746,\"lon\":106.6925,\"accuracy\":500,\"capturedAt\":\"$(date -u +%FT%TZ)\"}"`. → `HTTP 204`.
-2. Phone B: open the Family sheet or wait up to 30 s. → Owner A is shown with "Low accuracy" (from the server's `accuracyLow`, #22), with no "arrived" or "is here" text. Screenshot `s2_B`.
-3. Optional on device: phone A indoors, location set to approximate only, shares. → Same result.
+1. On device: phone A, location set to approximate, shares with everyone, app on screen. Phone B: refresh and open Owner A. → "±N m · Low accuracy" (over 100 m), and no "arrived" or "is here" text. Screenshot `s1_B`. Turn precise location back on afterwards.
+2. Laptop, deterministic: with a share by Owner A active, get its id: `SHARE=$(call $OWNER $API/v1/me/privacy | head -1 | jq -r '.sessions[0].id')`. Press Home on phone A so it stops sending. Publish a 500 m sample at a public spot:
+   `call $OWNER -X PUT $API/v1/shares/$SHARE/location -H 'content-type: application/json' -d "{\"sampleId\":\"t14-$(date +%s)\",\"seq\":1000000000,\"lat\":10.7769,\"lon\":106.7009,\"accuracy\":500,\"capturedAt\":\"$(date -u +%FT%TZ)\"}"`. → `HTTP 204`. The high `seq` keeps later phone samples from replacing it, so stop this share after the test.
+3. Phone B: refresh and open Owner A. → "±500 m · Low accuracy", no "arrived" text. Screenshot `s3_B`. Save the API output as `T14_api.txt`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -373,14 +304,13 @@ Save as `T13_api.txt`.
 
 ### T15: App A is force-stopped during a share
 
-**Needs:** #21, #22. The server-side expiry is on `main`.
 **Start:** turn battery optimisation back on for phone A. Start a screen recording on phone B (`T15_B.mp4`).
 
-1. Phone A: share with the family for **5 minutes** (Share Location → Custom, end time now + 5 min).
-2. Phone B: refresh. → Owner A is fresh.
-3. Phone A: Settings → Apps → FamilyConnect → Force stop. Note the time.
-4. Phone B: refresh after 2 minutes. → `STALE` with "updated X min ago". No claim that A is live or still there. Screenshot `s4_B`.
-5. After the 5 minutes are up, phone B refreshes. → Owner A is not sharing (the session expired on the server). Screenshot `s5_B`. Stop the recording. Reopen the app on phone A: no sharing bar (a saved share past its expiry is dropped on restore).
+1. Phone A: share with everyone for **5 minutes** ("Share my location" → Custom, end time now + 5 min).
+2. Phone B: refresh. → Owner A is "Live".
+3. Phone A: Android Settings → Apps → FamilyConnect → Force stop. Note the time.
+4. Phone B: refresh after 2 minutes. → "Last seen" with the age. No claim that A is live or still there. Screenshot `s4_B`.
+5. After the 5 minutes are up, phone B refreshes. → Owner A is "Sharing off" (the session expired on the server). Screenshot `s5_B`. Stop the recording. Reopen the app on phone A. → No sharing bar.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -394,12 +324,10 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 ### Flow A: Create a family and join with a code
 
-**Needs:** #18, #19, #22.
-
-1. T01 steps 1–4 (QR join). Phone B is in the family. Phone A sees the new member, after a refresh or a realtime hint (#28).
-2. Join by typing the code instead of scanning (New connection → Join a family, type the code shown under phone A's QR). Use a fresh invite and phone B with another new account. → Joined. Screenshot `FA_s2_B`.
-3. T01 steps 5–6 (replay and expiry). → The same member's replay succeeds with no duplicate member; another account and an expired code get "invalid or has expired". With the notifications wiring (#43), phone A's inbox has one "joined" row per new member, and the replay adds none.
-4. Invite link (needs the invite link, #19; the host's `assetlinks.json` must list the build's signing key, so check `curl -s $API/.well-known/assetlinks.json` first). Phone B: open phone A's QR with the system camera instead of the app. → FamilyConnect opens on the Join screen with the code prefilled; nothing is joined until Join is tapped. Without the app, or if the link opens in the browser, the `/join` page shows the code in groups of four and "Open in FamilyConnect". Screenshot `FA_s4_B`.
+1. T01 steps 1–4 (create, QR, confirm with "Check code", join, Owner refreshes).
+2. T01 step 7 (typed code, lowercase and without dashes, new Family).
+3. T01 steps 5, 6 and 8. → The same member's replay adds no duplicate member; another account with a used code and an expired code are refused.
+4. Phone A: "Share invite" on the invite screen. → The system share sheet opens with the invite. Screenshot `FA_s4_A`. Do not send it outside the test phones.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -407,12 +335,10 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 ### Flow B: Share, view the map, stop
 
-**Needs:** #18, #21, #22; step 2: #23 and repeated updates (#21).
-
-1. T02 steps 2–3.
-2. Phone A: keep the app on screen and walk about 100 m in a public place. Phone B: watch the map (it refreshes every 30 s). → Owner A's marker moves about every 30 s and stays `FRESH`. Then press Home on phone A for 3 minutes. → Phone B shows `STALE` two minutes after the last upload (nothing is sent in the background). Reopen the app on phone A. → A fix is sent at once. Screenshots `FB_s2_B`. Without repeated updates, write "blocked: #21 repeated updates" and skip.
+1. T02 steps 1–3.
+2. Phone A: keep the app on screen and walk about 100 m in a public place. Phone B: watch Owner A. → The location moves about every 30 s and stays "Live". Then press Home on phone A for 3 minutes. → Phone B shows "Last seen" two minutes after the last sample (updates pause when the app is closed). Reopen the app on phone A. → "Live" again within about 30 s. Screenshot `FB_s2_B`.
 3. T03 steps 1–3.
-4. Offline stop (#21; the outbox does not carry Stop): start sharing, turn on airplane mode on phone A, tap Stop. → The stop fails and the bar stays, so the user can tap again; uploads fail while offline. Turn the network back on and tap Stop. With repeated updates, one more fix may reach the server before this tap, since the share is still active on the phone. → The bar goes; phone B sees "Sharing off" after a refresh. Screenshot `FB_s4_B`.
+4. Offline stop: start sharing, turn on airplane mode on phone A, tap "Stop sharing location". → Capture and uploads stop at once; the stop is confirmed with the server once the network is back (it retries by itself). Turn the network back on and wait about a minute. Phone B refreshes. → "Sharing off". Screenshot `FB_s4_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -420,12 +346,10 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 ### Flow C: Post a moment with an attached place
 
-**Needs:** #32, #33, #34, #35, #36 (API and app).
-
 1. T08 steps 1–3.
-2. Phone B: tap a reaction chip on the post (tap it again to remove, another chip to change). Phone A refreshes the feed and sees the count. Screenshot `FC_s2_A`.
-3. Phone A: post a second moment with **no** location. → The post shows no place, and its detail shows no coordinates. Screenshot `FC_s3_A`.
-4. Phone A: tap Post twice quickly on a third moment. → One post in the feed (idempotency key).
+2. Phone B: tap a reaction on the post, tap it again to remove it, tap another to change it. Phone A refreshes the feed. → The count matches. Screenshot `FC_s2_A`.
+3. Phone A: post a second moment with "Add location" **off**. → The post shows no place, and its detail shows no coordinates. Screenshot `FC_s3_A`.
+4. Phone A: tap "Post" twice quickly on a third moment. → One post in the feed.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -433,10 +357,9 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 ### Flow D: Chat while offline
 
-**Needs:** #27, #38, #39, #40, #41 (offline app); step 2 also #30 (API, and the members screen to remove from phone A).
-
-1. T06 steps 1–3 (queued, then sent once).
-2. Failure without endless retry: phone B (Member A) turns on airplane mode and queues `FD after removal`. Phone A removes Member A (T10 step 1). Phone B turns off airplane mode. → The message ends with a failed chip and its reason (a `404` is final in the outbox), Retry and Discard, and no retry loop. Screenshot `FD_s2_B`. Do this only as part of T10, at the end of the run.
+1. T06 steps 1–3 (queued as "Waiting to send", then delivered once).
+2. Phone A: offline, type a draft in a DM ("Messages" → a person), force-stop the app, reopen. → The draft is back.
+3. Failure without endless retry (only as part of T10, at the end of the run): phone B (Member A) turns on airplane mode and sends `FD after removal`. → "Waiting to send". Phone A removes Member A (T10 step 1). Phone B turns off airplane mode. → The message is not delivered and is not retried in a loop: the server refuses it (`404`) and the app drops the queued message with that family's chat. Phone A's chat never shows it. Screenshot `FD_s3_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -444,50 +367,11 @@ Each flow reuses test steps above, so run it right after those tests and list on
 
 ### Flow E: Stale location / no signal
 
-**Needs:** #22.
-
-1. Right after the seed: phone B opens the map. → Owner A is `FRESH` (newest seeded point under 2 minutes old). Screenshot `FE_s1_B`.
-2. Wait 3 minutes and refresh. → `STALE`, "updated X min ago", and no guess such as "GPS off" or "app closed". Screenshot `FE_s2_B`.
-3. Member A2 never shared. → Shown as "not sharing" or "no location yet", not as a stale marker. Screenshot `FE_s3_B`.
+1. Phone A shares with everyone, app on screen. Phone B opens Owner A. → "Live", "Updated just now". Screenshot `FE_s1_B`.
+2. Phone A: press Home. Wait 3 minutes. Phone B refreshes. → "Last seen" with the age, and no guess such as "GPS off" or "app closed". Screenshot `FE_s2_B`.
+3. Member A2 (or any member who never shared). → Shown as not sharing, not as a stale location. Screenshot `FE_s3_B`.
 4. T15 steps 3–5 (force stop, then server-side expiry).
 
 | Result | Evidence | Issue |
 |---|---|---|
 | | | |
-
----
-
-## 4. Results table for 12-test-plan.md
-
-After each run, copy this block to the end of [12-test-plan.md](../srs/12-test-plan.md) as a new section and fill it in. Use one block per run: `12.4` for the W4 staging run, `12.5` for the W5 `v1.0.0` run. Put a short reason in Notes for every `fail` or `blocked`.
-
-```markdown
-## 12.4. Results: <W4 staging | W5 v1.0.0>, <dd/mm/yyyy>
-
-Tester: <name> · Phone A: <model>, Android <n> · Phone B: <model>, Android <n> · Network: <Wi-Fi / mobile> · App: <versionName> (<commit or tag>) · Server: <staging / production> (<commit or tag>)
-
-| ID | Result | Evidence | Issue | Notes |
-|---|---|---|---|---|
-| T01 | | | | |
-| T02 | | | | |
-| T03 | | | | |
-| T04 | | | | |
-| T05 | | | | |
-| T06 | | | | |
-| T07 | | | | |
-| T08 | | | | |
-| T09 | | | | |
-| T10 | | | | |
-| T11 | | | | |
-| T12 | | | | |
-| T13 | | | | |
-| T14 | | | | |
-| T15 | | | | |
-| Flow A | | | | |
-| Flow B | | | | |
-| Flow C | | | | |
-| Flow D | | | | |
-| Flow E | | | | |
-
-Result: pass / fail / blocked. Evidence: file names from the run folder. Issue: the P0/P1/P2 bug or the blocking issue.
-```
