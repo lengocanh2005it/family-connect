@@ -13,12 +13,12 @@
 | T07 | A checks in manually | The timeline shows `MANUAL` and the appropriate verified/unverified state |
 | T08 | A posts a photo + place tag, B comments | B reads the right post and the right comment; a user from another family is blocked |
 | T09 | A sends coordinates in the chat | B opens the snapshot on the map; no automatic continuous tracking |
-| T10 | B is removed from the family | B has no API access after the revoke; reconnecting clears the relevant cached state |
+| T10 | Pass | A removed B (confirm: "Bob Test loses access to this Family immediately"). B's next requests to the Family's locations, moments, members and messages got `404`. Chat shows "You are not in a family yet". The map sheet and feed showed "Couldn't load…" until B's app restarted, then "No family yet"; no cached Family data was shown (#369). | |
 | T11 | B logs in on another device | A previously stopped/expired share session is not turned on again |
 | T12 | A client calls the API with a guessed different `family_id` | The API rejects the read/write (403/404) |
 | T13 | Send the same `client_message_id` twice | Exactly one message on the server |
 | T14 | Obtain a fix with very low accuracy | The UI shows it as approximate and does not conclude that the user arrived |
-| T15 | App A is force-stopped / uninstalled during a share | No signal is promised; the session expires server-side, and B has clear freshness data |
+| T15 | Pass | A's app was force-stopped during a 30-minute share. B showed "Updated 4 min ago · Last seen". At the share's `expiresAt` the server reported `EXPIRED` / `SHARING_OFF` with no coordinates, and B showed "Sharing off". The uninstall variant was not run. | |
 | T16 | A Profile with an active Family tries to create another Family | `409 ALREADY_IN_FAMILY`; no Family, membership or request record is added |
 | T17 | Two create requests with different request IDs race for one Profile | One succeeds; the other returns `409 ALREADY_IN_FAMILY`; exactly one active membership remains |
 | T18 | A Profile with an active Family claims an invite from another Family | `409 ALREADY_IN_FAMILY`; the invite remains unused and all memberships remain unchanged |
@@ -57,3 +57,49 @@
 - Every P0/P1 flow has a video/log/screenshot test case.
 - Network state, location permission, pending queue and errors are shown transparently.
 - Do not guess a "1-second real-time" latency before benchmarking; measure capture/receive/render timestamps and report them.
+
+## 12.4. Results (W4-B2, W4-B4)
+
+### 12.4.1. Automated suites on `main` (22 Dec 2026)
+
+Run locally on a fresh PostgreSQL 16 database, on `main` at `56e2649d`:
+- **Lint and typecheck:** pass.
+- **Unit tests:** 50 suites and 484 tests, all passing.
+- **End-to-end tests:** 35 suites and 600 tests, all passing. These include the route-wide outsider suite and the security checklist.
+- **Integration tests:** 6 suites and 27 tests, all passing. This holds once the suites run one at a time (#367). With several workers they wiped each other's rows; CI was not affected.
+
+**API compatibility:**
+- `oasdiff breaking` (v1.46.0) of `v1.0.0-rc1` against `main` reports no changes.
+- It uses the same severity file as CI, `api/oasdiff-severity-levels.txt`.
+- Rerun it against the final `v1.0.0` spec when #62 tags it.
+
+### 12.4.2. T01–T15 on two Android emulators (22 Dec 2026)
+
+**Setup:**
+- Two `medium_phone` emulators (API 36) running the debug build of `main`, against a local API and database.
+- Profiles A (Alice, Owner) and B (Bob, Member), plus an outsider C (Carol) in another Family.
+- All accounts are synthetic, and locations are set with `adb emu geo fix`.
+
+**What this run does not cover:** real hardware, real networks and staging. The real-device column is still to be filled in by the device run (#61, then #64 on `v1.0.0`).
+
+| ID | Emulator result | What was observed | Real devices |
+|---|---|---|---|
+| T01 | Pass (manual entry) | A created a Family and saw one Owner. A created a code. B typed it in lowercase without dashes, saw "Family: Test Family · Invited by Alice Test" with the expiry, and tapped **Join family**. After A tapped Refresh, B is listed as Member. QR scanning was not tried: there is no camera scene for it. | |
+| T02 | Pass | A shared for 30 minutes with everyone. B's map shows A's marker: "Updated just now · Live · ±5 m". | |
+| T03 | Pass | After A stopped, B shows 0 live. `GET /families/{id}/locations` for B returns `STOPPED` and `SHARING_OFF`, with `lat` and `lon` null. | |
+| T04 | Pass | A's location permission was revoked. The app restarted without a crash, no new samples were stored, and chat and the feed kept working. "Get location" explains the permission and offers "Not now". | |
+| T05 | Pass | A was offline (Wi-Fi and data off) for 5 minutes. B went from Live to "Updated 5 min ago · Last seen" within about 3 minutes. Offline, A read the cached feed and kept an unsent draft across an app restart. | |
+| T06 | Pass | The message A sent offline showed "Waiting to send". It was delivered about 5 s after the network returned, exactly once, and A was Live again on B's map. | |
+| T07 | Pass | A checked in manually at a saved place about 5 km away. A's and B's timelines show "IN · MANUAL · UNVERIFIED". | |
+| T08 | Pass | A posted a camera photo with a place tag. B saw the post and commented. The outsider got `404` on the Family's moments, the comments, the photo media and `POST` comment. | |
+| T09 | Pass | A sent the current location in the family chat. B opened the snapshot map ("Captured … ±5 m"). No share was started. | |
+| T10 | Pass | A removed B. B's next requests to the Family's locations, moments and messages got `404`, and B's app shows no Family. | |
+| T11 | Pass | B shared and then stopped. B then signed in on a fresh install (app data cleared). The old share stays `STOPPED` and the app shows "Share my location". | |
+| T12 | Pass | The outsider got `404` on 11 Family-scoped reads and writes, and on a random `familyId`. B got `200` on the same reads. | |
+| T13 | Pass | The same `clientMessageId` was sent twice, then 3 times in parallel. Each case stored exactly one message. | |
+| T14 | Pass (API-injected fix) | A ±1500 m sample shows "±1500 m · Low accuracy" on B. A check-in at the place's exact coordinates with ±1500 m is `UNVERIFIED`; with ±20 m it is `VERIFIED`. The emulator cannot set accuracy, so the sample was sent with `PUT /v1/shares/{id}/location`. | |
+| T15 | Pass | A's app was force-stopped during a share. B shows "Updated 4 min ago · Last seen", and the share became `SHARING_OFF` on the server at its `expiresAt`. The uninstall variant was not run. | |
+
+**Issues found in this run:**
+- #365: the Help screen keeps saying "Waiting" after delivery. Found earlier in the #256 run.
+- #369: placeholder text on sign-in, "In 0 minutes" comment times, Vietnamese labels on the chat icons, and "Couldn't load…" right after removal.
