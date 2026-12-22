@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sqrt
 
 internal data class MovementObservation(
     val elapsedMs: Long,
@@ -29,6 +30,7 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
     private var reason = MovementReason.NOT_ENOUGH_EVIDENCE
     private var lastSeenMs: Long? = null; private var lastAcceptedMs: Long? = null
     private var rejected = 0
+    private var lastValidSpeedMps = 0.0
     private var movingSinceMs: Long? = null; private var stationarySinceMs: Long? = null
     private var initialised = false
     private var originLat = 0.0; private var originLon = 0.0
@@ -62,9 +64,10 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
         if (!isValid(observation)) return snapshot()
         val osSpeed = observation.speedMps?.takeIf { it.isFinite() && it >= 0f }?.toDouble()
         if (!initialised) {
-            initialise(observation)
+            initialise(observation, osSpeed)
             return snapshot()
         }
+        val dt = (observation.elapsedMs - filterMs) / 1000.0
         if (!propagate(observation.elapsedMs)) {
             resetTracking()
             return snapshot()
@@ -74,10 +77,13 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
         val iy = metresNorth(observation.latitude) - y
         val sigma = max(observation.accuracyM!!.toDouble(), MIN_MEASUREMENT_SIGMA_M)
         val s = p00 + sigma * sigma
-        if ((ix * ix + iy * iy) / s > GATE_CHI_SQUARE) {
+        val currentSpeed = osSpeed ?: 0.0
+        val reach = maxOf(currentSpeed, lastValidSpeedMps) * dt
+        lastValidSpeedMps = currentSpeed
+        if (hypot(ix, iy) > sqrt(GATE_CHI_SQUARE * s) + reach) {
             rejected++
             if (rejected >= MAX_CONSECUTIVE_REJECTIONS) {
-                initialise(observation)
+                initialise(observation, osSpeed)
                 state = MovementState.UNKNOWN
                 reason = MovementReason.OUTLIERS
             }
@@ -88,7 +94,10 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
         val k1 = p01 / s
         x += k0 * ix; y += k0 * iy
         vx += k1 * ix; vy += k1 * iy
-        p00 -= k0 * p00; p01 -= k0 * p01; p11 -= k1 * p01
+        val priorP01 = p01
+        p00 -= k0 * p00
+        p01 -= k0 * p01
+        p11 -= k1 * priorP01
         if (!isValidFilter()) {
             resetTracking()
             return snapshot()
@@ -98,8 +107,9 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
         return snapshot()
     }
 
-    private fun initialise(observation: MovementObservation) {
+    private fun initialise(observation: MovementObservation, osSpeed: Double?) {
         initialised = true
+        lastValidSpeedMps = osSpeed ?: 0.0
         originLat = observation.latitude; originLon = observation.longitude
         x = 0.0; y = 0.0; vx = 0.0; vy = 0.0
         val sigma = max(observation.accuracyM!!.toDouble(), MIN_MEASUREMENT_SIGMA_M)
@@ -166,7 +176,7 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
 
     private fun resetTracking() {
         state = MovementState.UNKNOWN; reason = MovementReason.NOT_ENOUGH_EVIDENCE
-        lastAcceptedMs = null; rejected = 0; movingSinceMs = null; stationarySinceMs = null
+        lastAcceptedMs = null; rejected = 0; lastValidSpeedMps = 0.0; movingSinceMs = null; stationarySinceMs = null
         initialised = false; originLat = 0.0; originLon = 0.0
         x = 0.0; y = 0.0; vx = 0.0; vy = 0.0
         p00 = 0.0; p01 = 0.0; p11 = 0.0; filterMs = 0L

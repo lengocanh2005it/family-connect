@@ -127,10 +127,10 @@ Every replay test must be able to fail: break the rule it checks once, for examp
 JUnit4 tests in `MovementEstimatorTest` (app `test` source set), deterministic, synthetic coordinates and seeded PRNG noise; no phone, network or production data. Scenario tests use the 5 s observation cadence the app delivers.
 
 1. **Entering `MOVING`:** a 1.4 m/s walk at 5 s cadence enters `MOVING` within 20 s (reason `SPEED_ABOVE_ENTER`).
-2. **Stationary then drive:** 60 s stationary then 15 m/s enters `MOVING` within 20 s of starting; reason never becomes `OUTLIERS`.
-3. **Stopping:** walk then stop with seeded position noise (sigma 2 m) and OS speed 0 reaches `STATIONARY` within 30 s of stopping (reason `SPEED_BELOW_EXIT`).
+2. **Stationary then drive:** 60 s stationary then 15 m/s (and 30 m/s) enters `MOVING` within 20 s of starting; reason never becomes `OUTLIERS`.
+3. **Stopping:** 15 m/s and 30 m/s with OS speed, then stop (positions stop, OS speed 0), never report `OUTLIERS` and reach `STATIONARY` within 30 s; walk then stop with seeded position noise (sigma 2 m) and OS speed 0 reaches `STATIONARY` within 30 s of stopping (reason `SPEED_BELOW_EXIT`).
 4. **Jitter and OS speed:** seeded jitter (sigma 4 m, accuracy 10 m, OS speed 0..0.4) never enters `MOVING` and settles `STATIONARY`; the same jitter with missing speed, and a clean walk with missing speed, never enter `MOVING`; missing speed with clean stationary positions reaches `STATIONARY`; OS speed 0.5 vetoes `MOVING`.
-5. **Outliers:** a single outlier is rejected and state and last accepted observation are kept; three consecutive outliers reinitialise from the latest one with `UNKNOWN`/`OUTLIERS`, and the estimator enters `MOVING` again from the new position.
+5. **Outliers:** the gate allows `reach = max(current, previous valid) * dt` metres of movement; a single 1000 m jump is rejected while walking and while driving at 15 m/s, keeping state and last accepted observation; three consecutive outliers reinitialise from the latest one with `UNKNOWN`/`OUTLIERS`, and the estimator enters `MOVING` again from the new position.
 6. **Input boundary:** accuracy `> 100 m`, missing, negative or non-finite accuracy, out-of-range or non-finite coordinates, duplicates, out-of-order timestamps and non-finite speed are ignored without throwing; accuracy exactly 100 m is accepted.
 7. **Gap and reset:** more than 30 s resets to `UNKNOWN`/`GAP` via `reading()` and via `observe()`; exactly 30 s is not a gap; `reset()` leaves no previous state and allows a new session at `elapsedMs = 0`.
 8. **Longitude wrapping:** movement across the antimeridian stays in the local frame and enters `MOVING`.

@@ -45,6 +45,14 @@ class MovementEstimatorTest {
     }
 
     @Test fun stationaryThenFifteenMetresPerSecondDriveEntersMovingWithoutOutliers() {
+        assertStationaryThenDrive(15.0)
+    }
+
+    @Test fun stationaryThenThirtyMetresPerSecondDriveEntersMovingWithoutOutliers() {
+        assertStationaryThenDrive(30.0)
+    }
+
+    private fun assertStationaryThenDrive(speedMps: Double) {
         val estimator = estimator()
         var sawOutliers = false
         var last = estimator.reading()
@@ -55,14 +63,55 @@ class MovementEstimatorTest {
         assertReading(last, MovementState.STATIONARY, MovementReason.SPEED_BELOW_EXIT, 60_000L)
         var movingAt: Long? = null
         for (t in 65_000L..85_000L step 5000L) {
-            val reading = estimator.observe(obs(t, 15.0 * (t - 60_000L) / 1000.0, 0.0, 5f, 15f))
+            val reading = estimator.observe(obs(t, speedMps * (t - 60_000L) / 1000.0, 0.0, 5f, speedMps.toFloat()))
             if (reading.reason == MovementReason.OUTLIERS) sawOutliers = true
             if (reading.state == MovementState.MOVING && movingAt == null) movingAt = t
         }
-        assertTrue("saw OUTLIERS", !sawOutliers)
+        assertTrue("saw OUTLIERS at $speedMps m/s", !sawOutliers)
         assertNotNull(movingAt)
         assertTrue("entered MOVING at $movingAt", movingAt!! <= 80_000L)
         assertReading(estimator.reading(), MovementState.MOVING, MovementReason.SPEED_ABOVE_ENTER, 85_000L)
+    }
+
+    @Test fun fifteenMetresPerSecondThenStopNeverReportsOutliersAndReachesStationaryWithinThirtySeconds() {
+        assertDriveThenStop(15.0)
+    }
+
+    @Test fun thirtyMetresPerSecondThenStopNeverReportsOutliersAndReachesStationaryWithinThirtySeconds() {
+        assertDriveThenStop(30.0)
+    }
+
+    private fun assertDriveThenStop(speedMps: Double) {
+        val estimator = estimator()
+        var sawOutliers = false
+        var movingAt: Long? = null
+        var stationaryAt: Long? = null
+        for (i in 0..12) {
+            val t = i * 5000L
+            val reading = estimator.observe(obs(t, speedMps * t / 1000.0, 0.0, 5f, speedMps.toFloat()))
+            if (reading.reason == MovementReason.OUTLIERS) sawOutliers = true
+            if (reading.state == MovementState.MOVING && movingAt == null) movingAt = t
+        }
+        for (t in 65_000L..120_000L step 5000L) {
+            val reading = estimator.observe(obs(t, speedMps * 60.0, 0.0, 5f, 0f))
+            if (reading.reason == MovementReason.OUTLIERS) sawOutliers = true
+            if (reading.state == MovementState.STATIONARY && stationaryAt == null) stationaryAt = t
+        }
+        assertTrue("saw OUTLIERS at $speedMps m/s", !sawOutliers)
+        assertNotNull("never MOVING at $speedMps m/s", movingAt)
+        assertNotNull("never STATIONARY at $speedMps m/s", stationaryAt)
+        assertTrue("STATIONARY at $stationaryAt", stationaryAt!! - 60_000L <= 30_000L)
+        assertEquals(MovementReason.SPEED_BELOW_EXIT, estimator.reading().reason)
+    }
+
+    @Test fun singleThousandMetreJumpIsRejectedWhileWalkingAndWhileDriving() {
+        val walking = estimator()
+        walkToMoving(walking)
+        assertReading(walking.observe(obs(25_000L, 1035.0, 0.0, speedMps = 1.4f)), MovementState.MOVING, MovementReason.SPEED_ABOVE_ENTER, 20_000L)
+        val driving = estimator()
+        walkToMoving(driving, 15.0, 15f)
+        assertReading(driving.observe(obs(25_000L, 1375.0, 0.0, speedMps = 15f)), MovementState.MOVING, MovementReason.SPEED_ABOVE_ENTER, 20_000L)
+        assertReading(driving.observe(obs(30_000L, 450.0, 0.0, speedMps = 15f)), MovementState.MOVING, MovementReason.SPEED_ABOVE_ENTER, 30_000L)
     }
 
     @Test fun walkThenStopWithNoiseReachesStationaryWithinThirtySecondsOfStopping() {
@@ -217,5 +266,14 @@ class MovementEstimatorTest {
             state = estimator.observe(MovementObservation(i * 5000L, 0.0, lon, 5f, 1.4f)).state
         }
         assertEquals(MovementState.MOVING, state)
+    }
+
+    @Test fun covarianceCorrectionUsesPriorP01SoAHundredMetreJumpAfterStationaryIsRejected() {
+        val estimator = estimator()
+        var last = estimator.reading()
+        for (i in 0..12) last = estimator.observe(obs(i * 5000L, 0.0, 0.0, 5f, 0f))
+        assertReading(last, MovementState.STATIONARY, MovementReason.SPEED_BELOW_EXIT, 60_000L)
+        val jump = estimator.observe(obs(65_000L, 100.0, 0.0, 5f, 0f))
+        assertReading(jump, MovementState.STATIONARY, MovementReason.SPEED_BELOW_EXIT, 60_000L)
     }
 }
