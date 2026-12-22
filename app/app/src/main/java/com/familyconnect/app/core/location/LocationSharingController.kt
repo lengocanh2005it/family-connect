@@ -110,6 +110,7 @@ internal class LocationSharingController(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val fixTimeoutMs: Long = 15_000L,
     private val updatePolicy: UpdatePolicy = FixedUpdatePolicy(),
+    private val eventPolicy: EventUpdatePolicy = EventUpdatePolicy(),
     private val batteryLevel: BatteryLevelSource = BatteryLevelSource { null },
     private val sendLog: UpdateSendLog = UpdateSendLog.None,
 ) : ProfileSharingControls {
@@ -146,6 +147,10 @@ internal class LocationSharingController(
     @Volatile private var startCancelled = false
     @Volatile private var lastPublishAttempt: Instant? = null
     @Volatile private var lastFixContext = UpdateContext()
+    @Volatile private var lastObservationShareId: String? = null
+    @Volatile private var lastObservationHandledAt: Instant? = null
+    private var eventPolicyShareId: String? = null
+    private var eventFirstObservationMs: Long? = null
     private val pendingStops = AtomicInteger(0)
     private var stopRetries = 0
 
@@ -153,6 +158,7 @@ internal class LocationSharingController(
         scope.launch { sessionState.collect { syncAccount() } }
         scope.launch {
             state.collectLatest { current ->
+                if (current is LocationSharingState.Inactive) publishLock.withLock { resetEventPolicy() }
                 if (current is LocationSharingState.Inactive || (current is LocationSharingState.Active && !current.stopPending)) {
                     stopRetries = 0
                 }
@@ -359,15 +365,113 @@ internal class LocationSharingController(
         }
     }.await()
 
+    /** Runs the event-triggered policy on one observation; null when it holds or no share is live. */
+    suspend fun publishObservation(observation: MovementObservation, reading: MovementReading, ageMs: Long): PublishResult? = scope.async {
+        val userId = syncAccount() ?: return@async null
+        if (!publishLock.tryLock()) return@async PublishResult.Busy
+        try {
+            publishObservation(userId, observation, reading, ageMs)
+        } finally {
+            publishLock.unlock()
+        }
+    }.await()
+
+    private suspend fun publishObservation(
+        userId: String,
+        observation: MovementObservation,
+        reading: MovementReading,
+        ageMs: Long,
+    ): PublishResult? {
+        if (revokeRequested) return null
+        val active = _state.value as? LocationSharingState.Active ?: return null
+        if (active.stopPending) return null
+        if (pendingStops.get() > 0) return null
+        if (clock.instant() >= active.expiresAt) return stopExpiredShare(userId)
+        val now = clock.instant()
+        ensureEventPolicyFor(active.shareId)
+        val firstObservationMs = eventFirstObservationMs ?: observation.elapsedMs.also { eventFirstObservationMs = it }
+        val sinceStartMs = observation.elapsedMs - firstObservationMs
+        val sinceAckMs = active.lastSentAt?.let { sentAt ->
+            val elapsedMs = Duration.between(sentAt, now).toMillis()
+            if (elapsedMs < 0) eventPolicy.config.maxWaitMs else elapsedMs
+        }
+        val pendingAgeMs = active.pendingSample?.let { sample ->
+            val ageMs = Duration.between(sample.capturedAt, now).toMillis()
+            if (ageMs < 0) eventPolicy.config.retryMaxAgeMs else ageMs
+        }
+        val decision = eventPolicy.decide(observation, reading, sinceStartMs, sinceAckMs, pendingAgeMs, batteryLevel.percent())
+        stateLock.withLock {
+            if (owns(userId, active)) {
+                lastFixContext = UpdateContext(speedMps = observation.speedMps, accuracyM = observation.accuracyM)
+                lastObservationShareId = active.shareId
+                lastObservationHandledAt = now
+            }
+        }
+        if (decision.action == EventAction.HOLD) return null
+        val retry = decision.action == EventAction.RETRY
+        val sample = if (retry) {
+            active.pendingSample ?: return null
+        } else {
+            val accuracy = observation.accuracyM?.toDouble() ?: return null
+            LocationSample(
+                sampleId = newId(),
+                seq = (active.pendingSample?.seq ?: active.lastSeq) + 1,
+                lat = observation.latitude,
+                lon = observation.longitude,
+                accuracy = accuracy,
+                capturedAt = now.minusMillis(ageMs.coerceAtLeast(0)),
+            )
+        }
+        eventPolicy.attemptStarted(observation, reading, retry = retry)
+        return send(
+            userId,
+            active,
+            active.copy(
+                pendingSample = sample,
+                warningMessage = UNCERTAIN_PUBLISH_WARNING,
+                publishError = PublishErrorKind.Uncertain,
+            ),
+            sample,
+            eventReason = decision.reason,
+        )
+    }
+
     fun updateDecision(): UpdateDecision = updatePolicy.next(updateContext())
 
     private fun updateContext(): UpdateContext = lastFixContext.copy(batteryPct = batteryLevel.percent())
+
+    private fun resetEventPolicy() {
+        eventPolicy.reset()
+        eventPolicyShareId = null
+        eventFirstObservationMs = null
+        lastObservationShareId = null
+        lastObservationHandledAt = null
+    }
+
+    private fun ensureEventPolicyFor(shareId: String) {
+        if (eventPolicyShareId != null && eventPolicyShareId != shareId) resetEventPolicy()
+        eventPolicyShareId = shareId
+    }
+
+    private suspend fun stopExpiredShare(userId: String): PublishResult =
+        when (val stopped = stop(userId)) {
+            StopShareResult.Stopped -> PublishResult.ShareEnded
+            StopShareResult.Busy -> PublishResult.Busy
+            is StopShareResult.Failed -> PublishResult.Failed(stopErrorMessage(stopped.error), stopped.error)
+        }
+
+    private fun observationWasHandledRecently(shareId: String, now: Instant): Boolean {
+        if (lastObservationShareId != shareId) return false
+        val handledAt = lastObservationHandledAt ?: return false
+        return Duration.between(handledAt, now).toMillis() in 0..OBSERVATION_FALLBACK_MS
+    }
 
     suspend fun publishUpdateIfDue(hasPermission: Boolean, precise: Boolean): PublishResult? {
         val active = _state.value as? LocationSharingState.Active ?: return null
         if (active.stopPending) return null
         if (!hasPermission) return stopForLostPermission()
         val now = clock.instant()
+        if (precise && observationWasHandledRecently(active.shareId, now)) return null
         val interval = updateDecision().interval
         val lastSent = active.lastSentAt
         val lastAttempt = lastPublishAttempt
@@ -674,20 +778,16 @@ internal class LocationSharingController(
                 lastFixContext = UpdateContext(speedMps = fix.speedMps, accuracyM = accuracy)
             }
         }
-        return LocationSample(newId(), seq, fix.latitude, fix.longitude, accuracy.toDouble(), clock.instant())
+        val now = clock.instant()
+        val capturedAt = fix.capturedAt?.takeIf { it <= now } ?: now
+        return LocationSample(newId(), seq, fix.latitude, fix.longitude, accuracy.toDouble(), capturedAt)
     }
 
     private suspend fun publish(userId: String, hasPermission: Boolean, precise: Boolean): PublishResult {
         if (revokeRequested) return PublishResult.ShareEnded
         val active = _state.value as? LocationSharingState.Active ?: return PublishResult.ShareEnded
         if (active.stopPending) return PublishResult.ShareEnded
-        if (clock.instant() >= active.expiresAt) {
-            return when (val stopped = stop(userId)) {
-                StopShareResult.Stopped -> PublishResult.ShareEnded
-                StopShareResult.Busy -> PublishResult.Busy
-                is StopShareResult.Failed -> PublishResult.Failed(stopErrorMessage(stopped.error), stopped.error)
-            }
-        }
+        if (clock.instant() >= active.expiresAt) return stopExpiredShare(userId)
         if (!hasPermission) return stopAfterPermissionLoss(userId)
         val pending = active.pendingSample
         val sample = pending?.takeUnless(::isTooOldToResend) ?: run {
@@ -747,7 +847,9 @@ internal class LocationSharingController(
         pending: LocationSharingState.Active,
         sample: LocationSample,
         clearPendingCreate: Boolean = false,
+        eventReason: EventReason? = null,
     ): PublishResult {
+        ensureEventPolicyFor(pending.shareId)
         stateLock.withLock {
             if (revokeRequested) return PublishResult.ShareEnded
             if (!owns(userId, from)) return PublishResult.ShareEnded
@@ -755,6 +857,7 @@ internal class LocationSharingController(
             if (saved && clearPendingCreate) savePendingCreate(userId, null)
             if (!saved) {
                 _state.value = pending
+                if (eventReason != null) eventPolicy.failed()
                 return PublishResult.Failed(UNCERTAIN_PUBLISH_WARNING, ApiError.Storage)
             }
         }
@@ -775,7 +878,8 @@ internal class LocationSharingController(
                     )
                     save(userId, active)
                     _state.value = active
-                    sent = sendLogEntry(active.shareId, sample.seq, sentAt)
+                    eventPolicy.acknowledged(sample.lat, sample.lon, sample.accuracy)
+                    sent = sendLogEntry(active.shareId, sample.seq, sentAt, eventReason, sample.accuracy.toFloat())
                     PublishResult.Sent
                 }
                 is ApiResult.Failure -> if (result.error.endsShare) {
@@ -792,6 +896,7 @@ internal class LocationSharingController(
                     )
                     save(userId, failedActive)
                     _state.value = failedActive
+                    if (eventReason != null) eventPolicy.failed()
                     PublishResult.Failed(message, result.error)
                 }
             }
@@ -800,8 +905,26 @@ internal class LocationSharingController(
         return outcome
     }
 
-    private fun sendLogEntry(shareId: String, seq: Int, sentAt: Instant): SendLogEntry {
+    private fun sendLogEntry(
+        shareId: String,
+        seq: Int,
+        sentAt: Instant,
+        eventReason: EventReason? = null,
+        eventAccuracyM: Float? = null,
+    ): SendLogEntry {
         val context = updateContext()
+        if (eventReason != null) {
+            return SendLogEntry(
+                shareId = shareId,
+                seq = seq,
+                sentAt = sentAt,
+                intervalSeconds = eventPolicy.config.maxWaitMs / 1000,
+                reason = eventReason.name,
+                speedMps = context.speedMps,
+                batteryPct = context.batteryPct,
+                accuracyM = eventAccuracyM,
+            )
+        }
         val decision = updatePolicy.next(context)
         return SendLogEntry(
             shareId = shareId,
@@ -930,6 +1053,7 @@ internal class LocationSharingController(
         const val STOP_RETRY_BASE_MS = 30_000L
         const val MAX_STOP_RETRIES = 5
         const val EXPIRY_CHECK_MS = 30_000L
+        const val OBSERVATION_FALLBACK_MS = 30_000L
         val MAX_RESEND_AGE: Duration = Duration.ofMinutes(2)
         const val SHARE_ACTIVE = "ACTIVE"
     }

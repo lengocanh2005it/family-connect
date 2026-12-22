@@ -324,4 +324,12 @@ The policy trades sends for error: about twice the sends of fixed 30 s when driv
 
 The fixtures are synthetic. None of this measures battery use or real devices, and it does not show that one policy is better in the field.
 
+**Publication (PR 3):** `LocationSharingController.publishObservation` runs the policy for the live share and publishes the observation itself, without asking for a second fix. It uses the same lock, sample storage, error handling and share-ending rules as the other sends.
+
+- **Capture time** is the time the fix was measured: the phone clock now, minus the age of the observation on the monotonic clock. It is never refreshed by a retry. The #47 path now also uses the fix's own time (`LocationFix.capturedAt`) instead of the time it was received.
+- **Every acknowledged send** updates the Last Acknowledged Sample, including the first sample of the share, a manual retry and the #47 path. A new share, or the end of a share, resets the policy.
+- **Fallback:** the #47 loop stays quiet while observations keep arriving (one handled in the last 30 s) and works as before otherwise. So approximate permission, the debug background service, and a phone whose observation stream stops still publish and still show a location error.
+- **Stop, expiry, permission loss and sign-out** drop the pending sample as before; an observation that arrives after that is ignored, and an ended share is never resumed.
+- **Send log:** the same columns. For these sends `reason` is the policy reason and `intervalSeconds` is 90, the longest wait.
+
 **Known limit:** at about 3.4 m/s and above, 50 m is passed within the 15 s spacing, so `MOVED` alone already sends at every opportunity and `TURNED` can only make a send up to 5 s earlier. Replay reports sends per reason so this can be judged.
