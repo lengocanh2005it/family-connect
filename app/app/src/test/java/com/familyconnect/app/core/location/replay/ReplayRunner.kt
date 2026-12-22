@@ -134,11 +134,11 @@ internal object ReplayRunner {
             knownPoints = errors.size,
             unknownSeconds = round(unknown * config.gridMs / 1000.0),
             noUsableInformationSeconds = round(noUsable * config.gridMs / 1000.0),
-            positionErrorM = Percentiles(round(percentile(errors, 0.5)), round(percentile(errors, 0.95))),
-            captureAgeS = CaptureAge(
+            positionErrorM = if (errors.isEmpty()) null else Percentiles(round(percentile(errors, 0.5)), round(percentile(errors, 0.95))),
+            captureAgeS = if (ages.isEmpty()) null else CaptureAge(
                 median = round(percentile(ages, 0.5)),
                 p95 = round(percentile(ages, 0.95)),
-                max = round(ages.maxOrNull() ?: 0.0),
+                max = round(ages.max()),
             ),
         )
     }

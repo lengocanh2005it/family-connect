@@ -106,6 +106,18 @@ android {
             val golden = rootProject.file("../contracts/golden")
             test.systemProperty("contracts.golden.dir", golden.absolutePath)
             test.inputs.dir(golden).withPathSensitivity(PathSensitivity.RELATIVE)
+            // ReplayEntry (#98) reads these variables inside the test worker. Declaring them,
+            // the files they name and the report folder makes a changed experiment re-run
+            // instead of staying UP-TO-DATE with a stale or missing report.
+            for (name in listOf("REPLAY_FIXTURE", "REPLAY_CONFIG", "REPLAY_OUT")) {
+                test.inputs.property(name, providers.environmentVariable(name).orElse(""))
+            }
+            for (name in listOf("REPLAY_FIXTURE", "REPLAY_CONFIG")) {
+                providers.environmentVariable(name).orNull?.let {
+                    test.inputs.files(file(it)).withPathSensitivity(PathSensitivity.NONE)
+                }
+            }
+            test.outputs.dir(layout.buildDirectory.dir("replay"))
         }
     }
 }

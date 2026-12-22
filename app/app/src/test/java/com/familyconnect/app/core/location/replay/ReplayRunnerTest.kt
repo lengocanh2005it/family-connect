@@ -47,6 +47,22 @@ class ReplayRunnerTest {
         )
     }
 
+    @Test fun nothingDeliveredReportsNullStatistics() {
+        // Every send is lost, so every one of the 301 grid points is unknown.
+        val allLost = File.createTempFile("allLost", ".json").apply {
+            deleteOnExit()
+            writeText("""{"policies":[{"name":"fixed"}],"randomLoss":{"enabled":true,"probability":1.0}}""")
+        }
+        val policy = replayJson.decodeFromString<ReplayReport>(run(stationary, allLost)).policies.single()
+        assertEquals(0, policy.delivered)
+        assertEquals(11, policy.lost)
+        assertEquals(0, policy.knownPoints)
+        assertEquals(301.0, policy.unknownSeconds, 0.0)
+        assertEquals(301.0, policy.noUsableInformationSeconds, 0.0)
+        assertEquals(null, policy.positionErrorM)
+        assertEquals(null, policy.captureAgeS)
+    }
+
     @Test fun adaptivePolicySendsLessThanFixedWhileStationary() {
         val report = replayJson.decodeFromString<ReplayReport>(run(stationary, defaultConfig))
         val fixed = report.policies.single { it.name == "fixed" }
@@ -72,7 +88,7 @@ class ReplayRunnerTest {
         assertEquals(1, policy.delivered)
         assertEquals(30.0, policy.unknownSeconds, 0.0)
         // The delivered sample was captured at 0 s and delivered at 30 s, so it is 60 s old at the end.
-        assertEquals(60.0, policy.captureAgeS.max, 0.0)
+        assertEquals(60.0, policy.captureAgeS!!.max, 0.0)
     }
 
     @Test fun freshnessBoundaryAndStaleResend() {
@@ -97,6 +113,6 @@ class ReplayRunnerTest {
         // The four numbers above are the same whether or not the 150 s resend keeps its sample, because
         // the retry still fails. Capture age shows it: keeping it (captured 30) gives a median of 59 s;
         // discarding it (captured 150) gives 74 s.
-        assertEquals(59.0, policy.captureAgeS.median, 0.0)
+        assertEquals(59.0, policy.captureAgeS!!.median, 0.0)
     }
 }

@@ -102,8 +102,9 @@ internal data class PolicyReport(
     val knownPoints: Int,
     val unknownSeconds: Double,
     val noUsableInformationSeconds: Double,
-    val positionErrorM: Percentiles,
-    val captureAgeS: CaptureAge,
+    // Null when no grid point is known (nothing delivered): there is no data to summarise.
+    val positionErrorM: Percentiles?,
+    val captureAgeS: CaptureAge?,
 )
 
 @Serializable
