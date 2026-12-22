@@ -1,0 +1,46 @@
+{
+    "schemaVersion": 1,
+    "fixture": {
+        "id": "stationary-offset",
+        "sha256": "1e86b5f61a78bd0708b02fb828b3f4c601513d71358d65542a93eed757f97a73"
+    },
+    "config": {
+        "policies": [
+            {
+                "name": "fixed"
+            }
+        ],
+        "seed": 42,
+        "gridMs": 1000,
+        "fixWindowMs": 5000,
+        "freshnessMs": 120000,
+        "maxResendAgeMs": 120000,
+        "randomLoss": {
+            "enabled": false,
+            "probability": 0.0
+        }
+    },
+    "policies": [
+        {
+            "name": "fixed",
+            "attempted": 11,
+            "fixFailures": 0,
+            "failedSends": 0,
+            "lost": 0,
+            "delivered": 11,
+            "gridPoints": 301,
+            "knownPoints": 299,
+            "unknownSeconds": 2.0,
+            "noUsableInformationSeconds": 2.0,
+            "positionErrorM": {
+                "median": 10.0,
+                "p95": 10.0
+            },
+            "captureAgeS": {
+                "median": 15.0,
+                "p95": 28.0,
+                "max": 29.0
+            }
+        }
+    ]
+}

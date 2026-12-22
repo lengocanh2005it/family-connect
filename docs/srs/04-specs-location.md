@@ -170,7 +170,7 @@ Validation rejects the whole fixture with an error naming the file, the field pa
 
 #### Config (JSON)
 
-- `policies`: list of `{name: "fixed"|"adaptive"}`; parameters are recorded in the report.
+- `policies`: list of `{name: "fixed"|"adaptive"}`. The production policies have no tunable parameters, so the report records names only.
 - `seed`: integer, default fixed value; affects only random loss.
 - `gridMs` 1000, `fixWindowMs` 5000, `freshnessMs` 120000 (the `FreshnessWindow`), `maxResendAgeMs` 120000 (mirrors the app's `MAX_RESEND_AGE`).
 - `randomLoss`: default off as `{enabled: false, probability: 0}`; when enabled, loss is drawn from a PRNG initialised from `seed`. With random loss off the output does not depend on `seed`.
@@ -203,7 +203,7 @@ The receiver holds the last delivered sample, the **Receiver View**. A delivery 
 
 #### Report (JSON output)
 
-Fields: `schemaVersion`; `fixture {id, sha256}` (`sha256` of the fixture file bytes); `config` with every effective setting, policy names and parameters, and `seed`; and `policies[]`, each with `name`, `attempted`, `fixFailures`, `failedSends`, `lost`, `delivered`, `gridPoints`, `knownPoints`, `unknownSeconds`, `noUsableInformationSeconds`, `positionErrorM {median, p95}` and `captureAgeS {median, p95, max}`.
+Fields: `schemaVersion`; `fixture {id, sha256}` (SHA-256 of the fixture file bytes after normalising `\r\n` to `\n`); `config` with every effective setting, policy names, and `seed`; and `policies[]`, each with `name`, `attempted`, `fixFailures`, `failedSends`, `lost`, `delivered`, `gridPoints`, `knownPoints`, `unknownSeconds`, `noUsableInformationSeconds`, `positionErrorM {median, p95}` and `captureAgeS {median, p95, max}`.
 
 The report holds no wall-clock time and no absolute paths, so the same fixture, config and seed give byte-identical output. It compares tracking quality in replay; it does not measure battery and must not be used to claim an algorithm is better.
 
