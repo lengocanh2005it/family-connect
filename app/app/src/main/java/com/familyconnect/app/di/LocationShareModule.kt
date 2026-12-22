@@ -8,10 +8,12 @@ import com.familyconnect.app.core.location.AdaptiveUpdatePolicy
 import com.familyconnect.app.core.location.AndroidBatteryLevelSource
 import com.familyconnect.app.core.location.BatteryLevelSource
 import com.familyconnect.app.core.location.FileUpdateSendLog
-import com.familyconnect.app.core.location.UpdateSendLog
+import com.familyconnect.app.core.location.FusedMovementObservationSource
 import com.familyconnect.app.core.location.LocationSharingController
+import com.familyconnect.app.core.location.MovementObservationSource
 import com.familyconnect.app.core.location.ProfileSharingControls
 import com.familyconnect.app.core.location.UpdatePolicy
+import com.familyconnect.app.core.location.UpdateSendLog
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -26,4 +28,5 @@ internal interface LocationShareModule {
     @Binds fun updatePolicy(implementation: AdaptiveUpdatePolicy): UpdatePolicy
     @Binds fun batteryLevelSource(implementation: AndroidBatteryLevelSource): BatteryLevelSource
     @Binds fun updateSendLog(implementation: FileUpdateSendLog): UpdateSendLog
+    @Binds fun movementObservationSource(implementation: FusedMovementObservationSource): MovementObservationSource
 }

@@ -38,6 +38,7 @@ import com.composables.icons.lucide.X
 import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
+import com.familyconnect.app.core.location.MovementTracker
 import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.PublishResult
 import com.familyconnect.app.core.location.SHARE_ENDED_MESSAGE
@@ -70,7 +71,10 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
     private val sharing: LocationSharingController,
     private val clock: Clock,
     private val background: BackgroundSharing,
+    private val movement: MovementTracker,
 ) : ViewModel() {
+    suspend fun trackMovement(isPrecise: () -> Boolean) = movement.run(isPrecise)
+
     val liveShareId: StateFlow<String?> = sharing.state
         .map { state -> state.liveShareId() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -196,9 +200,10 @@ internal fun ForegroundShareUpdates(
     LaunchedEffect(liveShareId, lifecycleOwner) {
         if (liveShareId == null) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            fun granted(permission: String) =
+                ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+            launch { vm.trackMovement { granted(Manifest.permission.ACCESS_FINE_LOCATION) } }
             while (true) {
-                fun granted(permission: String) =
-                    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
                 val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
                 vm.publishIfDue(
                     hasPermission = precise || granted(Manifest.permission.ACCESS_COARSE_LOCATION),

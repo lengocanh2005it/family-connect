@@ -12,6 +12,8 @@ import com.familyconnect.app.core.location.FakeActiveShareStore
 import com.familyconnect.app.core.location.FakeLocationFixSource
 import com.familyconnect.app.core.location.FakeLocationShareRepository
 import com.familyconnect.app.core.location.LocationSharingController
+import com.familyconnect.app.core.location.MovementObservationSource
+import com.familyconnect.app.core.location.MovementTracker
 import com.familyconnect.app.core.location.START_FAILED_MESSAGE
 import com.familyconnect.app.core.location.StartShareResult
 import com.familyconnect.app.core.network.ApiError
@@ -26,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -65,7 +68,13 @@ class ForegroundShareUpdatesViewModelTest {
     )
 
     private fun viewModel(sharing: LocationSharingController, background: BackgroundSharing = BackgroundSharing(sharing)) =
-        ForegroundShareUpdatesViewModel(sharing, clock, background)
+        ForegroundShareUpdatesViewModel(
+            sharing, clock, background,
+            MovementTracker(
+                MovementObservationSource { emptyFlow() }, sharing, MutableStateFlow(SessionState.SignedIn),
+                CoroutineScope(SupervisorJob() + dispatcher), nowMs = { 0L },
+            ),
+        )
 
     private val allowed = BackgroundAccess(hasLocation = true, precise = true, notificationsVisible = true)
 

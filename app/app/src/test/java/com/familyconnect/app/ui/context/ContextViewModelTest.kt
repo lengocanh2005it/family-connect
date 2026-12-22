@@ -2,6 +2,9 @@ package com.familyconnect.app.ui.context
 
 import app.cash.turbine.test
 import com.familyconnect.app.core.location.AdaptiveUpdatePolicy
+import com.familyconnect.app.core.location.MovementReason
+import com.familyconnect.app.core.location.MovementState
+import com.familyconnect.app.core.location.MovementStatus
 import com.familyconnect.app.core.location.UpdateContext
 import com.familyconnect.app.core.outbox.OutboxState
 import java.io.IOException
@@ -82,6 +85,17 @@ class ContextViewModelTest {
             assertEquals(LocationPermission.DENIED, off.snapshot.foreground)
             assertTrue(off.missingPermissions)
             assertNull(off.recommended)
+        }
+    }
+
+    @Test fun movementRowDataReachesTheUiState() = runTest {
+        val movement = MovementStatus.Reading(MovementState.MOVING, MovementReason.SPEED_ABOVE_ENTER, 12_000L)
+        source.data.value = active.copy(movement = movement, movementAgeSeconds = 3L)
+        viewModel().uiState.test {
+            skipItems(1)
+            val state = awaitItem() as ContextUiState.Content
+            assertEquals(movement, state.snapshot.movement)
+            assertEquals(3L, state.snapshot.movementAgeSeconds)
         }
     }
 
