@@ -1,6 +1,7 @@
 package com.familyconnect.app.core.location
 
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -22,6 +23,7 @@ internal data class MovementReading(
     val state: MovementState,
     val reason: MovementReason,
     val lastObservationMs: Long?,
+    val courseDeg: Double? = null,
 )
 
 /** Constant-velocity Kalman estimator and movement state machine for F29 (issue #99); estimates stay private. */
@@ -182,7 +184,13 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
         p00 = 0.0; p01 = 0.0; p11 = 0.0; filterMs = 0L
     }
 
-    private fun snapshot() = MovementReading(state, reason, lastAcceptedMs)
+    private fun snapshot() = MovementReading(state, reason, lastAcceptedMs, courseDeg())
+
+    private fun courseDeg(): Double? {
+        if (state != MovementState.MOVING || hypot(vx, vy) < MIN_COURSE_SPEED_MPS) return null
+        val degrees = Math.toDegrees(atan2(vx, vy))
+        return ((degrees % 360.0) + 360.0) % 360.0
+    }
 
     private companion object {
         const val EARTH_RADIUS_M = 6371008.8
@@ -198,5 +206,6 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
         const val OS_SPEED_VETO_MPS = 0.5
         const val MOVING_EVIDENCE_MS = 10_000L
         const val STATIONARY_EVIDENCE_MS = 20_000L
+        const val MIN_COURSE_SPEED_MPS = 2.0
     }
 }

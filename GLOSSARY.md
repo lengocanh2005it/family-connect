@@ -91,15 +91,23 @@ The sharer's device's own estimate of whether the sharer is `STATIONARY`, `MOVIN
 
 ## FreshnessWindow
 
-The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **Adaptive Update Interval** is capped at 90 seconds, leaving 30 seconds of margin before an accepted sample becomes stale.
+The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **Adaptive Update Interval** and the longest wait of an **Event-Triggered Update** are capped at 90 seconds, leaving 30 seconds of margin before an accepted sample becomes stale.
 
 ## Adaptive Update Interval
 
 The planned time between location sends in an active session. It depends on movement, battery level, and fix accuracy.
 
+## Event-Triggered Update
+
+A location send made because something significant changed since the **Last Acknowledged Sample** (position, direction or **Movement State**), or because the longest allowed wait has passed. Unlike the **Adaptive Update Interval**, it does not plan the time of the next send.
+
+## Last Acknowledged Sample
+
+The latest **LocationSample** the sharer's device knows the server has accepted. New **Observation**s are compared with it. A send with no confirmed answer does not change it, so it may be older than what the server holds.
+
 ## Replay Experiment
 
-An offline comparison of **Adaptive Update Interval** policies on one synthetic journey. It reports how well a **Location Viewer** would have followed the journey under each policy. It measures tracking quality only: it says nothing about battery use or which policy is better in the field.
+An offline comparison of location update policies (fixed interval, **Adaptive Update Interval** or **Event-Triggered Update**) on one synthetic journey. It reports how well a **Location Viewer** would have followed the journey under each policy. It measures tracking quality only: it says nothing about battery use or which policy is better in the field.
 
 ## Receiver View
 

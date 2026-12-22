@@ -254,3 +254,36 @@ PR 2 and PR 3 add the fixtures below.
 **Integration (PR 3):** while a share is live (Active, not stop-pending, not expired) and the app is on screen, `ForegroundShareUpdates` launches `MovementTracker.run(isPrecise)` inside `repeatOnLifecycle(STARTED)`; `isPrecise` checks `ACCESS_FINE_LOCATION` on every call, and leaving the foreground cancels it even when the debug background service keeps publishing. `FusedMovementObservationSource` collects `MovementObservation` in a `callbackFlow` over `requestLocationUpdates` (`LocationRequest.Builder(PRIORITY_HIGH_ACCURACY, 5000)`, min update interval 5000, no batching delay, max update age 0, `GRANULARITY_FINE`; updates removed in `awaitClose`; `SecurityException` or a failed request ends the flow without crashing); `elapsedMs = elapsedRealtimeNanos / 1_000_000`, accuracy and speed only when `hasAccuracy()` / `hasSpeed()`. The tracker owns one `MovementEstimator` on `SystemClock.elapsedRealtime` (injectable for tests), refreshes `reading()` about once per second while collecting, and exposes `MovementStatus` (`NotSharing`, `PreciseLocationNeeded`, `Reading(state, reason, lastObservationMs)`) plus observation age in seconds. Cancelling `run` cancels collection without resetting the estimator; a short background trip is handled by the gap rule. A session-scope watcher resets the estimator and cancels collection when the live share ends (stop, expiry, permission loss, sign-out) or a different share starts, including while `run` is not active; approximate permission resets and reports `PreciseLocationNeeded`; observations arriving after a reset or stop are ignored. Publication and `AdaptiveUpdatePolicy` are unchanged; no background collection, no new permission or dependency. Context's Device section has a "Movement (estimated)" row: Moving / Stationary / Unknown with supporting text = reason plus observation age ("Not enough data yet", "GPS speed shows movement", "GPS speed shows you're still", "No recent GPS fix", "GPS positions jumped", "Needs precise location"), or "—" when not sharing. The interval card reads "Last GPS speed was high" for `MOVING` and "Last GPS speed was low" for `STATIONARY` (reason codes unchanged). Copy log adds movement state, reason and observation age; no coordinates, accuracy radius of the estimate or uncertainty.
 
 **Real-device check (NOT run):** start a share with precise location; walk at about 1.4 m/s for 20 s (Context shows Moving, "GPS speed shows movement", observation age a few seconds); stand still for 30 s (Stationary, "GPS speed shows you're still"); background the app for more than 30 s and return (Unknown, "No recent GPS fix" until new fixes arrive, then recovery); stop sharing (row shows "—"). With approximate-only permission the row shows Unknown, "Needs precise location". This check has NOT been run.
+
+### F29 extension: Event-triggered updates (issue #100)
+
+**Purpose and scope:** while the app is on screen with precise location, a live **ShareSession** publishes an **Observation** when it differs enough from the **Last Acknowledged Sample**, or after 90 s. Approximate permission and the debug background service have no observation stream and keep the #47 interval policy. Acquisition is unchanged (5 s, #99); adaptive acquisition is #101. API, server expiry, recipient checks and **LocationFreshness** are unchanged. The 90 s wait is a best-effort target: it needs a fix, a network and a running app. Only actual observations are sent; nothing predicted is sent or shown as measured.
+
+**Placement (PR 1):** pure Kotlin, `internal`, no Android imports and no clock, `core/location/EventUpdatePolicy.kt`. Replay and the app run this same class. It keeps the **Last Acknowledged Sample** in memory only (position, accuracy, **Movement State**, course) and the state of the current attempt; `reset()` clears both when the share ends or changes. PR 1 changes no app behaviour.
+
+**Direction:** `MovementEstimator` adds a course to `MovementReading`: degrees clockwise from north in `[0, 360)`, present only when the state is `MOVING` and the estimated speed is at least 2 m/s, because slower courses are dominated by GPS noise. It stays on the device. Estimated coordinates and uncertainty still never leave the estimator.
+
+**Decision:** for each observation, the first matching rule wins. "Since the last attempt" is measured between observation times; when this policy has no attempt of its own (for example after a process restart), the time since the last acknowledged send is used instead.
+
+| # | Condition | Decision and reason |
+|---|---|---|
+| 1 | Coordinates or accuracy missing, non-finite or out of range | hold `INVALID_FIX` |
+| 2 | Less than 10 s since the last attempt, or less than 15 s when that attempt failed | hold `MIN_SPACING` |
+| 3 | A failed sample is pending and less than 30 s old | retry that same sample, `RETRY` |
+| 4 | No Last Acknowledged Sample: accuracy at most 100 m | send `FIRST_FIX` |
+| 5 | 90 s since the last acknowledged send (since the share started when there is none) | send `MAX_WAIT`, whatever the accuracy |
+| 6 | Battery below 15% | hold `LOW_BATTERY` |
+| 7 | Accuracy above 50 m | hold `POOR_ACCURACY` |
+| 8 | The movement estimator did not accept this observation | hold `OUTLIER` |
+| 9 | State changed between `STATIONARY` and `MOVING` | send `STARTED_MOVING` / `STOPPED_MOVING` |
+| 10 | Course differs by more than 45 degrees on this and the previous accepted observation | send `TURNED` |
+| 11 | Moved more than 50 m and more than the sum of both accuracies | send `MOVED`, or hold `MIN_SPACING` when less than 15 s since the last attempt |
+| 12 | Otherwise | hold `NO_CHANGE` |
+
+Observation times are not exactly 5 s apart, so every spacing and the 90 s wait are met up to 1 s early; without this, a fix arriving a few milliseconds early would cost a whole 5 s step. "Changed" always means compared with the Last Acknowledged Sample. When that sample has an `UNKNOWN` state or no course, the first known value after it is adopted without sending, so losing and regaining GPS does not cause a send by itself.
+
+**Acknowledgement and failure:** the Last Acknowledged Sample moves only when the server confirms a send. A failed or uncertain send leaves it unchanged, so the same change is still seen by the next decision. A retry keeps sample id, capture time and `seq`; after 30 s the sample is dropped and a newer observation is sent with the next `seq`. There is never a queue of old positions.
+
+**Parameters:** the numbers above are the initial values in `EventUpdateConfig`. They may be changed in PR 2 using development scenarios only, and are frozen here before the first evaluation run on the 7 #98 fixtures.
+
+**Known limit:** at about 3.4 m/s and above, 50 m is passed within the 15 s spacing, so `MOVED` alone already sends at every opportunity and `TURNED` can only make a send up to 5 s earlier. Replay reports sends per reason so this can be judged.

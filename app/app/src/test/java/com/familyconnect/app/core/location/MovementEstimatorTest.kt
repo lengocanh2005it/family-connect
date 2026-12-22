@@ -276,4 +276,41 @@ class MovementEstimatorTest {
         val jump = estimator.observe(obs(65_000L, 100.0, 0.0, 5f, 0f))
         assertReading(jump, MovementState.STATIONARY, MovementReason.SPEED_BELOW_EXIT, 60_000L)
     }
+
+    private fun movingIn(eastMps: Double, northMps: Double, speedMps: Double): MovementReading {
+        val estimator = estimator()
+        var reading = estimator.reading()
+        for (i in 0..4) {
+            val t = i * 5000L
+            reading = estimator.observe(obs(t, eastMps * t / 1000.0, northMps * t / 1000.0, 5f, speedMps.toFloat()))
+        }
+        return reading
+    }
+
+    private fun assertCourse(reading: MovementReading, expectedDeg: Double) {
+        assertEquals(MovementState.MOVING, reading.state)
+        val course = reading.courseDeg
+        assertNotNull(course)
+        assertTrue("course $course outside [0, 360)", course!! >= 0.0 && course < 360.0)
+        val diff = Math.abs(course - expectedDeg) % 360.0
+        assertTrue("course $course expected $expectedDeg", minOf(diff, 360.0 - diff) < 5.0)
+    }
+
+    @Test fun courseIsClockwiseFromNorthForCardinalDirections() {
+        assertCourse(movingIn(0.0, 3.0, 3.0), 0.0)
+        assertCourse(movingIn(3.0, 0.0, 3.0), 90.0)
+        assertCourse(movingIn(0.0, -3.0, 3.0), 180.0)
+        assertCourse(movingIn(-3.0, 0.0, 3.0), 270.0)
+    }
+
+    @Test fun courseNeedsMovingStateAndAtLeastTwoMetresPerSecond() {
+        assertEquals(null, movingIn(0.0, 1.9, 1.9).courseDeg)
+        assertNotNull(movingIn(0.0, 2.1, 2.1).courseDeg)
+        val stationary = estimator()
+        var reading = stationary.reading()
+        assertEquals(null, reading.courseDeg)
+        for (i in 0..5) reading = stationary.observe(obs(i * 5000L, 0.0, 0.0, 5f, 0f))
+        assertEquals(MovementState.STATIONARY, reading.state)
+        assertEquals(null, reading.courseDeg)
+    }
 }

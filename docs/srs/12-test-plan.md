@@ -140,3 +140,16 @@ JUnit4 tests in `MovementEstimatorTest` (app `test` source set), deterministic, 
 12. **PR 3 integration:** `MovementTrackerTest` (fake source, virtual time) covers observations reaching `MOVING`, `UNKNOWN`/`GAP` after 30 s without fixes, stop resetting and cancelling collection (`stopResetsAndCancelsCollection`), a late observation emitted directly through the cancelled first collector being ignored (`lateObservationFromACancelledCollectorIsIgnored`, also after a new share starts), stop while `run` is cancelled resetting and a new share starting fresh, expiry and sign-out resetting while `run` is not active, approximate permission never subscribing and reporting precise-needed, a mid-share downgrade resetting, and cancelling `run` unsubscribing without resetting. `ContextViewModelTest` checks movement status and observation age reach the UI state. Breaking the reset-on-share-end rule once makes `stopResetsAndCancelsCollection` and `expiryAndSignOutResetWhileRunIsNotActive` fail; replacing the collector guard with `if (true)` makes `lateObservationFromACancelledCollectorIsIgnored` fail. Context shows the "Movement (estimated)" row (Moving/Stationary/Unknown, reason plus observation age, "—" when not sharing), the interval card reads "Last GPS speed was high/low", and Copy log includes movement state, reason and observation age with no coordinates or uncertainty. The real-device check in `04-specs-location.md` has NOT been run.
 
 Every test must be able to fail: break the rule it checks once and confirm the test goes red, as required by `AGENTS.md`.
+
+## 12.7. Event-triggered update tests (F29 extension, issue #100)
+
+JUnit4 tests in `EventUpdatePolicyTest` (app `test` source set), deterministic, synthetic coordinates; no phone, network or production data.
+
+1. **Each rule:** one test per row of the decision table in `04-specs-location.md`, plus a test for each precedence that matters: `MAX_WAIT` before `LOW_BATTERY` and `POOR_ACCURACY`; `RETRY` before `FIRST_FIX`; `MIN_SPACING` before everything except `INVALID_FIX`.
+2. **Boundaries:** each threshold just below, at and just above its value: 10 s and 15 s spacing with the 1 s tolerance, 90 s wait, 30 s retry age, 50 m and 100 m accuracy, 50 m distance and the sum of accuracies, 45 degrees (including across north), battery 15%.
+3. **Turns:** one deviating course does not send, two in a row do; no course at low speed.
+4. **Acknowledgement:** a failed send leaves the comparison point unchanged and the change is sent later; an acknowledged retry becomes the comparison point; `reset()` leaves nothing from the previous share.
+5. **Missing data:** `UNKNOWN` to `MOVING` or `STATIONARY` never sends by itself; invalid input never throws and never sends.
+6. **Course:** `MovementEstimatorTest` covers north, east, south and west, the 2 m/s limit, and no course while not `MOVING`.
+
+Every test must be able to fail: break the rule it checks once and confirm the test goes red, as required by `AGENTS.md`.
