@@ -137,6 +137,23 @@ class MovementReplayTest {
         )
     }
 
+    @Test fun offSecondFixesExactlyThirtySecondsApartAreNotAGap() {
+        fun observations(lastFixMs: Long) = listOf(501L, 5_501L, 10_501L, 15_501L, lastFixMs)
+            .map { t -> obs(t, 1.4 * t / 1000.0, speedMps = 1.4) }
+
+        val exact = changes(fixture("dev-off-second-exact", 60_000L, observations(45_501L)))
+        assertTrue("unexpected GAP: $exact", exact.none { it.reason == "GAP" })
+        assertChanges(
+            fixture("dev-off-second-exact", 60_000L, observations(45_501L)),
+            Triple(15_501L, "MOVING", "SPEED_ABOVE_ENTER"),
+        )
+        assertChanges(
+            fixture("dev-off-second-longer", 60_000L, observations(45_502L)),
+            Triple(15_501L, "MOVING", "SPEED_ABOVE_ENTER"),
+            Triple(45_502L, "UNKNOWN", "GAP"),
+        )
+    }
+
     @Test fun movementReportJsonIsDeterministicAndContainsNoPathsOrWallClock() {
         val observations = (0..12).map { i -> obs(i * 5000L, 15.0 * i * 5, speedMps = 15.0) }
         val fixture = fixture("dev-json", 60_000L, observations)

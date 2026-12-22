@@ -26,7 +26,7 @@ internal object MovementReplay {
         MovementReport(1, fixture.id, stateChanges(fixture))
 
     fun stateChanges(fixture: ReplayFixture): List<MovementStateChange> {
-        val selected = firstObservationPerWindow(fixture.observations)
+        val selected = firstObservationPerWindow(fixture.observations).filter { it.tMs <= fixture.durationMs }
         var replayMs = 0L
         val estimator = MovementEstimator { replayMs }
         val changes = mutableListOf<MovementStateChange>()
@@ -40,14 +40,18 @@ internal object MovementReplay {
             }
         }
         var next = 0
-        var t = 0L
-        while (t <= fixture.durationMs) {
-            replayMs = t
-            record(t, estimator.reading())
-            while (next < selected.size && selected[next].tMs <= t) {
-                record(t, estimator.observe(selected[next++].toMovementObservation()))
+        var tick = 0L
+        while (next < selected.size || tick <= fixture.durationMs) {
+            val observation = selected.getOrNull(next)
+            if (observation != null && (tick > fixture.durationMs || observation.tMs <= tick)) {
+                replayMs = observation.tMs
+                record(observation.tMs, estimator.observe(observation.toMovementObservation()))
+                next++
+            } else {
+                replayMs = tick
+                record(tick, estimator.reading())
+                tick += READING_STEP_MS
             }
-            t += READING_STEP_MS
         }
         return changes
     }
