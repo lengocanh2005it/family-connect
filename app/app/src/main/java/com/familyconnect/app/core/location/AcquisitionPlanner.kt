@@ -9,6 +9,7 @@ internal data class AcquisitionConfig(
     val checkEvidenceMs: Long = 20_000,
     val movingMs: Long = 15_000,
     val defaultMs: Long = 30_000,
+    val settleMs: Long = 120_000,
     val pauseMs: Long = 90_000,
     val probeTimeoutMs: Long = 15_000,
     val gapMarginMs: Long = 20_000,
@@ -18,7 +19,7 @@ internal data class AcquisitionConfig(
     val lowBatteryPct: Int = 15,
 )
 
-internal enum class AcquisitionMode { CHECKING, MOVING, DEFAULT, PAUSED, PROBING }
+internal enum class AcquisitionMode { CHECKING, MOVING, SETTLING, DEFAULT, PAUSED, PROBING }
 
 internal enum class AcquisitionReason {
     STARTED, STATE_LOST, POSSIBLE_START, POSSIBLE_STOP, PROBE_MISSED, UNSETTLED, SEND_PENDING,
@@ -44,6 +45,7 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
     private var lastAcceptedMs: Long? = null
     private var previous: MovementObservation? = null
     private var hint = false
+    private var stillSinceMs: Long? = null
 
     fun start(nowMs: Long, batteryPct: Int?): AcquisitionPlan {
         reset()
@@ -74,6 +76,8 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
     ): AcquisitionPlan {
         val current = plan ?: start(nowMs, batteryPct)
         if (stateAtEntry == null) stateAtEntry = state
+        if (state != MovementState.STATIONARY || hint) stillSinceMs = null
+        else if (stillSinceMs == null) stillSinceMs = nowMs
         val pauseEndsMs = confirmedSendAtMs?.plus(config.pauseMs)
         val pause = pauseEndsMs?.takeIf { !sendPending && nowMs < it }
         val next = if (isLow(batteryPct)) {
@@ -109,6 +113,7 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
         lastAcceptedMs = null
         previous = null
         hint = false
+        stillSinceMs = null
     }
 
     private fun byState(
@@ -124,28 +129,33 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
         return when (current.mode) {
             AcquisitionMode.CHECKING -> when {
                 settled && (state != stateAtEntry || acceptedSpanMs() >= config.checkEvidenceMs) ->
-                    planForState(state, pauseUntilMs)
+                    planForState(state, nowMs, pauseUntilMs)
                 inModeMs >= config.checkLimitMs -> planFor(AcquisitionMode.DEFAULT, AcquisitionReason.UNSETTLED)
                 else -> current
             }
             AcquisitionMode.MOVING -> when {
                 state == MovementState.UNKNOWN -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.STATE_LOST)
                 hint -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.POSSIBLE_STOP)
-                else -> planForState(state, pauseUntilMs)
+                else -> planForState(state, nowMs, pauseUntilMs)
+            }
+            AcquisitionMode.SETTLING -> when {
+                state == MovementState.UNKNOWN -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.STATE_LOST)
+                hint -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.POSSIBLE_START)
+                else -> planForState(state, nowMs, pauseUntilMs)
             }
             AcquisitionMode.DEFAULT ->
-                if (settled) planForState(state, pauseUntilMs)
+                if (settled) planForState(state, nowMs, pauseUntilMs)
                 else planFor(AcquisitionMode.DEFAULT, AcquisitionReason.UNSETTLED)
             AcquisitionMode.PAUSED -> when {
                 due -> planFor(AcquisitionMode.PROBING, AcquisitionReason.PROBE_DUE)
                 pauseUntilMs == null -> planFor(AcquisitionMode.PROBING, AcquisitionReason.SEND_PENDING)
                 state != MovementState.STATIONARY -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.STATE_LOST)
-                else -> planForState(state, pauseUntilMs)
+                else -> planForState(state, nowMs, pauseUntilMs)
             }
             AcquisitionMode.PROBING -> when {
-                accepted && hint -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.POSSIBLE_START)
+                hint -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.POSSIBLE_START)
                 state != MovementState.STATIONARY -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.STATE_LOST)
-                accepted && pauseUntilMs != null -> planForState(state, pauseUntilMs)
+                accepted && pauseUntilMs != null -> planForState(state, nowMs, pauseUntilMs)
                 inModeMs < config.probeTimeoutMs -> current
                 accepted -> planFor(AcquisitionMode.DEFAULT, AcquisitionReason.SEND_PENDING)
                 else -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.PROBE_MISSED)
@@ -165,8 +175,9 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
         }
     }
 
-    private fun planForState(state: MovementState, pauseUntilMs: Long?): AcquisitionPlan = when {
+    private fun planForState(state: MovementState, nowMs: Long, pauseUntilMs: Long?): AcquisitionPlan = when {
         state == MovementState.MOVING -> planFor(AcquisitionMode.MOVING, AcquisitionReason.MOVING)
+        nowMs - (stillSinceMs ?: nowMs) < config.settleMs -> planFor(AcquisitionMode.SETTLING, AcquisitionReason.STATIONARY)
         pauseUntilMs != null -> paused(AcquisitionReason.STATIONARY, pauseUntilMs)
         else -> planFor(AcquisitionMode.DEFAULT, AcquisitionReason.SEND_PENDING)
     }
@@ -179,7 +190,7 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
         reason,
         intervalMs = when (mode) {
             AcquisitionMode.CHECKING, AcquisitionMode.PROBING -> config.checkingMs
-            AcquisitionMode.MOVING -> config.movingMs
+            AcquisitionMode.MOVING, AcquisitionMode.SETTLING -> config.movingMs
             AcquisitionMode.DEFAULT -> config.defaultMs
             AcquisitionMode.PAUSED -> null
         },

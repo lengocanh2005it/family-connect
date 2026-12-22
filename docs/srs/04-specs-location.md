@@ -352,11 +352,12 @@ Context shows the policy that is really in use. While observations arrive: "When
 |---|---|---|
 | `CHECKING` | every 5 s, for at most 60 s | the app was opened, the **Movement State** was lost, or an observation contradicts it |
 | `MOVING` | every 15 s | the state is `MOVING` |
+| `SETTLING` | every 15 s | the state is `STATIONARY`, but not yet for 2 minutes without a hint |
 | `DEFAULT` | every 30 s | the state is still unclear after a check, or the last send is not confirmed |
-| `PAUSED` | off until the next **Movement Probe** | the state is `STATIONARY`, or battery below 15% |
+| `PAUSED` | off until the next **Movement Probe** | the state has been `STATIONARY` for 2 minutes, or battery below 15% |
 | `PROBING` | every 5 s, for at most 15 s | a Movement Probe is due, or a send is pending during a pause |
 
-15, 30 and 90 s are the experiment values of #47 and issue #101. 5 s is the cadence at which the movement estimator was evaluated (#99), so a state is only decided from observations that dense or from an unusually long run of sparse ones. They are the values in `AcquisitionConfig`; they are not tuned.
+15, 30 and 90 s are the experiment values of #47 and issue #101. 5 s is the cadence at which the movement estimator was evaluated (#99), so a state is only decided from observations that dense or from an unusually long run of sparse ones. They are the values in `AcquisitionConfig`; the only one changed after an evaluation is the 2 minutes of `SETTLING`, see "Evaluation run 1".
 
 **Movement Probe:** due 90 s after the last send the server confirmed, on a monotonic clock. Counting from the last observation instead could give one just before the 90 s wait of the event policy is over: it would be held, and the viewer would see `STALE` before the next one. A pause therefore starts only when a send is confirmed, nothing is pending and those 90 s are not over; otherwise the mode is `DEFAULT`.
 
@@ -370,20 +371,51 @@ Context shows the policy that is really in use. While observations arrive: "When
 | `CHECKING` | state known, latest observation is no hint, and the state changed during this check or accepted observations cover 20 s of it | the mode of that state |
 | `CHECKING` | 60 s passed | `DEFAULT` (`UNSETTLED`) |
 | `MOVING` | state lost / hint | `CHECKING` (`STATE_LOST` / `POSSIBLE_STOP`) |
+| `SETTLING` | state lost / hint | `CHECKING` (`STATE_LOST` / `POSSIBLE_START`) |
 | `DEFAULT` | state known and latest observation is no hint | the mode of that state |
 | `PAUSED` | probe due | `PROBING` (`PROBE_DUE`) |
 | `PAUSED` | a send is pending (for example a manual one) | `PROBING` (`SEND_PENDING`) |
 | `PAUSED` | state is no longer `STATIONARY` | `CHECKING` (`STATE_LOST`) |
+| `PAUSED` | not 2 minutes of standing still, because the battery recovered or a late observation was a hint | `SETTLING` (`STATIONARY`) |
 | `PROBING` | accepted observation with a hint | `CHECKING` (`POSSIBLE_START`) |
 | `PROBING` | state is no longer `STATIONARY` | `CHECKING` (`STATE_LOST`) |
-| `PROBING` | accepted observation and a newer confirmed send | `PAUSED` |
+| `PROBING` | accepted observation and a newer confirmed send | the mode of `STATIONARY` |
 | `PROBING` | 15 s passed without an accepted observation | `CHECKING` (`PROBE_MISSED`) |
 | `PROBING` | 15 s passed with one, but the send is not confirmed | `DEFAULT` (`SEND_PENDING`) |
 
-The mode of `MOVING` is `MOVING` (`MOVING`). The mode of `STATIONARY` is `PAUSED` (`STATIONARY`), or `DEFAULT` (`SEND_PENDING`) when a pause may not start. `DEFAULT` never goes back to `CHECKING` by itself, so where GPS is poor the 5 s cadence is not used for ever: each loss of state gets one check.
+The mode of `MOVING` is `MOVING` (`MOVING`). The mode of `STATIONARY` is `SETTLING` (`STATIONARY`) until the state has held for 2 minutes without a hint, then `PAUSED` (`STATIONARY`), or `DEFAULT` (`SEND_PENDING`) when a pause may not start. The 2 minutes keep a stop at a traffic light from pausing the location. `DEFAULT` never goes back to `CHECKING` by itself, so where GPS is poor the 5 s cadence is not used for ever: each loss of state gets one check.
 
 **Low battery:** below 15% the event policy sends only the first position and one every 90 s, so the state and hints are ignored: the mode is `PAUSED` or `PROBING` with reason `LOW_BATTERY`, and `DEFAULT` while a pause may not start or after a missed probe. A pause then starts only after an accepted observation.
 
-**Movement estimator:** the gap that clears the state becomes the requested cadence plus 20 s, at least 30 s: 30 s at 5 s, 35 s at 15 s, 50 s at 30 s, and 110 s for `PAUSED` and `PROBING` (cadence 90 s). Results at the 5 s cadence do not change.
+**Movement estimator:** the gap that clears the state becomes the requested cadence plus 20 s, at least 30 s: 30 s at 5 s, 35 s at 15 s (`MOVING` and `SETTLING`), 50 s at 30 s, and 110 s for `PAUSED` and `PROBING` (cadence 90 s). Results at the 5 s cadence do not change.
+
+**Closed-loop simulation (PR 2):** `ClosedLoopSimulation` (test source set, `core/location/replay`) runs the production `AcquisitionPlanner`, `MovementEstimator` and `EventUpdatePolicy` together on a synthetic journey, in 1 s steps. An observation reaches them only while location is requested: the first one 3 s after each new request, then one per requested interval; when the journey has no fix at that moment, the next available one. The server answers 1 s after a send; a send in an `outage` window fails and stays pending. It is compared with today's fixed 5 s acquisition under the same rules. This is closed-loop testing: what the app sees depends on what it asked for. The #98 replay is different: there a fixed observation stream feeds the send policies, so it cannot show whether sparse acquisition notices movement. The #47 fallback is not simulated.
+
+**Frozen evaluation criteria (PR 2):** the parameters are the ones above and are not tuned. Four journeys, 10 seeds each, with the noise of the #100 development scenarios (independent per fix, sigma 4 m, reported accuracy 8 to 10 m): `still` (15 min), `walk-rest` and `drive-rest` (rests of 180 to 270 s between straight 180 s legs at 1.4 and 10 m/s) and `city-drive` (#100). Pass or fail, in every run: (a) a pause never lasts past 90 s after the last confirmed send; (b) confirmed sends are at most 110 s apart; (c) in `walk-rest` and `drive-rest` every start is reported as `MOVING` within 120 s; (d) and every stop as `STATIONARY` within 40 s. Observations received, time with location requested, sends, position error and detection times are reported for both ways of acquiring, including where the new one is worse, also for the 7 #98 fixtures, a drive with an outage, one without fixes for 40 s, and a walk on low battery. That nothing is requested after a share stops is tested on the production `MovementTracker` in PR 3. If evaluation fails, the failure is recorded here before anything changes.
+
+**Evaluation run 1 (PR 2): failed.** Parameters and criteria frozen in commit `7c67e77`. (a), (b) and (c) passed; the slowest start was reported after 114 s. **(d) failed:** in `drive-rest` 13 of 30 stops took longer than 40 s, the worst 108 s. The fixed 5 s acquisition also misses this limit there (worst 54 s), because the simulated speed of a standing car is above 0.5 m/s in about one fix in ten, and each such fix restarts the 20 s of evidence of the movement estimator. The run also showed a problem that no criterion covers: in `city-drive` the location is paused at red lights and the car drives on unnoticed, so the P95 position error rises from 140 m to 331 m.
+
+**Change after run 1:** `SETTLING` was added. It was chosen on 20 other seeds (101 to 120), where waiting 1, 2 or 3 minutes before a pause brought the `city-drive` P95 error from 394 m to 146 m (138 m with fixed 5 s). 1 and 2 minutes were equal there because no simulated stop is longer than 60 s; 2 minutes was chosen because real traffic lights can be. Criterion (d) was **relaxed** by a team decision: the 40 s cannot be met with the #99 estimator even at a fixed 5 s, and a late stop does not put the position wrong, it only delays the pause.
+
+**Frozen criteria for run 2 (PR 2):** journeys as before with new seeds 11 to 20. (a), (b) and (c) are unchanged. (d) in `walk-rest` and in `drive-rest`, the median time to report a stop is at most 15 s above that of fixed 5 s acquisition. (e, new) in `city-drive` the mean P95 position error is at most 25% above that of fixed 5 s acquisition.
+
+**Evaluation run 2 (PR 2): passed.** Frozen in commit `8d3ed23`; all five criteria passed. Two fixes came later, both about low battery: a missed probe no longer starts a pause, and a pause ends when the battery recovers before 2 minutes of standing still. The criteria use no battery data, and a new run gave the same table. Means of 10 seeds; "requested" is the time during which location was asked for:
+
+| Journey | Acquisition | Observations | Requested | Sends | Error median / P95 | Start reported median / max | Stop reported median / max |
+|---|---|---|---|---|---|---|---|
+| `still` | fixed 5 s | 180 | 901 s | 10.0 | 5 / 10 m | - | - |
+| | adaptive | 25 | 206 s | 10.0 | 5 / 9 m | - | - |
+| `walk-rest` | fixed 5 s | 274 | 1371 s | 25.5 | 7 / 45 m | 22 / 63 s | 22 / 46 s |
+| | adaptive | 100 | 1065 s | 23.4 | 7 / 56 m | 40 / 103 s | 30 / 45 s |
+| `drive-rest` | fixed 5 s | 274 | 1371 s | 48.9 | 8 / 133 m | 13 / 16 s | 23 / 80 s |
+| | adaptive | 125 | 1189 s | 43.3 | 7 / 205 m | 25 / 103 s | 34 / 80 s, 1 of 30 not reported |
+| `city-drive` | fixed 5 s | 120 | 601 s | 39.9 | 59 / 134 m | 12 / 16 s | 23 / 43 s, 3 of 20 not reported |
+| | adaptive | 58 | 601 s | 36.3 | 62 / 142 m | 0 / 26 s | 29 / 51 s, 14 of 20 not reported |
+
+- **Better:** fewer observations everywhere, and much less time with location requested when the sharer stays in one place.
+- **Worse:** `drive-rest`. A car that leaves during a pause is noticed up to 103 s later, so the P95 error is 205 m instead of 133 m. Short stops in `city-drive` are mostly over before they are reported; the position does not suffer.
+- **One journey each, reported only:** P95 error with an outage 192 m (fixed 202 m), with 40 s without fixes 188 m (175 m), walking on low battery 121 m (114 m) with 7 observations instead of 120. On the 7 #98 fixtures it is at most 2 m worse, and better in `missing-fixes` (108 m instead of 129 m) and `outage-delay` (273 m instead of 288 m).
+
+The journeys are synthetic, with noise that is independent from fix to fix. Fewer observations and less requested time are not a measurement of GPS use or battery, and nothing here shows how a phone behaves; that is #102.
 
 **Known limit:** movement that starts just after a confirmed send is noticed only at the next probe, so about 90 to 105 s later instead of 10 to 15 s.

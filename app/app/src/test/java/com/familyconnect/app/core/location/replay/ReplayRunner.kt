@@ -299,13 +299,13 @@ internal object ReplayRunner {
         return best
     }
 
-    private fun batteryAt(battery: List<BatteryEntry>?, t: Long): Int? =
+    internal fun batteryAt(battery: List<BatteryEntry>?, t: Long): Int? =
         battery?.lastOrNull { it.tMs <= t }?.pct
 
-    private fun windowAt(network: List<NetworkEvent>?, type: NetworkEventType, t: Long): NetworkEvent? =
+    internal fun windowAt(network: List<NetworkEvent>?, type: NetworkEventType, t: Long): NetworkEvent? =
         network?.firstOrNull { it.type == type && t >= it.fromMs && t < it.toMs }
 
-    private fun truthAt(truth: List<TruthPoint>, t: Long): TruthPoint {
+    internal fun truthAt(truth: List<TruthPoint>, t: Long): TruthPoint {
         truth.lastOrNull { it.tMs <= t }?.let { before ->
             val after = truth.firstOrNull { it.tMs > t } ?: return before
             val fraction = (t - before.tMs).toDouble() / (after.tMs - before.tMs)
@@ -322,14 +322,14 @@ internal object ReplayRunner {
         return EARTH_RADIUS_M * 2 * asin(sqrt(a))
     }
 
-    private fun percentile(values: List<Double>, p: Double): Double {
+    internal fun percentile(values: List<Double>, p: Double): Double {
         if (values.isEmpty()) return 0.0
         val sorted = values.sorted()
         val rank = ceil(p * sorted.size).toInt().coerceIn(1, sorted.size)
         return sorted[rank - 1]
     }
 
-    private fun round(value: Double): Double = Math.round(value * 1000) / 1000.0
+    internal fun round(value: Double): Double = Math.round(value * 1000) / 1000.0
 
     private fun sha256(file: File): String {
         val bytes = file.readText().replace("\r\n", "\n").toByteArray(Charsets.UTF_8)
