@@ -94,6 +94,29 @@ Returning from Settings refreshes the permission without reopening Settings or
 requesting access again. Revocation clears the device location marker and
 cancels pending location work. No background location permission is requested.
 
+## Replay experiment (F29)
+
+An offline, deterministic replay of a synthetic journey through the fixed and
+adaptive update policies. It measures tracking quality only; it says nothing
+about battery. It needs no phone, network service or production data. The
+contract is in `docs/srs/04-specs-location.md` (F29 extension).
+
+```
+cd app
+REPLAY_FIXTURE=<file> REPLAY_CONFIG=<file> ./gradlew :app:testDebugUnitTest --tests '*ReplayEntry'
+```
+
+PowerShell: `$env:REPLAY_FIXTURE=<file>; $env:REPLAY_CONFIG=<file>; ./gradlew ...`.
+Relative paths are resolved from the module directory `app/app` (for example
+`src/test/resources/replay/fixtures/outage-delay.json`); absolute paths also work.
+With no variables it runs every fixture in `app/app/src/test/resources/replay/fixtures/`
+with `config/default.json`. Reports are written to
+`app/app/build/replay/<fixture id>.report.json`.
+
+Fixtures: `stationary-offset` (hand-checked known error), `stationary-jitter`,
+`steady-travel`, `stop-start`, `turn`, `missing-fixes` (fix failures) and
+`outage-delay` (outage, delayed delivery and loss).
+
 ## Map: MapLibre + OpenFreeMap (no API key)
 
 Home uses MapLibre Native OpenGL with OpenFreeMap vector tiles, based on
