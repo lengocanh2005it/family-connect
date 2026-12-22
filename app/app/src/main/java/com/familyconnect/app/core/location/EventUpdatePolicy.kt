@@ -1,7 +1,9 @@
 package com.familyconnect.app.core.location
 
 import kotlin.math.abs
+import kotlinx.serialization.Serializable
 
+@Serializable
 internal data class EventUpdateConfig(
     val minSpacingMs: Long = 10_000,
     val movedSpacingMs: Long = 15_000,

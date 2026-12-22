@@ -31,7 +31,9 @@ internal object ReplayFixtureValidator {
         if (config.maxResendAgeMs < 0) reject("maxResendAgeMs", "must be >= 0")
         if (!(config.randomLoss.probability in 0.0..1.0)) reject("randomLoss.probability", "must be within [0, 1]")
         config.policies.forEachIndexed { i, policy ->
-            if (policy.name != "fixed" && policy.name != "adaptive") reject("policies[$i].name", "unknown policy \"${policy.name}\"")
+            if (policy.name != "fixed" && policy.name != "adaptive" && policy.name != "event") {
+                reject("policies[$i].name", "unknown policy \"${policy.name}\"")
+            }
         }
     }
 

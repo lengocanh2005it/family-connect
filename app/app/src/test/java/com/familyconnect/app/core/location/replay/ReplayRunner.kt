@@ -1,7 +1,11 @@
 package com.familyconnect.app.core.location.replay
 
 import com.familyconnect.app.core.location.AdaptiveUpdatePolicy
+import com.familyconnect.app.core.location.EventAction
+import com.familyconnect.app.core.location.EventUpdateConfig
+import com.familyconnect.app.core.location.EventUpdatePolicy
 import com.familyconnect.app.core.location.FixedUpdatePolicy
+import com.familyconnect.app.core.location.MovementEstimator
 import com.familyconnect.app.core.location.UpdateContext
 import com.familyconnect.app.core.location.UpdatePolicy
 import java.io.File
@@ -18,6 +22,8 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+internal data class EventTrace(val attemptTimesMs: List<Long>, val acknowledgedTimesMs: List<Long>)
 
 internal object ReplayRunner {
     private const val MAX_RETRY_MS = 30_000L
@@ -45,7 +51,12 @@ internal object ReplayRunner {
         return report
     }
 
-    fun replay(fixture: ReplayFixture, config: ReplayConfig, fixtureSha256: String): ReplayReport {
+    fun replay(
+        fixture: ReplayFixture,
+        config: ReplayConfig,
+        fixtureSha256: String,
+        eventConfig: EventUpdateConfig = EventUpdateConfig(),
+    ): ReplayReport {
         ReplayFixtureValidator.validateConfig(config)
         return ReplayReport(
             fixture = ReportFixture(fixture.id, fixtureSha256),
@@ -59,9 +70,18 @@ internal object ReplayRunner {
                 randomLoss = config.randomLoss,
             ),
             policies = config.policies.map { spec ->
-                evaluate(policyFor(spec.name), spec.name, fixture, config)
+                evaluate(spec.name, fixture, config, eventConfig)
             },
         )
+    }
+
+    internal fun eventTrace(
+        fixture: ReplayFixture,
+        config: ReplayConfig,
+        eventConfig: EventUpdateConfig = EventUpdateConfig(),
+    ): EventTrace {
+        val sender = sendEvent(fixture, config, eventConfig)
+        return EventTrace(sender.attemptTimes, sender.acknowledgedTimes)
     }
 
     private fun policyFor(name: String): UpdatePolicy = when (name) {
@@ -70,7 +90,7 @@ internal object ReplayRunner {
         else -> throw ReplayInputException("config.json: policies: unknown policy \"$name\"")
     }
 
-    private data class Sample(val capturedAt: Long, val lat: Double, val lon: Double)
+    private data class Sample(val capturedAt: Long, val lat: Double, val lon: Double, val accuracyM: Double)
 
     private data class Delivery(val deliveredAt: Long, val capturedAt: Long, val lat: Double, val lon: Double)
 
@@ -80,15 +100,18 @@ internal object ReplayRunner {
         val failedSends: Int,
         val lost: Int,
         val deliveries: List<Delivery>,
+        val decisions: Map<String, Int>? = null,
+        val attemptTimes: List<Long> = emptyList(),
+        val acknowledgedTimes: List<Long> = emptyList(),
     )
 
     private fun evaluate(
-        policy: UpdatePolicy,
         name: String,
         fixture: ReplayFixture,
         config: ReplayConfig,
+        eventConfig: EventUpdateConfig,
     ): PolicyReport {
-        val sender = send(policy, fixture, config)
+        val sender = if (name == "event") sendEvent(fixture, config, eventConfig) else send(policyFor(name), fixture, config)
         val duration = fixture.durationMs
         val deliveries = sender.deliveries.sortedWith(compareBy({ it.deliveredAt }, { it.capturedAt }))
         var nextDelivery = 0
@@ -140,6 +163,8 @@ internal object ReplayRunner {
                 p95 = round(percentile(ages, 0.95)),
                 max = round(ages.max()),
             ),
+            parameters = if (name == "event") eventConfig else null,
+            decisions = sender.decisions?.toSortedMap(),
         )
     }
 
@@ -170,7 +195,7 @@ internal object ReplayRunner {
                     speedMps = observation.speedMps?.toFloat(),
                     accuracyM = observation.accuracyM.toFloat(),
                 )
-                sample = Sample(observation.tMs, observation.lat, observation.lon)
+                sample = Sample(observation.tMs, observation.lat, observation.lon, observation.accuracyM)
             }
             val sentAt = maxOf(t, sample.capturedAt)
             if (sentAt > fixture.durationMs) break
@@ -196,6 +221,73 @@ internal object ReplayRunner {
             }
         }
         return SenderResult(attempted, fixFailures, failedSends, lost, deliveries)
+    }
+
+    private fun sendEvent(fixture: ReplayFixture, config: ReplayConfig, eventConfig: EventUpdateConfig): SenderResult {
+        val random = Random(config.seed)
+        val policy = EventUpdatePolicy(eventConfig)
+        var replayMs = 0L
+        val estimator = MovementEstimator { replayMs }
+        var lastAckMs: Long? = null
+        var pending: Sample? = null
+        var attempted = 0
+        var failedSends = 0
+        var lost = 0
+        val deliveries = mutableListOf<Delivery>()
+        val decisions = sortedMapOf<String, Int>()
+        val attemptTimes = mutableListOf<Long>()
+        val acknowledgedTimes = mutableListOf<Long>()
+        val observations = MovementReplay.firstObservationPerWindow(fixture.observations)
+            .filter { it.tMs <= fixture.durationMs }
+
+        for (observation in observations) {
+            val t = observation.tMs
+            replayMs = t
+            val movement = observation.toMovementObservation()
+            val reading = estimator.observe(movement)
+            val decision = policy.decide(
+                movement,
+                reading,
+                sinceStartMs = t,
+                sinceAckMs = lastAckMs?.let { t - it },
+                pendingAgeMs = pending?.let { t - it.capturedAt },
+                batteryPct = batteryAt(fixture.battery, t),
+            )
+            val key = "${decision.action}:${decision.reason}"
+            decisions[key] = (decisions[key] ?: 0) + 1
+            if (decision.action == EventAction.HOLD) continue
+
+            val retry = decision.action == EventAction.RETRY
+            val sample = if (retry) pending else Sample(t, observation.lat, observation.lon, observation.accuracyM)
+            if (sample == null) continue
+            attempted++
+            attemptTimes += t
+            policy.attemptStarted(movement, reading, retry = retry)
+            when {
+                windowAt(fixture.network, NetworkEventType.OUTAGE, t) != null -> {
+                    failedSends++
+                    policy.failed()
+                    pending = sample
+                }
+                windowAt(fixture.network, NetworkEventType.LOSS, t) != null ||
+                    (config.randomLoss.enabled && random.nextDouble() < config.randomLoss.probability) -> {
+                    lost++
+                    policy.acknowledged(sample.lat, sample.lon, sample.accuracyM)
+                    acknowledgedTimes += t
+                    lastAckMs = t
+                    pending = null
+                }
+                else -> {
+                    val delayMs = windowAt(fixture.network, NetworkEventType.DELAY, t)?.delayMs ?: 0L
+                    deliveries += Delivery(t + delayMs, sample.capturedAt, sample.lat, sample.lon)
+                    policy.acknowledged(sample.lat, sample.lon, sample.accuracyM)
+                    acknowledgedTimes += t
+                    lastAckMs = t
+                    pending = null
+                }
+            }
+        }
+        return SenderResult(attempted, 0, failedSends, lost, deliveries, decisions, attemptTimes, acknowledgedTimes)
     }
 
     private fun nearestObservation(observations: List<Observation>, t: Long, fixWindowMs: Long): Observation? {

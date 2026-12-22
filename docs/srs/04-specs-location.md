@@ -284,6 +284,25 @@ Observation times are not exactly 5 s apart, so every spacing and the 90 s wait 
 
 **Acknowledgement and failure:** the Last Acknowledged Sample moves only when the server confirms a send. A failed or uncertain send leaves it unchanged, so the same change is still seen by the next decision. A retry keeps sample id, capture time and `seq`; after 30 s the sample is dropped and a newer observation is sent with the next `seq`. There is never a queue of old positions.
 
-**Parameters:** the numbers above are the initial values in `EventUpdateConfig`. They may be changed in PR 2 using development scenarios only, and are frozen here before the first evaluation run on the 7 #98 fixtures.
+**Parameters:** the numbers above are the values in `EventUpdateConfig`. They were tuned in PR 2 using development scenarios only, and frozen before the first evaluation run on the 7 #98 fixtures.
+
+**Replay (PR 2):** the policy name `event` joins `fixed` and `adaptive` in the #98 runner and uses the same receiver model, grid and metrics. Its sender model mirrors the app: the first observation in each 5 s window (as in the #99 replay) goes to the production `MovementEstimator` and then to `EventUpdatePolicy.decide` at its own `tMs`. `SEND` publishes that observation; `RETRY` publishes the failed sample again. A send in an `outage` window fails and stays pending; any other send counts as acknowledged at once, including one in a `loss` window, because the sender cannot see that loss. The last attempt still stands when the journey ends. The report adds, for `event` only, the parameters and `decisions`, a count per action and reason (for example `SEND:MOVED`, `HOLD:NO_CHANGE`). Output for `fixed` and `adaptive` is byte-identical to before.
+
+**Tuning rule (set before tuning):** candidates change one parameter at a time from the initial values: distance 30 m and 75 m, turn 30 and 60 degrees, spacing for state and turn events 15 s. They run only on development scenarios generated in code with a fixed seed. A candidate replaces the initial value only if, in every development scenario, it has no more sends and no higher P95 position error, and is better on at least one of them somewhere. Otherwise the initial value stays, because the result is a trade-off and not an improvement.
+
+**Tuning result:** no candidate met the rule (each was better somewhere and worse somewhere else), so the initial values stay and are now frozen. Development scenarios, 600 s each, sends / P95 position error:
+
+| Scenario | fixed 30 s | #47 | event |
+|---|---|---|---|
+| City drive with turns and stops | 21 / 240 m | 17 / 285 m | 41 / 125 m |
+| Walk with turns | 21 / 40 m | 21 / 40 m | 14 / 48 m |
+| Slow bike with turns | 21 / 74 m | 21 / 74 m | 30 / 52 m |
+| Indoors, not moving | 21 / 19 m | 7 / 20 m | 7 / 20 m |
+| Drive, 45 s and 120 s outages | 21 / 518 m | 17 / 561 m | 39 / 313 m |
+| Drive, 40 s without fixes | 20 / 297 m | 16 / 338 m | 37 / 154 m |
+
+The policy trades sends for error: about twice the sends of fixed 30 s when driving for about half the P95 error, and fewer sends but a larger error than fixed 30 s when walking.
+
+**Frozen evaluation criteria:** evaluation runs the three policies on the 7 #98 fixtures. There is no "must win" criterion: sends, position error and capture age are reported for every fixture, including where the new policy is worse. Pass or fail covers safety only: (a) in every fixture two attempts are at least 9 s apart; (b) in `stationary-jitter` every send is `FIRST_FIX` or `MAX_WAIT`; (c) in fixtures with no network event and no missing window, consecutive acknowledged sends are at most 95 s apart (90 s plus one observation step). These fixtures, and results of an earlier draft (PR #206) on them, were seen before this policy was designed, so they are not blind. If evaluation fails, the fix uses development scenarios only and the number of evaluation runs is recorded here.
 
 **Known limit:** at about 3.4 m/s and above, 50 m is passed within the 15 s spacing, so `MOVED` alone already sends at every opportunity and `TURNED` can only make a send up to 5 s earlier. Replay reports sends per reason so this can be judged.
