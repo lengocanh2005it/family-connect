@@ -16,6 +16,10 @@ import {
   type PlaceScope,
 } from "./saved-places.repository.js";
 
+class RequestIdConflictError extends ConflictError {
+  override readonly code = "REQUEST_ID_CONFLICT";
+}
+
 @Injectable()
 export class SavedPlacesService {
   private readonly logger = new Logger(SavedPlacesService.name);
@@ -78,7 +82,15 @@ export class SavedPlacesService {
           input.requestId
         );
         if (existing) {
-          return { event: existing, created: false, notified: [] };
+          if (
+            existing.originalPlaceId !== input.placeId.toLowerCase() ||
+            existing.event.type !== input.type
+          ) {
+            throw new RequestIdConflictError(
+              "requestId already used for a different check-in"
+            );
+          }
+          return { event: existing.event, created: false, notified: [] };
         }
 
         const place = await this.requirePlace(tx, scope, input.placeId);

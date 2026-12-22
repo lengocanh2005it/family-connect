@@ -113,13 +113,14 @@ export class SavedPlacesController {
   @ApiOperation({
     summary: "Record a manual check-in or check-out",
     description:
-      "Replay the same requestId to return the original event. Distinct request IDs record distinct manual actions.",
+      "Replay the same requestId, placeId and type to return the original event. Reusing the requestId with another placeId or type returns 409 REQUEST_ID_CONFLICT. Distinct request IDs record distinct manual actions.",
   })
   @ApiCreatedResponse({ type: CheckinResponseDto })
   @ApiOkResponse({
     type: CheckinResponseDto,
     description: "Replay of a recorded action.",
   })
+  @ApiErrorResponses({ 409: "REQUEST_ID_CONFLICT" })
   async checkin(
     @Param("id", ParseUUIDPipe) familyId: string,
     @Req() { userId }: AuthenticatedRequest,
