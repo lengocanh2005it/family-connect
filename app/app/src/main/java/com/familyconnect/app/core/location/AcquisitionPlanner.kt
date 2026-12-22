@@ -153,13 +153,16 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
         }
     }
 
-    private fun lowBattery(current: AcquisitionPlan, nowMs: Long, pauseUntilMs: Long?): AcquisitionPlan = when {
-        current.mode == AcquisitionMode.PAUSED && pauseUntilMs == null ->
-            planFor(AcquisitionMode.PROBING, AcquisitionReason.LOW_BATTERY)
-        current.mode == AcquisitionMode.PROBING && !(firstAcceptedMs != null && pauseUntilMs != null) &&
-            nowMs - enteredMs < config.probeTimeoutMs -> current
-        pauseUntilMs != null -> paused(AcquisitionReason.LOW_BATTERY, pauseUntilMs)
-        else -> planFor(AcquisitionMode.DEFAULT, AcquisitionReason.LOW_BATTERY)
+    private fun lowBattery(current: AcquisitionPlan, nowMs: Long, pauseUntilMs: Long?): AcquisitionPlan {
+        val waitsForObservation = current.mode == AcquisitionMode.PROBING || current.mode == AcquisitionMode.DEFAULT
+        val probing = current.mode == AcquisitionMode.PROBING && nowMs - enteredMs < config.probeTimeoutMs
+        return when {
+            pauseUntilMs != null && (firstAcceptedMs != null || !waitsForObservation) ->
+                paused(AcquisitionReason.LOW_BATTERY, pauseUntilMs)
+            current.mode == AcquisitionMode.PAUSED -> planFor(AcquisitionMode.PROBING, AcquisitionReason.LOW_BATTERY)
+            probing -> current
+            else -> planFor(AcquisitionMode.DEFAULT, AcquisitionReason.LOW_BATTERY)
+        }
     }
 
     private fun planForState(state: MovementState, pauseUntilMs: Long?): AcquisitionPlan = when {

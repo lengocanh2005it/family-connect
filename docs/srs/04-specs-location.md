@@ -382,7 +382,7 @@ Context shows the policy that is really in use. While observations arrive: "When
 
 The mode of `MOVING` is `MOVING` (`MOVING`). The mode of `STATIONARY` is `PAUSED` (`STATIONARY`), or `DEFAULT` (`SEND_PENDING`) when a pause may not start. `DEFAULT` never goes back to `CHECKING` by itself, so where GPS is poor the 5 s cadence is not used for ever: each loss of state gets one check.
 
-**Low battery:** below 15% the event policy sends only the first position and one every 90 s, so the state and hints are ignored: the mode is `PAUSED` or `PROBING` with reason `LOW_BATTERY`, and `DEFAULT` while a pause may not start or after a missed probe.
+**Low battery:** below 15% the event policy sends only the first position and one every 90 s, so the state and hints are ignored: the mode is `PAUSED` or `PROBING` with reason `LOW_BATTERY`, and `DEFAULT` while a pause may not start or after a missed probe. A pause then starts only after an accepted observation.
 
 **Movement estimator:** the gap that clears the state becomes the requested cadence plus 20 s, at least 30 s: 30 s at 5 s, 35 s at 15 s, 50 s at 30 s, and 110 s for `PAUSED` and `PROBING` (cadence 90 s). Results at the 5 s cadence do not change.
 
