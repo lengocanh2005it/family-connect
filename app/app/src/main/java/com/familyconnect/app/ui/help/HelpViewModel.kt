@@ -52,6 +52,10 @@ internal sealed interface HelpUiState {
     }
 }
 
+private const val STORED_NOTICE = "Stored on the server. This does not mean anyone has received or read it."
+private const val WAITING_NOTICE = "Waiting on this phone. It will retry when connected; delivery is not guaranteed."
+private const val FAILED_NOTICE = "Not sent. Automatic retries stopped. Retry the same request from the list."
+
 @Serializable
 private data class ConfirmedHelpRequest(val familyId: String, val request: HelpRequest)
 
@@ -68,6 +72,7 @@ internal class HelpViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var locationJob: Job? = null
     private var requestsJob: Job? = null
+    private var waitingNoticeId: String? = null
 
     init { load() }
 
@@ -98,13 +103,21 @@ internal class HelpViewModel @Inject constructor(
                     val dropped = current.requests.any { previous ->
                         previous.delivery != HelpDelivery.STORED && requests.none { it.clientMessageId == previous.clientMessageId }
                     }
+                    val waitingDelivery = if (current.notice == WAITING_NOTICE) {
+                        requests.firstOrNull { it.clientMessageId == waitingNoticeId }?.delivery
+                    } else null
                     _state.value = current.copy(
                         text = if (recovered) "" else current.text,
                         location = if (recovered) null else current.location,
                         requests = requests,
                         retryRequest = current.retryRequest.takeUnless { recovered },
-                        notice = if (dropped) "Not sent. A waiting request was refused or removed; your family access may have changed." else current.notice,
-                        noticeFailed = dropped || current.noticeFailed,
+                        notice = when {
+                            dropped -> "Not sent. A waiting request was refused or removed; your family access may have changed."
+                            waitingDelivery == HelpDelivery.STORED -> STORED_NOTICE
+                            waitingDelivery == HelpDelivery.FAILED -> FAILED_NOTICE
+                            else -> current.notice
+                        },
+                        noticeFailed = dropped || waitingDelivery == HelpDelivery.FAILED || current.noticeFailed,
                     )
                 }
             }
@@ -177,7 +190,6 @@ internal class HelpViewModel @Inject constructor(
 
     private fun send(current: HelpUiState.Ready, request: HelpRequest) {
         val clearDraft = current.confirming || current.retryRequest?.clientMessageId == request.clientMessageId
-        // Save before suspending: cancellation can leave a request queued while the draft is still present.
         if (clearDraft) savedState["helpConfirmedRequest"] = Json.encodeToString(
             ConfirmedHelpRequest.serializer(), ConfirmedHelpRequest(current.family.id, request),
         )
@@ -208,14 +220,18 @@ internal class HelpViewModel @Inject constructor(
                         notice = "Couldn't confirm this request. Retry this same request to avoid a duplicate.")
                     else -> {
                         if (clearDraft) clearConfirmedDraft()
+                        waitingNoticeId = request.clientMessageId
+                        val alreadyStored = latest.requests.any {
+                            it.clientMessageId == request.clientMessageId && it.delivery == HelpDelivery.STORED
+                        }
                         latest.copy(text = if (clearDraft) "" else latest.text,
                             location = if (clearDraft) null else latest.location,
                             locationError = if (clearDraft) null else latest.locationError, sending = false, retryRequest = null,
                             noticeFailed = outcome !is SendOutcome.Sent && outcome != SendOutcome.Queued,
                             notice = when (outcome) {
-                                is SendOutcome.Sent -> "Stored on the server. This does not mean anyone has received or read it."
-                                SendOutcome.Queued -> "Waiting on this phone. It will retry when connected; delivery is not guaranteed."
-                                else -> "Not sent. Automatic retries stopped. Retry the same request from the list."
+                                is SendOutcome.Sent -> STORED_NOTICE
+                                SendOutcome.Queued -> if (alreadyStored) STORED_NOTICE else WAITING_NOTICE
+                                else -> FAILED_NOTICE
                             })
                     }
                 }

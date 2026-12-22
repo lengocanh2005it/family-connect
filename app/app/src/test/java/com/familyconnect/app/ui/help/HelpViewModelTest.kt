@@ -58,6 +58,7 @@ private class FakeHelp : HelpMessages {
     val sends = mutableListOf<Pair<String, HelpRequest>>()
     var outcome: SendOutcome = SendOutcome.Queued
     var gate: CompletableDeferred<Unit>? = null
+    var storedBeforeReturn: CompletableDeferred<Unit>? = null
     var throws = false
     override suspend fun send(familyId: String, clientMessageId: String, text: String, location: LocationSnapshotDto?): SendOutcome {
         val request = HelpRequest(clientMessageId, text, location, HelpDelivery.WAITING)
@@ -70,6 +71,10 @@ private class FakeHelp : HelpMessages {
                 is SendOutcome.Sent -> HelpDelivery.STORED
                 else -> HelpDelivery.WAITING
             })
+        }
+        storedBeforeReturn?.let { gate ->
+            rows.value = rows.value.map { if (it.clientMessageId == clientMessageId) it.copy(delivery = HelpDelivery.STORED) else it }
+            gate.await()
         }
         return outcome
     }
@@ -230,6 +235,72 @@ class HelpViewModelTest {
         help.rows.value = listOf(row.copy(delivery = HelpDelivery.STORED)); advanceUntilIdle()
         help.rows.value = emptyList(); advanceUntilIdle()
         assertNull(other.ready().notice)
+    }
+
+    private fun setDelivery(clientMessageId: String, delivery: HelpDelivery) {
+        help.rows.value = help.rows.value.map { if (it.clientMessageId == clientMessageId) it.copy(delivery = delivery) else it }
+    }
+
+    @Test fun queuedNoticeSaysStoredOnceTheRequestIsDelivered() = runTest(dispatcher) {
+        val vm = viewModel(); advanceUntilIdle()
+        vm.submit(); advanceUntilIdle()
+        vm.state.test {
+            assertTrue((awaitItem() as HelpUiState.Ready).notice!!.startsWith("Waiting"))
+            setDelivery(help.sends.single().second.clientMessageId, HelpDelivery.STORED)
+            val delivered = awaitItem() as HelpUiState.Ready
+            assertEquals(HelpDelivery.STORED, delivered.requests.single().delivery)
+            assertTrue(delivered.notice!!.startsWith("Stored on the server"))
+            assertFalse(delivered.noticeFailed)
+        }
+    }
+
+    @Test fun queuedNoticeSaysNotSentOnceRetriesStop() = runTest(dispatcher) {
+        val vm = viewModel(); advanceUntilIdle()
+        vm.submit(); advanceUntilIdle()
+        vm.state.test {
+            assertTrue((awaitItem() as HelpUiState.Ready).notice!!.startsWith("Waiting"))
+            setDelivery(help.sends.single().second.clientMessageId, HelpDelivery.FAILED)
+            val failed = awaitItem() as HelpUiState.Ready
+            assertTrue(failed.notice!!.startsWith("Not sent"))
+            assertTrue(failed.noticeFailed)
+        }
+    }
+
+    @Test fun queuedNoticeFollowsOnlyTheLatestRequest() = runTest(dispatcher) {
+        val vm = viewModel(); advanceUntilIdle()
+        vm.submit("First"); advanceUntilIdle()
+        vm.submit("Second"); advanceUntilIdle()
+        val (first, second) = help.sends.map { it.second.clientMessageId }
+        setDelivery(first, HelpDelivery.STORED); advanceUntilIdle()
+        assertTrue(vm.ready().notice!!.startsWith("Waiting"))
+        setDelivery(second, HelpDelivery.STORED); advanceUntilIdle()
+        assertTrue(vm.ready().notice!!.startsWith("Stored on the server"))
+    }
+
+    @Test fun deliveryDoesNotBringBackADismissedNotice() = runTest(dispatcher) {
+        val vm = viewModel(); advanceUntilIdle()
+        vm.submit(); advanceUntilIdle()
+        vm.updateText("Another draft")
+        setDelivery(help.sends.single().second.clientMessageId, HelpDelivery.STORED); advanceUntilIdle()
+        assertNull(vm.ready().notice)
+    }
+
+    @Test fun deliveryBeforeSendReturnsQueuedIsNotShownAsWaiting() = runTest(dispatcher) {
+        val vm = viewModel(); advanceUntilIdle()
+        help.storedBeforeReturn = CompletableDeferred()
+        vm.submit(); advanceUntilIdle()
+        assertTrue(vm.ready().sending)
+        assertEquals(HelpDelivery.STORED, vm.ready().requests.single().delivery)
+        help.storedBeforeReturn!!.complete(Unit); advanceUntilIdle()
+        assertTrue(vm.ready().notice!!.startsWith("Stored on the server"))
+    }
+
+    @Test fun retryingAFailedRequestShowsWaitingAgain() = runTest(dispatcher) {
+        help.rows.value = listOf(HelpRequest("id", "Help", null, HelpDelivery.FAILED))
+        val vm = viewModel(); advanceUntilIdle()
+        vm.retry("id"); advanceUntilIdle()
+        assertTrue(vm.ready().notice!!.startsWith("Waiting"))
+        assertFalse(vm.ready().noticeFailed)
     }
 
     @Test fun rejectedSendHasNoSuccessStateAndKeepsTheDraft() = runTest(dispatcher) {
