@@ -4,6 +4,7 @@ import com.familyconnect.app.core.location.AcquisitionMode.CHECKING
 import com.familyconnect.app.core.location.AcquisitionMode.DEFAULT
 import com.familyconnect.app.core.location.AcquisitionMode.PAUSED
 import com.familyconnect.app.core.location.AcquisitionMode.PROBING
+import com.familyconnect.app.core.location.AcquisitionMode.SETTLING
 import com.familyconnect.app.core.location.MovementState.MOVING
 import com.familyconnect.app.core.location.MovementState.STATIONARY
 import com.familyconnect.app.core.location.MovementState.UNKNOWN
@@ -33,11 +34,13 @@ class AcquisitionPlannerTest {
     private fun assertPlan(plan: AcquisitionPlan?, mode: AcquisitionMode, reason: AcquisitionReason, intervalMs: Long?, probeAtMs: Long? = null) =
         assertEquals(AcquisitionPlan(mode, reason, intervalMs, probeAtMs), plan)
 
-    private fun pausedFrom(tSec: Int = 10) {
-        planner.start(0, battery)
-        see(5)
+    /** Still since -110 s, so the pause starts at 10 s. */
+    private fun pausedFrom() {
+        planner.start(-120_000, battery)
+        see(-115)
         state = STATIONARY
-        assertEquals(PAUSED, see(tSec).mode)
+        assertEquals(SETTLING, see(-110).mode)
+        assertEquals(PAUSED, see(10).mode)
     }
 
     private fun movingFrom() {
@@ -69,7 +72,7 @@ class AcquisitionPlannerTest {
         for (t in 2..17 step 5) assertEquals(CHECKING, see(t).mode)
         assertEquals(CHECKING, see(21).mode)
         assertEquals(CHECKING, see(40, accepted = false).mode)
-        assertEquals(PAUSED, see(22 + 20).mode)
+        assertEquals(SETTLING, see(42).mode)
     }
 
     @Test fun exactlyTwentySecondsIsEnough() {
@@ -77,7 +80,7 @@ class AcquisitionPlannerTest {
         state = STATIONARY
         tick(1)
         see(2)
-        assertEquals(PAUSED, see(22).mode)
+        assertEquals(SETTLING, see(22).mode)
     }
 
     @Test fun anUndecidedCheckEndsAfterSixtySecondsAndIsNotRepeated() {
@@ -120,7 +123,49 @@ class AcquisitionPlannerTest {
         tick(60)
         state = STATIONARY
         assertEquals(DEFAULT, see(61, speed = 1f).mode)
-        assertEquals(PAUSED, see(80, speed = 0f).mode)
+        assertEquals(SETTLING, see(80, speed = 0f).mode)
+    }
+
+    @Test fun aPauseStartsAfterTwoMinutesOfStandingStill() {
+        planner.start(0, battery)
+        confirmedAt = 100_000
+        see(5)
+        state = STATIONARY
+        assertPlan(see(10), SETTLING, AcquisitionReason.STATIONARY, 15_000)
+        assertEquals(SETTLING, tick(129.999).mode)
+        assertPlan(tick(130), PAUSED, AcquisitionReason.STATIONARY, null, 190_000)
+    }
+
+    @Test fun aHintOrALostStateWhileSettlingChecksAndStartsTheTwoMinutesAgain() {
+        planner.start(0, battery)
+        confirmedAt = 100_000
+        see(5)
+        state = STATIONARY
+        see(10)
+        assertPlan(see(100, speed = 0.51f), CHECKING, AcquisitionReason.POSSIBLE_START, 5_000)
+        for (t in 105..120 step 5) see(t)
+        assertEquals(SETTLING, see(125).mode)
+        assertEquals(SETTLING, tick(224.999).mode)
+        confirmedAt = 200_000
+        assertEquals(PAUSED, tick(225).mode)
+
+        planner.reset()
+        state = UNKNOWN
+        planner.start(0, battery)
+        see(5)
+        state = STATIONARY
+        see(10)
+        state = UNKNOWN
+        assertPlan(tick(46), CHECKING, AcquisitionReason.STATE_LOST, 5_000)
+    }
+
+    @Test fun settlingFollowsAStartedMovement() {
+        planner.start(0, battery)
+        see(5)
+        state = STATIONARY
+        see(10)
+        state = MOVING
+        assertEquals(AcquisitionMode.MOVING, see(25, speed = 2f).mode)
     }
 
     @Test fun theProbeIsDueNinetySecondsAfterTheConfirmedSend() {
@@ -143,9 +188,10 @@ class AcquisitionPlannerTest {
             confirmedAt = if (case == 0) null else 0L
             pending = case == 1
             val end = if (case == 2) 90 else 10
-            planner.start((end - 10) * 1000L, battery)
-            see(end - 5)
+            planner.start((end - 130) * 1000L, battery)
+            see(end - 125)
             state = STATIONARY
+            assertEquals(SETTLING, see(end - 120).mode)
             assertPlan(see(end), DEFAULT, AcquisitionReason.SEND_PENDING, 30_000)
             pending = false
             confirmedAt = end * 1000L
@@ -289,6 +335,9 @@ class AcquisitionPlannerTest {
         planner.reset()
         movingFrom()
         assertEquals(35_000, planner.gapLimitMs())
+        state = STATIONARY
+        assertEquals(SETTLING, tick(11).mode)
+        assertEquals(35_000, planner.gapLimitMs())
         planner.reset()
         state = UNKNOWN
         pausedFrom()
@@ -305,6 +354,7 @@ class AcquisitionPlannerTest {
         planner.start(0, battery)
         tick(0)
         state = STATIONARY
-        assertEquals("far from the old share is no hint", PAUSED, see(1, eastM = 5_000.0).mode)
+        assertEquals("far from the old share is no hint", SETTLING, see(1, eastM = 5_000.0).mode)
+        assertEquals("the two minutes start again", SETTLING, tick(80).mode)
     }
 }

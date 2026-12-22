@@ -31,41 +31,43 @@ class ClosedLoopSimulationTest {
         assertEquals(
             listOf(
                 0L to AcquisitionMode.CHECKING,
-                28L to AcquisitionMode.PAUSED,
-                94L to AcquisitionMode.PROBING,
-                98L to AcquisitionMode.PAUSED,
-                188L to AcquisitionMode.PROBING,
-                192L to AcquisitionMode.PAUSED,
-                282L to AcquisitionMode.PROBING,
-                286L to AcquisitionMode.PAUSED,
+                28L to AcquisitionMode.SETTLING,
+                148L to AcquisitionMode.PAUSED,
+                197L to AcquisitionMode.PROBING,
+                201L to AcquisitionMode.PAUSED,
+                291L to AcquisitionMode.PROBING,
+                295L to AcquisitionMode.PAUSED,
             ),
             result.modes(),
         )
-        assertEquals(listOf(3L, 8L, 13L, 18L, 23L, 28L, 97L, 191L, 285L), result.receivedMs.map { it / 1000 })
-        assertEquals(listOf(4L, 98L, 192L, 286L), result.confirmedMs.map { it / 1000 })
-        assertEquals(28 + 3 * 4, result.requestedSeconds)
+        val checking = (3L..28L step 5).toList()
+        val settling = (31L..136L step 15).toList()
+        assertEquals(checking + settling + listOf(200L, 294L), result.receivedMs.map { it / 1000 })
+        // First fix, the first observation at least 89 s later, then one send per probe.
+        assertEquals(listOf(4L, 107L, 201L, 295L), result.confirmedMs.map { it / 1000 })
+        assertEquals(148 + 2 * 4, result.requestedSeconds)
     }
 
     @Test fun aFailedProbeSendDoesNotStartAnotherPauseUntilItIsConfirmed() {
-        val result = ClosedLoopSimulation.run(still(listOf(NetworkEvent(NetworkEventType.OUTAGE, 90_000, 150_000))), adaptive = true)
-        val afterProbe = result.plans.filter { it.first >= 94_000 }
+        val result = ClosedLoopSimulation.run(still(listOf(NetworkEvent(NetworkEventType.OUTAGE, 190_000, 250_000))), adaptive = true)
+        val afterProbe = result.plans.filter { it.first >= 197_000 }
         val resumed = afterProbe.first { it.second.mode == AcquisitionMode.PAUSED }.first
-        val confirmed = result.confirmedMs.first { it > 90_000 }
+        val confirmed = result.confirmedMs.first { it > 190_000 }
         assertTrue("paused at $resumed before the send at $confirmed", resumed >= confirmed)
         assertTrue(afterProbe.any { it.second.reason == AcquisitionReason.SEND_PENDING })
-        assertTrue("confirmed at $confirmed, outage ended at 150 s", confirmed in 150_000..185_000)
+        assertTrue("confirmed at $confirmed, outage ended at 250 s", confirmed in 250_000..285_000)
     }
 
     @Test fun aProbeWithoutFixesLeadsToOneCheckAndThenTheDefault() {
-        val result = ClosedLoopSimulation.run(still(missingFromMs = 90_000, missingToMs = 280_000), adaptive = true)
+        val result = ClosedLoopSimulation.run(still(missingFromMs = 190_000, missingToMs = 290_000), adaptive = true)
         assertEquals(
             listOf(
-                94L to AcquisitionReason.PROBE_DUE,
-                109L to AcquisitionReason.PROBE_MISSED,
-                169L to AcquisitionReason.UNSETTLED,
+                197L to AcquisitionReason.PROBE_DUE,
+                212L to AcquisitionReason.PROBE_MISSED,
+                272L to AcquisitionReason.UNSETTLED,
             ),
-            result.plans.map { it.first / 1000 to it.second.reason }.filter { it.first in 90..279 },
+            result.plans.map { it.first / 1000 to it.second.reason }.filter { it.first in 190..289 },
         )
-        assertTrue(result.receivedMs.none { it in 90_000 until 280_000 })
+        assertTrue(result.receivedMs.none { it in 190_000 until 290_000 })
     }
 }
