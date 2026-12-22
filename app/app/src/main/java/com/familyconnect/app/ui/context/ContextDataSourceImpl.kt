@@ -91,6 +91,8 @@ internal class ContextDataSourceImpl @Inject constructor(
                             share.shareId.take(8), share.expiresAt, share.lastSentAt,
                             sharing.updateDecision().takeUnless { share.stopPending },
                             sendStats(sent, share.shareId),
+                            event = sharing.eventUpdateStatus().takeUnless { share.stopPending },
+                            publishError = share.publishError,
                         )
                         is LocationSharingState.Stopping -> ContextShare(share.shareId.take(8), share.expiresAt, null, null)
                         else -> null

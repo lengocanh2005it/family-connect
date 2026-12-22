@@ -98,6 +98,13 @@ internal sealed interface PublishResult {
     data class Failed(val message: String, val error: ApiError? = null) : PublishResult
 }
 
+internal data class EventUpdateStatus(
+    val latest: EventDecision,
+    val holdsSinceSend: Int,
+    val lastSendReason: EventReason?,
+    val config: EventUpdateConfig,
+)
+
 @Singleton
 internal class LocationSharingController(
     private val repository: LocationShareRepository,
@@ -151,6 +158,9 @@ internal class LocationSharingController(
     @Volatile private var lastObservationHandledAt: Instant? = null
     private var eventPolicyShareId: String? = null
     private var eventFirstObservationMs: Long? = null
+    @Volatile private var eventLatestDecision: EventDecision? = null
+    @Volatile private var eventHoldsSinceSend = 0
+    @Volatile private var eventLastSendReason: EventReason? = null
     private val pendingStops = AtomicInteger(0)
     private var stopRetries = 0
 
@@ -400,6 +410,8 @@ internal class LocationSharingController(
             if (ageMs < 0) eventPolicy.config.retryMaxAgeMs else ageMs
         }
         val decision = eventPolicy.decide(observation, reading, sinceStartMs, sinceAckMs, pendingAgeMs, batteryLevel.percent())
+        eventLatestDecision = decision
+        if (decision.action == EventAction.HOLD) eventHoldsSinceSend++
         stateLock.withLock {
             if (owns(userId, active)) {
                 lastFixContext = UpdateContext(speedMps = observation.speedMps, accuracyM = observation.accuracyM)
@@ -438,6 +450,15 @@ internal class LocationSharingController(
 
     fun updateDecision(): UpdateDecision = updatePolicy.next(updateContext())
 
+    /** The event-triggered policy's latest decision; null when it is not the policy in use. */
+    fun eventUpdateStatus(): EventUpdateStatus? {
+        val active = _state.value as? LocationSharingState.Active ?: return null
+        if (active.stopPending) return null
+        val latest = eventLatestDecision ?: return null
+        if (!observationWasHandledRecently(active.shareId, clock.instant())) return null
+        return EventUpdateStatus(latest, eventHoldsSinceSend, eventLastSendReason, eventPolicy.config)
+    }
+
     private fun updateContext(): UpdateContext = lastFixContext.copy(batteryPct = batteryLevel.percent())
 
     private fun resetEventPolicy() {
@@ -446,6 +467,9 @@ internal class LocationSharingController(
         eventFirstObservationMs = null
         lastObservationShareId = null
         lastObservationHandledAt = null
+        eventLatestDecision = null
+        eventHoldsSinceSend = 0
+        eventLastSendReason = null
     }
 
     private fun ensureEventPolicyFor(shareId: String) {
@@ -879,6 +903,8 @@ internal class LocationSharingController(
                     save(userId, active)
                     _state.value = active
                     eventPolicy.acknowledged(sample.lat, sample.lon, sample.accuracy)
+                    eventHoldsSinceSend = 0
+                    eventLastSendReason = eventReason
                     sent = sendLogEntry(active.shareId, sample.seq, sentAt, eventReason, sample.accuracy.toFloat())
                     PublishResult.Sent
                 }

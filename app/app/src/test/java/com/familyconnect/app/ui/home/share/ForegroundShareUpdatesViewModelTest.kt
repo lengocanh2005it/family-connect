@@ -12,8 +12,10 @@ import com.familyconnect.app.core.location.FakeActiveShareStore
 import com.familyconnect.app.core.location.FakeLocationFixSource
 import com.familyconnect.app.core.location.FakeLocationShareRepository
 import com.familyconnect.app.core.location.LocationSharingController
+import com.familyconnect.app.core.location.MovementObservation
 import com.familyconnect.app.core.location.MovementObservationSource
 import com.familyconnect.app.core.location.MovementTracker
+import com.familyconnect.app.core.location.SHARE_ENDED_MESSAGE
 import com.familyconnect.app.core.location.START_FAILED_MESSAGE
 import com.familyconnect.app.core.location.StartShareResult
 import com.familyconnect.app.core.network.ApiError
@@ -27,6 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -67,11 +71,15 @@ class ForegroundShareUpdatesViewModelTest {
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
     )
 
-    private fun viewModel(sharing: LocationSharingController, background: BackgroundSharing = BackgroundSharing(sharing)) =
+    private fun viewModel(
+        sharing: LocationSharingController,
+        background: BackgroundSharing = BackgroundSharing(sharing),
+        observations: MovementObservationSource = MovementObservationSource { emptyFlow() },
+    ) =
         ForegroundShareUpdatesViewModel(
             sharing, clock, background,
             MovementTracker(
-                MovementObservationSource { emptyFlow() }, sharing, MutableStateFlow(SessionState.SignedIn),
+                observations, sharing, MutableStateFlow(SessionState.SignedIn),
                 CoroutineScope(SupervisorJob() + dispatcher), nowMs = { 0L },
             ),
         )
@@ -336,6 +344,38 @@ class ForegroundShareUpdatesViewModelTest {
         assertEquals("share-1", vm.liveShareId.value)
     }
 
+    @Test fun anObservationIsPublishedThroughTheEventPolicy() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val observations = TestMovementSource()
+        val vm = viewModel(sharing, observations = observations)
+        backgroundScope.launch { vm.trackMovement { true } }
+        runCurrent()
+
+        now = now.plusSeconds(15)
+        observations.emit(MovementObservation(0L, 10.001, 106.0, 8f, 3f))
+        runCurrent()
+        assertEquals(2, shares.publishes.size)
+        assertEquals(10.001, shares.publishes.last().second.lat, 0.0)
+        assertNull(vm.message.value)
+    }
+
+    @Test fun anObservationThatFindsTheShareEndedRaisesTheMessage() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.start()
+        val observations = TestMovementSource()
+        val vm = viewModel(sharing, observations = observations)
+        backgroundScope.launch { vm.trackMovement { true } }
+        runCurrent()
+
+        shares.publishResult = { ApiResult.Failure(ApiError.Unexpected(410, null)) }
+        now = now.plusSeconds(15)
+        observations.emit(MovementObservation(0L, 10.001, 106.0, 8f, 3f))
+        runCurrent()
+        assertEquals(SHARE_ENDED_MESSAGE, vm.message.value)
+        assertNull(vm.liveShareId.value)
+    }
+
     @Test fun anUnconfirmedStopIsReportedUntilTheServerAnswers() = runTest(dispatcher) {
         val sharing = controller()
         sharing.start()
@@ -349,5 +389,11 @@ class ForegroundShareUpdatesViewModelTest {
         sharing.stopSharing()
         runCurrent()
         assertFalse(vm.stopUnconfirmed.value)
+    }
+
+    private class TestMovementSource : MovementObservationSource {
+        private val observations = MutableSharedFlow<MovementObservation>(extraBufferCapacity = 16)
+        override fun observations(): Flow<MovementObservation> = observations
+        suspend fun emit(observation: MovementObservation) { observations.emit(observation) }
     }
 }
