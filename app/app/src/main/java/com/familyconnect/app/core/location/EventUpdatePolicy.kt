@@ -51,11 +51,12 @@ internal class EventUpdatePolicy(val config: EventUpdateConfig = EventUpdateConf
     fun decide(
         observation: MovementObservation,
         reading: MovementReading,
-        waitedMs: Long,
+        sinceStartMs: Long,
+        sinceAckMs: Long?,
         pendingAgeMs: Long?,
         batteryPct: Int?,
     ): EventDecision {
-        val decision = evaluate(observation, reading, waitedMs, pendingAgeMs, batteryPct)
+        val decision = evaluate(observation, reading, sinceStartMs, sinceAckMs, pendingAgeMs, batteryPct)
         if (reading.lastObservationMs == observation.elapsedMs) {
             previousCourseDeg = reading.courseDeg
             adoptKnownStateAndCourse(reading)
@@ -106,7 +107,8 @@ internal class EventUpdatePolicy(val config: EventUpdateConfig = EventUpdateConf
     private fun evaluate(
         observation: MovementObservation,
         reading: MovementReading,
-        waitedMs: Long,
+        sinceStartMs: Long,
+        sinceAckMs: Long?,
         pendingAgeMs: Long?,
         batteryPct: Int?,
     ): EventDecision {
@@ -116,9 +118,9 @@ internal class EventUpdatePolicy(val config: EventUpdateConfig = EventUpdateConf
             !observation.longitude.isFinite() || observation.longitude !in -180.0..180.0
         ) return hold(EventReason.INVALID_FIX)
 
-        val spacingMs = lastAttemptMs?.let { observation.elapsedMs - it } ?: waitedMs
+        val spacingMs = lastAttemptMs?.let { observation.elapsedMs - it } ?: sinceAckMs
         val spacingLimitMs = if (lastAttemptFailed) config.failureSpacingMs else config.minSpacingMs
-        if (spacingMs < spacingLimitMs - config.timingToleranceMs) return hold(EventReason.MIN_SPACING)
+        if (spacingMs != null && spacingMs < spacingLimitMs - config.timingToleranceMs) return hold(EventReason.MIN_SPACING)
 
         if (pendingAgeMs != null && pendingAgeMs < config.retryMaxAgeMs) {
             return EventDecision(EventAction.RETRY, EventReason.RETRY)
@@ -128,7 +130,7 @@ internal class EventUpdatePolicy(val config: EventUpdateConfig = EventUpdateConf
         if (ack == null && accuracyM <= config.firstFixAccuracyM) {
             return EventDecision(EventAction.SEND, EventReason.FIRST_FIX)
         }
-        if (waitedMs >= config.maxWaitMs - config.timingToleranceMs) {
+        if ((sinceAckMs ?: sinceStartMs) >= config.maxWaitMs - config.timingToleranceMs) {
             return EventDecision(EventAction.SEND, EventReason.MAX_WAIT)
         }
         if (batteryPct != null && batteryPct in 0 until config.lowBatteryPct) return hold(EventReason.LOW_BATTERY)
@@ -153,7 +155,7 @@ internal class EventUpdatePolicy(val config: EventUpdateConfig = EventUpdateConf
 
         val distanceM = straightLineMeters(ack.latitude, ack.longitude, observation.latitude, observation.longitude)
         if (distanceM > config.movedM && distanceM > ack.accuracyM + accuracyM) {
-            return if (spacingMs >= config.movedSpacingMs - config.timingToleranceMs) {
+            return if (spacingMs == null || spacingMs >= config.movedSpacingMs - config.timingToleranceMs) {
                 EventDecision(EventAction.SEND, EventReason.MOVED)
             } else {
                 hold(EventReason.MIN_SPACING)

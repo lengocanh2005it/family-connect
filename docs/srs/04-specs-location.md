@@ -263,7 +263,7 @@ PR 2 and PR 3 add the fixtures below.
 
 **Direction:** `MovementEstimator` adds a course to `MovementReading`: degrees clockwise from north in `[0, 360)`, present only when the state is `MOVING` and the estimated speed is at least 2 m/s, because slower courses are dominated by GPS noise. It stays on the device. Estimated coordinates and uncertainty still never leave the estimator.
 
-**Decision:** for each observation, the first matching rule wins. "Since the last attempt" is measured between observation times; when this policy has no attempt of its own (for example after a process restart), the time since the last acknowledged send is used instead.
+**Decision:** for each observation, the first matching rule wins. "Since the last attempt" is measured between observation times; when this policy has no attempt of its own (for example after a process restart), the time since the last acknowledged send is used instead. When nothing was ever sent in this share there is no spacing, so the first usable fix is sent at once.
 
 | # | Condition | Decision and reason |
 |---|---|---|

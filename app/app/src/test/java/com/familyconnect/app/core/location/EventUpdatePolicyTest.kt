@@ -37,13 +37,14 @@ class EventUpdatePolicyTest {
 
     private fun EventUpdatePolicy.decide(
         o: MovementObservation,
-        waitedMs: Long = o.elapsedMs,
+        sinceStartMs: Long = o.elapsedMs,
+        sinceAckMs: Long? = o.elapsedMs,
         pendingAgeMs: Long? = null,
         batteryPct: Int? = 80,
         state: MovementState = MovementState.STATIONARY,
         courseDeg: Double? = null,
         accepted: Boolean = true,
-    ) = decide(o, reading(o, state, courseDeg, accepted), waitedMs, pendingAgeMs, batteryPct)
+    ) = decide(o, reading(o, state, courseDeg, accepted), sinceStartMs, sinceAckMs, pendingAgeMs, batteryPct)
 
     private fun assertDecision(decision: EventDecision, action: EventAction, reason: EventReason) {
         assertEquals(action, decision.action)
@@ -58,7 +59,7 @@ class EventUpdatePolicyTest {
             MovementObservation(0, Double.NaN, 106.0, 5f, null), MovementObservation(0, 10.0, Double.POSITIVE_INFINITY, 5f, null),
         )
         for (o in bad) {
-            assertDecision(policy.decide(o, reading(o), waitedMs = 100_000, pendingAgeMs = 1_000, batteryPct = 5), EventAction.HOLD, EventReason.INVALID_FIX)
+            assertDecision(policy.decide(o, reading(o), sinceStartMs = 100_000, sinceAckMs = null, pendingAgeMs = 1_000, batteryPct = 5), EventAction.HOLD, EventReason.INVALID_FIX)
         }
     }
 
@@ -83,15 +84,30 @@ class EventUpdatePolicyTest {
     }
 
     @Test fun firstFixRequiresAccuracyOfAtMostOneHundredMetres() {
-        assertDecision(policy.decide(at(10_000, accuracyM = 100f), waitedMs = 10_000), EventAction.SEND, EventReason.FIRST_FIX)
-        assertDecision(policy.decide(at(10_000, accuracyM = 100.1f), waitedMs = 10_000), EventAction.HOLD, EventReason.POOR_ACCURACY)
+        assertDecision(policy.decide(at(10_000, accuracyM = 100f), sinceStartMs = 10_000, sinceAckMs = null), EventAction.SEND, EventReason.FIRST_FIX)
+        assertDecision(policy.decide(at(10_000, accuracyM = 100.1f), sinceStartMs = 10_000, sinceAckMs = null), EventAction.HOLD, EventReason.POOR_ACCURACY)
+    }
+
+    @Test fun firstFixIsEligibleImmediatelyWhenNothingWasEverSent() {
+        assertDecision(policy.decide(at(0), sinceStartMs = 0, sinceAckMs = null), EventAction.SEND, EventReason.FIRST_FIX)
+    }
+
+    @Test fun restartUsesSinceAckForSpacingBeforeFirstFix() {
+        assertDecision(policy.decide(at(0), sinceStartMs = 100_000, sinceAckMs = 3_000), EventAction.HOLD, EventReason.MIN_SPACING)
+        assertDecision(policy.decide(at(0), sinceStartMs = 100_000, sinceAckMs = 9_000), EventAction.SEND, EventReason.FIRST_FIX)
+    }
+
+    @Test fun sinceAckWinsOverSinceStartForMaxWait() {
+        policy.acknowledge(at(0))
+        assertDecision(policy.decide(at(20_000), sinceStartMs = 500_000, sinceAckMs = 20_000), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(policy.decide(at(20_000), sinceStartMs = 500_000, sinceAckMs = 89_000), EventAction.SEND, EventReason.MAX_WAIT)
     }
 
     @Test fun maxWaitSendsAtEightyNineSecondsBeforeLowBatteryAndPoorAccuracy() {
         policy.acknowledge(at(0))
         val poor = at(50_000, accuracyM = 80f)
-        assertDecision(policy.decide(poor, waitedMs = 88_999, batteryPct = 5), EventAction.HOLD, EventReason.LOW_BATTERY)
-        assertDecision(policy.decide(poor, waitedMs = 89_000, batteryPct = 5), EventAction.SEND, EventReason.MAX_WAIT)
+        assertDecision(policy.decide(poor, sinceAckMs = 88_999, batteryPct = 5), EventAction.HOLD, EventReason.LOW_BATTERY)
+        assertDecision(policy.decide(poor, sinceAckMs = 89_000, batteryPct = 5), EventAction.SEND, EventReason.MAX_WAIT)
     }
 
     @Test fun batteryIsLowOnlyFromZeroUpToFifteenPercent() {
@@ -169,38 +185,38 @@ class EventUpdatePolicyTest {
     @Test fun minSpacingComesBeforeEveryRuleExceptInvalidFix() {
         policy.acknowledge(at(0))
         val early = at(1_000, northM = 100.0, accuracyM = 80f)
-        assertDecision(policy.decide(early, waitedMs = 100_000, pendingAgeMs = 1_000, batteryPct = 5, state = MovementState.MOVING), EventAction.HOLD, EventReason.MIN_SPACING)
-        assertDecision(policy.decide(early.copy(accuracyM = null), waitedMs = 100_000), EventAction.HOLD, EventReason.INVALID_FIX)
+        assertDecision(policy.decide(early, sinceAckMs = 100_000, pendingAgeMs = 1_000, batteryPct = 5, state = MovementState.MOVING), EventAction.HOLD, EventReason.MIN_SPACING)
+        assertDecision(policy.decide(early.copy(accuracyM = null), sinceAckMs = 100_000), EventAction.HOLD, EventReason.INVALID_FIX)
     }
 
     @Test fun retryComesBeforeFirstFixAndMaxWait() {
         policy.attemptStarted(at(0), reading(at(0)), retry = false)
         policy.failed()
-        assertDecision(policy.decide(at(15_000, accuracyM = 10f), waitedMs = 100_000, pendingAgeMs = 10_000), EventAction.RETRY, EventReason.RETRY)
+        assertDecision(policy.decide(at(15_000, accuracyM = 10f), sinceStartMs = 100_000, sinceAckMs = null, pendingAgeMs = 10_000), EventAction.RETRY, EventReason.RETRY)
     }
 
     @Test fun unknownStateAdoptsFirstKnownStateWithoutSending() {
         val p = EventUpdatePolicy()
         p.acknowledged(at(0).latitude, at(0).longitude, 5.0)
-        assertDecision(p.decide(at(20_000), waitedMs = 20_000, state = MovementState.MOVING), EventAction.HOLD, EventReason.NO_CHANGE)
-        assertDecision(p.decide(at(35_000), waitedMs = 35_000, state = MovementState.STATIONARY), EventAction.SEND, EventReason.STOPPED_MOVING)
+        assertDecision(p.decide(at(20_000), sinceAckMs = 20_000, state = MovementState.MOVING), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(p.decide(at(35_000), sinceAckMs = 35_000, state = MovementState.STATIONARY), EventAction.SEND, EventReason.STOPPED_MOVING)
         val s = EventUpdatePolicy()
         s.acknowledged(at(0).latitude, at(0).longitude, 5.0)
-        assertDecision(s.decide(at(20_000), waitedMs = 20_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
-        assertDecision(s.decide(at(35_000), waitedMs = 35_000, state = MovementState.MOVING), EventAction.SEND, EventReason.STARTED_MOVING)
+        assertDecision(s.decide(at(20_000), sinceAckMs = 20_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(s.decide(at(35_000), sinceAckMs = 35_000, state = MovementState.MOVING), EventAction.SEND, EventReason.STARTED_MOVING)
     }
 
     @Test fun unknownCourseAdoptsFirstKnownCourseWithoutSending() {
         val p = EventUpdatePolicy()
         p.acknowledged(at(0).latitude, at(0).longitude, 5.0)
-        assertDecision(p.decide(at(20_000), waitedMs = 20_000, state = MovementState.MOVING, courseDeg = 90.0), EventAction.HOLD, EventReason.NO_CHANGE)
-        assertDecision(p.decide(at(35_000), waitedMs = 35_000, state = MovementState.MOVING, courseDeg = 0.0), EventAction.HOLD, EventReason.NO_CHANGE)
-        assertDecision(p.decide(at(50_000), waitedMs = 50_000, state = MovementState.MOVING, courseDeg = 0.0), EventAction.SEND, EventReason.TURNED)
+        assertDecision(p.decide(at(20_000), sinceAckMs = 20_000, state = MovementState.MOVING, courseDeg = 90.0), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(p.decide(at(35_000), sinceAckMs = 35_000, state = MovementState.MOVING, courseDeg = 0.0), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(p.decide(at(50_000), sinceAckMs = 50_000, state = MovementState.MOVING, courseDeg = 0.0), EventAction.SEND, EventReason.TURNED)
     }
 
     @Test fun maxWaitSendsWithoutAnAcknowledgedSampleEvenAboveOneHundredMetres() {
-        assertDecision(policy.decide(at(0, accuracyM = 150f), waitedMs = 88_999), EventAction.HOLD, EventReason.POOR_ACCURACY)
-        assertDecision(policy.decide(at(0, accuracyM = 150f), waitedMs = 89_000), EventAction.SEND, EventReason.MAX_WAIT)
+        assertDecision(policy.decide(at(0, accuracyM = 150f), sinceStartMs = 88_999, sinceAckMs = null), EventAction.HOLD, EventReason.POOR_ACCURACY)
+        assertDecision(policy.decide(at(0, accuracyM = 150f), sinceStartMs = 89_000, sinceAckMs = null), EventAction.SEND, EventReason.MAX_WAIT)
     }
 
     @Test fun unacceptedObservationDoesNotSetPreviousCourseOrAdoptStateOrCourse() {
@@ -210,13 +226,13 @@ class EventUpdatePolicyTest {
         assertDecision(p.decide(at(35_000), state = MovementState.MOVING, courseDeg = 90.0), EventAction.HOLD, EventReason.NO_CHANGE)
         val q = EventUpdatePolicy()
         q.acknowledged(at(0).latitude, at(0).longitude, 5.0)
-        assertDecision(q.decide(at(20_000), waitedMs = 20_000, state = MovementState.MOVING, courseDeg = 90.0, accepted = false), EventAction.HOLD, EventReason.OUTLIER)
-        assertDecision(q.decide(at(35_000), waitedMs = 35_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(q.decide(at(20_000), sinceAckMs = 20_000, state = MovementState.MOVING, courseDeg = 90.0, accepted = false), EventAction.HOLD, EventReason.OUTLIER)
+        assertDecision(q.decide(at(35_000), sinceAckMs = 35_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
         val r = EventUpdatePolicy()
         r.acknowledged(at(0).latitude, at(0).longitude, 5.0)
-        assertDecision(r.decide(at(20_000), waitedMs = 20_000, state = MovementState.MOVING, courseDeg = 0.0, accepted = false), EventAction.HOLD, EventReason.OUTLIER)
-        assertDecision(r.decide(at(35_000), waitedMs = 35_000, state = MovementState.MOVING, courseDeg = 90.0), EventAction.HOLD, EventReason.NO_CHANGE)
-        assertDecision(r.decide(at(50_000), waitedMs = 50_000, state = MovementState.MOVING, courseDeg = 90.0), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(r.decide(at(20_000), sinceAckMs = 20_000, state = MovementState.MOVING, courseDeg = 0.0, accepted = false), EventAction.HOLD, EventReason.OUTLIER)
+        assertDecision(r.decide(at(35_000), sinceAckMs = 35_000, state = MovementState.MOVING, courseDeg = 90.0), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(r.decide(at(50_000), sinceAckMs = 50_000, state = MovementState.MOVING, courseDeg = 90.0), EventAction.HOLD, EventReason.NO_CHANGE)
     }
 
     @Test fun retryKeepsTheRememberedSampleWhenTheRetryObservationDiffers() {
@@ -247,17 +263,17 @@ class EventUpdatePolicyTest {
         p.acknowledge(at(0), state = MovementState.MOVING, courseDeg = 0.0)
         val moved = at(20_000, northM = 100.0)
         val movedReading = reading(moved, state = MovementState.MOVING, courseDeg = 0.0)
-        assertDecision(p.decide(moved, movedReading, waitedMs = 20_000, pendingAgeMs = null, batteryPct = 80), EventAction.SEND, EventReason.MOVED)
+        assertDecision(p.decide(moved, movedReading, sinceStartMs = 20_000, sinceAckMs = 20_000, pendingAgeMs = null, batteryPct = 80), EventAction.SEND, EventReason.MOVED)
         p.attemptStarted(moved, movedReading, retry = false)
         p.failed()
         val retryObs = at(35_000, northM = 100.0)
         val retryReading = reading(retryObs, state = MovementState.MOVING, courseDeg = 0.0)
-        assertDecision(p.decide(retryObs, retryReading, waitedMs = 35_000, pendingAgeMs = 15_000, batteryPct = 80), EventAction.RETRY, EventReason.RETRY)
+        assertDecision(p.decide(retryObs, retryReading, sinceStartMs = 35_000, sinceAckMs = 35_000, pendingAgeMs = 15_000, batteryPct = 80), EventAction.RETRY, EventReason.RETRY)
         p.attemptStarted(retryObs, retryReading, retry = true)
         p.acknowledged(moved.latitude, moved.longitude, 5.0)
-        assertDecision(p.decide(at(50_000, northM = 100.0), reading(at(50_000, northM = 100.0), MovementState.MOVING, 90.0), waitedMs = 50_000, pendingAgeMs = null, batteryPct = 80), EventAction.HOLD, EventReason.NO_CHANGE)
-        assertDecision(p.decide(at(65_000, northM = 100.0), reading(at(65_000, northM = 100.0), MovementState.MOVING, 90.0), waitedMs = 65_000, pendingAgeMs = null, batteryPct = 80), EventAction.SEND, EventReason.TURNED)
-        assertDecision(p.decide(at(80_000, northM = 100.0), reading(at(80_000, northM = 100.0), MovementState.STATIONARY, null), waitedMs = 80_000, pendingAgeMs = null, batteryPct = 80), EventAction.SEND, EventReason.STOPPED_MOVING)
+        assertDecision(p.decide(at(50_000, northM = 100.0), reading(at(50_000, northM = 100.0), MovementState.MOVING, 90.0), sinceStartMs = 50_000, sinceAckMs = 50_000, pendingAgeMs = null, batteryPct = 80), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(p.decide(at(65_000, northM = 100.0), reading(at(65_000, northM = 100.0), MovementState.MOVING, 90.0), sinceStartMs = 65_000, sinceAckMs = 65_000, pendingAgeMs = null, batteryPct = 80), EventAction.SEND, EventReason.TURNED)
+        assertDecision(p.decide(at(80_000, northM = 100.0), reading(at(80_000, northM = 100.0), MovementState.STATIONARY, null), sinceStartMs = 80_000, sinceAckMs = 80_000, pendingAgeMs = null, batteryPct = 80), EventAction.SEND, EventReason.STOPPED_MOVING)
     }
 
     @Test fun acknowledgementWithoutAnAttemptForgetsLastAttemptAndState() {
@@ -265,13 +281,13 @@ class EventUpdatePolicyTest {
         policy.attemptStarted(at(5_000), reading(at(5_000), MovementState.MOVING, 0.0), retry = false)
         policy.failed()
         policy.acknowledged(at(1_000).latitude, at(1_000).longitude, 5.0)
-        assertDecision(policy.decide(at(50_000, northM = 100.0), waitedMs = 8_999, state = MovementState.UNKNOWN), EventAction.HOLD, EventReason.MIN_SPACING)
-        assertDecision(policy.decide(at(50_000), waitedMs = 20_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(policy.decide(at(50_000, northM = 100.0), sinceAckMs = 8_999, state = MovementState.UNKNOWN), EventAction.HOLD, EventReason.MIN_SPACING)
+        assertDecision(policy.decide(at(50_000), sinceAckMs = 20_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
         val mismatch = EventUpdatePolicy()
         mismatch.attemptStarted(at(0), reading(at(0), MovementState.MOVING, 90.0), retry = false)
         val other = at(5_000, northM = 5.0)
         mismatch.acknowledged(other.latitude, other.longitude, 5.0)
-        assertDecision(mismatch.decide(at(20_000), waitedMs = 20_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
+        assertDecision(mismatch.decide(at(20_000), sinceAckMs = 20_000, state = MovementState.STATIONARY), EventAction.HOLD, EventReason.NO_CHANGE)
     }
 
     @Test fun resetLeavesNothingFromThePreviousShare() {
@@ -280,7 +296,7 @@ class EventUpdatePolicyTest {
         policy.attemptStarted(at(20_000), reading(at(20_000), MovementState.MOVING, 90.0), retry = false)
         policy.failed()
         policy.reset()
-        assertDecision(policy.decide(at(0), waitedMs = 10_000), EventAction.SEND, EventReason.FIRST_FIX)
+        assertDecision(policy.decide(at(0), sinceStartMs = 0, sinceAckMs = null), EventAction.SEND, EventReason.FIRST_FIX)
         val p = EventUpdatePolicy()
         p.acknowledge(at(0), state = MovementState.MOVING, courseDeg = 0.0)
         p.decide(at(20_000), state = MovementState.MOVING, courseDeg = 90.0)
