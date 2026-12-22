@@ -151,5 +151,8 @@ JUnit4 tests in `EventUpdatePolicyTest` (app `test` source set), deterministic, 
 4. **Acknowledgement:** a failed send leaves the comparison point unchanged and the change is sent later; an acknowledged retry becomes the comparison point; `reset()` leaves nothing from the previous share.
 5. **Missing data:** `UNKNOWN` to `MOVING` or `STATIONARY` never sends by itself; invalid input never throws and never sends.
 6. **Course:** `MovementEstimatorTest` covers north, east, south and west, the 2 m/s limit, and no course while not `MOVING`.
+7. **Replay of the policy (PR 2):** the `event` policy in `ReplayRunner` is deterministic; hand-checked cases cover a first fix at `t = 0`, a stationary journey (first fix and 90 s sends only), an outage (failed send, retry of the same sample before 30 s, a newer sample after it) and a lossy window (counted as acknowledged). The golden report of `fixed` stays byte-identical.
+8. **Tuning (PR 2):** development scenarios are generated in code (seeded, synthetic). The test applies the tuning rule of `04-specs-location.md` to every candidate and fails if a candidate that meets the rule is not the configured value.
+9. **Evaluation (PR 2):** `EventUpdateEvaluationTest` runs the three policies on the 7 #98 fixtures and asserts only the frozen safety criteria.
 
 Every test must be able to fail: break the rule it checks once and confirm the test goes red, as required by `AGENTS.md`.

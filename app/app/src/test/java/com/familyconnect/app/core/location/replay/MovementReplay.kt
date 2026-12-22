@@ -56,7 +56,7 @@ internal object MovementReplay {
         return changes
     }
 
-    private fun firstObservationPerWindow(observations: List<Observation>): List<Observation> {
+    internal fun firstObservationPerWindow(observations: List<Observation>): List<Observation> {
         val selected = mutableListOf<Observation>()
         var lastWindow: Long? = null
         for (observation in observations) {
@@ -68,12 +68,12 @@ internal object MovementReplay {
         }
         return selected
     }
-
-    private fun Observation.toMovementObservation() = MovementObservation(
-        elapsedMs = tMs,
-        latitude = lat,
-        longitude = lon,
-        accuracyM = accuracyM.toFloat(),
-        speedMps = speedMps?.toFloat(),
-    )
 }
+
+internal fun Observation.toMovementObservation() = MovementObservation(
+    elapsedMs = tMs,
+    latitude = lat,
+    longitude = lon,
+    accuracyM = accuracyM.toFloat(),
+    speedMps = speedMps?.toFloat(),
+)

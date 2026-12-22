@@ -1,5 +1,8 @@
 package com.familyconnect.app.core.location.replay
 
+import com.familyconnect.app.core.location.EventUpdateConfig
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -90,6 +93,7 @@ internal data class ReportConfig(
 @Serializable
 internal data class ReportPolicyConfig(val name: String)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 internal data class PolicyReport(
     val name: String,
@@ -105,6 +109,10 @@ internal data class PolicyReport(
     // Null when no grid point is known (nothing delivered): there is no data to summarise.
     val positionErrorM: Percentiles?,
     val captureAgeS: CaptureAge?,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val parameters: EventUpdateConfig? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val decisions: Map<String, Int>? = null,
 )
 
 @Serializable
