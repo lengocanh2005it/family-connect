@@ -193,9 +193,9 @@ describe("Saved Places and Manual Check-ins (W3-T6, T07)", () => {
     expect(await timeline.json()).toMatchObject({
       items: [{ id, placeId: null }],
     });
-    expect(
-      await (await send("POST", "/checkins", member, body)).json()
-    ).toMatchObject({ id, placeId: null });
+    const replay = await send("POST", "/checkins", member, body);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ id, placeId: null });
     await expectOutsider404(await send("GET", `/checkins?cursor=${id}`));
   });
 
@@ -258,6 +258,9 @@ describe("Saved Places and Manual Check-ins (W3-T6, T07)", () => {
     expect(
       apiDocument.paths["/v1/families/{id}/checkins"]?.post?.responses["200"]
     ).toBeDefined();
+    expect(
+      apiDocument.paths["/v1/families/{id}/checkins"]?.post?.responses["409"]
+    ).toMatchObject({ description: "REQUEST_ID_CONFLICT" });
     expect(apiDocument.components?.schemas?.CreateCheckinDto).toMatchObject({
       required: expect.arrayContaining([
         "placeId",

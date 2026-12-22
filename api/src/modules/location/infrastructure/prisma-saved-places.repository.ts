@@ -167,7 +167,12 @@ export class PrismaSavedPlacesRepository extends SavedPlacesRepository {
       },
       include: { place: { select: { created_by: true, visibility: true } } },
     });
-    return row && toVisibleCheckin(row, scope.userId);
+    return (
+      row && {
+        event: toVisibleCheckin(row, scope.userId),
+        originalPlaceId: row.place_id,
+      }
+    );
   }
 
   async createCheckin(

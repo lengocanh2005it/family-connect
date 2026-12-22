@@ -215,4 +215,68 @@ describe("Idempotency audit (W3-B5)", () => {
       ).toBe(1);
     });
   });
+
+  describe("POST /v1/families/:id/checkins (requestId)", () => {
+    async function checkinFixture() {
+      const { family, token } = await ownerWithFamily();
+      const path = `/families/${family.id}`;
+      const place = {
+        lat: 0,
+        lon: 0,
+        radius: 100,
+        visibility: "SHARED",
+      };
+      const createPlace = async (name: string) => {
+        const response = await post(token, `${path}/places`, {
+          ...place,
+          name,
+        });
+        expect(response.status).toBe(201);
+        return ((await response.json()) as { id: string }).id;
+      };
+      const placeId = await createPlace("Synthetic home");
+      const otherPlaceId = await createPlace("Synthetic school");
+      const body = {
+        requestId: crypto.randomUUID(),
+        placeId,
+        type: "IN",
+        source: "MANUAL",
+      };
+      const send = (command: typeof body) =>
+        post(token, `${path}/checkins`, command);
+      return { body, otherPlaceId, send };
+    }
+
+    it("returns the original check-in for the same requestId, placeId and type", async () => {
+      const { body, send } = await checkinFixture();
+      const first = await send(body);
+      const replay = await send(body);
+
+      expect([first.status, replay.status]).toEqual([201, 200]);
+      expect(await replay.json()).toEqual(await first.json());
+      expect(await api.prisma.checkin.count()).toBe(1);
+    });
+
+    it.each(["placeId", "type"] as const)(
+      "rejects reusing a check-in requestId with a different %s",
+      async (field) => {
+        const { body, otherPlaceId, send } = await checkinFixture();
+        const first = await send(body);
+        expect(first.status).toBe(201);
+
+        const conflict = await send({
+          ...body,
+          [field]: field === "placeId" ? otherPlaceId : "OUT",
+        });
+        expect(conflict.status).toBe(409);
+        expect(await conflict.json()).toMatchObject({
+          code: "REQUEST_ID_CONFLICT",
+        });
+        expect(await api.prisma.checkin.count()).toBe(1);
+        const replay = await send(body);
+        expect(replay.status).toBe(200);
+        expect(await replay.json()).toEqual(await first.json());
+      }
+    );
+  });
 });

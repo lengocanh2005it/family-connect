@@ -74,7 +74,7 @@ export abstract class SavedPlacesRepository {
     tx: TransactionContext,
     scope: PlaceScope,
     requestId: string
-  ): Promise<Checkin | null>;
+  ): Promise<{ event: Checkin; originalPlaceId: string } | null>;
   abstract createCheckin(
     tx: TransactionContext,
     scope: PlaceScope,

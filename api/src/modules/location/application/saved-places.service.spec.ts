@@ -38,7 +38,8 @@ it("returns the original check-in on replay without inserting or notifying twice
   let saved: Checkin | null = null;
   const repo = {
     find: async () => ({ visibility: "SHARED", createdBy: "author" }),
-    findCheckin: async () => saved,
+    findCheckin: async () =>
+      saved && { event: saved, originalPlaceId: input.placeId },
     createCheckin: jest.fn(async () => (saved = event)),
   } as unknown as SavedPlacesRepository;
   const notifications = {
