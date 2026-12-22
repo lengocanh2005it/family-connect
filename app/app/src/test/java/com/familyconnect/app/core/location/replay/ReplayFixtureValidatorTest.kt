@@ -37,6 +37,30 @@ class ReplayFixtureValidatorTest {
 
     @Test fun rejectsNegativeSpeed() = rejects(valid.replace("\"speedMps\":0", "\"speedMps\":-1"), "observations[0].speedMps", ">= 0")
 
+    private fun rejectsConfig(config: ReplayConfig, vararg expected: String) {
+        val error = assertThrows(ReplayInputException::class.java) {
+            ReplayRunner.replay(ReplayFixtureValidator.load(File.createTempFile("fixture", ".json").apply { deleteOnExit(); writeText(valid) }), config, "test")
+        }
+        val message = error.message.orEmpty()
+        expected.forEach { assertTrue("expected \"$it\" in: $message", it in message) }
+    }
+
+    @Test fun rejectsZeroGridInterval() = rejectsConfig(ReplayConfig(gridMs = 0), "gridMs", "> 0")
+
+    @Test fun rejectsNegativeGridInterval() = rejectsConfig(ReplayConfig(gridMs = -1000), "gridMs", "> 0")
+
+    @Test fun rejectsNegativeWindowsAndAges() {
+        rejectsConfig(ReplayConfig(fixWindowMs = -1), "fixWindowMs", ">= 0")
+        rejectsConfig(ReplayConfig(freshnessMs = -1), "freshnessMs", ">= 0")
+        rejectsConfig(ReplayConfig(maxResendAgeMs = -1), "maxResendAgeMs", ">= 0")
+    }
+
+    @Test fun rejectsLossProbabilityOutsideUnitRange() =
+        rejectsConfig(ReplayConfig(randomLoss = RandomLossConfig(true, 1.5)), "randomLoss.probability", "[0, 1]")
+
+    @Test fun rejectsUnknownPolicyName() =
+        rejectsConfig(ReplayConfig(policies = listOf(PolicyConfig("magic"))), "policies[0].name", "magic")
+
     @Test fun rejectsBatteryAboveOneHundred() = rejects(valid.replace("\"pct\":80", "\"pct\":101"), "battery[0].pct", "0..100")
 
     @Test fun rejectsNonIncreasingTruthTimes() =

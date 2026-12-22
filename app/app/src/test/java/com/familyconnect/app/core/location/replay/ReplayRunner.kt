@@ -46,6 +46,7 @@ internal object ReplayRunner {
     }
 
     fun replay(fixture: ReplayFixture, config: ReplayConfig, fixtureSha256: String): ReplayReport {
+        ReplayFixtureValidator.validateConfig(config)
         return ReplayReport(
             fixture = ReportFixture(fixture.id, fixtureSha256),
             config = ReportConfig(

@@ -23,6 +23,18 @@ internal object ReplayFixtureValidator {
         return fixture
     }
 
+    fun validateConfig(config: ReplayConfig, name: String = "config") {
+        fun reject(path: String, reason: String): Nothing = throw ReplayInputException("$name: $path: $reason")
+        if (config.gridMs <= 0) reject("gridMs", "must be > 0")
+        if (config.fixWindowMs < 0) reject("fixWindowMs", "must be >= 0")
+        if (config.freshnessMs < 0) reject("freshnessMs", "must be >= 0")
+        if (config.maxResendAgeMs < 0) reject("maxResendAgeMs", "must be >= 0")
+        if (!(config.randomLoss.probability in 0.0..1.0)) reject("randomLoss.probability", "must be within [0, 1]")
+        config.policies.forEachIndexed { i, policy ->
+            if (policy.name != "fixed" && policy.name != "adaptive") reject("policies[$i].name", "unknown policy \"${policy.name}\"")
+        }
+    }
+
     fun validate(fixture: ReplayFixture, fileName: String) {
         fun reject(path: String, reason: String): Nothing = throw ReplayInputException("$fileName: $path: $reason")
 
