@@ -72,6 +72,71 @@ class ReplayRunnerTest {
         assertTrue(adaptive.attempted < fixed.attempted)
     }
 
+    @Test fun everyFixtureProducesAValidReport() {
+        val fixtureFiles = fixtures.listFiles { file -> file.extension == "json" }.orEmpty().sorted()
+        assertTrue(fixtureFiles.isNotEmpty())
+        for (fixtureFile in fixtureFiles) {
+            val fixture = replayJson.decodeFromString<ReplayFixture>(fixtureFile.readText())
+            val report = replayJson.decodeFromString<ReplayReport>(run(fixtureFile, defaultConfig))
+            assertEquals(fixtureFile.name, fixture.durationMs / 1000 + 1, report.policies.first().gridPoints.toLong())
+            assertTrue(fixtureFile.name, report.policies.all { it.gridPoints.toLong() == fixture.durationMs / 1000 + 1 })
+            for (policy in report.policies) {
+                assertEquals(fixtureFile.name, policy.gridPoints.toDouble(), policy.knownPoints + policy.unknownSeconds, 0.0)
+                assertTrue(fixtureFile.name, policy.attempted >= 0)
+                assertTrue(fixtureFile.name, policy.fixFailures >= 0)
+                assertTrue(fixtureFile.name, policy.failedSends >= 0)
+                assertTrue(fixtureFile.name, policy.lost >= 0)
+                assertTrue(fixtureFile.name, policy.delivered >= 0)
+                assertTrue(fixtureFile.name, policy.knownPoints >= 0)
+                assertTrue(fixtureFile.name, policy.unknownSeconds >= 0.0)
+                assertTrue(fixtureFile.name, policy.noUsableInformationSeconds >= 0.0)
+            }
+            assertEquals(fixtureFile.name, run(fixtureFile, defaultConfig), run(fixtureFile, defaultConfig))
+        }
+    }
+
+    @Test fun stationaryJitterMakesAdaptiveSendLess() {
+        val report = replayJson.decodeFromString<ReplayReport>(run(fixtures.resolve("stationary-jitter.json"), defaultConfig))
+        val fixed = report.policies.single { it.name == "fixed" }
+        val adaptive = report.policies.single { it.name == "adaptive" }
+        assertTrue(adaptive.attempted < fixed.attempted)
+    }
+
+    @Test fun steadyTravelMakesAdaptiveSendMore() {
+        val report = replayJson.decodeFromString<ReplayReport>(run(fixtures.resolve("steady-travel.json"), defaultConfig))
+        val fixed = report.policies.single { it.name == "fixed" }
+        val adaptive = report.policies.single { it.name == "adaptive" }
+        // 10 m/s at accuracy 5 with battery 80% selects the 15 s MOVING interval: sends at 0, 15, ..., 300.
+        assertEquals(11, fixed.attempted)
+        assertEquals(21, adaptive.attempted)
+        assertTrue(adaptive.attempted > fixed.attempted)
+    }
+
+    @Test fun missingFixesProduceFixFailures() {
+        val report = replayJson.decodeFromString<ReplayReport>(run(fixtures.resolve("missing-fixes.json"), defaultConfig))
+        assertTrue(report.policies.single { it.name == "fixed" }.fixFailures > 0)
+    }
+
+    @Test fun outageDelayFixtureMatchesHandChecked() {
+        // fixed sends at 0, 30, ..., 300 s: attempted 11.
+        // Outage [60, 150): 60, 90, 120 fail. 150 succeeds but is in the delay window, delivering
+        // at 170. 180 delivers at 200. 270 is in the loss window: lost 1. 210, 240, 300 deliver.
+        // Delivered: 0, 30, 170, 200, 210, 240, 300 = 7 (11 = 7 + 3 + 1).
+        // The 30 s sample stays visible from t = 30 until the 60 s capture arrives at 170; it is stale
+        // from 151 to 169 (19 s). Its largest age is at t = 169: 169 - 30 = 139 s.
+        val report = replayJson.decodeFromString<ReplayReport>(
+            run(fixtures.resolve("outage-delay.json"), fixedOnly),
+        )
+        val policy = report.policies.single()
+        assertEquals(11, policy.attempted)
+        assertEquals(3, policy.failedSends)
+        assertEquals(1, policy.lost)
+        assertEquals(7, policy.delivered)
+        assertEquals(0.0, policy.unknownSeconds, 0.0)
+        assertEquals(19.0, policy.noUsableInformationSeconds, 0.0)
+        assertEquals(139.0, policy.captureAgeS.max, 0.0)
+    }
+
     @Test fun outageFailsSendsAndRetriesAtThirtySeconds() {
         val fixture = ReplayFixture(
             id = "outage",
