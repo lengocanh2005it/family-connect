@@ -313,4 +313,50 @@ class MovementEstimatorTest {
         assertEquals(MovementState.STATIONARY, reading.state)
         assertEquals(null, reading.courseDeg)
     }
+
+    private fun settledStationary(estimator: MovementEstimator) {
+        var reading = estimator.reading()
+        for (i in 0..5) reading = estimator.observe(obs(i * 5000L, 0.0, 0.0, 5f, 0f))
+        assertEquals(MovementState.STATIONARY, reading.state)
+    }
+
+    @Test fun gapLimitFollowsTheGivenValueOnBothPaths() {
+        var limitMs = 110_000L
+        val estimator = MovementEstimator(gapLimitMs = { limitMs }) { nowMs }
+        settledStationary(estimator)
+        nowMs = 135_000L
+        assertEquals(MovementState.STATIONARY, estimator.reading().state)
+        assertEquals(MovementState.STATIONARY, estimator.observe(obs(135_000L, 0.0, 0.0, 5f, 0f)).state)
+        nowMs = 245_001L
+        assertEquals(MovementReason.GAP, estimator.reading().reason)
+
+        val observing = MovementEstimator(gapLimitMs = { limitMs }) { nowMs }
+        settledStationary(observing)
+        assertEquals(MovementReason.GAP, observing.observe(obs(135_001L, 0.0, 0.0, 5f, 0f)).reason)
+
+        limitMs = 35_000L
+        nowMs = 0L
+        val shorter = MovementEstimator(gapLimitMs = { limitMs }) { nowMs }
+        settledStationary(shorter)
+        nowMs = 60_000L
+        assertEquals(MovementState.STATIONARY, shorter.reading().state)
+        nowMs = 60_001L
+        assertEquals(MovementState.UNKNOWN, shorter.reading().state)
+    }
+
+    @Test fun afterAPauseTheStateIsKeptAndAWalkIsRecognisedWithinTwentySeconds() {
+        for (accuracyM in listOf(5f, 10f)) {
+            val estimator = MovementEstimator(gapLimitMs = { 110_000L }) { nowMs }
+            settledStationary(estimator)
+            val first = estimator.observe(obs(115_000L, 14.0, 0.0, accuracyM, 1.4f))
+            assertReading(first, MovementState.STATIONARY, MovementReason.SPEED_BELOW_EXIT, 115_000L)
+            var movingAt: Long? = null
+            for (t in 120_000L..135_000L step 5000L) {
+                val reading = estimator.observe(obs(t, 14.0 + 1.4 * (t - 115_000L) / 1000.0, 0.0, accuracyM, 1.4f))
+                if (reading.state == MovementState.MOVING && movingAt == null) movingAt = t
+            }
+            assertNotNull("accuracy $accuracyM never entered MOVING", movingAt)
+        }
+    }
+
 }

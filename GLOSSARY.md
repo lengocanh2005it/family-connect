@@ -97,6 +97,14 @@ The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **
 
 The planned time between location sends in an active session. It depends on movement, battery level, and fix accuracy.
 
+## Acquisition Cadence
+
+How often the sharer's device *asks* the phone for an **Observation** during an active session. It depends on **Movement State** and battery level. It is not the **Adaptive Update Interval**, which is about sending, and it is a request: observations may arrive earlier, later or not at all.
+
+## Movement Probe
+
+A short, time-limited request for an **Observation** while location requests are paused, usually because the sharer is not moving. It shows whether they have started to move.
+
 ## Event-Triggered Update
 
 A location send made because something significant changed since the **Last Acknowledged Sample** (position, direction or **Movement State**), or because the longest allowed wait has passed. Unlike the **Adaptive Update Interval**, it does not plan the time of the next send.

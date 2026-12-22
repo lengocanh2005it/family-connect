@@ -46,7 +46,7 @@ internal class MovementTracker(
     ) : this(source, sharing, session.state, scope)
 
     private val lock = Mutex()
-    private val estimator = MovementEstimator(nowMs)
+    private val estimator = MovementEstimator(nowMs = nowMs)
     private val _status = MutableStateFlow<MovementStatus>(MovementStatus.NotSharing)
     val status: StateFlow<MovementStatus> = _status.asStateFlow()
     private var trackedShareId: String? = null
