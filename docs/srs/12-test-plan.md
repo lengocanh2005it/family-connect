@@ -170,5 +170,6 @@ JUnit4 tests in `AcquisitionPlannerTest` and `MovementEstimatorTest` (app `test`
 5. **Low battery:** hints and state are ignored; without a confirmed send there is no pause; when the battery recovers the state rules apply again.
 6. **Bad input:** unaccepted observations, missing or invalid speed and unknown battery are no hint and never throw; `reset()` leaves nothing from the previous share.
 7. **Movement estimator:** the gap limit follows the given value, with the 30 s default unchanged; after 90 s without observations the state is kept, one observation does not change it, and a noise-free walk is recognised within 20 s of the first one.
+8. **Closed-loop simulation (PR 2):** hand-checked noise-free cases in `ClosedLoopSimulationTest`: observations arrive only while requested and 3 s after a request; a still journey pauses and sends every probe; a failed send stops the pause; missing fixes lead to a check. `AcquisitionEvaluationTest` asserts only the frozen criteria of `04-specs-location.md` and prints the comparison.
 
 Every test must be able to fail: break the rule it checks once and confirm the test goes red, as required by `AGENTS.md`.
