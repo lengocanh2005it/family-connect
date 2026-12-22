@@ -60,6 +60,9 @@ import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.WifiOff
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.core.location.MovementReason
+import com.familyconnect.app.core.location.MovementState
+import com.familyconnect.app.core.location.MovementStatus
 import com.familyconnect.app.core.location.SendStats
 import com.familyconnect.app.core.location.UpdateDecision
 import com.familyconnect.app.core.outbox.OutboxState
@@ -257,6 +260,14 @@ private fun DeviceSection(data: ContextUiState.Content) {
         )
         RowDivider()
         InfoRow(Lucide.Gauge, "Speed", device.speedMps?.let { "%.1f m/s".format(Locale.ROOT, it) } ?: "—")
+        RowDivider()
+        InfoRow(
+            Lucide.Activity, "Movement (estimated)", data.snapshot.movement.valueText(),
+            supporting = data.snapshot.movement.reasonText()?.let { reason ->
+                val age = data.snapshot.movementAgeSeconds?.let(::formatSecondsAgo)
+                if (age != null) "$reason · $age" else reason
+            },
+        )
         RowDivider()
         InfoRow(Lucide.Clock, "Last fix", data.fixAgeSeconds?.let { formatSecondsAgo(it) } ?: "No fix yet")
         RowDivider()
@@ -458,11 +469,33 @@ private fun ContextUiState.Content.statusLabel(): String = when (shareStatus) {
 }
 
 private fun UpdateDecision.reasonText(): String = when (reason) {
-    "MOVING" -> "You're moving"
-    "STATIONARY" -> "You seem stationary"
+    "MOVING" -> "Last GPS speed was high"
+    "STATIONARY" -> "Last GPS speed was low"
     "LOW_BATTERY" -> "Battery is below 15%"
     "POOR_ACCURACY_FALLBACK" -> "GPS accuracy is low"
     else -> "Default interval"
+}
+
+private fun MovementStatus.valueText(): String = when (this) {
+    MovementStatus.NotSharing -> "—"
+    MovementStatus.PreciseLocationNeeded -> "Unknown"
+    is MovementStatus.Reading -> when (state) {
+        MovementState.MOVING -> "Moving"
+        MovementState.STATIONARY -> "Stationary"
+        MovementState.UNKNOWN -> "Unknown"
+    }
+}
+
+private fun MovementStatus.reasonText(): String? = when (this) {
+    MovementStatus.NotSharing -> null
+    MovementStatus.PreciseLocationNeeded -> "Needs precise location"
+    is MovementStatus.Reading -> when (reason) {
+        MovementReason.NOT_ENOUGH_EVIDENCE -> "Not enough data yet"
+        MovementReason.SPEED_ABOVE_ENTER -> "GPS speed shows movement"
+        MovementReason.SPEED_BELOW_EXIT -> "GPS speed shows you're still"
+        MovementReason.GAP -> "No recent GPS fix"
+        MovementReason.OUTLIERS -> "GPS positions jumped"
+    }
 }
 
 private fun SendStats.comparisonText(): String = when {
@@ -489,8 +522,23 @@ private fun ContextUiState.Content.logJson(latency: List<SampleLatency>) = JSONO
     "lastSyncFailed" to snapshot.lastSyncFailed, "foreground" to snapshot.foreground.name,
     "background" to snapshot.background, "notifications" to snapshot.notifications,
     "serverFreshness" to (snapshot.reading?.freshness ?: JSONObject.NULL),
+    "movementState" to snapshot.movement.logState(),
+    "movementReason" to snapshot.movement.logReason(),
+    "movementObservationAgeSeconds" to snapshot.movementAgeSeconds,
     "sampleLatency" to JSONArray(latency.map { JSONObject(mapOf(
         "receivedAt" to it.receivedAt.toString(), "captureToReceiveMs" to it.captureToReceiveMs,
         "receiveToRenderMs" to it.receiveToRenderMs,
     )) }),
 )).toString()
+
+private fun MovementStatus.logState(): String? = when (this) {
+    MovementStatus.NotSharing -> null
+    MovementStatus.PreciseLocationNeeded -> MovementState.UNKNOWN.name
+    is MovementStatus.Reading -> state.name
+}
+
+private fun MovementStatus.logReason(): String? = when (this) {
+    MovementStatus.NotSharing -> null
+    MovementStatus.PreciseLocationNeeded -> "PRECISE_LOCATION_NEEDED"
+    is MovementStatus.Reading -> reason.name
+}

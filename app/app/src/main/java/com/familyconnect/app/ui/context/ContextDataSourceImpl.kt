@@ -17,6 +17,7 @@ import com.familyconnect.app.api.location.FamilyLocationsService
 import com.familyconnect.app.core.cache.FamilyConnectDatabase
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
+import com.familyconnect.app.core.location.MovementTracker
 import com.familyconnect.app.core.location.UpdateContext
 import com.familyconnect.app.core.location.UpdateSendLog
 import com.familyconnect.app.core.location.sendStats
@@ -60,6 +61,7 @@ internal class ContextDataSourceImpl @Inject constructor(
     @AuthenticatedApi retrofit: Retrofit,
     private val json: Json,
     private val sendLog: UpdateSendLog,
+    private val movement: MovementTracker,
 ) : ContextDataSource {
     private val location = LocationServices.getFusedLocationProviderClient(context)
 
@@ -147,6 +149,8 @@ internal class ContextDataSourceImpl @Inject constructor(
                     (Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)),
                 notifications = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
                     (Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS)),
+                movement = movement.status.value,
+                movementAgeSeconds = movement.observationAgeSeconds(),
             ))
             delay(1_000)
         }

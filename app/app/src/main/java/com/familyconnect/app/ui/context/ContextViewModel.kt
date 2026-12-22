@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.context
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.location.MovementStatus
 import com.familyconnect.app.core.location.SendStats
 import com.familyconnect.app.core.location.UpdateContext
 import com.familyconnect.app.core.location.UpdateDecision
@@ -47,6 +48,8 @@ internal data class ContextSnapshot(
     val notifications: Boolean = false,
     val stopping: Boolean = false,
     val reading: ServerReading? = null,
+    val movement: MovementStatus = MovementStatus.NotSharing,
+    val movementAgeSeconds: Long? = null,
 )
 
 internal sealed interface ContextUiState {
