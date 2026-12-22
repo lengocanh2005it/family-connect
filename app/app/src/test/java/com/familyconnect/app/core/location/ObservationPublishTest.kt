@@ -377,6 +377,37 @@ class ObservationPublishTest {
         assertEquals(2, repository.publishes.size)
     }
 
+    @Test fun fallbackWaitsAsLongAsTheAcquisitionPlanSays() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        advance(30)
+        assertNull(controller.publish(observation()))
+        controller.expectObservationWithin(105_000)
+        advance(105)
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        assertNotNull(controller.eventUpdateStatus())
+        advance(1)
+        assertNull(controller.eventUpdateStatus())
+        assertEquals(PublishResult.Sent, controller.publishUpdateIfDue(hasPermission = true, precise = true))
+    }
+
+    @Test fun theFallbackNeverWaitsLessThanThirtySeconds() = runTest { assertWaitsThirtySecondsWith(1_000L) }
+
+    @Test fun theFallbackWaitsThirtySecondsWithoutAPlan() = runTest { assertWaitsThirtySecondsWith(null) }
+
+    private suspend fun TestScope.assertWaitsThirtySecondsWith(limitMs: Long?) {
+        val controller = controller()
+        controller.startEveryone()
+        advance(30)
+        assertNull(controller.publish(observation()))
+        controller.expectObservationWithin(105_000)
+        controller.expectObservationWithin(limitMs)
+        advance(30)
+        assertNull(controller.publishUpdateIfDue(hasPermission = true, precise = true))
+        advance(1)
+        assertEquals(PublishResult.Sent, controller.publishUpdateIfDue(hasPermission = true, precise = true))
+    }
+
     @Test fun approximateLocationFallsBackEvenWhileObservationsArrive() = runTest {
         val controller = controller()
         controller.startEveryone()

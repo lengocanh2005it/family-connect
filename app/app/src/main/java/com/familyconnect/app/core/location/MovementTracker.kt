@@ -4,10 +4,12 @@ import android.os.SystemClock
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.di.SessionScope
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -19,6 +21,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal sealed interface MovementStatus {
     data object NotSharing : MovementStatus
@@ -36,6 +39,7 @@ internal class MovementTracker(
     private val sharing: LocationSharingController,
     private val sessionState: StateFlow<SessionState>,
     @SessionScope private val scope: CoroutineScope,
+    private val batteryLevel: BatteryLevelSource = BatteryLevelSource { null },
     private val nowMs: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     @Inject constructor(
@@ -43,15 +47,24 @@ internal class MovementTracker(
         sharing: LocationSharingController,
         session: AuthSession,
         @SessionScope scope: CoroutineScope,
-    ) : this(source, sharing, session.state, scope)
+        batteryLevel: BatteryLevelSource,
+    ) : this(source, sharing, session.state, scope, batteryLevel)
 
     private val lock = Mutex()
-    private val estimator = MovementEstimator(nowMs = nowMs)
+    private val planner = AcquisitionPlanner()
+    private val estimator = MovementEstimator(planner::gapLimitMs, nowMs)
     private val _status = MutableStateFlow<MovementStatus>(MovementStatus.NotSharing)
     val status: StateFlow<MovementStatus> = _status.asStateFlow()
     private var trackedShareId: String? = null
     private var generation = 0L
     private var collectionJob: Job? = null
+    private var requestedIntervalMs: Long? = null
+    private var currentRun: Any? = null
+    private var lastObservedMs: Long? = null
+    private var pauseEndedMs = 0L
+    private var sentShareId: String? = null
+    private var seenSentAt: Instant? = null
+    private var confirmedAtMs: Long? = null
     @Volatile private var observationHandler: ((MovementObservation, MovementReading, Long) -> Unit)? = null
 
     init {
@@ -70,17 +83,27 @@ internal class MovementTracker(
         isPrecise: () -> Boolean,
         onObservation: (MovementObservation, MovementReading, ageMs: Long) -> Unit = { _, _, _ -> },
     ) {
-        observationHandler = onObservation
+        val thisRun = Any()
+        lock.withLock {
+            currentRun = thisRun
+            observationHandler = onObservation
+        }
         try {
             while (currentCoroutineContext().isActive) {
                 lock.withLock { tick(isPrecise()) }
                 delay(POLL_MS)
             }
         } finally {
-            // A newer run may already have set its own handler.
-            if (observationHandler === onObservation) observationHandler = null
-            collectionJob?.cancel()
-            collectionJob = null
+            withContext(NonCancellable) {
+                lock.withLock {
+                    // A newer run may already have taken over.
+                    if (currentRun === thisRun) {
+                        currentRun = null
+                        observationHandler = null
+                        stopAsking()
+                    }
+                }
+            }
         }
     }
 
@@ -105,11 +128,12 @@ internal class MovementTracker(
             }
             return
         }
-        ensureCollection(live)
+        followPlan(live)
         _status.value = reading()
     }
 
     private fun onSharingChanged() {
+        (sharing.state.value as? LocationSharingState.Active)?.let(::noteConfirmedSend)
         val live = liveShareId()
         if (live == null) {
             if (trackedShareId != null || collectionJob != null) resetTracking()
@@ -129,21 +153,69 @@ internal class MovementTracker(
         return active.shareId
     }
 
-    private fun resetTracking() {
+    /** Nothing asks for location afterwards; the next request starts with a new plan. */
+    private fun stopAsking() {
         generation++
-        collectionJob?.cancel()
-        collectionJob = null
+        request(null, shareId = "")
+        planner.reset()
+        sharing.expectObservationWithin(null)
+    }
+
+    private fun resetTracking() {
+        stopAsking()
         estimator.reset()
     }
 
-    private fun ensureCollection(shareId: String) {
-        if (collectionJob?.isActive == true) return
+    private fun noteConfirmedSend(active: LocationSharingState.Active) {
+        if (active.shareId != sentShareId) {
+            // First seen after it was sent, for example a restored share: only the wall clock knows its age.
+            confirmedAtMs = sharing.lastSendAgeMs(active)?.let { nowMs() - it }
+        } else if (active.lastSentAt != seenSentAt) {
+            confirmedAtMs = nowMs()
+        }
+        sentShareId = active.shareId
+        seenSentAt = active.lastSentAt
+    }
+
+    /** Asks for location as often as the planner wants (issue #101). */
+    private fun followPlan(shareId: String) {
+        val active = sharing.state.value as? LocationSharingState.Active ?: return
+        noteConfirmedSend(active)
+        val now = nowMs()
+        val wasPaused = planner.plan?.mode == AcquisitionMode.PAUSED
+        val plan = planner.update(
+            now,
+            estimator.reading().state,
+            confirmedAtMs,
+            sendPending = active.pendingSample != null,
+            batteryPct = batteryLevel.percent(),
+        )
+        if (wasPaused && plan.mode != AcquisitionMode.PAUSED) pauseEndedMs = now
+        sharing.expectObservationWithin(quietLimitMs(plan))
+        request(plan.intervalMs, shareId)
+    }
+
+    /** The time from the last observation until the next one is [OVERDUE_MS] late. */
+    private fun quietLimitMs(plan: AcquisitionPlan): Long? {
+        val last = lastObservedMs ?: return null
+        val expected = plan.nextProbeAtMs ?: maxOf(pauseEndedMs, last + (plan.intervalMs ?: 0L))
+        return expected + OVERDUE_MS - last
+    }
+
+    private fun request(intervalMs: Long?, shareId: String) {
+        if (intervalMs != null && intervalMs == requestedIntervalMs && collectionJob?.isActive == true) return
+        collectionJob?.cancel()
+        collectionJob = null
+        requestedIntervalMs = intervalMs
+        if (intervalMs == null) return
         val gen = generation
         collectionJob = scope.launch {
-            source.observations().collect { observation ->
+            source.observations(intervalMs).collect { observation ->
                 val reading = lock.withLock {
                     if (gen == generation && trackedShareId == shareId) {
                         val current = estimator.observe(observation)
+                        planner.observed(observation, current)
+                        lastObservedMs = nowMs()
                         _status.value = MovementStatus.Reading(current.state, current.reason, current.lastObservationMs)
                         current
                     } else {
@@ -153,6 +225,8 @@ internal class MovementTracker(
                 val handler = observationHandler ?: return@collect
                 currentCoroutineContext().ensureActive()
                 handler(observation, reading, (nowMs() - observation.elapsedMs).coerceAtLeast(0))
+                // Last, because a new interval cancels this collection.
+                lock.withLock { if (gen == generation) followPlan(shareId) }
             }
         }
     }
@@ -164,5 +238,6 @@ internal class MovementTracker(
 
     private companion object {
         const val POLL_MS = 1_000L
+        const val OVERDUE_MS = 15_000L
     }
 }

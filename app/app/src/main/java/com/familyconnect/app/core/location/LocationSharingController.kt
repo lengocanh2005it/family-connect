@@ -156,6 +156,7 @@ internal class LocationSharingController(
     @Volatile private var lastFixContext = UpdateContext()
     @Volatile private var lastObservationShareId: String? = null
     @Volatile private var lastObservationHandledAt: Instant? = null
+    @Volatile private var observationQuietLimitMs = OBSERVATION_FALLBACK_MS
     private var eventPolicyShareId: String? = null
     private var eventFirstObservationMs: Long? = null
     @Volatile private var eventLatestDecision: EventDecision? = null
@@ -487,8 +488,16 @@ internal class LocationSharingController(
     private fun observationWasHandledRecently(shareId: String, now: Instant): Boolean {
         if (lastObservationShareId != shareId) return false
         val handledAt = lastObservationHandledAt ?: return false
-        return Duration.between(handledAt, now).toMillis() in 0..OBSERVATION_FALLBACK_MS
+        return Duration.between(handledAt, now).toMillis() in 0..observationQuietLimitMs
     }
+
+    /** How long the #47 fallback waits after an observation (issue #101); null and anything shorter mean the default. */
+    fun expectObservationWithin(limitMs: Long?) {
+        observationQuietLimitMs = maxOf(OBSERVATION_FALLBACK_MS, limitMs ?: 0L)
+    }
+
+    fun lastSendAgeMs(active: LocationSharingState.Active): Long? =
+        active.lastSentAt?.let { Duration.between(it, clock.instant()).toMillis().coerceAtLeast(0) }
 
     suspend fun publishUpdateIfDue(hasPermission: Boolean, precise: Boolean): PublishResult? {
         val active = _state.value as? LocationSharingState.Active ?: return null

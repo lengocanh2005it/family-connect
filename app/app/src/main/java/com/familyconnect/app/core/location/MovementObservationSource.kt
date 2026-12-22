@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
 internal fun interface MovementObservationSource {
-    fun observations(): Flow<MovementObservation>
+    /** Asks for one observation every [intervalMs] for as long as the flow is collected. */
+    fun observations(intervalMs: Long): Flow<MovementObservation>
 }
 
 @Singleton
@@ -28,14 +29,14 @@ internal class FusedMovementObservationSource @Inject constructor(
     private val client = LocationServices.getFusedLocationProviderClient(context)
 
     @SuppressLint("MissingPermission")
-    override fun observations(): Flow<MovementObservation> = callbackFlow {
+    override fun observations(intervalMs: Long): Flow<MovementObservation> = callbackFlow {
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 result.lastLocation?.let { trySend(it.toMovementObservation()) }
             }
         }
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, UPDATE_INTERVAL_MS)
-            .setMinUpdateIntervalMillis(UPDATE_INTERVAL_MS)
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs)
+            .setMinUpdateIntervalMillis(intervalMs)
             .setMaxUpdateDelayMillis(0)
             .setMaxUpdateAgeMillis(0)
             .setGranularity(Granularity.GRANULARITY_FINE)
@@ -57,8 +58,4 @@ internal class FusedMovementObservationSource @Inject constructor(
         accuracyM = if (hasAccuracy()) accuracy else null,
         speedMps = if (hasSpeed()) speed else null,
     )
-
-    private companion object {
-        const val UPDATE_INTERVAL_MS = 5_000L
-    }
 }

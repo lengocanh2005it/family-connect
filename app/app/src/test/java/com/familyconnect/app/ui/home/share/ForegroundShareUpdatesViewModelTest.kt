@@ -393,7 +393,7 @@ class ForegroundShareUpdatesViewModelTest {
 
     private class TestMovementSource : MovementObservationSource {
         private val observations = MutableSharedFlow<MovementObservation>(extraBufferCapacity = 16)
-        override fun observations(): Flow<MovementObservation> = observations
+        override fun observations(intervalMs: Long): Flow<MovementObservation> = observations
         suspend fun emit(observation: MovementObservation) { observations.emit(observation) }
     }
 }
