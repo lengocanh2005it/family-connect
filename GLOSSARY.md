@@ -89,6 +89,18 @@ The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **
 
 The planned time between location sends in an active session. It depends on movement, battery level, and fix accuracy.
 
+## Replay Experiment
+
+An offline comparison of **Adaptive Update Interval** policies on one synthetic journey. It reports how well a **Location Viewer** would have followed the journey under each policy. It measures tracking quality only: it says nothing about battery use or which policy is better in the field.
+
+## Receiver View
+
+What a **Location Viewer** holds at a given moment: the last delivered **LocationSample**, shown at its reported position until a newer one arrives. Before the first delivery the view is unknown.
+
+## Usable Information
+
+A **Receiver View** is usable when its sample was received within the **FreshnessWindow**. Unknown and older views are not usable.
+
 ## ACCURACY_LOW
 
 A flag set when `accuracyMeters > 100`. Shown alongside the freshness status badge; it **never** overrides the freshness status and is not a separate freshness level.
