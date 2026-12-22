@@ -134,7 +134,7 @@ class ReplayRunnerTest {
         assertEquals(7, policy.delivered)
         assertEquals(0.0, policy.unknownSeconds, 0.0)
         assertEquals(19.0, policy.noUsableInformationSeconds, 0.0)
-        assertEquals(139.0, policy.captureAgeS.max, 0.0)
+        assertEquals(139.0, policy.captureAgeS!!.max, 0.0)
     }
 
     @Test fun outageFailsSendsAndRetriesAtThirtySeconds() {
