@@ -159,6 +159,13 @@ class AcquisitionPlannerTest {
         assertPlan(tick(46), CHECKING, AcquisitionReason.STATE_LOST, 5_000)
     }
 
+    @Test fun openingTheAppStartsTheTwoMinutesAgain() {
+        pausedFrom()
+        planner.start(60_000, battery)
+        see(61)
+        assertEquals(SETTLING, see(81).mode)
+    }
+
     @Test fun settlingFollowsAStartedMovement() {
         planner.start(0, battery)
         see(5)
@@ -285,6 +292,7 @@ class AcquisitionPlannerTest {
             movingFrom()
             battery = low
             assertPlan(see(25, speed = 9f), PAUSED, AcquisitionReason.LOW_BATTERY, null, 90_000)
+            assertPlan(tick(60), PAUSED, AcquisitionReason.LOW_BATTERY, null, 90_000)
             assertPlan(tick(90), PROBING, AcquisitionReason.LOW_BATTERY, 5_000)
             assertEquals(PROBING, see(92, speed = 9f).mode)
             confirmedAt = 93_000

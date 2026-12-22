@@ -398,7 +398,7 @@ The mode of `MOVING` is `MOVING` (`MOVING`). The mode of `STATIONARY` is `SETTLI
 
 **Frozen criteria for run 2 (PR 2):** journeys as before with new seeds 11 to 20. (a), (b) and (c) are unchanged. (d) in `walk-rest` and in `drive-rest`, the median time to report a stop is at most 15 s above that of fixed 5 s acquisition. (e, new) in `city-drive` the mean P95 position error is at most 25% above that of fixed 5 s acquisition.
 
-**Evaluation run 2 (PR 2): passed.** Frozen in commit `8d3ed23`; all five criteria passed and nothing changed afterwards. Means of 10 seeds; "requested" is the time during which location was asked for:
+**Evaluation run 2 (PR 2): passed.** Frozen in commit `8d3ed23`; all five criteria passed. One fix came later: a missed probe on low battery no longer starts a pause. The criteria use no battery data, and a new run gave the same table. Means of 10 seeds; "requested" is the time during which location was asked for:
 
 | Journey | Acquisition | Observations | Requested | Sends | Error median / P95 | Start reported median / max | Stop reported median / max |
 |---|---|---|---|---|---|---|---|
