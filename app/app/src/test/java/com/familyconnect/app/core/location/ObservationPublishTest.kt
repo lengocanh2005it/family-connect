@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -420,6 +421,74 @@ class ObservationPublishTest {
         advance(90)
         assertEquals(PublishResult.Sent, controller.publish(observation(lat = 10.001, accuracyM = 8f, speedMps = 3f)))
         assertEquals(SendLogEntry("share-1", 3, now, 90, "MAX_WAIT", 3f, 80, 8f), recorded.last())
+    }
+
+    @Test fun eventStatusTracksLatestDecisionHoldsAndLastSendReason() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        assertNull(controller.eventUpdateStatus())
+
+        advance(15)
+        assertEquals(PublishResult.Sent, controller.publish(observation(lat = 10.001, accuracyM = 8f)))
+        var status = checkNotNull(controller.eventUpdateStatus())
+        assertEquals(EventDecision(EventAction.SEND, EventReason.MOVED), status.latest)
+        assertEquals(0, status.holdsSinceSend)
+        assertEquals(EventReason.MOVED, status.lastSendReason)
+        assertEquals(EventUpdateConfig(), status.config)
+
+        advance(5)
+        assertNull(controller.publish(observation(lat = 10.001, accuracyM = 8f)))
+        status = checkNotNull(controller.eventUpdateStatus())
+        assertEquals(EventDecision(EventAction.HOLD, EventReason.MIN_SPACING), status.latest)
+        assertEquals(1, status.holdsSinceSend)
+        assertEquals(EventReason.MOVED, status.lastSendReason)
+
+        advance(4)
+        assertNull(controller.publish(observation(lat = 10.001, accuracyM = 8f)))
+        status = checkNotNull(controller.eventUpdateStatus())
+        assertEquals(EventDecision(EventAction.HOLD, EventReason.NO_CHANGE), status.latest)
+        assertEquals(2, status.holdsSinceSend)
+        assertEquals(EventReason.MOVED, status.lastSendReason)
+    }
+
+    @Test fun aSendFromAnotherPathClearsTheLastSendReason() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        advance(15)
+        assertEquals(PublishResult.Sent, controller.publish(observation(lat = 10.001, accuracyM = 8f)))
+        assertEquals(EventReason.MOVED, controller.eventUpdateStatus()?.lastSendReason)
+        assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
+        val status = checkNotNull(controller.eventUpdateStatus())
+        assertNull(status.lastSendReason)
+    }
+
+    @Test fun eventStatusIsAbsentAfterThirtySecondsWithoutObservations() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        advance(15)
+        assertEquals(PublishResult.Sent, controller.publish(observation(lat = 10.001, accuracyM = 8f)))
+        assertNotNull(controller.eventUpdateStatus())
+
+        advance(31)
+        assertNull(controller.eventUpdateStatus())
+    }
+
+    @Test fun eventStatusIsAbsentAfterTheShareEnds() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        advance(15)
+        assertEquals(PublishResult.Sent, controller.publish(observation(lat = 10.001, accuracyM = 8f)))
+        assertNotNull(controller.eventUpdateStatus())
+
+        repository.stopResult = { ApiResult.Failure(ApiError.Network) }
+        assertEquals(StopShareResult.Failed(ApiError.Network), controller.stopSharing())
+        assertTrue(controller.active.stopPending)
+        assertNull(controller.eventUpdateStatus())
+
+        repository.stopResult = { ApiResult.Success(Unit) }
+        assertEquals(StopShareResult.Stopped, controller.stopSharing())
+        assertEquals(LocationSharingState.Inactive, controller.state.value)
+        assertNull(controller.eventUpdateStatus())
     }
 
     @Test fun publishObservationIsBusyWhileAnotherPublishHoldsTheLock() = runTest {

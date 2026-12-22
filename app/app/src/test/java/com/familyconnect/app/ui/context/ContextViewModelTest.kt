@@ -2,6 +2,11 @@ package com.familyconnect.app.ui.context
 
 import app.cash.turbine.test
 import com.familyconnect.app.core.location.AdaptiveUpdatePolicy
+import com.familyconnect.app.core.location.EventAction
+import com.familyconnect.app.core.location.EventDecision
+import com.familyconnect.app.core.location.EventReason
+import com.familyconnect.app.core.location.EventUpdateConfig
+import com.familyconnect.app.core.location.EventUpdateStatus
 import com.familyconnect.app.core.location.MovementReason
 import com.familyconnect.app.core.location.MovementState
 import com.familyconnect.app.core.location.MovementStatus
@@ -96,6 +101,26 @@ class ContextViewModelTest {
             val state = awaitItem() as ContextUiState.Content
             assertEquals(movement, state.snapshot.movement)
             assertEquals(3L, state.snapshot.movementAgeSeconds)
+        }
+    }
+
+    @Test fun eventStatusReachesTheUiStateAndReturnsToTheIntervalWhenAbsent() = runTest {
+        val event = EventUpdateStatus(
+            EventDecision(EventAction.HOLD, EventReason.MIN_SPACING),
+            2,
+            EventReason.MOVED,
+            EventUpdateConfig(),
+        )
+        source.data.value = active.copy(share = active.share?.copy(event = event))
+        viewModel().uiState.test {
+            skipItems(1)
+            val state = awaitItem() as ContextUiState.Content
+            assertEquals(event, state.snapshot.share?.event)
+
+            source.data.value = active
+            val interval = awaitItem() as ContextUiState.Content
+            assertNull(interval.snapshot.share?.event)
+            assertEquals(30L, interval.snapshot.share?.applied?.interval?.seconds)
         }
     }
 

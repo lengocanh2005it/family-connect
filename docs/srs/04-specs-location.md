@@ -332,4 +332,10 @@ The fixtures are synthetic. None of this measures battery use or real devices, a
 - **Stop, expiry, permission loss and sign-out** drop the pending sample as before; an observation that arrives after that is ignored, and an ended share is never resumed.
 - **Send log:** the same columns. For these sends `reason` is the policy reason and `intervalSeconds` is 90, the longest wait.
 
+**App and Context (PR 4):** while the app is on screen with precise location, `MovementTracker` hands each observation it accepts for the live share, with its movement reading and age, to `publishObservation`. If the server or the clock ends the share there, the user sees the same message as for the other sends. The family map is unchanged: it shows samples the server accepted.
+
+Context shows the policy that is really in use. While observations arrive: "When you move", "or at least every 90 s", and what the latest check decided. The "Last update sent" row adds why it was sent. The "Device suggests" row is hidden then, because it describes the #47 interval. Otherwise the card shows the #47 interval as before. Holds are kept only as the latest one and a count since the last send, in memory. Copy log adds the policy in use, the latest action and reason, the hold count, the last send reason and the policy parameters; no coordinates, distance or course.
+
+**Real-device check (NOT run):** start a share with precise location and open Context: the card says "When you move". Stand still for 3 minutes: about one send per 90 s. Walk 100 m: sends with the reason that you started moving or moved away. Turn on airplane mode for 60 s while walking, then off: one new position arrives, no burst of old ones. Stop: sends end at once. Switch to approximate location: the card shows an interval again.
+
 **Known limit:** at about 3.4 m/s and above, 50 m is passed within the 15 s spacing, so `MOVED` alone already sends at every opportunity and `TURNED` can only make a send up to 5 s earlier. Replay reports sends per reason so this can be judged.

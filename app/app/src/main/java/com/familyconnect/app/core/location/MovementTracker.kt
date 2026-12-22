@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +52,7 @@ internal class MovementTracker(
     private var trackedShareId: String? = null
     private var generation = 0L
     private var collectionJob: Job? = null
+    @Volatile private var observationHandler: ((MovementObservation, MovementReading, Long) -> Unit)? = null
 
     init {
         scope.launch {
@@ -64,13 +66,19 @@ internal class MovementTracker(
         return ((nowMs() - last) / 1_000).coerceAtLeast(0)
     }
 
-    suspend fun run(isPrecise: () -> Boolean) {
+    suspend fun run(
+        isPrecise: () -> Boolean,
+        onObservation: (MovementObservation, MovementReading, ageMs: Long) -> Unit = { _, _, _ -> },
+    ) {
+        observationHandler = onObservation
         try {
             while (currentCoroutineContext().isActive) {
                 lock.withLock { tick(isPrecise()) }
                 delay(POLL_MS)
             }
         } finally {
+            // A newer run may already have set its own handler.
+            if (observationHandler === onObservation) observationHandler = null
             collectionJob?.cancel()
             collectionJob = null
         }
@@ -133,12 +141,18 @@ internal class MovementTracker(
         val gen = generation
         collectionJob = scope.launch {
             source.observations().collect { observation ->
-                lock.withLock {
+                val reading = lock.withLock {
                     if (gen == generation && trackedShareId == shareId) {
-                        val reading = estimator.observe(observation)
-                        _status.value = MovementStatus.Reading(reading.state, reading.reason, reading.lastObservationMs)
+                        val current = estimator.observe(observation)
+                        _status.value = MovementStatus.Reading(current.state, current.reason, current.lastObservationMs)
+                        current
+                    } else {
+                        null
                     }
-                }
+                } ?: return@collect
+                val handler = observationHandler ?: return@collect
+                currentCoroutineContext().ensureActive()
+                handler(observation, reading, (nowMs() - observation.elapsedMs).coerceAtLeast(0))
             }
         }
     }

@@ -73,7 +73,11 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
     private val background: BackgroundSharing,
     private val movement: MovementTracker,
 ) : ViewModel() {
-    suspend fun trackMovement(isPrecise: () -> Boolean) = movement.run(isPrecise)
+    suspend fun trackMovement(isPrecise: () -> Boolean) = movement.run(isPrecise) { observation, reading, ageMs ->
+        viewModelScope.launch {
+            publishResultMessage(sharing.publishObservation(observation, reading, ageMs))
+        }
+    }
 
     val liveShareId: StateFlow<String?> = sharing.state
         .map { state -> state.liveShareId() }
@@ -128,11 +132,15 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
         if (background.runningShareId.value != null) return
         if (updateJob?.isActive == true) return
         updateJob = viewModelScope.launch {
-            when (sharing.publishUpdateIfDue(hasPermission, precise)) {
-                PublishResult.ShareEnded -> _message.value = SHARE_ENDED_MESSAGE
-                PublishResult.PermissionLost -> _message.value = PERMISSION_LOST_MESSAGE
-                else -> Unit
-            }
+            publishResultMessage(sharing.publishUpdateIfDue(hasPermission, precise))
+        }
+    }
+
+    private fun publishResultMessage(result: PublishResult?) {
+        when (result) {
+            PublishResult.ShareEnded -> _message.value = SHARE_ENDED_MESSAGE
+            PublishResult.PermissionLost -> _message.value = PERMISSION_LOST_MESSAGE
+            else -> Unit
         }
     }
 

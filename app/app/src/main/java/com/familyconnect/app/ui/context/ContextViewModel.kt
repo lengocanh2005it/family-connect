@@ -2,7 +2,9 @@ package com.familyconnect.app.ui.context
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.location.EventUpdateStatus
 import com.familyconnect.app.core.location.MovementStatus
+import com.familyconnect.app.core.location.PublishErrorKind
 import com.familyconnect.app.core.location.SendStats
 import com.familyconnect.app.core.location.UpdateContext
 import com.familyconnect.app.core.location.UpdateDecision
@@ -31,6 +33,8 @@ internal data class ContextShare(
     val lastSentAt: Instant?,
     val applied: UpdateDecision?,
     val sends: SendStats? = null,
+    val event: EventUpdateStatus? = null,
+    val publishError: PublishErrorKind? = null,
 )
 
 internal data class ServerReading(val freshness: String, val capturedAt: Instant?, val receivedAt: Instant?)

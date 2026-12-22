@@ -60,6 +60,7 @@ import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.WifiOff
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.core.location.EventReason
 import com.familyconnect.app.core.location.MovementReason
 import com.familyconnect.app.core.location.MovementState
 import com.familyconnect.app.core.location.MovementStatus
@@ -169,6 +170,7 @@ private fun EmptyState() {
 private fun SharingSummary(data: ContextUiState.Content) {
     val share = data.snapshot.share
     val applied = share?.applied
+    val event = share?.event
     ShareCard {
         Column(Modifier.padding(AppSpacing.regular)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -183,7 +185,25 @@ private fun SharingSummary(data: ContextUiState.Content) {
                     Text("${formatRemaining(it)} left", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (applied != null) {
+            if (event != null) {
+                Text(
+                    "When you move",
+                    Modifier.padding(top = AppSpacing.medium),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "or at least every ${event.config.maxWaitMs / 1000} s",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Latest check: ${event.latest.reason.latestCheckText(share.publishError != null)}",
+                    Modifier.padding(top = AppSpacing.small),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (applied != null) {
                 Text(
                     "Every ${applied.interval.seconds} s",
                     Modifier.padding(top = AppSpacing.medium),
@@ -272,7 +292,7 @@ private fun DeviceSection(data: ContextUiState.Content) {
         InfoRow(Lucide.Clock, "Last fix", data.fixAgeSeconds?.let { formatSecondsAgo(it) } ?: "No fix yet")
         RowDivider()
         InfoRow(Lucide.BatteryMedium, "Battery", device.batteryPct?.let { "$it%" } ?: "—")
-        data.recommended?.let {
+        data.recommended?.takeIf { data.snapshot.share?.event == null }?.let {
             RowDivider()
             InfoRow(Lucide.Timer, "Device suggests", "${it.interval.seconds} s", supporting = it.reasonText())
         }
@@ -287,7 +307,11 @@ private fun ServerSection(data: ContextUiState.Content, latency: List<SampleLate
             if (freshness != null) FreshnessBadge(freshness) else ValueText("—")
         }
         RowDivider()
-        InfoRow(Lucide.Send, "Last update sent", data.snapshot.share?.lastSentAt?.let(::formatClock) ?: "Not yet")
+        InfoRow(
+            Lucide.Send, "Last update sent",
+            data.snapshot.share?.lastSentAt?.let(::formatClock) ?: "Not yet",
+            supporting = data.snapshot.share?.event?.lastSendReason?.sentReasonText(),
+        )
         if (latency.isEmpty()) {
             RowDivider()
             InfoRow(Lucide.Hourglass, "Latency", "No samples yet")
@@ -476,6 +500,25 @@ private fun UpdateDecision.reasonText(): String = when (reason) {
     else -> "Default interval"
 }
 
+private fun EventReason.latestCheckText(publishFailed: Boolean): String = when (this) {
+    EventReason.MIN_SPACING -> if (publishFailed) "Waiting a moment before the next try" else "Sent a moment ago, waiting"
+    EventReason.NO_CHANGE -> "Nothing significant changed"
+    EventReason.POOR_ACCURACY -> "GPS accuracy is too low"
+    EventReason.OUTLIER -> "GPS position jumped, ignored"
+    EventReason.LOW_BATTERY -> "Battery is below 15%, sending less"
+    EventReason.INVALID_FIX -> "GPS gave no usable position"
+    EventReason.RETRY -> "Sending the last position again"
+    EventReason.FIRST_FIX -> "First position"
+    EventReason.MAX_WAIT -> "Longest wait reached"
+    EventReason.STARTED_MOVING -> "You started moving"
+    EventReason.STOPPED_MOVING -> "You stopped"
+    EventReason.TURNED -> "You changed direction"
+    EventReason.MOVED -> "You moved away from the last sent position"
+}
+
+private fun EventReason.sentReasonText(): String =
+    if (this == EventReason.RETRY) "Sent the last position again" else latestCheckText(publishFailed = false)
+
 private fun MovementStatus.valueText(): String = when (this) {
     MovementStatus.NotSharing -> "—"
     MovementStatus.PreciseLocationNeeded -> "Unknown"
@@ -509,27 +552,52 @@ private data class SampleLatency(val capturedAt: Instant, val receivedAt: Instan
     val receiveToRenderMs get() = Duration.between(receivedAt, renderedAt).toMillis()
 }
 
-private fun ContextUiState.Content.logJson(latency: List<SampleLatency>) = JSONObject(mapOf(
-    "shareStatus" to shareStatus, "shareId" to snapshot.share?.shortId, "remainingSeconds" to remainingSeconds,
-    "lastSentAt" to snapshot.share?.lastSentAt?.toString(), "accuracyM" to snapshot.updateContext.accuracyM,
-    "accuracyLow" to accuracyLow, "speedMps" to snapshot.updateContext.speedMps, "fixAgeSeconds" to fixAgeSeconds,
-    "batteryPct" to snapshot.updateContext.batteryPct, "appliedSeconds" to snapshot.share?.applied?.interval?.seconds,
-    "appliedReason" to snapshot.share?.applied?.reason, "sends" to snapshot.share?.sends?.sends,
-    "baselineSends" to snapshot.share?.sends?.baseline, "recommendedSeconds" to recommended?.interval?.seconds,
-    "recommendedReason" to recommended?.reason, "online" to snapshot.online, "pendingCount" to pendingCount,
-    "outbox" to JSONObject(OutboxState.entries.associate { it.name to count(it) }),
-    "lastSyncAt" to snapshot.lastSyncAt?.toString(),
-    "lastSyncFailed" to snapshot.lastSyncFailed, "foreground" to snapshot.foreground.name,
-    "background" to snapshot.background, "notifications" to snapshot.notifications,
-    "serverFreshness" to (snapshot.reading?.freshness ?: JSONObject.NULL),
-    "movementState" to snapshot.movement.logState(),
-    "movementReason" to snapshot.movement.logReason(),
-    "movementObservationAgeSeconds" to snapshot.movementAgeSeconds,
-    "sampleLatency" to JSONArray(latency.map { JSONObject(mapOf(
-        "receivedAt" to it.receivedAt.toString(), "captureToReceiveMs" to it.captureToReceiveMs,
-        "receiveToRenderMs" to it.receiveToRenderMs,
-    )) }),
-)).toString()
+private fun ContextUiState.Content.logJson(latency: List<SampleLatency>): String {
+    val event = snapshot.share?.event
+    return JSONObject(mapOf(
+        "shareStatus" to shareStatus, "shareId" to snapshot.share?.shortId, "remainingSeconds" to remainingSeconds,
+        "lastSentAt" to snapshot.share?.lastSentAt?.toString(), "accuracyM" to snapshot.updateContext.accuracyM,
+        "accuracyLow" to accuracyLow, "speedMps" to snapshot.updateContext.speedMps, "fixAgeSeconds" to fixAgeSeconds,
+        "batteryPct" to snapshot.updateContext.batteryPct,
+        "appliedSeconds" to if (event == null) snapshot.share?.applied?.interval?.seconds else null,
+        "appliedReason" to if (event == null) snapshot.share?.applied?.reason else null,
+        "updatePolicy" to if (event == null) "interval" else "event",
+        "eventAction" to event?.latest?.action?.name,
+        "eventReason" to event?.latest?.reason?.name,
+        "eventHoldsSinceSend" to event?.holdsSinceSend,
+        "eventLastSendReason" to event?.lastSendReason?.name,
+        "eventParameters" to event?.let {
+            JSONObject(mapOf(
+                "minSpacingMs" to it.config.minSpacingMs,
+                "movedSpacingMs" to it.config.movedSpacingMs,
+                "failureSpacingMs" to it.config.failureSpacingMs,
+                "timingToleranceMs" to it.config.timingToleranceMs,
+                "maxWaitMs" to it.config.maxWaitMs,
+                "retryMaxAgeMs" to it.config.retryMaxAgeMs,
+                "firstFixAccuracyM" to it.config.firstFixAccuracyM,
+                "eventAccuracyM" to it.config.eventAccuracyM,
+                "movedM" to it.config.movedM,
+                "turnDeg" to it.config.turnDeg,
+                "lowBatteryPct" to it.config.lowBatteryPct,
+            ))
+        },
+        "sends" to snapshot.share?.sends?.sends,
+        "baselineSends" to snapshot.share?.sends?.baseline, "recommendedSeconds" to recommended?.interval?.seconds,
+        "recommendedReason" to recommended?.reason, "online" to snapshot.online, "pendingCount" to pendingCount,
+        "outbox" to JSONObject(OutboxState.entries.associate { it.name to count(it) }),
+        "lastSyncAt" to snapshot.lastSyncAt?.toString(),
+        "lastSyncFailed" to snapshot.lastSyncFailed, "foreground" to snapshot.foreground.name,
+        "background" to snapshot.background, "notifications" to snapshot.notifications,
+        "serverFreshness" to (snapshot.reading?.freshness ?: JSONObject.NULL),
+        "movementState" to snapshot.movement.logState(),
+        "movementReason" to snapshot.movement.logReason(),
+        "movementObservationAgeSeconds" to snapshot.movementAgeSeconds,
+        "sampleLatency" to JSONArray(latency.map { JSONObject(mapOf(
+            "receivedAt" to it.receivedAt.toString(), "captureToReceiveMs" to it.captureToReceiveMs,
+            "receiveToRenderMs" to it.receiveToRenderMs,
+        )) }),
+    )).toString()
+}
 
 private fun MovementStatus.logState(): String? = when (this) {
     MovementStatus.NotSharing -> null
