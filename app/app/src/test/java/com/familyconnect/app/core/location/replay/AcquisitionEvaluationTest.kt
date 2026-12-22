@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Frozen evaluation criteria from docs/srs/04-specs-location.md (issue #101); frozen in commit 7c67e77. */
+/** Frozen criteria of evaluation run 2 from docs/srs/04-specs-location.md (issue #101); frozen in commit 8d3ed23. */
 class AcquisitionEvaluationTest {
     private class Run(val id: String, val legs: List<Leg>, val journey: ReplayFixture) {
         val adaptive = ClosedLoopSimulation.run(journey, adaptive = true)
@@ -25,7 +25,7 @@ class AcquisitionEvaluationTest {
         } + Leg(180_000, 0.0, 0.0)
     }
 
-    private fun runs(id: String): List<Run> = (1L..10L).map { seed ->
+    private fun runs(id: String): List<Run> = (11L..20L).map { seed ->
         val legs = when (id) {
             "still" -> listOf(Leg(900_000, 0.0, 0.0))
             "walk-rest" -> restLegs(seed, 1.4)
@@ -62,15 +62,6 @@ class AcquisitionEvaluationTest {
         return times
     }
 
-    private fun assertDetected(target: MovementState, limitS: Double) {
-        val late = listOf("walk-rest", "drive-rest").flatMap { all.getValue(it) }.flatMap { run ->
-            val times = detectionSeconds(run, run.adaptive, target)
-            assertEquals(3, times.size)
-            times.filter { it == null || it > limitS }.map { "${run.journey.id}: $it s" }
-        }
-        assertTrue("$target later than $limitS s: $late", late.isEmpty())
-    }
-
     @Test fun aPauseNeverLastsPastNinetySecondsAfterTheConfirmedSend() {
         for (run in all.values.flatten()) {
             var paused = 0
@@ -91,9 +82,33 @@ class AcquisitionEvaluationTest {
         }
     }
 
-    @Test fun everyStartIsReportedWithinOneHundredAndTwentySeconds() = assertDetected(MovementState.MOVING, 120.0)
+    @Test fun everyStartIsReportedWithinOneHundredAndTwentySeconds() {
+        for (run in all.getValue("walk-rest") + all.getValue("drive-rest")) {
+            val times = detectionSeconds(run, run.adaptive, MovementState.MOVING)
+            assertEquals(3, times.size)
+            assertTrue("${run.journey.id}: $times", times.all { it != null && it <= 120.0 })
+        }
+    }
 
-    @Test fun everyStopIsReportedWithinFortySeconds() = assertDetected(MovementState.STATIONARY, 40.0)
+    @Test fun stopsAreReportedAtMostFifteenSecondsLaterThanWithFixedAcquisition() {
+        for (id in listOf("walk-rest", "drive-rest")) {
+            fun median(pick: (Run) -> ClosedLoopResult): Double {
+                val times = all.getValue(id).flatMap { detectionSeconds(it, pick(it), MovementState.STATIONARY) }
+                assertEquals(30, times.size)
+                return ReplayRunner.percentile(times.map { it ?: Double.POSITIVE_INFINITY }, 0.5)
+            }
+            val adaptive = median { it.adaptive }
+            val fixed = median { it.fixed }
+            assertTrue("$id: $adaptive s, fixed 5 s: $fixed s", adaptive <= fixed + 15.0)
+        }
+    }
+
+    @Test fun cityDriveErrorStaysCloseToFixedAcquisition() {
+        fun meanP95(pick: (Run) -> ClosedLoopResult) = all.getValue("city-drive").map { pick(it).positionErrorM!!.p95 }.average()
+        val adaptive = meanP95 { it.adaptive }
+        val fixed = meanP95 { it.fixed }
+        assertTrue("$adaptive m, fixed 5 s: $fixed m", adaptive <= 1.25 * fixed)
+    }
 
     @Test fun reportTable() {
         println("journey | acquisition | received | usable | requestedS | attempted | errMedM | errP95M | start med/max S | stop med/max S")

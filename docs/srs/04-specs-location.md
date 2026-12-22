@@ -398,4 +398,23 @@ The mode of `MOVING` is `MOVING` (`MOVING`). The mode of `STATIONARY` is `SETTLI
 
 **Frozen criteria for run 2 (PR 2):** journeys as before with new seeds 11 to 20. (a), (b) and (c) are unchanged. (d) in `walk-rest` and in `drive-rest`, the median time to report a stop is at most 15 s above that of fixed 5 s acquisition. (e, new) in `city-drive` the mean P95 position error is at most 25% above that of fixed 5 s acquisition.
 
+**Evaluation run 2 (PR 2): passed.** Frozen in commit `8d3ed23`; all five criteria passed and nothing changed afterwards. Means of 10 seeds; "requested" is the time during which location was asked for:
+
+| Journey | Acquisition | Observations | Requested | Sends | Error median / P95 | Start reported median / max | Stop reported median / max |
+|---|---|---|---|---|---|---|---|
+| `still` | fixed 5 s | 180 | 901 s | 10.0 | 5 / 10 m | - | - |
+| | adaptive | 25 | 206 s | 10.0 | 5 / 9 m | - | - |
+| `walk-rest` | fixed 5 s | 274 | 1371 s | 25.5 | 7 / 45 m | 22 / 63 s | 22 / 46 s |
+| | adaptive | 100 | 1065 s | 23.4 | 7 / 56 m | 40 / 103 s | 30 / 45 s |
+| `drive-rest` | fixed 5 s | 274 | 1371 s | 48.9 | 8 / 133 m | 13 / 16 s | 23 / 80 s |
+| | adaptive | 125 | 1189 s | 43.3 | 7 / 205 m | 25 / 103 s | 34 / 80 s, 1 of 30 not reported |
+| `city-drive` | fixed 5 s | 120 | 601 s | 39.9 | 59 / 134 m | 12 / 16 s | 23 / 43 s, 3 of 20 not reported |
+| | adaptive | 58 | 601 s | 36.3 | 62 / 142 m | 0 / 26 s | 29 / 51 s, 14 of 20 not reported |
+
+- **Better:** fewer observations everywhere, and much less time with location requested when the sharer stays in one place.
+- **Worse:** `drive-rest`. A car that leaves during a pause is noticed up to 103 s later, so the P95 error is 205 m instead of 133 m. Short stops in `city-drive` are mostly over before they are reported; the position does not suffer.
+- **One journey each, reported only:** P95 error with an outage 192 m (fixed 202 m), with 40 s without fixes 188 m (175 m), walking on low battery 121 m (114 m) with 7 observations instead of 120. On the 7 #98 fixtures it is at most 2 m worse, and better in `missing-fixes` (108 m instead of 129 m) and `outage-delay` (273 m instead of 288 m).
+
+The journeys are synthetic, with noise that is independent from fix to fix. Fewer observations and less requested time are not a measurement of GPS use or battery, and nothing here shows how a phone behaves; that is #102.
+
 **Known limit:** movement that starts just after a confirmed send is noticed only at the next probe, so about 90 to 105 s later instead of 10 to 15 s.
