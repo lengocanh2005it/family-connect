@@ -100,7 +100,7 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+                    "Share moments, chat and see where your family is.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )

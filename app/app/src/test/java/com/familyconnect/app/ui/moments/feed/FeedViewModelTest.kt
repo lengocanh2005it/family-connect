@@ -50,7 +50,12 @@ class FeedViewModelTest {
 
     private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyRepository {
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
-        override suspend fun list(networkOnly: Boolean) = result
+        var onNetwork: ApiResult<List<MyFamily>>? = null
+        val networkOnlyCalls = mutableListOf<Boolean>()
+        override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> {
+            networkOnlyCalls += networkOnly
+            return onNetwork?.takeIf { networkOnly } ?: result
+        }
         override suspend fun members(familyId: String, refresh: Boolean): ApiResult<List<FamilyMember>> = error("unused")
         override suspend fun leave(familyId: String, requestId: String, transferToUserId: String?): ApiResult<Unit> = error("unused")
         override suspend fun dissolve(familyId: String, requestId: String): ApiResult<Unit> = error("unused")
@@ -392,6 +397,21 @@ class FeedViewModelTest {
         assertTrue(vm.state.value.moments.isEmpty())
         assertNull(vm.state.value.myProfileId)
         assertFalse(repo.hasMore)
+    }
+
+    @Test
+    fun removalFromTheFamilyShowsNoFamilyOnTheSameRefresh() = runTest(dispatcher) {
+        val repo = fakeRepo()
+        val vm = FeedViewModel(saved, repo, families, outbox)
+        advanceUntilIdle()
+        repo.refreshError = ApiError.Unexpected(404, null)
+        families.onNetwork = ApiResult.Success(emptyList())
+        vm.refresh()
+        advanceUntilIdle()
+
+        val empty = vm.state.value as FeedUiState.Empty
+        assertTrue(empty.noFamily)
+        assertEquals(listOf(false, true), families.networkOnlyCalls)
     }
 
     @Test

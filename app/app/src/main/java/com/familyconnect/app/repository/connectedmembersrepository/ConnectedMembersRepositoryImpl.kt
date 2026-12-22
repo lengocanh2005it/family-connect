@@ -3,6 +3,7 @@ package com.familyconnect.app.repository.connectedmembersrepository
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.profile.ProfileService
+import com.familyconnect.app.core.cache.isNotFound
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.ui.home.share.ShareMember
@@ -17,8 +18,8 @@ internal class ConnectedMembersRepositoryImpl @Inject constructor(
     private val profiles: ProfileService,
     private val json: Json,
 ) : ConnectedMembersRepository {
-    override suspend fun connectedFamily(): ConnectedFamily {
-        val familyId = families.list().orThrow().singleOrNull()?.id ?: return ConnectedFamily(null, emptyList())
+    override suspend fun connectedFamily(refresh: Boolean): ConnectedFamily {
+        val familyId = families.list(networkOnly = refresh).orThrow().singleOrNull()?.id ?: return ConnectedFamily(null, emptyList())
         val others = othersIn(familyId)
         return ConnectedFamily(
             familyId = familyId,
@@ -40,6 +41,7 @@ internal class ConnectedMembersRepositoryImpl @Inject constructor(
 
     private fun <T> ApiResult<T>.orThrow(): T = when (this) {
         is ApiResult.Success -> value
-        is ApiResult.Failure -> throw IOException("Couldn't load family: $error")
+        is ApiResult.Failure ->
+            throw if (isNotFound) FamilyGoneException() else IOException("Couldn't load family: $error")
     }
 }

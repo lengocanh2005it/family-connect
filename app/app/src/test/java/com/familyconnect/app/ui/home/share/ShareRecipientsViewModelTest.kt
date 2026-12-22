@@ -59,7 +59,7 @@ class ShareRecipientsViewModelTest {
     ) : ConnectedMembersRepository {
         var calls = 0
         val requestedFamilies = mutableListOf<String>()
-        override suspend fun connectedFamily(): ConnectedFamily {
+        override suspend fun connectedFamily(refresh: Boolean): ConnectedFamily {
             calls++
             return ConnectedFamily("family-1", result())
         }

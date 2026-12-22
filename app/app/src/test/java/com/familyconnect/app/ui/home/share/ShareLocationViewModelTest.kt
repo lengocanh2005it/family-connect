@@ -70,7 +70,7 @@ class ShareLocationViewModelTest {
         var result: () -> List<ShareMember>,
     ) : ConnectedMembersRepository {
         var calls = 0
-        override suspend fun connectedFamily(): ConnectedFamily {
+        override suspend fun connectedFamily(refresh: Boolean): ConnectedFamily {
             calls++
             delay(10)
             return ConnectedFamily(familyId, result())

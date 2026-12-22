@@ -3,11 +3,14 @@ package com.familyconnect.app.repository.familymaprepository
 import com.familyconnect.app.api.location.FamilyLocationsResponseDto
 import com.familyconnect.app.api.location.MemberLocationDto
 import com.familyconnect.app.model.Freshness
+import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.model.QuickStatus
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.repository.connectedmembersrepository.FamilyGoneException
 import com.familyconnect.app.ui.home.familymap.markerAgeLabel
 import com.familyconnect.app.ui.home.share.ShareMember
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -37,6 +40,9 @@ class FamilyMapRepositoryImplTest {
         shareId = "recent", lat = 11.0, receivedAt = "2026-12-05T10:05:00Z", freshness = "FRESH",
     )
 
+    private val refreshes = mutableListOf<Boolean>()
+    private var removedOnServer = false
+    private var membersGone = false
     private var listedStatuses: Map<String, QuickStatus> = emptyMap()
 
     @Before fun setUp() {
@@ -46,8 +52,12 @@ class FamilyMapRepositoryImplTest {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
         val members = object : ConnectedMembersRepository {
-            override suspend fun connectedFamily() =
-                ConnectedFamily("family", listOf(ShareMember("member", "Member")), listedStatuses)
+            override suspend fun connectedFamily(refresh: Boolean): ConnectedFamily {
+                refreshes += refresh
+                if (!refresh && membersGone) throw FamilyGoneException()
+                return if (refresh && removedOnServer) ConnectedFamily(null, emptyList())
+                else ConnectedFamily("family", listOf(ShareMember("member", "Member")), listedStatuses)
+            }
             override suspend fun membersOf(familyId: String) = connectedFamily().members
         }
         repository = FamilyMapRepositoryImpl(retrofit, json, members, Clock.fixed(deviceNow, ZoneOffset.UTC))
@@ -61,6 +71,34 @@ class FamilyMapRepositoryImplTest {
             FamilyLocationsResponseDto("family", locations.toList(), serverTime),
         )
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(body))
+    }
+
+    @Test fun removalFromTheFamilyShowsNoMembersInsteadOfAnError() = runTest {
+        removedOnServer = true
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertEquals(emptyList<MemberPin>(), repository.loadMembers())
+        assertEquals(listOf(false, true), refreshes)
+    }
+
+    @Test fun removalSeenOnTheMemberListShowsNoMembersInsteadOfAnError() = runTest {
+        removedOnServer = true
+        membersGone = true
+        assertEquals(emptyList<MemberPin>(), repository.loadMembers())
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun aRepeatedNotFoundIsAnErrorAndIsCheckedOnlyOnce() = runTest {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(404)) }
+        val error = runCatching { repository.loadMembers() }.exceptionOrNull()
+        assertEquals(true, error is IOException)
+        assertEquals(listOf(false, true), refreshes)
+    }
+
+    @Test fun aServerErrorDoesNotRecheckTheFamily() = runTest {
+        server.enqueue(MockResponse().setResponseCode(500))
+        val error = runCatching { repository.loadMembers() }.exceptionOrNull()
+        assertEquals(true, error is IOException)
+        assertEquals(listOf(false), refreshes)
     }
 
     @Test fun newestUsableSampleWinsRegardlessOfResponseOrder() = runTest {

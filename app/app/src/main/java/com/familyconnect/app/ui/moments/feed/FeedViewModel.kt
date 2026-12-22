@@ -119,24 +119,28 @@ internal class FeedViewModel @Inject constructor(
     fun refresh() {
         if (job?.isActive == true) return
         status.update { it.copy(loading = true, noFamily = false, error = null, pageFailed = false) }
-        job = viewModelScope.launch {
-            val family = familyId ?: when (val result = families.list()) {
-                is ApiResult.Failure -> return@launch fail(result.error)
-                is ApiResult.Success -> result.value.singleOrNull()?.id?.also { familyId = it }
-                    ?: run {
-                        watchOutbox(null)
-                        repository.clear()
-                        return@launch status.update { FeedLoadStatus(noFamily = true) }
-                    }
-            }
-            watchOutbox(family)
-            val previous = repository.moments.value
-            when (val result = repository.refresh(family)) {
-                is ApiResult.Failure -> fail(result.error)
-                is ApiResult.Success -> {
-                    status.value = FeedLoadStatus(canLoadMore = repository.hasMore)
-                    notifyIfMomentDisappeared(previous, family)
+        job = viewModelScope.launch { load() }
+    }
+
+    private suspend fun load(recheckFamily: Boolean = false) {
+        if (recheckFamily) familyId = null
+        val family = familyId ?: when (val result = families.list(networkOnly = recheckFamily)) {
+            is ApiResult.Failure -> return fail(result.error)
+            is ApiResult.Success -> result.value.singleOrNull()?.id?.also { familyId = it }
+                ?: run {
+                    watchOutbox(null)
+                    repository.clear()
+                    return status.update { FeedLoadStatus(noFamily = true) }
                 }
+        }
+        watchOutbox(family)
+        val previous = repository.moments.value
+        when (val result = repository.refresh(family)) {
+            is ApiResult.Failure ->
+                if (result.error.isGone && !recheckFamily) load(recheckFamily = true) else fail(result.error)
+            is ApiResult.Success -> {
+                status.value = FeedLoadStatus(canLoadMore = repository.hasMore)
+                notifyIfMomentDisappeared(previous, family)
             }
         }
     }
@@ -210,7 +214,9 @@ internal class FeedViewModel @Inject constructor(
         status.update { it.copy(loadingMore = true, error = null, pageFailed = false) }
         job = viewModelScope.launch {
             val result = repository.loadMore()
-            if (result is ApiResult.Failure) return@launch fail(result.error, loadingPage = true)
+            if (result is ApiResult.Failure) {
+                return@launch if (result.error.isGone) load(recheckFamily = true) else fail(result.error, loadingPage = true)
+            }
             status.update {
                 it.copy(
                     loadingMore = false,
