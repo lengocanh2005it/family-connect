@@ -1,6 +1,11 @@
 package com.familyconnect.app.ui.context
 
 import app.cash.turbine.test
+import com.familyconnect.app.core.location.AcquisitionConfig
+import com.familyconnect.app.core.location.AcquisitionMode
+import com.familyconnect.app.core.location.AcquisitionPlan
+import com.familyconnect.app.core.location.AcquisitionReason
+import com.familyconnect.app.core.location.AcquisitionStatus
 import com.familyconnect.app.core.location.AdaptiveUpdatePolicy
 import com.familyconnect.app.core.location.EventAction
 import com.familyconnect.app.core.location.EventDecision
@@ -122,6 +127,48 @@ class ContextViewModelTest {
             assertNull(interval.snapshot.share?.event)
             assertEquals(30L, interval.snapshot.share?.applied?.interval?.seconds)
         }
+    }
+
+    @Test fun acquisitionReachesTheUiStateAndTheLogOnlyWhileObservationsAreUsed() = runTest {
+        val event = EventUpdateStatus(
+            EventDecision(EventAction.HOLD, EventReason.NO_CHANGE), 1, EventReason.MOVED, EventUpdateConfig(), 6, 5,
+        )
+        val paused = AcquisitionPlan(AcquisitionMode.PAUSED, AcquisitionReason.STATIONARY, null, 90_000L)
+        val status = AcquisitionStatus(paused, 2, 18, 17, AcquisitionConfig())
+        val interval = active.copy(acquisition = status, nextProbeSeconds = 40L)
+        source.data.value = interval.copy(share = active.share?.copy(event = event))
+        viewModel().uiState.test {
+            skipItems(1)
+            val state = awaitItem() as ContextUiState.Content
+            assertEquals(status, state.acquisition)
+            assertEquals(
+                mapOf(
+                    "acquisitionMode" to "PAUSED",
+                    "acquisitionReason" to "STATIONARY",
+                    "acquisitionIntervalSeconds" to null,
+                    "acquisitionNextProbeSeconds" to 40L,
+                    "acquisitionCadenceChanges" to 2,
+                    "observationsReceived" to 18,
+                    "observationsUsable" to 17,
+                    "sendsTried" to 6,
+                    "sendsConfirmed" to 5,
+                ),
+                state.acquisitionLog(),
+            )
+
+            source.data.value = interval
+            val other = awaitItem() as ContextUiState.Content
+            assertNull("the #47 interval is in use", other.acquisition)
+            assertTrue(other.acquisitionLog().values.all { it == null })
+        }
+    }
+
+    @Test fun locationChecksSayHowOftenOrWhenTheNextOneIs() {
+        val moving = AcquisitionPlan(AcquisitionMode.MOVING, AcquisitionReason.MOVING, 15_000L)
+        val paused = AcquisitionPlan(AcquisitionMode.PAUSED, AcquisitionReason.STATIONARY, null, 90_000L)
+        assertEquals("Every 15 s", moving.valueText(null))
+        assertEquals("Paused, next in 40 s", paused.valueText(40L))
+        assertEquals("Paused", paused.valueText(null))
     }
 
     @Test fun retryKeepsContentAndRecoversFromReadFailure() = runTest {

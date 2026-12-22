@@ -427,4 +427,23 @@ The journeys are synthetic, with noise that is independent from fix to fix. Fewe
 - **#47 fallback:** it takes over when the next expected observation is 15 s late, and never sooner than 30 s after the last one: 45 s in `DEFAULT`, and 105 s after the confirmed send when a probe finds nothing. Without precise permission or with the app closed it is 30 s as before.
 - **Debug background service:** its loop follows the same rule while the app is on screen, so it does not ask for location during a pause.
 
+**Context and log (PR 4):** while observations are in use, the Device section has two more rows; with the #47 interval both are hidden.
+
+- **Location checks:** what is requested now, "Every 5 s", "Every 15 s", "Every 30 s" or "Paused, next in 40 s", and why.
+- **This share:** "18 received · 17 usable" (delivered by the phone, accepted by the movement estimator) and "6 sends tried · 5 confirmed" (every request to the server and its confirmation, whatever started the send).
+- The counts are for the live share, in memory only. They survive leaving the app and start at zero for a new share. Copy log adds them with the number of cadence changes, the mode, the reason, the next probe and the values of `AcquisitionConfig`; no coordinates.
+- A request, a change or an observation is **not** a GPS activation: Android decides when the hardware runs and may share it with other apps. The counts are no proof of battery savings.
+
+**Real-device check (NOT run):** one phone with precise location and one viewer. Before each step tap Copy log, note the clock, and compare `acquisitionIntervalSeconds` (requested) with the change of `observationsReceived` over the time passed (observed). Android may deliver later than requested, so differences are written down, not treated as failures.
+
+1. **Still:** start a share outdoors, put the phone down, keep Context open for 6 minutes. Expected: "Every 5 s", within about a minute "Every 15 s", about 2 minutes later "Paused, next in …". During a pause `observationsReceived` does not change; each probe adds one or a few and one send. The viewer never sees the position as stale.
+2. **Recovery:** while it is paused, walk 200 m. Expected: "Every 15 s" with the reason "You're moving" at most about 2 minutes after leaving. Write down how long it took.
+3. **Traffic light:** walk, stand still for 60 s, walk on. Expected: never "Paused".
+4. **Leaving the app:** press Home during a pause and return after 3 minutes. Expected: `observationsReceived` grew only by what arrived after the return, and checks start at "Every 5 s".
+5. **No position:** during a pause turn Location off in the phone settings. Expected: a location error at most about 2 minutes later, and recovery after it is on again.
+6. **Low battery:** `adb shell dumpsys battery set level 14`, later `adb shell dumpsys battery reset`. Expected: "Battery is below 15%" and a pause, then checks again.
+7. **Stop:** stop during a pause and wait 3 minutes. Expected: both rows are gone, the viewer no longer sees the share, and nothing is sent.
+
+Repeat step 1 and 2 three times. The result is what this phone did, not a guarantee of Android timing. Energy is measured in #102, not here.
+
 **Known limit:** movement that starts just after a confirmed send is noticed only at the next probe, so about 90 to 105 s later instead of 10 to 15 s.

@@ -153,6 +153,8 @@ internal class ContextDataSourceImpl @Inject constructor(
                     (Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS)),
                 movement = movement.status.value,
                 movementAgeSeconds = movement.observationAgeSeconds(),
+                acquisition = movement.acquisition.value,
+                nextProbeSeconds = movement.nextProbeSeconds(),
             ))
             delay(1_000)
         }

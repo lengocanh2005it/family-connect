@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.context
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.location.AcquisitionStatus
 import com.familyconnect.app.core.location.EventUpdateStatus
 import com.familyconnect.app.core.location.MovementStatus
 import com.familyconnect.app.core.location.PublishErrorKind
@@ -54,6 +55,8 @@ internal data class ContextSnapshot(
     val reading: ServerReading? = null,
     val movement: MovementStatus = MovementStatus.NotSharing,
     val movementAgeSeconds: Long? = null,
+    val acquisition: AcquisitionStatus? = null,
+    val nextProbeSeconds: Long? = null,
 )
 
 internal sealed interface ContextUiState {
@@ -68,6 +71,8 @@ internal sealed interface ContextUiState {
         val fixAgeSeconds: Long?,
     ) : ContextUiState {
         val pendingCount: Int get() = count(OutboxState.QUEUED) + count(OutboxState.SENDING)
+        /** Absent while the #47 interval is in use, because that one asks for location itself. */
+        val acquisition: AcquisitionStatus? get() = snapshot.acquisition.takeIf { snapshot.share?.event != null }
         val accuracyLow: Boolean get() = (snapshot.updateContext.accuracyM ?: 0f) > 100f
         val missingPermissions: Boolean
             get() = snapshot.foreground == LocationPermission.DENIED || !snapshot.background || !snapshot.notifications

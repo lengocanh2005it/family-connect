@@ -1,5 +1,6 @@
 package com.familyconnect.app.core.location
 
+import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
@@ -375,6 +376,32 @@ class ObservationPublishTest {
         advance(1)
         assertEquals(PublishResult.Sent, controller.publishUpdateIfDue(hasPermission = true, precise = true))
         assertEquals(2, repository.publishes.size)
+    }
+
+    @Test fun triedAndConfirmedSendsAreCountedApartForEachShare() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        advance(90)
+        repository.publishResult = { ApiResult.Failure(ApiError.Network) }
+        controller.publish(observation())
+        val failed = checkNotNull(controller.eventUpdateStatus())
+        assertEquals(2 to 1, failed.sendsTried to failed.sendsConfirmed)
+        repository.publishResult = { ApiResult.Success(Unit) }
+        advance(20)
+        assertEquals(PublishResult.Sent, controller.publish(observation()))
+        val sent = checkNotNull(controller.eventUpdateStatus())
+        assertEquals(3 to 2, sent.sendsTried to sent.sendsConfirmed)
+
+        controller.stopSharing()
+        runCurrent()
+        repository.createResult = {
+            ApiResult.Success(ActiveShare("share-2", "family-1", "ACTIVE", now, FAKE_SHARE_EXPIRES))
+        }
+        controller.startSharing(everyone, "cmd-2", hasPermission = true, precise = true)
+        advance(1)
+        controller.publish(observation())
+        val next = checkNotNull(controller.eventUpdateStatus())
+        assertEquals(1 to 1, next.sendsTried to next.sendsConfirmed)
     }
 
     @Test fun fallbackWaitsAsLongAsTheAcquisitionPlanSays() = runTest {
