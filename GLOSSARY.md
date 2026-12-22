@@ -81,6 +81,14 @@ A single GPS reading sent by the sharer's device. Contains:
 - `receivedAt` – server-clock timestamp when the API accepted the sample (authoritative)
 - `accuracyMeters` – horizontal accuracy radius in metres as reported by the device OS
 
+## Observation
+
+A location fix read on the sharer's device. It may never be sent: only an Observation the device sends becomes a **LocationSample**.
+
+## Movement State
+
+The sharer's device's own estimate of whether the sharer is `STATIONARY`, `MOVING` or `UNKNOWN`, meaning there is not enough current evidence to say. It is not **LocationFreshness**: the two `UNKNOWN` values are unrelated.
+
 ## FreshnessWindow
 
 The 2-minute threshold that separates `FRESH` from `STALE` (Section 6.4). The **Adaptive Update Interval** is capped at 90 seconds, leaving 30 seconds of margin before an accepted sample becomes stale.
