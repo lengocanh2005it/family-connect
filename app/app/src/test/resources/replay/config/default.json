@@ -1,0 +1,9 @@
+{
+  "policies": [{"name": "fixed"}, {"name": "adaptive"}],
+  "seed": 42,
+  "gridMs": 1000,
+  "fixWindowMs": 5000,
+  "freshnessMs": 120000,
+  "maxResendAgeMs": 120000,
+  "randomLoss": {"enabled": false, "probability": 0.0}
+}
