@@ -376,9 +376,10 @@ Context shows the policy that is really in use. While observations arrive: "When
 | `PAUSED` | probe due | `PROBING` (`PROBE_DUE`) |
 | `PAUSED` | a send is pending (for example a manual one) | `PROBING` (`SEND_PENDING`) |
 | `PAUSED` | state is no longer `STATIONARY` | `CHECKING` (`STATE_LOST`) |
+| `PAUSED` | not 2 minutes of standing still, because the battery recovered or a late observation was a hint | `SETTLING` (`STATIONARY`) |
 | `PROBING` | accepted observation with a hint | `CHECKING` (`POSSIBLE_START`) |
 | `PROBING` | state is no longer `STATIONARY` | `CHECKING` (`STATE_LOST`) |
-| `PROBING` | accepted observation and a newer confirmed send | `PAUSED` |
+| `PROBING` | accepted observation and a newer confirmed send | the mode of `STATIONARY` |
 | `PROBING` | 15 s passed without an accepted observation | `CHECKING` (`PROBE_MISSED`) |
 | `PROBING` | 15 s passed with one, but the send is not confirmed | `DEFAULT` (`SEND_PENDING`) |
 
@@ -398,7 +399,7 @@ The mode of `MOVING` is `MOVING` (`MOVING`). The mode of `STATIONARY` is `SETTLI
 
 **Frozen criteria for run 2 (PR 2):** journeys as before with new seeds 11 to 20. (a), (b) and (c) are unchanged. (d) in `walk-rest` and in `drive-rest`, the median time to report a stop is at most 15 s above that of fixed 5 s acquisition. (e, new) in `city-drive` the mean P95 position error is at most 25% above that of fixed 5 s acquisition.
 
-**Evaluation run 2 (PR 2): passed.** Frozen in commit `8d3ed23`; all five criteria passed. One fix came later: a missed probe on low battery no longer starts a pause. The criteria use no battery data, and a new run gave the same table. Means of 10 seeds; "requested" is the time during which location was asked for:
+**Evaluation run 2 (PR 2): passed.** Frozen in commit `8d3ed23`; all five criteria passed. Two fixes came later, both about low battery: a missed probe no longer starts a pause, and a pause ends when the battery recovers before 2 minutes of standing still. The criteria use no battery data, and a new run gave the same table. Means of 10 seeds; "requested" is the time during which location was asked for:
 
 | Journey | Acquisition | Observations | Requested | Sends | Error median / P95 | Start reported median / max | Stop reported median / max |
 |---|---|---|---|---|---|---|---|

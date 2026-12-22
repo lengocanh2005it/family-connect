@@ -253,11 +253,37 @@ class AcquisitionPlannerTest {
         assertEquals(CHECKING, probeAt(65.1, 60f))
     }
 
-    @Test fun aHintFromBeforeTheProbeDoesNotCount() {
+    @Test fun aLateHintEndsAPause() {
         pausedFrom()
-        assertEquals(PAUSED, see(12, speed = 2f).mode)
-        assertEquals(PROBING, tick(90).mode)
-        assertEquals(PROBING, tick(91).mode)
+        assertEquals(SETTLING, see(12, speed = 2f).mode)
+        assertEquals(CHECKING, tick(13).mode)
+    }
+
+    @Test fun aRecoveredBatteryStillNeedsTwoMinutesOfStandingStill() {
+        for (probing in listOf(false, true)) {
+            planner.reset()
+            state = UNKNOWN
+            battery = 80
+            confirmedAt = 0L
+            planner.start(0, battery)
+            see(5)
+            state = STATIONARY
+            assertEquals(SETTLING, see(10).mode)
+            battery = 14
+            assertEquals(PAUSED, tick(20).mode)
+            if (probing) {
+                assertEquals(PROBING, tick(90).mode)
+                see(92)
+                confirmedAt = 93_000
+                battery = 15
+                assertPlan(tick(93), SETTLING, AcquisitionReason.STATIONARY, 15_000)
+            } else {
+                battery = 15
+                assertPlan(tick(30), SETTLING, AcquisitionReason.STATIONARY, 15_000)
+            }
+            confirmedAt = 100_000
+            assertEquals(PAUSED, tick(130).mode)
+        }
     }
 
     @Test fun aProbeEndsWhenTheStateIsLost() {

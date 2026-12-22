@@ -150,12 +150,12 @@ internal class AcquisitionPlanner(val config: AcquisitionConfig = AcquisitionCon
                 due -> planFor(AcquisitionMode.PROBING, AcquisitionReason.PROBE_DUE)
                 pauseUntilMs == null -> planFor(AcquisitionMode.PROBING, AcquisitionReason.SEND_PENDING)
                 state != MovementState.STATIONARY -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.STATE_LOST)
-                else -> paused(AcquisitionReason.STATIONARY, pauseUntilMs)
+                else -> planForState(state, nowMs, pauseUntilMs)
             }
             AcquisitionMode.PROBING -> when {
-                accepted && hint -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.POSSIBLE_START)
+                hint -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.POSSIBLE_START)
                 state != MovementState.STATIONARY -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.STATE_LOST)
-                accepted && pauseUntilMs != null -> paused(AcquisitionReason.STATIONARY, pauseUntilMs)
+                accepted && pauseUntilMs != null -> planForState(state, nowMs, pauseUntilMs)
                 inModeMs < config.probeTimeoutMs -> current
                 accepted -> planFor(AcquisitionMode.DEFAULT, AcquisitionReason.SEND_PENDING)
                 else -> planFor(AcquisitionMode.CHECKING, AcquisitionReason.PROBE_MISSED)
