@@ -158,3 +158,17 @@ JUnit4 tests in `EventUpdatePolicyTest` (app `test` source set), deterministic, 
 11. **App and Context (PR 4):** `MovementTrackerTest` covers that an accepted observation is handed over once with its age, and that nothing is handed over after stop, for another share, or without precise location. `ForegroundShareUpdatesViewModelTest` covers a real send from an observation and the message when that send finds the share ended. `ContextViewModelTest` (fake source, Turbine) covers the event status reaching the UI state and the return to the interval when it is absent. `ObservationPublishTest` covers the status: latest decision, hold count, last send reason, absent after 30 s without observations and after the share ends.
 
 Every test must be able to fail: break the rule it checks once and confirm the test goes red, as required by `AGENTS.md`.
+
+## 12.8. Adaptive acquisition tests (F29 extension, issue #101)
+
+JUnit4 tests in `AcquisitionPlannerTest` and `MovementEstimatorTest` (app `test` source set), deterministic, injected time, synthetic coordinates; no phone, network or production data. Replaying a dense recorded journey through a send policy (12.5, 12.7) uses a fixed observation stream. It says nothing about whether sparse acquisition notices movement.
+
+1. **Transitions:** one test per row of the transition table in `04-specs-location.md`, asserting mode, reason and requested interval.
+2. **Boundaries:** 60 s check, 20 s of accepted observations, 90 s until the probe, 15 s probe, 0.5 m/s, 50 m and the sum of accuracies, battery 14% and 15%, each just below, at and just above its value.
+3. **Pause conditions:** no pause without a confirmed send, with a pending send, or when the 90 s are over; a newer confirmed send moves the probe.
+4. **No endless fast cadence:** repeated hints or missing observations never keep the 5 s cadence for more than 60 s in one check, and `DEFAULT` does not start another one by itself.
+5. **Low battery:** hints and state are ignored; without a confirmed send there is no pause; when the battery recovers the state rules apply again.
+6. **Bad input:** unaccepted observations, missing or invalid speed and unknown battery are no hint and never throw; `reset()` leaves nothing from the previous share.
+7. **Movement estimator:** the gap limit follows the given value, with the 30 s default unchanged; after 90 s without observations the state is kept, one observation does not change it, and a noise-free walk is recognised within 20 s of the first one.
+
+Every test must be able to fail: break the rule it checks once and confirm the test goes red, as required by `AGENTS.md`.

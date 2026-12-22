@@ -339,3 +339,51 @@ Context shows the policy that is really in use. While observations arrive: "When
 **Real-device check (NOT run):** start a share with precise location and open Context: the card says "When you move". Stand still for 3 minutes: about one send per 90 s. Walk 100 m: sends with the reason that you started moving or moved away. Turn on airplane mode for 60 s while walking, then off: one new position arrives, no burst of old ones. Stop: sends end at once. Switch to approximate location: the card shows an interval again.
 
 **Known limit:** at about 3.4 m/s and above, 50 m is passed within the 15 s spacing, so `MOVED` alone already sends at every opportunity and `TURNED` can only make a send up to 5 s earlier. Replay reports sends per reason so this can be judged.
+
+### F29 extension: Adaptive acquisition (issue #101)
+
+**Purpose and scope:** while the app is on screen with precise location, a live **ShareSession** asks the phone for location less often when the sharer is not moving. This decides when to *ask* for an **Observation**; "Event-triggered updates" still decides alone which ones are *sent*. Approximate permission and the debug background service keep the #47 interval. No new permission, foreground service, motion sensor, endpoint or change to **LocationFreshness**. Requests always use high accuracy: after a pause the next observation is also sent, so a coarser one would only make the **Receiver View** worse.
+
+**Placement (PR 1):** pure Kotlin, `internal`, no Android imports and no clock, `core/location/AcquisitionPlanner.kt`. PR 1 changes no app behaviour.
+
+**Acquisition Cadence:**
+
+| Mode | Location requested | Used when |
+|---|---|---|
+| `CHECKING` | every 5 s, for at most 60 s | the app was opened, the **Movement State** was lost, or an observation contradicts it |
+| `MOVING` | every 15 s | the state is `MOVING` |
+| `DEFAULT` | every 30 s | the state is still unclear after a check, or the last send is not confirmed |
+| `PAUSED` | off until the next **Movement Probe** | the state is `STATIONARY`, or battery below 15% |
+| `PROBING` | every 5 s, for at most 15 s | a Movement Probe is due, or a send is pending during a pause |
+
+15, 30 and 90 s are the experiment values of #47 and issue #101. 5 s is the cadence at which the movement estimator was evaluated (#99), so a state is only decided from observations that dense or from an unusually long run of sparse ones. They are the values in `AcquisitionConfig`; they are not tuned.
+
+**Movement Probe:** due 90 s after the last send the server confirmed, on a monotonic clock. Counting from the last observation instead could give one just before the 90 s wait of the event policy is over: it would be held, and the viewer would see `STALE` before the next one. A pause therefore starts only when a send is confirmed, nothing is pending and those 90 s are not over; otherwise the mode is `DEFAULT`.
+
+**Hint:** an accepted observation contradicts the state when the state is `STATIONARY` and its speed is above 0.5 m/s, or it is more than 50 m and more than the sum of both accuracies away from the previous accepted observation (this catches a journey that is standing at a traffic light during the probe); or when the state is `MOVING` and its speed is at most 0.5 m/s. A missing or invalid speed is no hint. Only accepted observations count.
+
+**Transitions**, evaluated after each observation and at least once per second:
+
+| From | Condition | To (reason) |
+|---|---|---|
+| start | app opened or new share | `CHECKING` (`STARTED`); battery below 15%: `PROBING` (`STARTED`) |
+| `CHECKING` | state known, latest observation is no hint, and the state changed during this check or accepted observations cover 20 s of it | the mode of that state |
+| `CHECKING` | 60 s passed | `DEFAULT` (`UNSETTLED`) |
+| `MOVING` | state lost / hint | `CHECKING` (`STATE_LOST` / `POSSIBLE_STOP`) |
+| `DEFAULT` | state known and latest observation is no hint | the mode of that state |
+| `PAUSED` | probe due | `PROBING` (`PROBE_DUE`) |
+| `PAUSED` | a send is pending (for example a manual one) | `PROBING` (`SEND_PENDING`) |
+| `PAUSED` | state is no longer `STATIONARY` | `CHECKING` (`STATE_LOST`) |
+| `PROBING` | accepted observation with a hint | `CHECKING` (`POSSIBLE_START`) |
+| `PROBING` | state is no longer `STATIONARY` | `CHECKING` (`STATE_LOST`) |
+| `PROBING` | accepted observation and a newer confirmed send | `PAUSED` |
+| `PROBING` | 15 s passed without an accepted observation | `CHECKING` (`PROBE_MISSED`) |
+| `PROBING` | 15 s passed with one, but the send is not confirmed | `DEFAULT` (`SEND_PENDING`) |
+
+The mode of `MOVING` is `MOVING` (`MOVING`). The mode of `STATIONARY` is `PAUSED` (`STATIONARY`), or `DEFAULT` (`SEND_PENDING`) when a pause may not start. `DEFAULT` never goes back to `CHECKING` by itself, so where GPS is poor the 5 s cadence is not used for ever: each loss of state gets one check.
+
+**Low battery:** below 15% the event policy sends only the first position and one every 90 s, so the state and hints are ignored: the mode is `PAUSED` or `PROBING` with reason `LOW_BATTERY`, and `DEFAULT` while a pause may not start or after a missed probe. A pause then starts only after an accepted observation.
+
+**Movement estimator:** the gap that clears the state becomes the requested cadence plus 20 s, at least 30 s: 30 s at 5 s, 35 s at 15 s, 50 s at 30 s, and 110 s for `PAUSED` and `PROBING` (cadence 90 s). Results at the 5 s cadence do not change.
+
+**Known limit:** movement that starts just after a confirmed send is noticed only at the next probe, so about 90 to 105 s later instead of 10 to 15 s.

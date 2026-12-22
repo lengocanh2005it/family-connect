@@ -27,7 +27,10 @@ internal data class MovementReading(
 )
 
 /** Constant-velocity Kalman estimator and movement state machine for F29 (issue #99); estimates stay private. */
-internal class MovementEstimator(private val nowMs: () -> Long) {
+internal class MovementEstimator(
+    private val gapLimitMs: () -> Long = { GAP_MS },
+    private val nowMs: () -> Long,
+) {
     private var state = MovementState.UNKNOWN
     private var reason = MovementReason.NOT_ENOUGH_EVIDENCE
     private var lastSeenMs: Long? = null; private var lastAcceptedMs: Long? = null
@@ -42,7 +45,7 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
 
     fun reading(): MovementReading {
         val accepted = lastAcceptedMs
-        if (accepted != null && nowMs() - accepted > GAP_MS) {
+        if (accepted != null && nowMs() - accepted > gapLimitMs()) {
             resetTracking()
             reason = MovementReason.GAP
         }
@@ -59,7 +62,7 @@ internal class MovementEstimator(private val nowMs: () -> Long) {
         if (seen != null && observation.elapsedMs <= seen) return snapshot()
         lastSeenMs = observation.elapsedMs
         val accepted = lastAcceptedMs
-        if (accepted != null && observation.elapsedMs - accepted > GAP_MS) {
+        if (accepted != null && observation.elapsedMs - accepted > gapLimitMs()) {
             resetTracking()
             reason = MovementReason.GAP
         }
