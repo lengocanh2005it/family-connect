@@ -305,4 +305,23 @@ The policy trades sends for error: about twice the sends of fixed 30 s when driv
 
 **Frozen evaluation criteria:** evaluation runs the three policies on the 7 #98 fixtures. There is no "must win" criterion: sends, position error and capture age are reported for every fixture, including where the new policy is worse. Pass or fail covers safety only: (a) in every fixture two attempts are at least 9 s apart; (b) in `stationary-jitter` every send is `FIRST_FIX` or `MAX_WAIT`; (c) in fixtures with no network event and no missing window, consecutive acknowledged sends are at most 95 s apart (90 s plus one observation step). These fixtures, and results of an earlier draft (PR #206) on them, were seen before this policy was designed, so they are not blind. If evaluation fails, the fix uses development scenarios only and the number of evaluation runs is recorded here.
 
+**Evaluation result (PR 2):** parameters frozen in commit `ebadcd0`; all three safety criteria passed on the first evaluation run and nothing changed afterwards. Sends / median / P95 position error:
+
+| Fixture | fixed 30 s | #47 | event |
+|---|---|---|---|
+| `steady-travel` | 11 / 140 m / 280 m | 21 / 70 m / 140 m | 21 / 70 m / 140 m |
+| `turn` | 11 / 141 m / 280 m | 21 / 70 m / 139 m | 21 / 69 m / 139 m |
+| `stop-start` | 13 / 34 m / 136 m | 15 / 20 m / 203 m | 19 / 15 m / 65 m |
+| `missing-fixes` | 9 / 48 m / 135 m | 18 / 24 m / 90 m | 13 / 36 m / 132 m |
+| `outage-delay` | 11 / 117 m / 396 m | 11 / 117 m / 396 m | 17 / 72 m / 342 m |
+| `stationary-jitter` | 11 / 6 m / 7 m | 4 / 6 m / 7 m | 4 / 6 m / 7 m |
+| `stationary-offset` | 11 / 10 m / 10 m | 4 / 10 m / 10 m | 4 / 10 m / 10 m |
+
+- **Better:** `stop-start`, where the stop and the start are sent once detected, and `outage-delay`, where the first new sample after the outage arrives sooner. Both cost more sends, and in `outage-delay` 6 sends failed instead of 3.
+- **Worse:** `missing-fixes`, a 3 m/s journey: larger error than #47 because it sends less often.
+- **No gain over #47:** steady travel, the turn (`TURNED` fired once) and standing still.
+- Median capture age is never higher than with #47 except in `missing-fixes` (12 s instead of 8 s). While standing still it is 39-40 s, instead of 14-15 s with fixed 30 s.
+
+The fixtures are synthetic. None of this measures battery use or real devices, and it does not show that one policy is better in the field.
+
 **Known limit:** at about 3.4 m/s and above, 50 m is passed within the 15 s spacing, so `MOVED` alone already sends at every opportunity and `TURNED` can only make a send up to 5 s earlier. Replay reports sends per reason so this can be judged.

@@ -1,5 +1,5 @@
 {
-  "policies": [{"name": "fixed"}, {"name": "adaptive"}],
+  "policies": [{"name": "fixed"}, {"name": "adaptive"}, {"name": "event"}],
   "seed": 42,
   "gridMs": 1000,
   "fixWindowMs": 5000,
