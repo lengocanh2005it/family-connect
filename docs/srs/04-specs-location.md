@@ -237,4 +237,18 @@ PR 2 and PR 3 add the fixtures below.
 
 **Frozen evaluation criteria (PR 2):** replay runs this same estimator. Tuning uses only new development fixtures; the 7 existing #98 fixtures are evaluation only, downsampled to 5 s. Pass: `stationary-jitter` never enters `MOVING`; on `stop-start`, start is detected within 20 s and stop within 30 s. If evaluation fails, fix using development fixtures only and record how many times evaluation was run. All numbers are frozen before the first evaluation run.
 
+**Replay (PR 2):** `MovementReplay` (test source set, `core/location/replay`) feeds a `ReplayFixture` to the production `MovementEstimator` at the app cadence: the first observation in each `[k*5000, (k+1)*5000)` window (an empty window gives none), `elapsedMs = tMs`, injected clock = replay time, with `reading()` called once per second so a gap over 30 s is visible. It returns the `(tMs, state, reason)` changes; `ReplayEntry` writes `build/replay/<name>.movement.json` with no wall clock or absolute paths. Development scenarios are generated in code (seeded `java.util.Random`, synthetic coordinates); the 7 #98 fixtures are evaluation only.
+
+**Evaluation results (PR 2):** parameters frozen at commit `7cdad18`; the evaluation passed on its first run and no parameter or criterion changed afterwards. The fixtures are synthetic and carry a clean OS speed: every `stationary-jitter` speed is below the 0.5 m/s veto, so that pass follows from the rule and does not test the filter. None of this says anything about real devices.
+
+| Fixture | State changes `(tMs, state, reason)` | Result |
+|---|---|---|
+| `stationary-jitter` | `(25000, STATIONARY, SPEED_BELOW_EXIT)` | pass: never `MOVING` |
+| `stop-start` | `(15000, MOVING, SPEED_ABOVE_ENTER)`, `(140000, STATIONARY, SPEED_BELOW_EXIT)`, `(255000, MOVING, SPEED_ABOVE_ENTER)` | pass: starts at 0 s and 240 s detected after 15 s each (≤ 20 s); stop at 120 s detected after 20 s (≤ 30 s) |
+| `stationary-offset` | `(25000, STATIONARY, SPEED_BELOW_EXIT)` | reported only |
+| `steady-travel` | `(15000, MOVING, SPEED_ABOVE_ENTER)` | reported only |
+| `turn` | `(15000, MOVING, SPEED_ABOVE_ENTER)` | reported only |
+| `missing-fixes` | `(15000, MOVING, SPEED_ABOVE_ENTER)`, `(86000, UNKNOWN, GAP)`, `(115000, MOVING, SPEED_ABOVE_ENTER)` | reported only |
+| `outage-delay` | `(15000, MOVING, SPEED_ABOVE_ENTER)` | reported only |
+
 **Planned integration (PR 3):** while a share is active and the app is on screen, read a separate **Observation** every 5 s (high accuracy); publication and `AdaptiveUpdatePolicy` are unchanged (#100 wires movement into publication, #101 adapts acquisition), with extra battery cost until #101. No collection while backgrounded, even with the debug background service. Approximate-only permission: no collection, show `UNKNOWN` ("precise location needed"). Stop, expiry or permission loss clears the estimator; a new session starts clean. Context gets a "Movement (estimated)" row (state, observation age, reason); the interval card wording becomes "Last GPS speed was low/high"; the exported log has no coordinates and no uncertainty.

@@ -112,3 +112,9 @@ internal data class Percentiles(val median: Double, val p95: Double)
 
 @Serializable
 internal data class CaptureAge(val median: Double, val p95: Double, val max: Double)
+
+@Serializable
+internal data class MovementStateChange(val tMs: Long, val state: String, val reason: String)
+
+@Serializable
+internal data class MovementReport(val schemaVersion: Int, val fixtureId: String, val changes: List<MovementStateChange>)

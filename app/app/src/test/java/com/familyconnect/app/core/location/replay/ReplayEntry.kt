@@ -20,6 +20,8 @@ class ReplayEntry {
             val config = File(configPath ?: resources.resolve("config/default.json").path)
             val out = File(outPath ?: "build/replay/${fixture.nameWithoutExtension}.report.json")
             ReplayRunner.run(fixture, config, out)
+            val movementOut = File(out.parentFile ?: File("."), "${fixture.nameWithoutExtension}.movement.json")
+            MovementReplay.run(fixture, movementOut)
         }
     }
 }
