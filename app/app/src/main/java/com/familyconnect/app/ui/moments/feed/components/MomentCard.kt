@@ -295,8 +295,12 @@ private fun CountAction(icon: ImageVector, label: String, count: Int, onClick: (
     }
 }
 
-internal fun relativeTime(at: Instant): String =
-    DateUtils.getRelativeTimeSpanString(at.toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+internal fun relativeTime(at: Instant, now: Instant = Instant.now()): String =
+    DateUtils.getRelativeTimeSpanString(
+        minOf(at, now).toEpochMilli(),
+        now.toEpochMilli(),
+        DateUtils.MINUTE_IN_MILLIS,
+    ).toString()
 
 @Preview
 @Composable
