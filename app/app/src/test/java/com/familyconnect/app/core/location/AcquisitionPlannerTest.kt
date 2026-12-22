@@ -305,7 +305,17 @@ class AcquisitionPlannerTest {
         assertEquals(PROBING, tick(14.999).mode)
         assertPlan(tick(15), DEFAULT, AcquisitionReason.LOW_BATTERY, 30_000)
         confirmedAt = 20_000
-        assertEquals(PAUSED, tick(20).mode)
+        assertEquals("a pause needs an observation", DEFAULT, tick(20).mode)
+        assertEquals(DEFAULT, see(21, accepted = false).mode)
+        assertEquals(PAUSED, see(22).mode)
+    }
+
+    @Test fun lowBatteryDoesNotPauseAfterAMissedProbeEvenWithARecentSend() {
+        battery = 14
+        planner.start(0, battery)
+        assertPlan(tick(15), DEFAULT, AcquisitionReason.LOW_BATTERY, 30_000)
+        assertEquals(DEFAULT, tick(16).mode)
+        assertEquals(PAUSED, see(20).mode)
     }
 
     @Test fun lowBatteryWithoutAConfirmedSendNeverPauses() {
