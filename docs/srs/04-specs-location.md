@@ -175,6 +175,8 @@ Validation rejects the whole fixture with an error naming the file, the field pa
 - `gridMs` 1000, `fixWindowMs` 5000, `freshnessMs` 120000 (the `FreshnessWindow`), `maxResendAgeMs` 120000 (mirrors the app's `MAX_RESEND_AGE`).
 - `randomLoss`: default off as `{enabled: false, probability: 0}`; when enabled, loss is drawn from a PRNG initialised from `seed`. With random loss off the output does not depend on `seed`.
 
+Config validation: `gridMs` must be a positive integer (a zero or negative grid would never advance); `fixWindowMs`, `freshnessMs` and `maxResendAgeMs` must be at least 0; `randomLoss.probability` must be within [0, 1]; a policy name other than `fixed` or `adaptive` is rejected. Rejections use the same error format as fixtures and apply to direct calls of the replay as well as to the command.
+
 #### Sender model (mirrors the production send loop, per policy run)
 
 - First attempt at `t = 0`.
@@ -192,9 +194,10 @@ The receiver holds the last delivered sample, the **Receiver View**. A delivery 
 - Grid points at `t = 0, gridMs, 2*gridMs, ...` up to and including `durationMs` (with 1000 ms that is `durationMs/1000 + 1` points).
 - `unknownSeconds`: grid points before the first delivery, reported separately and excluded from error and capture-age statistics.
 - `noUsableInformationSeconds` (**Usable Information**): unknown grid points plus grid points where `t - heldDeliveredAt > freshnessMs`.
+- Both are durations in seconds: the number of matching grid points times `gridMs / 1000`. Every grid point weighs the same, including the one at `durationMs`, so a total can exceed the true gap by up to one `gridMs`. The default `gridMs` of 1000 makes the count and the seconds equal, and all hand-checked numbers use it.
 - Position error at a grid point is the great-circle (haversine, `R = 6371008.8 m`) distance between interpolated truth and the held sample position. Median and P95 cover all known grid points, stale ones included.
 - Capture age at a grid point is `t - heldCapturedAt`; report median, P95 and max in seconds.
-- Percentiles are nearest-rank on sorted values, `rank = ceil(p * n)`, 1-based (median is `p = 0.5`). The grid is uniform, so time-weighted equals counting grid points.
+- Percentiles are nearest-rank on sorted values, `rank = ceil(p * n)`, 1-based (median is `p = 0.5`). The grid is uniform, so every grid point counts equally.
 - Numbers are rounded to three decimals when written.
 
 #### Report (JSON output)
