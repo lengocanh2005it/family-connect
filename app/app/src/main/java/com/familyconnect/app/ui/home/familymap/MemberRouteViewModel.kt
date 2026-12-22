@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.home.familymap
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.core.location.straightLineMeters
 import com.familyconnect.app.model.GeoPoint
 import com.familyconnect.app.model.Route
 import com.familyconnect.app.repository.routerepository.RouteRepository
