@@ -197,6 +197,7 @@ The receiver holds the last delivered sample, the **Receiver View**. A delivery 
 - Both are durations in seconds: the number of matching grid points times `gridMs / 1000`. Every grid point weighs the same, including the one at `durationMs`, so a total can exceed the true gap by up to one `gridMs`. The default `gridMs` of 1000 makes the count and the seconds equal, and all hand-checked numbers use it.
 - Position error at a grid point is the great-circle (haversine, `R = 6371008.8 m`) distance between interpolated truth and the held sample position. Median and P95 cover all known grid points, stale ones included.
 - Capture age at a grid point is `t - heldCapturedAt`; report median, P95 and max in seconds.
+- If no grid point is known (`knownPoints` is 0, for example when every send is lost), the statistics have no data: `positionErrorM` and `captureAgeS` are written as `null`, not 0, and every grid point is counted in `unknownSeconds` and `noUsableInformationSeconds`. Nearest-rank is only defined for at least one value.
 - Percentiles are nearest-rank on sorted values, `rank = ceil(p * n)`, 1-based (median is `p = 0.5`). The grid is uniform, so every grid point counts equally.
 - Numbers are rounded to three decimals when written.
 
