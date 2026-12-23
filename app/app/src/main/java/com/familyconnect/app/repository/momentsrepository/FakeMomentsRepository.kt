@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** In-memory [MomentsRepository] for Compose previews and unit tests. */
 internal class FakeMomentsRepository(
     initialPages: Map<String?, Pair<List<Moment>, String?>> = mapOf(null to (sampleMoments() to null)),
     profileId: String? = "user-1",
@@ -82,7 +81,7 @@ internal class FakeMomentsRepository(
 
     override suspend fun restoreMoment(momentId: String, familyId: String): ApiResult<Unit> {
         val found = pages.values.flatMap { it.first }.firstOrNull { it.id == momentId }
-            ?: return ApiResult.Failure(ApiError.Unexpected(404, null))
+            ?: return ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
         _moments.update { current -> if (current.any { it.id == momentId }) current else current + found }
         return ApiResult.Success(Unit)
     }
@@ -120,14 +119,14 @@ internal class FakeMomentsRepository(
         return if (found) {
             ApiResult.Success(Unit)
         } else {
-            ApiResult.Failure(ApiError.Unexpected(404, null))
+            ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
         }
     }
 
     override suspend fun updateMoment(momentId: String, edit: MomentEdit): ApiResult<Moment> {
         val updated = _moments.value.firstOrNull { it.id == momentId }?.let {
             it.copy(caption = edit.caption, place = if (edit.clearPlace) null else it.place)
-        } ?: return ApiResult.Failure(ApiError.Unexpected(404, null))
+        } ?: return ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
         _moments.update { list -> list.map { if (it.id == momentId) updated else it } }
         return ApiResult.Success(updated)
     }
@@ -174,13 +173,13 @@ internal class FakeMomentsRepository(
                 return ApiResult.Success(updated)
             }
         }
-        return ApiResult.Failure(ApiError.Unexpected(404, null))
+        return ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
     }
 
     override suspend fun deleteComment(momentId: String, commentId: String): ApiResult<Unit> {
         val comments = fakeComments[momentId]
         val index = comments?.indexOfFirst { it.id == commentId } ?: -1
-        if (index < 0) return ApiResult.Failure(ApiError.Unexpected(404, null))
+        if (index < 0) return ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
         comments!!.removeAt(index)
         _moments.update { list ->
             list.map {

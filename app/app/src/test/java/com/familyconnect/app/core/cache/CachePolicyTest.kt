@@ -62,10 +62,19 @@ class CachePolicyTest {
     }
 
     @Test fun notFoundPurgesAndReturnsTheFailure() = runTest {
-        val run = Run(ApiResult.Failure(ApiError.Unexpected(404, null)))
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), run.go(fetchedAt(clock.nowMs - 10_000)))
+        val run = Run(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), run.go(fetchedAt(clock.nowMs - 10_000)))
         assertEquals(1, run.purges)
         assertEquals(emptyList<String>(), run.saved)
+    }
+
+    @Test fun notFoundWithoutApiCodeKeepsTheCache() = runTest {
+        val stale = Run(ApiResult.Failure(ApiError.Unexpected(404, null)))
+        assertEquals(ApiResult.Success("cached"), stale.go(fetchedAt(clock.nowMs - 10_000)))
+        assertEquals(0, stale.purges)
+        val never = Run(ApiResult.Failure(ApiError.Unexpected(404, null)))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), never.go(null))
+        assertEquals(0, never.purges)
     }
 
     @Test fun unauthorizedOrForbiddenNeitherPurgesNorServesCache() = runTest {
