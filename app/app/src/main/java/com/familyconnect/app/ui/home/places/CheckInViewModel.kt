@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.home.places
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.location.CheckInEvent
 import com.familyconnect.app.api.location.CheckInInput
@@ -12,6 +13,7 @@ import com.familyconnect.app.api.location.SavedPlace
 import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
@@ -37,7 +39,7 @@ internal sealed interface CheckInState {
     data class Content(override val data: CheckInData) : CheckInState
     data class Error(
         override val data: CheckInData?,
-        val message: String,
+        val message: UiText,
         val awaitingSubmission: Boolean = false,
     ) : CheckInState
 }
@@ -85,7 +87,7 @@ internal class CheckInViewModel(
                     publish(CheckInData(placeResult.value, names.await(), page.items, page.nextCursor))
                 } else {
                     val error = (placeResult as? ApiResult.Failure ?: pageResult as ApiResult.Failure).error
-                    fail(error, "Could not load check-ins and saved places.", ::refresh)
+                    fail(error, UiText(R.string.checkin_load_error), ::refresh)
                 }
             }
         }
@@ -101,7 +103,7 @@ internal class CheckInViewModel(
                     events = (current.events + result.value.items).distinctBy { it.id },
                     nextCursor = result.value.nextCursor,
                 ))
-                is ApiResult.Failure -> fail(result.error, "Could not load more check-ins.", ::loadMore)
+                is ApiResult.Failure -> fail(result.error, UiText(R.string.checkin_load_more_error), ::loadMore)
             }
         }
     }
@@ -150,12 +152,12 @@ internal class CheckInViewModel(
                     (result.error is ApiError.Unexpected && (status == null || status == 408 || status == 429 || status >= 500))
                 if (retryable) {
                     pending = input
-                    fail(result.error, "Could not confirm the check-in. Retry the same action.") {
+                    fail(result.error, UiText(R.string.checkin_retry_same_action)) {
                         runOperation { send(input) }
                     }
                 } else {
                     pending = null
-                    fail(result.error, "The check-in was rejected. Refresh to check available places.", ::refresh)
+                    fail(result.error, UiText(R.string.checkin_rejected), ::refresh)
                 }
             }
         }
@@ -179,7 +181,7 @@ internal class CheckInViewModel(
         _state.value = if (value.events.isEmpty()) CheckInState.Empty(value) else CheckInState.Content(value)
     }
 
-    private fun fail(error: ApiError, message: String, retry: () -> Unit) {
+    private fun fail(error: ApiError, message: UiText, retry: () -> Unit) {
         val accessChanged = (error as? ApiError.Unexpected)?.status == 404 || error == ApiError.Unauthorized
         if (accessChanged) data = null
         retryAction = if (accessChanged) ::refresh else retry

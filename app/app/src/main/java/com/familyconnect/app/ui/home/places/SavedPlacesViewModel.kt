@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.home.places
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.location.PlaceInput
 import com.familyconnect.app.api.location.PlaceVisibility
 import com.familyconnect.app.api.location.PlacesRepository
@@ -11,6 +12,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.userId
 import com.familyconnect.app.core.session.AuthSession
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +23,7 @@ internal sealed interface PlacesState {
     data object Loading : PlacesState
     data object Empty : PlacesState
     data class Content(val places: List<SavedPlace>) : PlacesState
-    data class Error(val message: String, val places: List<SavedPlace>) : PlacesState
+    data class Error(val message: UiText, val places: List<SavedPlace>) : PlacesState
 }
 
 @HiltViewModel
@@ -43,7 +45,7 @@ internal class SavedPlacesViewModel(
 
     fun canDelete(place: SavedPlace) = place.createdBy == profileId()
 
-    fun load() = change("Could not load saved places.") { repository.places(familyId) }
+    fun load() = change(UiText(R.string.places_error_load)) { repository.places(familyId) }
 
     fun save(name: String, lat: Double, lon: Double, visibility: PlaceVisibility, radius: Int): Boolean {
         if (busy) return false
@@ -54,7 +56,7 @@ internal class SavedPlacesViewModel(
 
         val input = PlaceInput(trimmed, lat, lon, radius, visibility)
         // Creation has no idempotency key. After failure, reload to reconcile before resubmission.
-        change("Could not confirm the saved place.") {
+        change(UiText(R.string.places_error_save)) {
             when (val result = repository.create(familyId, input)) {
                 is ApiResult.Success -> ApiResult.Success(listOf(result.value) + places)
                 is ApiResult.Failure -> result
@@ -65,7 +67,7 @@ internal class SavedPlacesViewModel(
 
     fun delete(place: SavedPlace) {
         if (places.none { it == place } || !canDelete(place)) return
-        change("Could not delete the saved place.") {
+        change(UiText(R.string.places_error_delete)) {
             when (val result = repository.delete(familyId, place.id)) {
                 is ApiResult.Success -> ApiResult.Success(places.filterNot { it.id == place.id })
                 is ApiResult.Failure -> result
@@ -78,7 +80,7 @@ internal class SavedPlacesViewModel(
     }
 
     private fun change(
-        message: String,
+        message: UiText,
         request: suspend () -> ApiResult<List<SavedPlace>>,
     ) {
         if (busy) return
@@ -93,7 +95,7 @@ internal class SavedPlacesViewModel(
                 is ApiResult.Failure -> {
                     val error = result.error as? ApiError.Unexpected
                     if (error?.status == 404 || result.error == ApiError.Unauthorized) places = emptyList()
-                    val detail = if (error?.status == 409) "A matching saved place already exists." else message
+                    val detail = if (error?.status == 409) UiText(R.string.places_error_conflict) else message
                     _state.value = PlacesState.Error(detail, places)
                 }
             }

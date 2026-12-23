@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -34,7 +35,7 @@ internal fun PlacePicker(initial: LatLng?, onPicked: (LatLng) -> Unit, onDismiss
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Move the map or tap to position the pin.")
+                Text(stringResource(R.string.places_map_instruction))
                 var map by remember { mutableStateOf<MapLibreMap?>(null) }
                 var failed by remember { mutableStateOf(false) }
                 val context = LocalContext.current
@@ -87,20 +88,20 @@ internal fun PlacePicker(initial: LatLng?, onPicked: (LatLng) -> Unit, onDismiss
                             }
                         },
                     )
-                    Icon(Lucide.MapPin, "Selected point", Modifier.align(Alignment.Center).offset(y = (-12).dp))
+                    Icon(Lucide.MapPin, stringResource(R.string.places_selected_point), Modifier.align(Alignment.Center).offset(y = (-12).dp))
                     Text(
-                        "© OpenStreetMap · © OpenMapTiles",
+                        stringResource(R.string.places_map_attribution),
                         Modifier.align(Alignment.BottomCenter)
                             .clickable { links.openUri("https://openfreemap.org/#attribution") }
                             .padding(4.dp),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
-                if (failed) Text("Map unavailable. Close and reopen to retry.")
-                AppButton("Use this point", enabled = map != null && !failed, onClick = {
+                if (failed) Text(stringResource(R.string.places_map_unavailable))
+                AppButton(stringResource(R.string.places_use_point), enabled = map != null && !failed, onClick = {
                     map?.cameraPosition?.target?.wrap()?.let(onPicked)
                 })
-                AppButton("Cancel", onClick = onDismiss)
+                AppButton(stringResource(R.string.action_cancel), onClick = onDismiss)
             }
         }
     }

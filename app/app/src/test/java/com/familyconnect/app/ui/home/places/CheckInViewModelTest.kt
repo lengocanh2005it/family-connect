@@ -1,10 +1,12 @@
 package com.familyconnect.app.ui.home.places
 
+import com.familyconnect.app.R
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.*
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.location.LocationFix
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.di.NetworkModule
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +35,7 @@ class CheckInViewModelTest {
                 vm.submit(place.id, CheckInType.IN, true)
                 vm.submit(place.id, CheckInType.IN, true)
                 assertTrue(awaitItem() is CheckInState.Loading)
-                assertTrue(awaitItem() is CheckInState.Error)
+                assertEquals(UiText(R.string.checkin_retry_same_action), (awaitItem() as CheckInState.Error).message)
                 val original = repository.submissions.single()
                 assertNull(original.lat)
                 assertNull(original.lon)
@@ -72,7 +74,9 @@ class CheckInViewModelTest {
                 assertTrue(awaitItem() is CheckInState.Empty)
                 vm.submit(place.id, CheckInType.OUT, false)
                 assertTrue(awaitItem() is CheckInState.Loading)
-                assertTrue((awaitItem() as CheckInState.Error).awaitingSubmission)
+                val error = awaitItem() as CheckInState.Error
+                assertEquals(UiText(R.string.checkin_retry_same_action), error.message)
+                assertTrue(error.awaitingSubmission)
                 val original = repository.submissions.single()
                 assertEquals(CheckInType.OUT, original.type)
                 assertEquals(10.0, original.lat)
@@ -140,7 +144,7 @@ class CheckInViewModelTest {
             }
             vm.state.test {
                 assertTrue(awaitItem() is CheckInState.Loading)
-                assertTrue(awaitItem() is CheckInState.Error)
+                assertEquals(UiText(R.string.checkin_load_error), (awaitItem() as CheckInState.Error).message)
                 repository.loadError = null
                 vm.retry()
                 assertTrue(awaitItem() is CheckInState.Loading)
