@@ -26,10 +26,10 @@ import kotlinx.coroutines.withContext
 internal fun rememberPlaceName(fix: LocationFix?, withStreet: Boolean = false): State<String?> {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    return key(fix?.latitude, fix?.longitude) {
+    return key(fix?.latitude, fix?.longitude, locale.toLanguageTag()) {
         val name = rememberSaveable { mutableStateOf<String?>(null) }
         LaunchedEffect(locale) {
-            name.value = null
+            if (name.value != null) return@LaunchedEffect
             if (fix == null || !Geocoder.isPresent()) return@LaunchedEffect
             name.value = try {
                 withContext(Dispatchers.IO) { lookup(context, fix, withStreet, locale) }

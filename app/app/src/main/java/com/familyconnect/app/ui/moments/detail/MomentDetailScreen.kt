@@ -94,7 +94,7 @@ internal fun MomentDetailScreen(
                 if (load is CommentsLoad.Failed) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(load.message.resolve())
-                        TextButton(onClick = vm::retryComments) { Text(stringResource(R.string.moments_try_again)) }
+                        TextButton(onClick = vm::retryComments) { Text(stringResource(R.string.moments_retry)) }
                     }
                 } else CircularProgressIndicator()
             }
@@ -136,7 +136,7 @@ internal fun MomentDetailScreen(
                 is CommentsLoad.Failed -> item {
                     Row(Modifier.fillMaxWidth().padding(start = AppSpacing.regular, end = AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
                         Text(load.message.resolve(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = vm::retryComments) { Text(stringResource(R.string.moments_try_again)) }
+                        TextButton(onClick = vm::retryComments) { Text(stringResource(R.string.moments_retry)) }
                     }
                 }
                 CommentsLoad.Loaded -> if (state.comments.isEmpty()) item {

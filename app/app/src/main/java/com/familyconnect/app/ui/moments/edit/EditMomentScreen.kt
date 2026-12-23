@@ -92,7 +92,7 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
                 if (current is EditMomentUiState.Failed) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(current.message.resolve())
-                        TextButton(onClick = vm::retry) { Text(stringResource(R.string.moments_try_again)) }
+                        TextButton(onClick = vm::retry) { Text(stringResource(R.string.moments_retry)) }
                     }
                 } else if (current == EditMomentUiState.Loading) CircularProgressIndicator()
             }
@@ -113,7 +113,8 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
                     }
                 }
                 Text(
-                    pluralStringResource(R.plurals.moments_photos_unchangeable, mediaIds.size, mediaIds.size),
+                    if (mediaIds.isEmpty()) stringResource(R.string.moments_no_photos_unchangeable)
+                    else pluralStringResource(R.plurals.moments_photos_unchangeable, mediaIds.size, mediaIds.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

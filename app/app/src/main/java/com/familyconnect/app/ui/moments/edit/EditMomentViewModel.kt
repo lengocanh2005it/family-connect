@@ -3,12 +3,14 @@ package com.familyconnect.app.ui.moments.edit
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.MomentEdit
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
 import com.familyconnect.app.ui.moments.MomentMessage
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.moments.capture.CAPTION_MAX_LENGTH
 import com.familyconnect.app.ui.moments.isGone
 import com.familyconnect.app.ui.moments.momentErrorMessage
@@ -28,7 +30,7 @@ import kotlinx.coroutines.launch
 internal sealed interface EditMomentUiState {
     data object Loading : EditMomentUiState
 
-    data class Failed(val message: com.familyconnect.app.ui.common.model.UiText) : EditMomentUiState
+    data class Failed(val message: UiText) : EditMomentUiState
 
     data object Missing : EditMomentUiState
 
@@ -121,7 +123,7 @@ internal class EditMomentViewModel @Inject constructor(
         )
         viewModelScope.launch {
             when (val result = repository.updateMoment(momentId, edit)) {
-                is ApiResult.Success -> close(MomentMessage(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_updated), isError = false))
+                is ApiResult.Success -> close(MomentMessage(UiText(R.string.moments_updated), isError = false))
                 is ApiResult.Failure -> if (result.error.isGone) {
                     close(MomentMessage(MOMENT_GONE_MESSAGE))
                 } else {

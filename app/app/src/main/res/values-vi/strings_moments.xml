@@ -17,6 +17,7 @@
     <string name="moments_first_post">Chưa có khoảnh khắc nào. Nhấn máy ảnh để đăng khoảnh khắc đầu tiên.</string>
     <string name="moments_load_error">Không thể tải khoảnh khắc</string>
     <string name="moments_try_again">Thử lại</string>
+    <string name="moments_retry">Thử lại</string>
     <string name="moments_discard_saved_title">Xóa bài đăng đã lưu?</string>
     <string name="moments_discard_saved_body">Bài đăng và ảnh sẽ bị xóa khỏi thiết bị này. Bản đã đăng lên bảng tin gia đình vẫn còn.</string>
     <string name="moments_remove">Xóa</string>
@@ -25,6 +26,7 @@
     <string name="moments_delete_body">Khoảnh khắc sẽ bị xóa khỏi bảng tin gia đình. Bạn không thể hoàn tác.</string>
     <string name="moments_delete">Xóa</string>
     <string name="moments_photo_post">Khoảnh khắc có ảnh</string>
+    <string name="moments_no_photos_unchangeable">Không thể thay đổi ảnh sau khi đăng.</string>
     <string name="moments_failed_send">Không thể gửi bài đăng. Hãy thử lại hoặc xóa bài đã lưu.</string>
     <string name="moments_albums">Album</string>
     <string name="moments_no_photos">Khoảnh khắc có ảnh sẽ xuất hiện ở đây.</string>
@@ -45,7 +47,7 @@
     <string name="moments_caption_placeholder">Viết chú thích…</string>
     <string name="moments_uploading_photo">Đang tải ảnh lên… %1$d%%</string>
     <string name="moments_posting">Đang đăng khoảnh khắc…</string>
-    <string name="moments_queued_offline">Không có kết nối. Khoảnh khắc sẽ được đăng khi bạn trực tuyến trở lại.</string>
+    <string name="moments_queued_offline">Không có kết nối. Khoảnh khắc sẽ được đăng khi có mạng trở lại.</string>
     <string name="moments_add_photo">Thêm ảnh</string>
     <string name="moments_take_photo">Chụp ảnh</string>
     <string name="moments_post">Đăng</string>
@@ -59,7 +61,7 @@
     <string name="moments_precise">Chính xác</string>
     <string name="moments_approximate">Gần đúng</string>
     <string name="moments_accuracy_meters">±%1$d m</string>
-    <string name="moments_snapshot_location">Vị trí đã chụp</string>
+    <string name="moments_snapshot_location">Vị trí đã gửi</string>
     <string name="moments_map_unavailable">Không có bản đồ khi ngoại tuyến</string>
     <string name="moments_map_loading">Đang tải bản đồ…</string>
     <string name="moments_cancel_crop">Hủy cắt ảnh</string>
@@ -128,7 +130,7 @@
     </plurals>
     <string name="moments_saved_post_changed">Không thể thay đổi bài đăng này. Hãy kiểm tra trạng thái rồi thử lại.</string>
     <string name="moments_saved_post_removed">Đã xóa bài đăng đã lưu.</string>
-    <string name="moments_queued">Khoảnh khắc đã được xếp hàng để thử lại.</string>
+    <string name="moments_queued">Khoảnh khắc đang chờ gửi lại.</string>
     <string name="moments_saved_post_update_error">Không thể cập nhật bài đăng đã lưu. Hãy thử lại.</string>
     <string name="moments_feed_network">Không có kết nối. Vuốt xuống để thử lại.</string>
     <string name="moments_feed_error">Hiện không thể tải khoảnh khắc.</string>
@@ -145,9 +147,10 @@
     <string name="moments_post_network">Không có kết nối. Ảnh vẫn được giữ; hãy nhấn Đăng để thử lại.</string>
     <string name="moments_post_session">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để đăng bài.</string>
     <string name="moments_photo_too_large">Ảnh này quá lớn để tải lên.</string>
-    <string name="moments_family_unavailable">Gia đình này không còn khả dụng. Hãy nhấn Đăng để thử lại.</string>
+    <string name="moments_family_unavailable">Không còn truy cập được gia đình này. Hãy nhấn Đăng để thử lại.</string>
     <string name="moments_post_unconfirmed">Chưa thể xác nhận bài đăng. Hãy nhấn Đăng để gửi lại yêu cầu ban đầu.</string>
     <string name="moments_post_error">Hiện không thể đăng bài. Hãy nhấn Đăng để thử lại.</string>
+    <string name="moments_post_rejected">Khoảnh khắc bị từ chối. Hãy kiểm tra ảnh và chú thích.</string>
     <string name="moments_location_timeout">Đã hết thời gian tìm vị trí. Hãy thử lại gần cửa sổ hoặc ngoài trời.</string>
     <string name="moments_location_unavailable">Không thể lấy vị trí. Hãy kiểm tra xem dịch vụ vị trí đã bật chưa.</string>
     <string name="moments_already_posted">Khoảnh khắc này có thể đã được đăng. Hãy nhấn Đăng để xác nhận.</string>

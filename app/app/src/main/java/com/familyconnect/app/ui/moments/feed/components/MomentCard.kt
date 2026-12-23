@@ -1,6 +1,6 @@
 package com.familyconnect.app.ui.moments.feed.components
 
-import android.text.format.DateUtils
+import android.icu.text.RelativeDateTimeFormatter
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,7 +44,12 @@ import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
+import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 
 @Composable
 internal fun MomentCard(
@@ -317,8 +322,43 @@ private fun CountAction(icon: ImageVector, label: String, count: Int, onClick: (
     }
 }
 
-internal fun relativeTime(context: Context, at: Instant, now: Instant = Instant.now()): String =
-    DateUtils.getRelativeTimeSpanString(context, minOf(at, now).toEpochMilli(), true).toString()
+internal fun relativeTime(context: Context, at: Instant, now: Instant = Instant.now()): String {
+    val date = minOf(at, now)
+    val age = Duration.between(date, now)
+    val locale = context.resources.configuration.locales[0]
+    val formatter = RelativeDateTimeFormatter.getInstance(locale)
+    return when {
+        age < Duration.ofHours(1) -> formatter.format(
+            age.toMinutes().toDouble(),
+            RelativeDateTimeFormatter.Direction.LAST,
+            RelativeDateTimeFormatter.RelativeUnit.MINUTES,
+        )
+        age < Duration.ofHours(24) -> formatter.format(
+            age.toHours().toDouble(),
+            RelativeDateTimeFormatter.Direction.LAST,
+            RelativeDateTimeFormatter.RelativeUnit.HOURS,
+        )
+        else -> {
+            val zone = ZoneId.systemDefault()
+            val days = ChronoUnit.DAYS.between(date.atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate()).coerceAtLeast(1)
+            if (days < 7) {
+                if (days == 1L) {
+                    formatter.format(RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
+                        .replaceFirstChar { it.titlecase(locale) }
+                } else {
+                    formatter.format(
+                        days.toDouble(),
+                        RelativeDateTimeFormatter.Direction.LAST,
+                        RelativeDateTimeFormatter.RelativeUnit.DAYS,
+                    )
+                }
+            } else {
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+                    .format(date.atZone(zone).toLocalDate())
+            }
+        }
+    }
+}
 
 @Preview
 @Composable

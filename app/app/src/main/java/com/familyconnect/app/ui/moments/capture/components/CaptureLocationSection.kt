@@ -112,7 +112,7 @@ internal fun CaptureLocationSection(
                         Icon(Lucide.Pencil, contentDescription = stringResource(R.string.moments_rename_place), Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                     }
                 }
-                if (place is PlaceState.Failed) TextButton(onClick = onRetry) { Text(stringResource(R.string.moments_try_again)) }
+                if (place is PlaceState.Failed) TextButton(onClick = onRetry) { Text(stringResource(R.string.moments_retry)) }
                 Switch(
                     checked = place != PlaceState.Off,
                     onCheckedChange = onToggle,

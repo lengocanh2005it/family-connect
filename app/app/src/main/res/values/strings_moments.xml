@@ -17,6 +17,7 @@
     <string name="moments_first_post">No moments yet. Tap the camera to post the first one.</string>
     <string name="moments_load_error">Couldn’t load moments</string>
     <string name="moments_try_again">Try again</string>
+    <string name="moments_retry">Retry</string>
     <string name="moments_discard_saved_title">Remove this saved post?</string>
     <string name="moments_discard_saved_body">This removes the post and its photos from this device. A copy already posted to the family feed will stay there.</string>
     <string name="moments_remove">Remove</string>
@@ -25,6 +26,7 @@
     <string name="moments_delete_body">"It will be removed from the family feed. This can't be undone."</string>
     <string name="moments_delete">Delete</string>
     <string name="moments_photo_post">Photo moment</string>
+    <string name="moments_no_photos_unchangeable">Photos can&apos;t be changed after posting.</string>
     <string name="moments_failed_send">"This post couldn't be sent. Retry it or remove the saved post."</string>
     <string name="moments_albums">Albums</string>
     <string name="moments_no_photos">Moments with photos will appear here.</string>
@@ -148,6 +150,7 @@
     <string name="moments_family_unavailable">This family is no longer available. Tap Post to try again.</string>
     <string name="moments_post_unconfirmed">This post could not be confirmed. Tap Post to retry the original submission.</string>
     <string name="moments_post_error">Unable to post right now. Tap Post to try again.</string>
+    <string name="moments_post_rejected">The moment was rejected. Check the photo and caption.</string>
     <string name="moments_location_timeout">Location timed out. Try again near a window or outdoors.</string>
     <string name="moments_location_unavailable">Unable to get your location. Check that location is turned on.</string>
     <string name="moments_already_posted">This moment may already be posted. Tap Post to confirm it.</string>

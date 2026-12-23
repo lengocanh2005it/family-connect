@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.moments.capture
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.FamilyRole
@@ -23,6 +24,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.MomentOutbox
 import com.familyconnect.app.core.outbox.QueuedMoment
 import com.familyconnect.app.core.outbox.OutboxMoment
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.flow.flowOf
 import java.time.Clock
 import java.time.Instant
@@ -311,7 +313,7 @@ class CaptureViewModelTest {
         vm.post(null)
         advanceUntilIdle()
 
-        assertEquals(PostState.Failed(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_error_validation)), vm.state.value.post)
+        assertEquals(PostState.Failed(UiText(R.string.moments_post_rejected)), vm.state.value.post)
     }
 
     @Test

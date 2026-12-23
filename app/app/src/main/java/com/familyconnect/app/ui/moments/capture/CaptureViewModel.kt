@@ -351,7 +351,7 @@ internal class CaptureViewModel @Inject constructor(
             status == 413 -> UiText(R.string.moments_photo_too_large)
             status == 404 -> UiText(R.string.moments_family_unavailable)
             status == 409 -> UiText(R.string.moments_post_unconfirmed)
-            error is ApiError.Validation -> UiText(R.string.moments_error_validation)
+            error is ApiError.Validation -> UiText(R.string.moments_post_rejected)
             else -> UiText(R.string.moments_post_error)
         }
     }
