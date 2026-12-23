@@ -132,4 +132,6 @@ docker compose --env-file .env -f docker-compose.shared.yml up -d
 
 Build the debug APK with API_BASE_URL set to the sandbox HTTPS URL. Set the release URL in app/app/build.gradle.kts to prod before distributing a release APK.
 
+Set APP_LINK_SHA256_FINGERPRINTS in the environment file to the SHA-256 fingerprint of the signing certificate (`apksigner verify --print-certs app-release.apk`, as colon-separated hex) and redeploy. Without it `/.well-known/assetlinks.json` is empty and Android opens invite links in the browser instead of the app.
+
 After the defense, take a final off-VM backup, revoke deployment credentials, remove API DNS records, and delete the Azure resource group to stop resource charges.

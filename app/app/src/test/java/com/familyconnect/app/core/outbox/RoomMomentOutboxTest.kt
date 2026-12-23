@@ -29,6 +29,7 @@ import com.familyconnect.app.core.media.PhotoCrop
 import com.familyconnect.app.core.media.UploadPhotoEncoder
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.AccessTokenProvider
+import com.familyconnect.app.ui.home.places.FakePlacesRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import java.time.Clock
@@ -101,7 +102,7 @@ class RoomMomentOutboxTest {
     }
     private val purger = RoomCachePurger(database, policy, Lazy { activeMoments }, scheduler, photos, Json)
     private val moments = RoomMomentOutbox(dao, uploads, photos, encoder, scheduler, clock, policy, tokens, Json, purger)
-    private val outbox = RoomMessageOutbox(dao, NoChat, scheduler, clock, policy, tokens, Json, moments)
+    private val outbox = RoomMessageOutbox(dao, NoChat, scheduler, clock, policy, tokens, Json, moments, FakePlacesRepository())
 
     private fun moment(vararg uris: String) = QueuedMoment(
         CreateMomentRequest(requestId = "r-1", caption = "Offline"),

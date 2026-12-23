@@ -36,6 +36,7 @@ services:
       AZURE_STORAGE_ACCOUNT_NAME: ${AZURE_STORAGE_ACCOUNT_NAME:?set AZURE_STORAGE_ACCOUNT_NAME in deploy/.env.sandbox}
       AZURE_STORAGE_CONTAINER_NAME: ${AZURE_STORAGE_CONTAINER_NAME:-sandbox-media}
       TRUST_PROXY: 172.28.20.2
+      APP_LINK_SHA256_FINGERPRINTS: ${APP_LINK_SHA256_FINGERPRINTS:-}
     depends_on:
       db:
         condition: service_healthy
