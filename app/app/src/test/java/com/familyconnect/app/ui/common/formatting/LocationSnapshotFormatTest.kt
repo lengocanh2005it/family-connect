@@ -1,6 +1,8 @@
 package com.familyconnect.app.ui.common.formatting
 
+import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.LocationSnapshotDto
+import com.familyconnect.app.ui.common.model.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,8 +13,8 @@ class LocationSnapshotFormatTest {
 
     @Test fun aWideRadiusIsMarkedAsLowAccuracy() {
         assertFalse(snapshot(100.0).isLowAccuracy)
-        assertEquals("±100 m", snapshot(100.0).accuracyLabel())
+        assertEquals(UiText(R.string.accuracy_label, 100.0), snapshot(100.0).accuracyLabel())
         assertTrue(snapshot(250.0).isLowAccuracy)
-        assertEquals("±250 m · Low accuracy", snapshot(250.0).accuracyLabel())
+        assertEquals(UiText(R.string.accuracy_label_low, 250.0), snapshot(250.0).accuracyLabel())
     }
 }

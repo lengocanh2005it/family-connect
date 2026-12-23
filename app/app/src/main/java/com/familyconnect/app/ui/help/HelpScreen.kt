@@ -73,6 +73,7 @@ import com.familyconnect.app.ui.common.components.LocationSnapshotRow
 import com.familyconnect.app.ui.common.components.OfflineBanner
 import com.familyconnect.app.ui.common.formatting.accuracyLabel
 import com.familyconnect.app.ui.common.formatting.capturedLabel
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.coordinatesLabel
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -380,7 +381,7 @@ private fun HelpLocationCard(
                 locationMap(location)
                 Row(Modifier.padding(start = AppSpacing.tiny, top = AppSpacing.tiny), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${location.capturedLabel()}\n${location.accuracyLabel()}",
+                        "${location.capturedLabel().resolve()}\n${location.accuracyLabel().resolve()}",
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
@@ -488,8 +489,9 @@ private fun IconText(icon: ImageVector, text: String) {
 }
 
 /** Falls back to coordinates: what is about to be sent must never be left unsaid. */
+@Composable
 private fun locationDescription(location: LocationSnapshotDto, placeName: String?): String =
-    "Location: ${placeName ?: location.coordinatesLabel()} · ${location.accuracyLabel()}\n${location.capturedLabel()}"
+    "Location: ${placeName ?: location.coordinatesLabel()} · ${location.accuracyLabel().resolve()}\n${location.capturedLabel().resolve()}"
 
 private val previewReady = HelpUiState.Ready(MyFamily("family", "Family", FamilyRole.MEMBER))
 private val previewLocation = LocationSnapshotDto(10.5, 106.5, 12.0, "2026-12-18T09:00:00Z")

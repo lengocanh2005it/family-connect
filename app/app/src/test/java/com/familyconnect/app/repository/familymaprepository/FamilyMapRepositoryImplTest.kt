@@ -1,5 +1,6 @@
 package com.familyconnect.app.repository.familymaprepository
 
+import com.familyconnect.app.R
 import com.familyconnect.app.api.location.FamilyLocationsResponseDto
 import com.familyconnect.app.api.location.MemberLocationDto
 import com.familyconnect.app.model.Freshness
@@ -9,6 +10,7 @@ import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFami
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
 import com.familyconnect.app.repository.connectedmembersrepository.FamilyGoneException
 import com.familyconnect.app.ui.home.familymap.markerAgeLabel
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.home.share.ShareMember
 import java.io.IOException
 import java.time.Clock
@@ -144,14 +146,14 @@ class FamilyMapRepositoryImplTest {
         val pin = repository.loadMembers().single()
         assertEquals(Instant.parse("2026-12-05T10:09:55Z"), pin.receivedAt)
         assertEquals(Freshness.FRESH, pin.freshnessAt(deviceNow))
-        assertEquals("just now", pin.markerAgeLabel(deviceNow))
+        assertEquals(UiText(R.string.time_just_now), pin.markerAgeLabel(deviceNow))
     }
 
     @Test fun aPhoneClockBehindTheServerStillAgesThePin() = runTest {
         enqueue(recent.copy(receivedAt = "2026-12-05T10:20:00Z"), serverTime = "2026-12-05T10:23:00Z")
         val pin = repository.loadMembers().single()
         assertEquals(Freshness.STALE, pin.freshnessAt(deviceNow))
-        assertEquals("3 min ago", pin.markerAgeLabel(deviceNow))
+        assertEquals(UiText(R.string.time_minutes_ago, 3L), pin.markerAgeLabel(deviceNow))
     }
 
     @Test fun withoutServerTimeTheReceiveTimeIsKept() = runTest {

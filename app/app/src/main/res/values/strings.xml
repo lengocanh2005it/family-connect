@@ -190,8 +190,8 @@
     <string name="sharing_on_waiting">Sharing on · waiting for the first location</string>
     <string name="stopped_sharing">Stopped sharing</string>
     <string name="not_sharing_location">Not sharing their location with you</string>
-    <string name="updated_prefix">Updated</string>
-    <string name="last_update_prefix">last update</string>
+    <string name="updated_with_age">Updated %1$s</string>
+    <string name="stopped_sharing_with_update">Stopped sharing · %1$s</string>
 
     <!-- Distance -->
     <string name="distance_meters">%1$d m</string>
@@ -202,6 +202,37 @@
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h</string>
     <string name="duration_hours_minutes">%1$d h %2$d min</string>
+
+    <!-- Battery -->
+    <string name="battery_at_update">%1$d%% at last update</string>
+    <string name="battery_low_at_update">%1$d%% at last update · Battery was low</string>
+
+    <!-- Family map -->
+    <string name="close">Close</string>
+    <string name="chat_now">Chat now</string>
+    <string name="hide_distance">Hide distance</string>
+    <string name="measure_distance_from_me">Measure distance from me</string>
+    <string name="finding_route">Finding route…</string>
+    <string name="distance_straight_line">%1$s in a straight line</string>
+    <string name="by_car_from_you">by car from you</string>
+    <string name="straight_line_route_unavailable">in a straight line · Route unavailable</string>
+    <string name="map_unavailable">Map unavailable</string>
+    <string name="showing_family_as_list">Showing your family as a list.</string>
+    <string name="retry_map">Retry map</string>
+    <string name="family_locations_load_failed">Couldn’t load your family’s locations.</string>
+    <string name="try_again">Try again</string>
+    <string name="no_family_members_locations">No one in your family yet. Invite someone to see them here.</string>
+    <string name="family_locations_accessibility">Family locations, %1$d live</string>
+    <string name="manage_families">Manage Families</string>
+    <string name="family">Family</string>
+    <string name="tap_someone_to_find_them">Tap someone to find them on the map</string>
+    <string name="map_not_loaded">The map has not loaded. Check your connection and try again.</string>
+    <string name="map_load_failed">Unable to load the map. Check your connection and try again.</string>
+    <string name="loading_map">Loading map…</string>
+    <plurals name="members_sharing">
+        <item quantity="one">%1$d of %2$d sharing</item>
+        <item quantity="other">%1$d of %2$d sharing</item>
+    </plurals>
 
     <!-- Plurals -->
 </resources>

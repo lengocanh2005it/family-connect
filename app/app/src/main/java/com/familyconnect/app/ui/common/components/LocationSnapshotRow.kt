@@ -20,9 +20,9 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.ui.common.formatting.accuracyLabel
-import com.familyconnect.app.ui.common.formatting.toDisplayDateTime
+import com.familyconnect.app.ui.common.formatting.capturedLabel
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppSpacing
-import java.time.Instant
 
 /** One captured location: where ([placeName], once known), when and how precisely. Follows the content color of its container. */
 @Composable
@@ -48,7 +48,7 @@ internal fun LocationSnapshotRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${Instant.parse(location.capturedAt).toDisplayDateTime()}\n${location.accuracyLabel()}",
+                "${location.capturedLabel().resolve()}\n${location.accuracyLabel().resolve()}",
                 style = MaterialTheme.typography.bodySmall,
                 color = color.copy(alpha = 0.72f),
             )

@@ -191,8 +191,8 @@
     <string name="sharing_on_waiting">Đang chia sẻ · đang chờ vị trí đầu tiên</string>
     <string name="stopped_sharing">Đã dừng chia sẻ</string>
     <string name="not_sharing_location">Không chia sẻ vị trí của họ với bạn</string>
-    <string name="updated_prefix">Cập nhật</string>
-    <string name="last_update_prefix">cập nhật lần cuối</string>
+    <string name="updated_with_age">Cập nhật %1$s</string>
+    <string name="stopped_sharing_with_update">Đã dừng chia sẻ · %1$s</string>
 
     <!-- Distance -->
     <string name="distance_meters">%1$d m</string>
@@ -203,6 +203,37 @@
     <string name="duration_minutes">%1$d phút</string>
     <string name="duration_hours">%1$d giờ</string>
     <string name="duration_hours_minutes">%1$d giờ %2$d phút</string>
+
+    <!-- Battery -->
+    <string name="battery_at_update">%1$d%% khi cập nhật lần cuối</string>
+    <string name="battery_low_at_update">%1$d%% khi cập nhật lần cuối · Pin đã yếu</string>
+
+    <!-- Family map -->
+    <string name="close">Đóng</string>
+    <string name="chat_now">Nhắn tin</string>
+    <string name="hide_distance">Ẩn khoảng cách</string>
+    <string name="measure_distance_from_me">Đo khoảng cách từ tôi</string>
+    <string name="finding_route">Đang tìm đường…</string>
+    <string name="distance_straight_line">%1$s theo đường thẳng</string>
+    <string name="by_car_from_you">đi ô tô từ chỗ bạn</string>
+    <string name="straight_line_route_unavailable">theo đường thẳng · Không có lộ trình</string>
+    <string name="map_unavailable">Không thể tải bản đồ</string>
+    <string name="showing_family_as_list">Đang hiển thị gia đình bạn dưới dạng danh sách.</string>
+    <string name="retry_map">Thử tải lại bản đồ</string>
+    <string name="family_locations_load_failed">Không thể tải vị trí của gia đình bạn.</string>
+    <string name="try_again">Thử lại</string>
+    <string name="no_family_members_locations">Gia đình bạn chưa có thành viên nào. Hãy mời ai đó để xem vị trí ở đây.</string>
+    <string name="family_locations_accessibility">Vị trí gia đình, %1$d người đang chia sẻ</string>
+    <string name="manage_families">Quản lý gia đình</string>
+    <string name="family">Gia đình</string>
+    <string name="tap_someone_to_find_them">Chạm vào một người để tìm họ trên bản đồ</string>
+    <string name="map_not_loaded">Bản đồ chưa tải xong. Hãy kiểm tra kết nối rồi thử lại.</string>
+    <string name="map_load_failed">Không thể tải bản đồ. Hãy kiểm tra kết nối rồi thử lại.</string>
+    <string name="loading_map">Đang tải bản đồ…</string>
+    <plurals name="members_sharing">
+        <item quantity="one">%1$d/%2$d người đang chia sẻ</item>
+        <item quantity="other">%1$d/%2$d người đang chia sẻ</item>
+    </plurals>
 
     <!-- Plurals -->
 </resources>

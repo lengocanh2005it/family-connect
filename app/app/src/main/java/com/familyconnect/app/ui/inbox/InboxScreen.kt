@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.familyconnect.app.ui.common.model.resolve
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -168,7 +169,7 @@ private fun LazyListScope.inboxGroup(label: String, rows: List<InboxItem>, now: 
     if (rows.isEmpty()) return
     item(key = "group-$label") { SectionLabel(label, Modifier.padding(start = AppSpacing.medium, top = AppSpacing.regular, end = AppSpacing.medium)) }
     items(rows, key = { it.id }) { item ->
-        InboxRow(item, time = now?.let { formatAge(item.latestAt, it) } ?: item.latestAt.toDisplayDateTime(), onClick = { onOpen(item.id) })
+        InboxRow(item, time = now?.let { formatAge(item.latestAt, it).resolve() } ?: item.latestAt.toDisplayDateTime(), onClick = { onOpen(item.id) })
     }
 }
 

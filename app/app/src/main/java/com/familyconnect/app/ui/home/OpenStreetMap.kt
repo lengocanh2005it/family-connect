@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -30,6 +31,7 @@ import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.home.familymap.markerAgeLabel
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -175,7 +177,7 @@ internal fun OpenStreetMap(
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         var map by remember { mutableStateOf<MapLibreMap?>(null) }
         var hasRendered by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
+        var error by remember { mutableStateOf<Int?>(null) }
         var meSelected by remember { mutableStateOf(false) }
         LaunchedEffect(selectedUserId) { if (selectedUserId != null) meSelected = false }
         val selectedKey = selectedUserId ?: ME_KEY.takeIf { meSelected }
@@ -209,7 +211,7 @@ internal fun OpenStreetMap(
         LaunchedEffect(hasRendered) {
             if (!hasRendered) {
                 delay(15_000)
-                if (!hasRendered) error = "The map has not loaded. Check your connection and try again."
+                if (!hasRendered) error = R.string.map_not_loaded
             }
         }
         LaunchedEffect(error) {
@@ -262,7 +264,7 @@ internal fun OpenStreetMap(
                         pin.userId, Point.fromLngLat(target.longitude, target.latitude),
                         PIN_IMAGE, firstLetter(pin.displayName),
                         if (pin.freshness == Freshness.STALE) STALE_ALPHA else 1f,
-                        pin.markerAgeLabel(now),
+                        pin.markerAgeLabel(now)?.resolve(context),
                         bubble,
                     ))
                 }
@@ -369,6 +371,7 @@ internal fun OpenStreetMap(
             currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
         }
         Box(modifier) {
+            val errorText = error?.let { stringResource(it) }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = {
@@ -377,7 +380,7 @@ internal fun OpenStreetMap(
                             if (fully) { hasRendered = true; error = null }
                         }
                         addOnDidFailLoadingMapListener {
-                            error = "Unable to load the map. Check your connection and try again."
+                            error = R.string.map_load_failed
                         }
                         getMapAsync { nativeMap ->
                             nativeMap.setPrefetchZoomDelta(0)
@@ -428,8 +431,8 @@ internal fun OpenStreetMap(
             if ((!hasRendered || error != null) && (error == null || onMapErrorChange == null)) {
                 Surface(Modifier.align(Alignment.Center).padding(24.dp), shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(error ?: "Loading map…")
-                        if (error != null) AppButton(text = "Retry map", onClick = { attempt++ }, style = AppButtonStyle.Text)
+                        Text(errorText ?: stringResource(R.string.loading_map))
+                        if (error != null) AppButton(text = stringResource(R.string.retry_map), onClick = { attempt++ }, style = AppButtonStyle.Text)
                         else LinearProgressIndicator(Modifier.padding(top = 8.dp))
                     }
                 }

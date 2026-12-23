@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -77,7 +79,7 @@ internal fun FamilyMembersSheet(
                 .padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.regular),
         ) {
             SheetHeader(state)
-            AppButton("Manage Families", onManage, Modifier.fillMaxWidth().padding(bottom = AppSpacing.regular))
+            AppButton(stringResource(R.string.manage_families), onManage, Modifier.fillMaxWidth().padding(bottom = AppSpacing.regular))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AppShapes.card,
@@ -120,13 +122,13 @@ private fun SheetHeader(state: FamilyMapUiState) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "Family",
+                stringResource(R.string.family),
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "Tap someone to find them on the map",
+                stringResource(R.string.tap_someone_to_find_them),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -134,7 +136,7 @@ private fun SheetHeader(state: FamilyMapUiState) {
         val members = (state as? FamilyMapUiState.Content)?.members
         if (!members.isNullOrEmpty()) {
             Text(
-                text = "${state.sharingCount()} of ${members.size} sharing",
+                text = stringResource(R.plurals.members_sharing, state.sharingCount(), state.sharingCount(), members.size),
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surfaceContainer, AppShapes.pill)
                     .padding(horizontal = AppSpacing.medium, vertical = AppSpacing.tiny + 2.dp),

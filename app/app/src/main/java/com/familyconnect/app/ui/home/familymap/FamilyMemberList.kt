@@ -28,9 +28,12 @@ import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
+import androidx.compose.ui.res.stringResource
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.status.QuickStatusPill
 import java.util.Locale
 
@@ -97,7 +100,7 @@ private fun MemberRow(
             )
             QuickStatusPill(pin.quickStatus, Modifier.padding(vertical = 2.dp), ownerName = pin.displayName)
             Text(
-                text = pin.statusLine(now),
+                text = pin.statusLine(now).resolve(),
                 modifier = dimmed,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -136,15 +139,15 @@ internal fun LoadError(onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
     ) {
-        Text("Couldn't load your family's locations.", style = MaterialTheme.typography.bodyMedium)
-        AppButton(text = "Try again", onClick = onRetry, style = AppButtonStyle.Text)
+        Text(stringResource(R.string.family_locations_load_failed), style = MaterialTheme.typography.bodyMedium)
+        AppButton(text = stringResource(R.string.try_again), onClick = onRetry, style = AppButtonStyle.Text)
     }
 }
 
 @Composable
 internal fun EmptyFamily() {
     Text(
-        text = "No one in your family yet. Invite someone to see them here.",
+        text = stringResource(R.string.no_family_members_locations),
         modifier = Modifier.padding(AppSpacing.regular),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

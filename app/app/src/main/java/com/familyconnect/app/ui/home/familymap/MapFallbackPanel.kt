@@ -28,6 +28,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPinOff
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.model.AppButtonSize
+import androidx.compose.ui.res.stringResource
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -65,14 +67,14 @@ internal fun MapFallbackPanel(
                 Icon(Lucide.MapPinOff, null, Modifier.size(FallbackIconSize), tint = MaterialTheme.colorScheme.onErrorContainer)
             }
             Column(Modifier.weight(1f)) {
-                Text("Map unavailable", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.map_unavailable), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = "Showing your family as a list.",
+                    text = stringResource(R.string.showing_family_as_list),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AppButton(text = "Retry map", onClick = onRetryMap, style = AppButtonStyle.Text, size = AppButtonSize.Small)
+            AppButton(text = stringResource(R.string.retry_map), onClick = onRetryMap, style = AppButtonStyle.Text, size = AppButtonSize.Small)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (state) {

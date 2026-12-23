@@ -32,6 +32,7 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.components.OfflineBanner
 import com.familyconnect.app.ui.common.formatting.accuracyLabel
 import com.familyconnect.app.ui.common.formatting.capturedLabel
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
 import com.familyconnect.app.ui.common.model.AppToastType
@@ -141,7 +142,7 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
                     CaptureMiniMap(snapshot.toFix(), Modifier.fillMaxWidth().height(300.dp), showStaticPin = true)
-                    Text("${snapshot.capturedLabel()}\n${snapshot.accuracyLabel()}", style = MaterialTheme.typography.bodySmall)
+                    Text("${snapshot.capturedLabel().resolve()}\n${snapshot.accuracyLabel().resolve()}", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { AppButton("Close", vm::closeSnapshot) },

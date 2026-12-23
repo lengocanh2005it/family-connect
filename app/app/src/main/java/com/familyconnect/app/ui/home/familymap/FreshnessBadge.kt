@@ -1,6 +1,5 @@
 package com.familyconnect.app.ui.home.familymap
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,7 @@ import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.formatting.formatAge
-import com.familyconnect.app.ui.common.model.resolve
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -55,24 +54,19 @@ internal fun Freshness.style(): FreshnessStyle {
     }
 }
 
-internal fun MemberPin.statusLine(context: Context, now: Instant): String = when (freshnessAt(now)) {
-    Freshness.FRESH, Freshness.STALE -> updatedLine(context, R.string.updated_prefix, now)
-        ?: context.getString(R.string.location_received)
-    Freshness.UNKNOWN -> context.getString(R.string.sharing_on_waiting)
-    Freshness.SHARING_OFF -> listOfNotNull(
-        context.getString(R.string.stopped_sharing),
-        updatedLine(context, R.string.last_update_prefix, now),
-    ).joinToString(" · ")
-    Freshness.NOT_SHARING -> context.getString(R.string.not_sharing_location)
+internal fun MemberPin.statusLine(now: Instant): UiText = when (freshnessAt(now)) {
+    Freshness.FRESH, Freshness.STALE -> updatedLine(now) ?: UiText(R.string.location_received)
+    Freshness.UNKNOWN -> UiText(R.string.sharing_on_waiting)
+    Freshness.SHARING_OFF -> receivedAt?.let {
+        UiText(R.string.stopped_sharing_with_update, formatAge(it, now))
+    } ?: UiText(R.string.stopped_sharing)
+    Freshness.NOT_SHARING -> UiText(R.string.not_sharing_location)
 }
 
-internal fun MemberPin.markerAgeLabel(context: Context, now: Instant): String? =
-    receivedAt?.let { formatAge(it, now).resolve(context) }
+internal fun MemberPin.markerAgeLabel(now: Instant): UiText? = receivedAt?.let { formatAge(it, now) }
 
-private fun MemberPin.updatedLine(context: Context, prefixResId: Int, now: Instant): String? =
-    receivedAt?.let { age ->
-        "${context.getString(prefixResId)} ${formatAge(age, now).resolve(context)}"
-    }
+private fun MemberPin.updatedLine(now: Instant): UiText? =
+    receivedAt?.let { UiText(R.string.updated_with_age, formatAge(it, now)) }
 
 @Composable
 internal fun FreshnessBadge(freshness: Freshness, modifier: Modifier = Modifier) {
