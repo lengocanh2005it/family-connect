@@ -8,6 +8,7 @@ import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.chat.MessagePageDto
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.network.AccessTokenProvider
+import com.familyconnect.app.ui.home.places.FakePlacesRepository
 import kotlinx.serialization.json.Json
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
@@ -48,9 +49,19 @@ internal class FakeOutboxDao : OutboxDao {
     override suspend fun insert(item: OutboxEntity) {
         if (item.idempotencyKey !in rows.value) rows.value = rows.value + (item.idempotencyKey to item)
     }
+    override suspend fun insertAll(items: List<OutboxEntity>) = items.forEach { insert(it) }
+    override fun arrivals(familyId: String): Flow<List<OutboxEntity>> = rows.map { all ->
+        all.values.filter {
+            it.kind in setOf(OutboxEntity.KIND_CHECKIN, OutboxEntity.KIND_ARRIVED) && it.familyId == familyId
+        }.sortedWith(compareByDescending<OutboxEntity> { it.createdAtEpochMs }.thenBy { it.idempotencyKey })
+    }
     override suspend fun queued() = rows.value.values.filter { it.state == OutboxState.QUEUED }.sortedBy { it.createdAtEpochMs }
     override fun messages(conversationId: String): Flow<List<OutboxEntity>> =
-        rows.map { all -> all.values.filter { it.kind != OutboxEntity.KIND_MOMENT && it.targetId == conversationId } }
+        rows.map { all ->
+            all.values.filter {
+                it.kind !in setOf(OutboxEntity.KIND_MOMENT, OutboxEntity.KIND_CHECKIN) && it.targetId == conversationId
+            }
+        }
     override fun moments(familyId: String): Flow<List<OutboxEntity>> = rows.map { all ->
         all.values.filter { it.kind == OutboxEntity.KIND_MOMENT && it.familyId == familyId }.sortedBy { it.createdAtEpochMs }
     }
@@ -83,7 +94,11 @@ internal class FakeOutboxDao : OutboxDao {
     }
     override suspend fun unsettledCount() = rows.value.values.count { it.state == OutboxState.QUEUED || it.state == OutboxState.SENDING }
     override suspend fun deleteSentBefore(before: Long) {
-        rows.value = rows.value.filterValues { !(it.state == OutboxState.SENT && it.updatedAtEpochMs < before) }
+        val unsent = rows.value.filterValues { it.state != OutboxState.SENT }.keys
+        rows.value = rows.value.filterValues {
+            !(it.state == OutboxState.SENT && it.updatedAtEpochMs < before) ||
+                (it.kind == OutboxEntity.KIND_CHECKIN && it.targetId in unsent)
+        }
     }
     override suspend fun delete(key: String) {
         rows.value = rows.value - key
@@ -93,7 +108,8 @@ internal class FakeOutboxDao : OutboxDao {
     }
     override suspend fun deleteConversation(familyId: String, conversationId: String) {
         rows.value = rows.value.filterValues {
-            !(it.kind != OutboxEntity.KIND_MOMENT && it.familyId == familyId && it.targetId == conversationId)
+            !(it.kind !in setOf(OutboxEntity.KIND_MOMENT, OutboxEntity.KIND_CHECKIN, OutboxEntity.KIND_ARRIVED) &&
+                it.familyId == familyId && it.targetId == conversationId)
         }
     }
 }
@@ -163,7 +179,7 @@ class RoomMessageOutboxTest {
             return false
         }
     }
-    private val outbox = RoomMessageOutbox(dao, chat, scheduler, clock, policy, tokens, Json, moments)
+    private val outbox = RoomMessageOutbox(dao, chat, scheduler, clock, policy, tokens, Json, moments, FakePlacesRepository())
 
     @Test
     fun cancellingAnImmediateSendLeavesItQueuedWithDurableWork() = runTest {

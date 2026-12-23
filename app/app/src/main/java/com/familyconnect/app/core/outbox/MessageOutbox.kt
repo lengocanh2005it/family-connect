@@ -4,6 +4,9 @@ import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.chat.MessageDto
+import com.familyconnect.app.api.location.CheckInEvent
+import com.familyconnect.app.api.location.CheckInInput
+import com.familyconnect.app.api.location.PlacesRepository
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.isNotFound
 import com.familyconnect.app.core.network.AccessToken
@@ -48,6 +51,9 @@ internal data class HelpPayload(val body: String, val location: LocationSnapshot
 @Serializable
 internal data class PhotoPayload(val mediaId: String)
 
+@Serializable
+internal data class CheckInPayload(val placeName: String, val input: CheckInInput)
+
 internal interface MessageOutbox {
     suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome
 
@@ -78,6 +84,7 @@ internal class RoomMessageOutbox @Inject constructor(
     private val tokens: AccessTokenProvider,
     private val json: Json,
     private val moments: MomentDelivery,
+    private val places: PlacesRepository,
 ) : MessageOutbox {
     override suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String) =
         enqueue(OutboxEntity.KIND_MESSAGE, familyId, conversationId, clientMessageId, body)
@@ -133,6 +140,55 @@ internal class RoomMessageOutbox @Inject constructor(
 
     suspend fun sendToGroup(familyId: String, clientMessageId: String, body: String): SendOutcome =
         send(familyId, UNRESOLVED_GROUP, clientMessageId, body)
+
+    suspend fun sendArrivedToGroup(familyId: String, clientMessageId: String, body: String): SendOutcome =
+        enqueue(OutboxEntity.KIND_ARRIVED, familyId, UNRESOLVED_GROUP, clientMessageId, body)
+
+    /**
+     * Stores both halves of one Arrived tap (F26) in one transaction, without sending them, so a process that
+     * dies right after loses neither. False when nothing was stored.
+     */
+    suspend fun storeArrived(familyId: String, checkIn: CheckInPayload, messageKey: String, body: String): Boolean {
+        val epoch = policy.epoch()
+        val owner = tokens.current()?.userId() ?: return false
+        val now = clock.millis()
+        fun row(key: String, kind: String, targetId: String, payload: String) = OutboxEntity(
+            key, kind, familyId, targetId, payload,
+            OutboxState.QUEUED, 0, null, now, now, appVersion = BuildConfig.VERSION_NAME, ownerUserId = owner,
+        )
+        return withContext(NonCancellable) {
+            policy.writeIfCurrent(epoch) {
+                dao.insertAll(
+                    listOf(
+                        row(
+                            checkIn.input.requestId, OutboxEntity.KIND_CHECKIN, messageKey,
+                            json.encodeToString(CheckInPayload.serializer(), checkIn),
+                        ),
+                        row(messageKey, OutboxEntity.KIND_ARRIVED, UNRESOLVED_GROUP, body),
+                    ),
+                )
+                scheduler.schedule()
+            }
+        }
+    }
+
+    /** Sends one stored entry now; a FAILED one is queued again first (a user retry). */
+    suspend fun deliver(key: String) {
+        val epoch = policy.epoch()
+        val session = tokens.current() ?: return
+        policy.writeIfCurrent(epoch) {
+            if (dao.find(key)?.ownerUserId != session.userId()) return@writeIfCurrent
+            dao.requeue(key, clock.millis())
+            scheduler.schedule()
+        }
+        attempt(key, epoch, session)
+    }
+
+    /** The caller's Arrived rows of the Family, both halves, newest first. */
+    fun arrivals(familyId: String): Flow<List<OutboxEntity>> = dao.arrivals(familyId).map { rows ->
+        val owner = tokens.current()?.userId()
+        rows.filter { it.ownerUserId == owner }
+    }
 
     override fun messages(conversationId: String): Flow<List<OutboxMessage>> =
         dao.messages(conversationId).map { items ->
@@ -195,8 +251,10 @@ internal class RoomMessageOutbox @Inject constructor(
         }) return false
         if (dao.unsettledCount() == 0) return true
         val session = tokens.current() ?: return false
-        for (item in dao.queued()) {
-            if (attempt(item.idempotencyKey, epoch, session) == SendOutcome.Queued) return false
+        // Check-ins go first and never hold back the queue: the two halves of Arrived are independent.
+        for (item in dao.queued().sortedBy { it.kind != OutboxEntity.KIND_CHECKIN }) {
+            val waiting = attempt(item.idempotencyKey, epoch, session) == SendOutcome.Queued
+            if (waiting && item.kind != OutboxEntity.KIND_CHECKIN) return false
         }
         return dao.unsettledCount() == 0
     }
@@ -218,6 +276,7 @@ internal class RoomMessageOutbox @Inject constructor(
             if (item.kind == OutboxEntity.KIND_MOMENT) {
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
+            if (item.kind == OutboxEntity.KIND_CHECKIN) return deliverCheckIn(item, epoch, session)
             val help = if (item.kind == OutboxEntity.KIND_HELP) {
                 item.help() ?: run {
                     policy.writeIfCurrent(epoch) { dao.delete(key) }
@@ -266,8 +325,10 @@ internal class RoomMessageOutbox @Inject constructor(
                     }
                     else -> {
                         val error = (result as ApiResult.Failure).error
+                        val keep = item.kind == OutboxEntity.KIND_ARRIVED
+                        if (keep) dao.finish(key, OutboxState.FAILED, NOT_ACCEPTED, now)
                         when {
-                            !result.isNotFound -> dao.delete(key)
+                            !result.isNotFound -> if (!keep) dao.delete(key)
                             item.kind == OutboxEntity.KIND_PHOTO -> dao.delete(key)
                             conversation is ApiResult.Failure -> dao.deleteFamily(item.familyId)
                             conversation is ApiResult.Success -> dao.deleteConversation(item.familyId, conversation.value)
@@ -285,12 +346,54 @@ internal class RoomMessageOutbox @Inject constructor(
         }
     }
 
+    /**
+     * The check-in half of Arrived. A refused one stays as FAILED so it shows "not sent"; a 404 here may be a
+     * removed place, so it purges nothing (leaving the Family is found by the chat half and the family list).
+     */
+    private suspend fun deliverCheckIn(item: OutboxEntity, epoch: Long, session: AccessToken): SendOutcome? {
+        val key = item.idempotencyKey
+        val input = runCatching { json.decodeFromString(CheckInPayload.serializer(), item.payload).input }.getOrNull()
+            ?: run {
+                policy.writeIfCurrent(epoch) { dao.delete(key) }
+                return SendOutcome.Rejected(ApiError.Storage)
+            }
+        val result = places.checkIn(item.familyId, input, session)
+        var outcome: SendOutcome? = null
+        policy.writeIfCurrent(epoch) {
+            val now = clock.millis()
+            when (result) {
+                is ApiResult.Success -> dao.finish(
+                    key, OutboxState.SENT, null, now, json.encodeToString(CheckInEvent.serializer(), result.value),
+                )
+                is ApiResult.Failure -> {
+                    val error = result.error
+                    if (error.isRetryable && item.attemptCount < MAX_ATTEMPTS) {
+                        dao.finish(key, OutboxState.QUEUED, error.toString(), now)
+                        outcome = SendOutcome.Queued
+                    } else {
+                        val reason = when {
+                            error.isRetryable -> "Gave up after $MAX_ATTEMPTS attempts."
+                            error.requiresUpgrade -> "Update the app before retrying this check-in."
+                            else -> NOT_ACCEPTED
+                        }
+                        dao.finish(key, OutboxState.FAILED, reason, now)
+                        outcome = SendOutcome.Failed
+                    }
+                }
+            }
+        }
+        return outcome
+    }
+
     companion object {
+        private const val NOT_ACCEPTED = "The server did not accept it."
         const val MAX_ATTEMPTS = 8
         const val STUCK_SENDING_MS = 60_000L
         const val SENT_RETENTION_MS = 24 * 60 * 60_000L
 
-        private val CHAT_KINDS = setOf(OutboxEntity.KIND_MESSAGE, OutboxEntity.KIND_HELP, OutboxEntity.KIND_PHOTO)
+        private val CHAT_KINDS = setOf(
+            OutboxEntity.KIND_MESSAGE, OutboxEntity.KIND_HELP, OutboxEntity.KIND_PHOTO, OutboxEntity.KIND_ARRIVED,
+        )
 
         const val UNRESOLVED_GROUP = ""
     }

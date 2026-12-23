@@ -11,6 +11,7 @@ import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.AccessTokenProvider
+import com.familyconnect.app.ui.home.places.FakePlacesRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.CountingScheduler
@@ -79,7 +80,7 @@ class HelpMessagesTest {
     private val moments = object : MomentDelivery {
         override suspend fun deliver(item: OutboxEntity, epoch: Long, session: AccessToken) = false
     }
-    private val outbox = RoomMessageOutbox(dao, chat, CountingScheduler(), clock, CachePolicy(clock), tokens, Json, moments)
+    private val outbox = RoomMessageOutbox(dao, chat, CountingScheduler(), clock, CachePolicy(clock), tokens, Json, moments, FakePlacesRepository())
     private val help = OutboxHelpMessages(outbox, chat)
     private val here = LocationSnapshotDto(10.5, 106.5, 12.5, "2026-12-11T07:59:00Z")
 
