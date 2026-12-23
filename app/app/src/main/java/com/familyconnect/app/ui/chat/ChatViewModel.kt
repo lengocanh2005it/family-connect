@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.chat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.LOCATION
 import com.familyconnect.app.api.chat.LocationSnapshotDto
@@ -26,6 +27,7 @@ import com.familyconnect.app.core.realtime.RealtimeEvent
 import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
@@ -46,7 +48,7 @@ internal const val MESSAGE_MAX_LENGTH = 4000
 
 internal sealed interface ChatUiState {
     data object Loading : ChatUiState
-    data class Error(val message: String, val canRetry: Boolean = true) : ChatUiState
+    data class Error(val message: UiText, val canRetry: Boolean = true) : ChatUiState
     data class Content(
         val messages: List<ChatMessage>,
         val canLoadMore: Boolean,
@@ -64,7 +66,7 @@ internal sealed interface ChatUiState {
     }
 }
 
-internal data class ChatNotice(val text: String, val retry: (() -> Unit)? = null)
+internal data class ChatNotice(val text: UiText, val retry: (() -> Unit)? = null)
 
 private data class OpenConversation(val id: String, val myUserId: String)
 
@@ -84,7 +86,8 @@ internal class ChatViewModel @Inject constructor(
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
     private val peerUserId: String? = savedState["peer"]
-    val title: String = savedState["name"] ?: "Family chat"
+    val title: UiText = (savedState["name"] as String?)?.let { UiText(R.string.chat_person_title, it) }
+        ?: UiText(R.string.chat_family_chat)
     val draft = savedState.getStateFlow("draft", "")
     private val draftEpoch = drafts.epoch()
     private var hasCurrentDraft = false
@@ -312,7 +315,7 @@ internal class ChatViewModel @Inject constructor(
         val text = draft.value.trim()
         if (text.isEmpty() || _state.value !is ChatUiState.Content) return
         if (text.length > MESSAGE_MAX_LENGTH) {
-            events.trySend(ChatNotice("Messages can be up to $MESSAGE_MAX_LENGTH characters."))
+            events.trySend(ChatNotice(UiText(R.string.chat_message_too_long, MESSAGE_MAX_LENGTH)))
             return
         }
         updateDraft("")
@@ -338,7 +341,7 @@ internal class ChatViewModel @Inject constructor(
                         val id = UUID.randomUUID().toString()
                         mergeIntoContent(
                             listOf(
-                                unsent(id, "📷 Photo", MessageStatus.PENDING, conversation.myUserId)
+                                unsent(id, LEGACY_PHOTO_BODY, MessageStatus.PENDING, conversation.myUserId)
                                     .copy(mediaId = uploaded.value.id)
                             )
                         )
@@ -348,7 +351,7 @@ internal class ChatViewModel @Inject constructor(
                                 mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
                             }
                             SendOutcome.Queued, SendOutcome.Failed -> Unit
-                            is SendOutcome.Rejected -> handlePhotoRejected(id, uploaded.value.id, outcome.error)
+                            is SendOutcome.Rejected -> handlePhotoRejected(id, uploaded.value.id, LEGACY_PHOTO_BODY, outcome.error)
                         }
                     }
                     is ApiResult.Failure -> notify(uploaded.error)
@@ -356,7 +359,7 @@ internal class ChatViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                events.trySend(ChatNotice("Couldn't read that photo. Pick another one."))
+                events.trySend(ChatNotice(UiText(R.string.chat_photo_read_error)))
             } finally {
                 _state.update { if (it is ChatUiState.Content) it.copy(sendingPhoto = false) else it }
             }
@@ -395,17 +398,17 @@ internal class ChatViewModel @Inject constructor(
             if (fix == null || capturedAt == null || fix.latitude !in -90.0..90.0 || fix.longitude !in -180.0..180.0 ||
                 accuracy == null || !accuracy.isFinite() || accuracy < 0
             ) {
-                events.trySend(ChatNotice("Couldn't get your location. Turn on Location and try again."))
+                events.trySend(ChatNotice(UiText(R.string.chat_location_unavailable)))
                 return@launch
             }
             val id = UUID.randomUUID().toString()
             val snapshot = LocationSnapshotDto(fix.latitude, fix.longitude, accuracy, capturedAt.toString())
-            deliverSnapshot(conversation, unsent(id, "Shared a location", MessageStatus.PENDING, conversation.myUserId).copy(location = snapshot))
+            deliverSnapshot(conversation, unsent(id, LOCATION_MESSAGE_TEXT, MessageStatus.PENDING, conversation.myUserId).copy(location = snapshot))
         }
     }
 
     private fun showLocationPermissionNotice() {
-        events.trySend(ChatNotice("Allow location permission in Settings to share your current location."))
+        events.trySend(ChatNotice(UiText(R.string.chat_location_permission)))
     }
 
     private fun deliverSnapshot(conversation: OpenConversation, message: ChatMessage) {
@@ -459,13 +462,13 @@ internal class ChatViewModel @Inject constructor(
             }
         }
         else if (failed.location != null) deliverSnapshot(conversation, failed)
-        else if (failed.mediaId != null) deliverPhoto(failed.clientMessageId, failed.mediaId)
+        else if (failed.mediaId != null) deliverPhoto(failed.clientMessageId, failed.mediaId, failed.text)
         else deliver(failed.clientMessageId, failed.text)
     }
 
-    private fun deliverPhoto(clientMessageId: String, mediaId: String) {
+    private fun deliverPhoto(clientMessageId: String, mediaId: String, body: String) {
         val conversation = openConversation ?: return
-        mergeIntoContent(listOf(unsent(clientMessageId, "📷 Photo", MessageStatus.PENDING, conversation.myUserId).copy(mediaId = mediaId)))
+        mergeIntoContent(listOf(unsent(clientMessageId, body, MessageStatus.PENDING, conversation.myUserId).copy(mediaId = mediaId)))
         viewModelScope.launch {
             when (val outcome = outbox.sendPhoto(familyId, conversation.id, clientMessageId, mediaId)) {
                 is SendOutcome.Sent -> {
@@ -473,17 +476,17 @@ internal class ChatViewModel @Inject constructor(
                     mergeIntoContent(listOf(outcome.message.toModel(conversation.myUserId)))
                 }
                 SendOutcome.Queued, SendOutcome.Failed -> Unit
-                is SendOutcome.Rejected -> handlePhotoRejected(clientMessageId, mediaId, outcome.error)
+                is SendOutcome.Rejected -> handlePhotoRejected(clientMessageId, mediaId, body, outcome.error)
             }
         }
     }
 
-    private suspend fun handlePhotoRejected(clientMessageId: String, mediaId: String, error: ApiError) {
+    private suspend fun handlePhotoRejected(clientMessageId: String, mediaId: String, body: String, error: ApiError) {
         val conversation = openConversation ?: return
         val reopen = if (error.isNotFound) reopenDirect(conversation, resending = clientMessageId) else Reopen.SAME
-        if (reopen == Reopen.MOVED) return deliverPhoto(clientMessageId, mediaId)
+        if (reopen == Reopen.MOVED) return deliverPhoto(clientMessageId, mediaId, body)
         if (reopen == Reopen.UNREACHABLE) {
-            return mergeIntoContent(listOf(unsent(clientMessageId, "📷 Photo", MessageStatus.FAILED, conversation.myUserId).copy(mediaId = mediaId)))
+            return mergeIntoContent(listOf(unsent(clientMessageId, body, MessageStatus.FAILED, conversation.myUserId).copy(mediaId = mediaId)))
         }
         _state.update { current ->
             if (current is ChatUiState.Content) current.copy(messages = current.messages.filterNot {
@@ -536,7 +539,7 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private val closedDirectMessage get() = "You and $title are no longer in the same family, so you can't message each other."
+    private val closedDirectMessage get() = UiText(R.string.chat_closed_direct, title)
 
     private fun failDirect(error: ApiError) {
         _state.value = if (error.isNotFound) {
@@ -559,9 +562,9 @@ private fun List<MessageDto>.toModels(conversation: OpenConversation) =
 
 private fun MessageDto.displayText(): String = when (type) {
     "TEXT", "HELP" -> body.orEmpty()
-    LOCATION -> "📍 Shared a location"
-    PHOTO -> "📷 Photo"
-    else -> "This message needs a newer version of the app."
+    LOCATION -> LOCATION_MESSAGE_TEXT
+    PHOTO -> LEGACY_PHOTO_BODY
+    else -> UNSUPPORTED_MESSAGE_TEXT
 }
 
 private fun MessageDto.toModel(myUserId: String) = ChatMessage(
@@ -590,11 +593,11 @@ private fun OutboxMessage.toModel(myUserId: String) = unsent(
 
 private val ApiError.isNotFound: Boolean get() = (this as? ApiError.Unexpected)?.status == 404
 
-internal fun chatErrorMessage(error: ApiError): String = when {
-    error == ApiError.Network -> "Couldn't reach the server. Check your connection and try again."
-    error == ApiError.Unauthorized -> "Your session has expired. Sign in again."
-    error is ApiError.Validation -> error.message ?: "This message can't be sent."
-    (error as? ApiError.Unexpected)?.status == 404 -> "This chat is not available. You may no longer be in this family."
-    (error as? ApiError.Unexpected)?.code == "CLIENT_MESSAGE_ID_REUSED" -> "This message conflicts with one already sent."
-    else -> "Something went wrong. Please try again."
+internal fun chatErrorMessage(error: ApiError): UiText = when {
+    error == ApiError.Network -> UiText(R.string.chat_error_network)
+    error == ApiError.Unauthorized -> UiText(R.string.chat_error_session)
+    error is ApiError.Validation -> UiText(R.string.chat_error_validation)
+    (error as? ApiError.Unexpected)?.status == 404 -> UiText(R.string.chat_error_unavailable)
+    (error as? ApiError.Unexpected)?.code == "CLIENT_MESSAGE_ID_REUSED" -> UiText(R.string.chat_error_conflict)
+    else -> UiText(R.string.chat_error_general)
 }

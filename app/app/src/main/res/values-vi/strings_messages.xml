@@ -1,0 +1,33 @@
+<resources>
+    <string name="chat_family_chat">Trò chuyện gia đình</string>
+    <string name="chat_person_title">%1$s</string>
+    <string name="chat_closed_direct">Bạn và %1$s không còn trong cùng một gia đình nên không thể nhắn tin cho nhau.</string>
+    <string name="chat_family_member">Thành viên gia đình</string>
+    <string name="chat_former_member">Cựu thành viên</string>
+    <string name="chat_retry">Thử lại</string>
+    <string name="chat_send_photo">Gửi ảnh</string>
+    <string name="chat_share_current_location">Chia sẻ vị trí hiện tại</string>
+    <string name="chat_back">Quay lại</string>
+    <string name="chat_say_hello">Chào bạn…</string>
+    <string name="chat_send_message">Gửi tin nhắn</string>
+    <string name="chat_shared_location">Vị trí đã chia sẻ</string>
+    <string name="chat_close">Đóng</string>
+    <string name="chat_load_older_messages">Tải tin nhắn cũ hơn</string>
+    <string name="chat_empty_direct">Chưa có tin nhắn. Hãy gửi lời chào.</string>
+    <string name="chat_empty_family">Chưa có tin nhắn. Hãy gửi lời chào đến gia đình bạn.</string>
+    <string name="chat_message_too_long">Tin nhắn có thể dài tối đa %1$d ký tự.</string>
+    <string name="chat_photo_read_error">Không đọc được ảnh này. Hãy chọn ảnh khác.</string>
+    <string name="chat_location_unavailable">Không thể lấy vị trí. Hãy bật dịch vụ vị trí rồi thử lại.</string>
+    <string name="chat_location_permission">Hãy cho phép truy cập vị trí trong Cài đặt để chia sẻ vị trí hiện tại.</string>
+    <string name="chat_error_network">Không thể kết nối máy chủ. Hãy kiểm tra kết nối rồi thử lại.</string>
+    <string name="chat_error_session">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.</string>
+    <string name="chat_error_validation">Không thể gửi tin nhắn này.</string>
+    <string name="chat_error_unavailable">Đoạn chat này không khả dụng. Có thể bạn không còn ở trong gia đình này.</string>
+    <string name="chat_error_conflict">Tin nhắn này bị trùng với tin nhắn đã gửi.</string>
+    <string name="chat_error_general">Đã xảy ra lỗi. Hãy thử lại.</string>
+    <string name="chat_help_request">Yêu cầu nhờ giúp đỡ</string>
+    <string name="chat_photo_message">📷 Ảnh</string>
+    <string name="chat_photo_content_description">Ảnh</string>
+    <string name="chat_open_map">Mở bản đồ</string>
+    <string name="chat_unsupported_message">Tin nhắn này cần phiên bản mới hơn của ứng dụng.</string>
+</resources>

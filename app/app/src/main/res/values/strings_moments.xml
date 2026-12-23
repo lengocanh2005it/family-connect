@@ -26,7 +26,7 @@
     <string name="moments_delete_body">"It will be removed from the family feed. This can't be undone."</string>
     <string name="moments_delete">Delete</string>
     <string name="moments_photo_post">Photo moment</string>
-    <string name="moments_no_photos_unchangeable">Photos can&apos;t be changed after posting.</string>
+    <string name="moments_no_photos_unchangeable">"Photos can't be changed after posting."</string>
     <string name="moments_failed_send">"This post couldn't be sent. Retry it or remove the saved post."</string>
     <string name="moments_albums">Albums</string>
     <string name="moments_no_photos">Moments with photos will appear here.</string>

@@ -1,0 +1,33 @@
+<resources>
+    <string name="chat_family_chat">Family chat</string>
+    <string name="chat_person_title">%1$s</string>
+    <string name="chat_closed_direct">"You and %1$s are no longer in the same family, so you can't message each other."</string>
+    <string name="chat_family_member">Family member</string>
+    <string name="chat_former_member">Former member</string>
+    <string name="chat_retry">Retry</string>
+    <string name="chat_send_photo">Send photo</string>
+    <string name="chat_share_current_location">Share current location</string>
+    <string name="chat_back">Back</string>
+    <string name="chat_say_hello">Say hello…</string>
+    <string name="chat_send_message">Send message</string>
+    <string name="chat_shared_location">Shared location</string>
+    <string name="chat_close">Close</string>
+    <string name="chat_load_older_messages">Load older messages</string>
+    <string name="chat_empty_direct">No messages yet. Say hello.</string>
+    <string name="chat_empty_family">No messages yet. Say hello to your family.</string>
+    <string name="chat_message_too_long">Messages can be up to %1$d characters.</string>
+    <string name="chat_photo_read_error">"Couldn't read that photo. Pick another one."</string>
+    <string name="chat_location_unavailable">"Couldn't get your location. Turn on Location and try again."</string>
+    <string name="chat_location_permission">Allow location permission in Settings to share your current location.</string>
+    <string name="chat_error_network">"Couldn't reach the server. Check your connection and try again."</string>
+    <string name="chat_error_session">Your session has expired. Sign in again.</string>
+    <string name="chat_error_validation">"This message can't be sent."</string>
+    <string name="chat_error_unavailable">This chat is not available. You may no longer be in this family.</string>
+    <string name="chat_error_conflict">This message conflicts with one already sent.</string>
+    <string name="chat_error_general">Something went wrong. Please try again.</string>
+    <string name="chat_help_request">Help request</string>
+    <string name="chat_photo_message">📷 Photo</string>
+    <string name="chat_photo_content_description">Photo</string>
+    <string name="chat_open_map">Open map</string>
+    <string name="chat_unsupported_message">This message needs a newer version of the app.</string>
+</resources>
