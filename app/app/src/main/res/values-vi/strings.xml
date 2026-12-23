@@ -184,6 +184,32 @@
     <string name="location_sharing_active">Đang chia sẻ vị trí</string>
     <string name="location_sharing_inactive">Chưa chia sẻ</string>
 
+    <!-- Location sharing warnings -->
+    <string name="warning_permission_lost">Quyền truy cập vị trí đã tắt, nên chia sẻ đã dừng.</string>
+    <string name="warning_ended_elsewhere">Chia sẻ vị trí đã kết thúc, nên vẫn tắt.</string>
+    <string name="warning_uncertain_publish">Không thể xác nhận đã gửi vị trí.</string>
+    <string name="warning_stop">Không thể dừng chia sẻ. Nhấn Dừng lại để thử lại.</string>
+    <string name="warning_update_required">Cập nhật ứng dụng để tiếp tục chia sẻ vị trí.</string>
+    <string name="warning_unauthorized">Phiên đăng nhập đã hết hạn. Đăng nhập lại.</string>
+    <string name="warning_validation">Cập nhật vị trí đã bị từ chối.</string>
+    <string name="warning_location_unavailable">Không thể lấy vị trí của bạn.</string>
+    <string name="warning_location_timeout">Yêu cầu vị trí hết thời gian. Thử lại ngoài trời.</string>
+    <string name="warning_stop_update_required">Cập nhật ứng dụng để dừng chia sẻ vị trí.</string>
+    <string name="warning_stop_unauthorized">Phiên đăng nhập đã hết hạn. Đăng nhập lại để dừng chia sẻ.</string>
+
+    <!-- Location sharing notification -->
+    <string name="notification_channel_location_sharing">Chia sẻ vị trí</string>
+    <string name="notification_location_sharing_title">Đang chia sẻ vị trí</string>
+    <string name="notification_stopping_title">Đang dừng chia sẻ vị trí</string>
+    <string name="notification_until">Đến %1$s</string>
+    <string name="notification_last_sent">Gửi lần cuối %1$s</string>
+    <string name="notification_cant_get_location">Không thể lấy vị trí. Vẫn đang thử.</string>
+    <string name="notification_cant_reach_server">Không thể kết nối máy chủ. Vẫn đang thử.</string>
+    <string name="notification_sharing_stopped_phone">Đã dừng chia sẻ trên điện thoại này</string>
+    <string name="notification_sharing_stopped_phone_text">Chưa được máy chủ xác nhận. Mở Family Connect để thử lại.</string>
+    <string name="notification_location_sharing_stopped">Đã dừng chia sẻ vị trí</string>
+    <string name="notification_action_stop">Dừng</string>
+
     <!-- Context Panel -->
     <string name="context">Ngữ cảnh</string>
     <string name="context_panel">Ngữ cảnh</string>
@@ -224,8 +250,6 @@
     <string name="help_send">Gửi yêu cầu giúp đỡ</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_location_sharing">Chia sẻ vị trí</string>
-    <string name="notification_location_sharing_title">Đang chia sẻ vị trí</string>
     <string name="notification_location_sharing_text">FamilyConnect đang chia sẻ vị trí của bạn.</string>
 
     <!-- Relative time -->

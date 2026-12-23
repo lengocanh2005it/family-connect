@@ -184,6 +184,32 @@
     <string name="location_sharing_active">Sharing your location</string>
     <string name="location_sharing_inactive">Not sharing</string>
 
+    <!-- Location sharing warnings -->
+    <string name="warning_permission_lost">Location access is off, so sharing stopped.</string>
+    <string name="warning_ended_elsewhere">Location sharing had already ended, so it stays off.</string>
+    <string name="warning_uncertain_publish">Couldn\'t confirm location was sent.</string>
+    <string name="warning_stop">Couldn\'t stop sharing. Tap Stop again to retry.</string>
+    <string name="warning_update_required">Update the app to keep sharing your location.</string>
+    <string name="warning_unauthorized">Your session expired. Sign in again.</string>
+    <string name="warning_validation">Location update was rejected.</string>
+    <string name="warning_location_unavailable">Unable to get your location.</string>
+    <string name="warning_location_timeout">Location request timed out. Try again outdoors.</string>
+    <string name="warning_stop_update_required">Update the app to stop sharing your location.</string>
+    <string name="warning_stop_unauthorized">Your session expired. Sign in again to stop sharing.</string>
+
+    <!-- Location sharing notification -->
+    <string name="notification_channel_location_sharing">Location sharing</string>
+    <string name="notification_location_sharing_title">Sharing your location</string>
+    <string name="notification_stopping_title">Stopping location sharing</string>
+    <string name="notification_until">Until %1$s</string>
+    <string name="notification_last_sent">Last sent %1$s</string>
+    <string name="notification_cant_get_location">Can\'t get your location. Still trying.</string>
+    <string name="notification_cant_reach_server">Can\'t reach the server. Still trying.</string>
+    <string name="notification_sharing_stopped_phone">Sharing stopped on this phone</string>
+    <string name="notification_sharing_stopped_phone_text">Not confirmed by the server yet. Open Family Connect to retry.</string>
+    <string name="notification_location_sharing_stopped">Location sharing stopped</string>
+    <string name="notification_action_stop">Stop</string>
+
     <!-- Context Panel -->
     <string name="context">Context</string>
     <string name="context_panel">Ngữ cảnh</string>
@@ -224,8 +250,6 @@
     <string name="help_send">Send help request</string>
 
     <!-- Notifications -->
-    <string name="notification_channel_location_sharing">Location sharing</string>
-    <string name="notification_location_sharing_title">Sharing your location</string>
     <string name="notification_location_sharing_text">FamilyConnect is sharing your location.</string>
 
     <!-- Relative time -->
