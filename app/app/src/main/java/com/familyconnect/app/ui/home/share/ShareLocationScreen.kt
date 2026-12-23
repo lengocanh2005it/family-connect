@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +36,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.R
 import com.familyconnect.app.core.location.ShareForegroundService
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppSegmentedControl
@@ -119,7 +121,7 @@ internal fun ShareLocationContent(
                 ShareLocationUiState.Loading -> LoadingBody()
                 is ShareLocationUiState.Error -> ErrorBody(state.message, onRetry)
                 is ShareLocationUiState.Editing -> {
-                    SectionLabel("Sharing ends")
+                    SectionLabel(stringResource(R.string.sharing_ends))
                     StopCard(state, onSelectDuration, onSelectExact, onExactDate, onExactTime)
                     if (BuildConfig.BACKGROUND_SHARING) {
                         BackgroundCard(state.keepInBackground, onKeepInBackground, Modifier.padding(top = AppSpacing.medium))

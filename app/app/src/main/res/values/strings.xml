@@ -141,6 +141,7 @@
     <string name="warning_validation">Location update was rejected.</string>
     <string name="warning_stop_sharing">Couldn’t stop sharing. Tap Stop again to retry.</string>
     <string name="arrived_at">Arrived at %1$s</string>
+    <string name="sharing_ends">Sharing ends</string>
     <string name="warning_location_unavailable">Unable to get your location.</string>
 
     <!-- Location sharing notification -->

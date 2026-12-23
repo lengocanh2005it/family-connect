@@ -140,6 +140,7 @@
     <string name="warning_validation">Cập nhật vị trí đã bị từ chối.</string>
     <string name="warning_stop_sharing">Không thể dừng chia sẻ. Chạm Dừng để thử lại.</string>
     <string name="arrived_at">Đã đến %1$s</string>
+    <string name="sharing_ends">Chia sẻ kết thúc</string>
     <string name="warning_location_unavailable">Không thể lấy vị trí của bạn.</string>
 
     <!-- Location sharing notification -->
