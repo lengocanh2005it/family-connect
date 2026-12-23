@@ -151,7 +151,7 @@ internal fun OpenStreetMap(
     onMemberClick: (String?) -> Unit = {},
     onMeClick: () -> Unit = {},
     onMapErrorChange: ((retry: (() -> Unit)?) -> Unit)? = null,
-    myName: String = "Me",
+    myName: String? = null,
     measurePath: List<LatLng> = emptyList(),
     measureDashed: Boolean = true,
     photoPlace: LatLng? = null,
@@ -168,6 +168,7 @@ internal fun OpenStreetMap(
     val accuracyColor = MaterialTheme.colorScheme.primary.toArgb()
     val routeColor = MaterialTheme.colorScheme.secondary.toArgb()
     val density = LocalDensity.current
+    val displayedMyName = myName ?: stringResource(R.string.home_me)
     val selectedTarget = members.firstOrNull { it.userId == selectedUserId && it.showsOnMap }?.position()
     val latestSelectedTarget = rememberUpdatedState(selectedTarget)
     val hasSelectedTarget = selectedTarget != null
@@ -240,14 +241,14 @@ internal fun OpenStreetMap(
             }
         }
         val now = LocalNow.current
-        LaunchedEffect(map, location, members, selectedKey, myName, accuracyColor, now) {
+        LaunchedEffect(map, location, members, selectedKey, displayedMyName, accuracyColor, now) {
             val currentMap = map ?: return@LaunchedEffect
             val style = currentMap.style ?: return@LaunchedEffect
             val pins = buildList {
                 location?.let { fix ->
                     add(MapPin(
                         ME_KEY, Point.fromLngLat(fix.longitude, fix.latitude),
-                        PIN_IMAGE_ME, firstLetter(myName), 1f,
+                        PIN_IMAGE_ME, firstLetter(displayedMyName), 1f,
                     ))
                 }
                 for (pin in members) {
@@ -416,7 +417,7 @@ internal fun OpenStreetMap(
                 },
             )
             Text(
-                "© OpenMapTiles · © OpenStreetMap contributors",
+                stringResource(R.string.home_map_attribution),
                 modifier = Modifier.align(Alignment.BottomStart).safeDrawingPadding()
                     .padding(start = 8.dp, bottom = 4.dp)
                     .clickable {

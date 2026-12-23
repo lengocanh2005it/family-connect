@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home
 
+import com.familyconnect.app.R
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,32 +23,33 @@ class HomeTemplateTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(SignedInSessionRule()).around(compose)
 
     @Before fun signIn() {
-        compose.waitUntil(5_000) { compose.onNodeWithContentDescription("Settings").isDisplayed() }
-        compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        val settings = compose.activity.getString(R.string.home_settings)
+        compose.waitUntil(5_000) { compose.onNodeWithContentDescription(settings).isDisplayed() }
+        compose.onNodeWithContentDescription(settings).assertIsDisplayed()
     }
 
     @Test fun messagesDismissAndReopen() {
         var originalMap: org.maplibre.android.maps.MapView? = null
         compose.runOnIdle { originalMap = compose.activity.window.decorView.findViewWithTag("home-map") }
         org.junit.Assert.assertNotNull(originalMap)
-        compose.onNodeWithText("© OpenMapTiles · © OpenStreetMap contributors").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Messages").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.home_map_attribution)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_messages)).performClick()
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_settings)).assertIsDisplayed()
         compose.runOnIdle {
             org.junit.Assert.assertSame(originalMap, compose.activity.window.decorView.findViewWithTag("home-map"))
         }
-        compose.onNodeWithContentDescription("Messages").performClick()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_messages)).performClick()
         compose.onNodeWithTag("conversation-list").assertIsDisplayed()
     }
 
     @Test fun cameraBackReturnsToFeed() {
-        compose.onNodeWithContentDescription("Feed").performClick()
-        compose.onNodeWithContentDescription("Create post").performClick()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_feed)).performClick()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_create_post)).performClick()
         androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithText("Feed").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.home_feed)).assertIsDisplayed()
         androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.home_settings)).assertIsDisplayed()
     }
 }

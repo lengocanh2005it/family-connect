@@ -304,6 +304,40 @@
     <string name="checkin_load_more_error">Could not load more check-ins.</string>
     <string name="checkin_retry_same_action">Could not confirm the check-in. Retry the same action.</string>
     <string name="checkin_rejected">The check-in was rejected. Refresh to check available places.</string>
+    <string name="home_more">More</string>
+    <string name="home_more_albums">Albums</string>
+    <string name="home_more_albums_description">Family photos by collection</string>
+    <string name="home_more_help">Ask for help</string>
+    <string name="home_more_help_description">Message your family</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_go_to_location">Go to my location</string>
+    <string name="home_feed">Feed</string>
+    <string name="home_messages">Messages</string>
+    <string name="home_create_post">Create post</string>
+    <string name="home_inbox">Inbox</string>
+    <plurals name="home_inbox_unread">
+        <item quantity="one">Inbox, %1$d unread</item>
+        <item quantity="other">Inbox, %1$d unread</item>
+    </plurals>
+    <string name="home_retry">Retry</string>
+    <string name="home_map_mode_accessibility">Map view %1$s. Switch to %2$s</string>
+    <string name="location_precise">Precise location</string>
+    <string name="location_approximate">Approximate location</string>
+    <string name="location_get">Get location</string>
+    <string name="location_turn_off">Turn off location</string>
+    <string name="location_turn_on">Turn on location</string>
+    <string name="location_settings_permission_unavailable">Open the app\'s Location permission in system settings.</string>
+    <string name="location_turn_off_title">Turn off location?</string>
+    <string name="location_turn_off_explanation">Your position will no longer show on the map, distances to family members will stop updating and location sharing will stop. You can turn it back on anytime.</string>
+    <string name="location_use_title">Use your location?</string>
+    <string name="location_use_explanation">FamilyConnect uses your location to show where you are on the map while you use the app. Precise and approximate location both work. Granting access does not start sharing. You can skip this and still use Chat and Moments. Background location is not requested.</string>
+    <string name="location_access_off_title">Location access is off</string>
+    <string name="location_settings_explanation">To use your location, enable Location in the app\'s system settings. Chat and Moments are still available without it.</string>
+    <string name="location_open_settings">Open Settings</string>
+    <string name="home_me">Me</string>
+    <string name="home_map_attribution">© OpenMapTiles · © OpenStreetMap contributors</string>
+    <string name="action_not_now">Not now</string>
+    <string name="action_continue">Continue</string>
     <string name="warning_location_unavailable">Unable to get your location.</string>
 
     <!-- Location sharing notification -->

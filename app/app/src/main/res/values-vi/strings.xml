@@ -303,6 +303,40 @@
     <string name="checkin_load_more_error">Không thể tải thêm check-in.</string>
     <string name="checkin_retry_same_action">Không thể xác nhận check-in. Hãy thử lại thao tác đó.</string>
     <string name="checkin_rejected">Check-in bị từ chối. Hãy làm mới để kiểm tra các địa điểm có thể chọn.</string>
+    <string name="home_more">Thêm</string>
+    <string name="home_more_albums">Album</string>
+    <string name="home_more_albums_description">Ảnh gia đình theo bộ sưu tập</string>
+    <string name="home_more_help">Nhờ giúp đỡ</string>
+    <string name="home_more_help_description">Nhắn tin cho gia đình bạn</string>
+    <string name="home_settings">Cài đặt</string>
+    <string name="home_go_to_location">Đưa bản đồ đến vị trí của tôi</string>
+    <string name="home_feed">Khoảnh khắc</string>
+    <string name="home_messages">Tin nhắn</string>
+    <string name="home_create_post">Tạo bài đăng</string>
+    <string name="home_inbox">Hộp thư đến</string>
+    <plurals name="home_inbox_unread">
+        <item quantity="one">Hộp thư đến, %1$d tin chưa đọc</item>
+        <item quantity="other">Hộp thư đến, %1$d tin chưa đọc</item>
+    </plurals>
+    <string name="home_retry">Thử lại</string>
+    <string name="home_map_mode_accessibility">Chế độ xem bản đồ %1$s. Chuyển sang %2$s</string>
+    <string name="location_precise">Vị trí chính xác</string>
+    <string name="location_approximate">Vị trí gần đúng</string>
+    <string name="location_get">Lấy vị trí</string>
+    <string name="location_turn_off">Tắt vị trí</string>
+    <string name="location_turn_on">Bật vị trí</string>
+    <string name="location_settings_permission_unavailable">Mở quyền Vị trí của ứng dụng trong cài đặt hệ thống.</string>
+    <string name="location_turn_off_title">Tắt vị trí?</string>
+    <string name="location_turn_off_explanation">Vị trí của bạn sẽ không còn hiển thị trên bản đồ, khoảng cách đến thành viên gia đình sẽ ngừng cập nhật và chia sẻ vị trí sẽ dừng. Bạn có thể bật lại bất cứ lúc nào.</string>
+    <string name="location_use_title">Dùng vị trí của bạn?</string>
+    <string name="location_use_explanation">FamilyConnect dùng vị trí của bạn để hiển thị vị trí trên bản đồ khi bạn sử dụng ứng dụng. Cả vị trí chính xác và gần đúng đều dùng được. Cấp quyền không tự bắt đầu chia sẻ. Bạn có thể bỏ qua và vẫn dùng Tin nhắn và Khoảnh khắc. Ứng dụng không yêu cầu quyền vị trí trong nền.</string>
+    <string name="location_access_off_title">Quyền truy cập vị trí đã tắt</string>
+    <string name="location_settings_explanation">Để dùng vị trí, hãy bật quyền Vị trí trong cài đặt hệ thống của ứng dụng. Bạn vẫn có thể dùng Tin nhắn và Khoảnh khắc khi chưa cấp quyền.</string>
+    <string name="location_open_settings">Mở Cài đặt</string>
+    <string name="home_me">Tôi</string>
+    <string name="home_map_attribution">© OpenMapTiles · © OpenStreetMap contributors</string>
+    <string name="action_not_now">Để sau</string>
+    <string name="action_continue">Tiếp tục</string>
     <string name="warning_location_unavailable">Không thể lấy vị trí của bạn.</string>
 
     <!-- Location sharing notification -->

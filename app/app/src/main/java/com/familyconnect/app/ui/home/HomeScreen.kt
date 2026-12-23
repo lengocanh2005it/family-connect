@@ -216,7 +216,7 @@ internal fun HomeScreen(
                         )
                     }
                     AppIconButton(onClick = onSettings, modifier = Modifier.padding(start = AppSpacing.medium), style = AppButtonStyle.Elevated) {
-                        Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
+                        Icon(Lucide.Settings, stringResource(R.string.home_settings), modifier = Modifier.size(24.dp))
                     }
                 }
                 OfflineBanner(Modifier.padding(top = AppSpacing.small))
@@ -418,7 +418,7 @@ internal fun SharingStatusNotice(message: String, onRetry: (() -> Unit)?) {
         ) {
             Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             if (onRetry != null) {
-                TextButton(onClick = onRetry) { Text("Retry") }
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.home_retry)) }
             }
         }
     }
@@ -447,7 +447,7 @@ private fun MapActions(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
         ) {
             AppIconButton(onClick = onRecenter, style = AppButtonStyle.Elevated, enabled = canRecenter) {
-                Icon(Lucide.LocateFixed, "Go to my location", Modifier.size(22.dp))
+                Icon(Lucide.LocateFixed, stringResource(R.string.home_go_to_location), Modifier.size(22.dp))
             }
             MapModeToggle(is3D = is3D, onToggle = onToggle3D)
         }
@@ -463,17 +463,21 @@ private fun MapActions(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
             InboxButton(unread = inboxUnread, onClick = onInbox)
             FamilyButton(liveCount = liveCount, onClick = onFamily)
-            AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
-            AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
+            AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, stringResource(R.string.home_feed), Modifier.size(22.dp)) }
+            AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, stringResource(R.string.home_messages), Modifier.size(22.dp)) }
             HomeMoreButton(onAlbums = onAlbums, onHelp = onHelp)
-            AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }
+            AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, stringResource(R.string.home_create_post), Modifier.size(28.dp)) }
         }
     }
 }
 
 @Composable
 private fun InboxButton(unread: Int, onClick: () -> Unit) {
-    val label = if (unread > 0) "Inbox, $unread unread" else "Inbox"
+    val label = if (unread > 0) {
+        androidx.compose.ui.res.pluralStringResource(R.plurals.home_inbox_unread, unread, unread)
+    } else {
+        stringResource(R.string.home_inbox)
+    }
     AppIconButton(onClick = onClick, style = AppButtonStyle.Elevated) {
         BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
             Icon(Lucide.Bell, label, modifier = Modifier.size(22.dp))
@@ -489,11 +493,12 @@ private fun LocationChip(vm: HomeViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun MapModeToggle(is3D: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val mode = if (is3D) "3D" else "2D"
+    val description = stringResource(R.string.home_map_mode_accessibility, mode, if (is3D) "2D" else "3D")
     AppIconButton(
         onClick = onToggle,
         modifier = modifier.semantics {
             selected = is3D
-            contentDescription = "Map view $mode. Switch to ${if (is3D) "2D" else "3D"}"
+            contentDescription = description
         },
         style = AppButtonStyle.Elevated,
     ) {
