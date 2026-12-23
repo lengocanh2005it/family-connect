@@ -71,7 +71,7 @@ class ShareRecipientsContentTest {
     @Test fun showsTheLiveShareAndTheCurrentRecipients() {
         show(editing(setOf("a", "b")))
         compose.onNodeWithText(text(R.string.share_who_can_see)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.share_started_toast)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.share_location_unknown_audience)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.share_selected_count, 2, 3)).assertIsDisplayed()
         memberRow("Mom").assertIsOn()
         memberRow("Dad").assertIsOn()

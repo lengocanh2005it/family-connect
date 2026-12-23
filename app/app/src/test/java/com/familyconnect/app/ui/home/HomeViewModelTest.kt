@@ -20,6 +20,7 @@ import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
 import io.mockk.mockk
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,7 @@ class HomeViewModelTest {
         override fun finished(description: Description) { Dispatchers.resetMain() }
     }
 
-    private val clock: Clock = Clock.fixed(Instant.parse("2026-11-28T10:00:00Z"), ZoneOffset.UTC)
+    private val clock = MutableTestClock(Instant.parse("2026-11-28T10:00:00Z"))
     private val shares = FakeLocationShareRepository()
     private val fixes = FakeLocationFixSource()
     private val request = ShareRequest("family-1", FAKE_SHARE_EXPIRES, emptyList(), everyone = true)
@@ -63,6 +64,12 @@ class HomeViewModelTest {
     private fun vm(sharing: LocationSharingController) = HomeViewModel(mockk(relaxed = true), sharing, BackgroundSharing(sharing))
 
     private val LocationSharingController.active get() = state.value as LocationSharingState.Active
+
+    private class MutableTestClock(var now: Instant) : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant() = now
+    }
 
     @Test fun stopSharingStopsShareAndReportsStopped() = runTest(dispatcher) {
         val sharing = controller()
@@ -107,6 +114,19 @@ class HomeViewModelTest {
         assertEquals("share-1", sharing.active.shareId)
     }
 
+    @Test fun expiredSessionWhileStoppingShowsTheStopSessionMessage() = runTest(dispatcher) {
+        val sharing = controller()
+        sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true)
+        shares.stopResult = { ApiResult.Failure(ApiError.Unauthorized) }
+        val vm = vm(sharing)
+
+        vm.stopSharing()
+        runCurrent()
+
+        assertEquals(UiText(R.string.share_stop_unauthorized), vm.shareMessage.value)
+        assertEquals(com.familyconnect.app.core.location.PublishErrorKind.Unauthorized, sharing.active.stopError)
+    }
+
     @Test fun retryPendingSampleResendsStoredSampleWithoutGps() = runTest(dispatcher) {
         val sharing = controller()
         shares.publishResult = { ApiResult.Failure(ApiError.Network) }
@@ -135,11 +155,32 @@ class HomeViewModelTest {
         val vm = vm(sharing)
         vm.retryPendingSample(hasPermission = true, precise = true)
         runCurrent()
-        assertEquals(UiText(R.string.error_network), vm.shareMessage.value)
+        assertEquals(UiText(R.string.warning_uncertain_publish), vm.shareMessage.value)
         assertEquals(2, shares.publishes.size)
         assertTrue(sharing.active.pendingSample != null)
         vm.clearShareMessage()
         assertNull(vm.shareMessage.value)
+    }
+
+    @Test fun fixFailureShowsTheGenericLocationWarningInsteadOfExceptionText() = runTest(dispatcher) {
+        shares.publishResult = { ApiResult.Failure(ApiError.Network) }
+        val sharing = controller()
+        assertEquals(
+            StartShareResult.StartedWithPublishError,
+            sharing.startSharing(request, "cmd-1", hasPermission = true, precise = true),
+        )
+        clock.now = clock.now.plusSeconds(180)
+        fixes.fix = { throw IllegalStateException("private location source detail") }
+        val vm = vm(sharing)
+
+        vm.shareMessage.test {
+            assertNull(awaitItem())
+            vm.retryPendingSample(hasPermission = true, precise = true)
+            runCurrent()
+            assertEquals(UiText(R.string.warning_location_unavailable), awaitItem())
+        }
+        assertEquals(com.familyconnect.app.core.location.PublishErrorKind.LocationUnavailable, sharing.active.publishError)
+        assertEquals("Unable to get your location.", sharing.active.warningMessage)
     }
 
     @Test fun retryAfterPermissionLossStopsInsteadOfSendingTheStoredSample() = runTest(dispatcher) {

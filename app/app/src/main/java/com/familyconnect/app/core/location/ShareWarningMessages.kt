@@ -24,3 +24,16 @@ internal fun PublishErrorKind.warningTextResId(): Int = when (this) {
 @StringRes
 internal fun LocationSharingState.Active.warningTextResId(): Int? =
     publishError?.warningTextResId()
+
+@StringRes
+internal fun PublishErrorKind.stopErrorTextResId(): Int = when (this) {
+    PublishErrorKind.UpdateRequired -> R.string.share_stop_update_required
+    PublishErrorKind.Unauthorized -> R.string.share_stop_unauthorized
+    PublishErrorKind.Uncertain,
+    PublishErrorKind.Validation,
+    PublishErrorKind.LocationUnavailable -> R.string.share_stop_failed
+}
+
+@StringRes
+internal fun LocationSharingState.Active.stopErrorTextResId(): Int? =
+    stopError?.stopErrorTextResId()

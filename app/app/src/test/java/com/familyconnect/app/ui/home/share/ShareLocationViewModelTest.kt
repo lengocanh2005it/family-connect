@@ -457,6 +457,17 @@ class ShareLocationViewModelTest {
         assertNull(vm.started.value)
     }
 
+    @Test fun gpsFailureShowsTheGenericLocationWarningInsteadOfExceptionText() = runTest(dispatcher) {
+        fixes.fix = { throw IllegalStateException("private location source detail") }
+        val vm = loadedVm()
+
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+
+        assertEquals(UiText(R.string.warning_location_unavailable), vm.editing.startError)
+        assertTrue(shares.creates.isEmpty())
+    }
+
     @Test fun sharingStaysForegroundOnlyUnlessTheUserAsksForMore() = runTest(dispatcher) {
         val vm = loadedVm()
         assertFalse(vm.editing.keepInBackground)

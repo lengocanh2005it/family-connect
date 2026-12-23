@@ -170,7 +170,7 @@ private fun SharingStatusCard(expiresAt: Instant) {
         ) {
             LiveDot()
             Text(
-                stringResource(R.string.share_started_toast),
+                stringResource(R.string.share_location_unknown_audience),
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = AppSpacing.medium),

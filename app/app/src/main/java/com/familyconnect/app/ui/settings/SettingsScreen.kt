@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -554,7 +555,7 @@ private val ActiveContainer = Color(0xFFE3F3E8)
 
 @Composable
 private fun formatStamp(iso: String): String {
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val configuration = LocalConfiguration.current
     val locale = configuration.locales[0]
     val format = DateTimeFormatter.ofPattern("d MMM, HH:mm", locale)
     return runCatching { format.format(Instant.parse(iso).atZone(ZoneId.systemDefault())) }.getOrDefault(iso)

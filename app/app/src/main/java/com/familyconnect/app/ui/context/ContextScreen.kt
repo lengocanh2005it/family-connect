@@ -346,7 +346,7 @@ private fun DeviceSection(data: ContextUiState.Content) {
             InfoRow(
                 Lucide.Timer,
                 stringResource(R.string.context_device_suggests),
-                stringResource(R.string.context_every_seconds, it.interval.seconds),
+                stringResource(R.string.context_seconds_value, it.interval.seconds),
                 supporting = it.reasonText().resolve(),
             )
         }
@@ -588,7 +588,7 @@ private fun EventReason.latestCheckText(publishFailed: Boolean): UiText = when (
 }
 
 private fun EventReason.sentReasonText(): UiText =
-    if (this == EventReason.RETRY) UiText(R.string.context_check_fewer_status) else latestCheckText(publishFailed = false)
+    if (this == EventReason.RETRY) UiText(R.string.context_check_retried) else latestCheckText(publishFailed = false)
 
 internal fun AcquisitionPlan.valueText(nextProbeSeconds: Long?): UiText = when {
     intervalMs != null -> UiText(R.string.context_every_seconds, (intervalMs / 1000).toInt())

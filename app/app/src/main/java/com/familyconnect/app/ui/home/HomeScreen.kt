@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -40,6 +41,7 @@ import com.familyconnect.app.model.GeoPoint
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.PublishErrorKind
 import com.familyconnect.app.core.location.warningTextResId
+import com.familyconnect.app.core.location.stopErrorTextResId
 import com.familyconnect.app.R
 import androidx.compose.ui.res.stringResource
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -244,7 +246,7 @@ internal fun HomeScreen(
                         onRetry = vm::retryRestoreShare,
                     )
                     activeShare?.stopPending == true -> SharingStatusNotice(
-                        message = stringResource(R.string.warning_stop_sharing),
+                        message = stringResource(activeShare.stopErrorTextResId() ?: R.string.warning_stop_sharing),
                         onRetry = null,
                     )
                     activeShare?.publishError != null -> SharingStatusNotice(
@@ -474,7 +476,7 @@ private fun MapActions(
 @Composable
 private fun InboxButton(unread: Int, onClick: () -> Unit) {
     val label = if (unread > 0) {
-        androidx.compose.ui.res.pluralStringResource(R.plurals.home_inbox_unread, unread, unread)
+        pluralStringResource(R.plurals.home_inbox_unread, unread, unread)
     } else {
         stringResource(R.string.home_inbox)
     }

@@ -26,12 +26,15 @@ data class UiText(
 
 /** Resolve in a composable, following the current app language. Nested UiText args are resolved recursively. */
 @Composable
-fun UiText.resolve(): String = quantity?.let { pluralStringResource(id, it, *resolveArgs().toTypedArray()) }
-    ?: stringResource(id, *resolveArgs().toTypedArray())
+fun UiText.resolve(): String = quantity?.let {
+    if (args.isEmpty()) pluralStringResource(id, it) else pluralStringResource(id, it, *resolveArgs().toTypedArray())
+} ?: if (args.isEmpty()) stringResource(id) else stringResource(id, *resolveArgs().toTypedArray())
 
 /** Resolve with an explicit context (for services, notifications, below Android 13). Nested UiText args are resolved recursively. */
-fun UiText.resolve(context: Context): String = quantity?.let { context.resources.getQuantityString(id, it, *resolveArgs(context).toTypedArray()) }
-    ?: context.getString(id, *resolveArgs(context).toTypedArray())
+fun UiText.resolve(context: Context): String = quantity?.let {
+    if (args.isEmpty()) context.resources.getQuantityString(id, it)
+    else context.resources.getQuantityString(id, it, *resolveArgs(context).toTypedArray())
+} ?: if (args.isEmpty()) context.getString(id) else context.getString(id, *resolveArgs(context).toTypedArray())
 
 @Composable
 private fun UiText.resolveArgs(): List<Any> = args.map { arg ->

@@ -139,7 +139,7 @@
     <string name="warning_update_required">Update the app to keep sharing your location.</string>
     <string name="warning_unauthorized">Your session expired. Sign in again.</string>
     <string name="warning_validation">Location update was rejected.</string>
-    <string name="warning_stop_sharing">Couldn’t stop sharing. Tap Stop again to retry.</string>
+    <string name="warning_stop_sharing">Couldn\'t stop sharing. Tap Stop again to retry.</string>
     <string name="arrived_at">Arrived at %1$s</string>
     <string name="sharing_ends">Sharing ends</string>
     <string name="share_location_title">Share location</string>
@@ -161,20 +161,20 @@
     <string name="share_ends">Ends</string>
     <string name="share_around_time">around %1$s</string>
     <string name="share_error_location_permission">Allow location access to share your location.</string>
-    <string name="share_error_location_timeout">Couldn’t get your location in time. Try again outdoors.</string>
+    <string name="share_error_location_timeout">Couldn\'t get your location in time. Try again outdoors.</string>
     <string name="share_error_location_unavailable">Unable to get your location. Check GPS and try again.</string>
     <string name="share_error_ended">That share already ended. Try again.</string>
     <string name="share_error_already_active">Location sharing is already starting or active.</string>
-    <string name="share_error_network">Couldn’t reach the server. Check your connection and try again.</string>
+    <string name="share_error_network">Couldn\'t reach the server. Check your connection and try again.</string>
     <string name="share_error_validation">Check the share settings and try again.</string>
     <string name="share_error_unauthorized">Your session expired. Sign in again.</string>
     <string name="share_error_update">Update the app to share your location.</string>
     <string name="share_error_family_or_member_gone">This family or someone you picked is no longer available. Reload and try again.</string>
-    <string name="share_error_start">Couldn’t start sharing. Try again.</string>
+    <string name="share_error_start">Couldn\'t start sharing. Try again.</string>
     <string name="share_error_pick_time">Pick a time at least 1 minute from now.</string>
     <string name="share_no_family">Join or create a family to share your location.</string>
     <string name="share_notifications_needed">Background sharing needs notifications. Turn them on in system settings, or share only while the app is open.</string>
-    <string name="share_error_load_family">Couldn’t load your family. Check your connection and try again.</string>
+    <string name="share_error_load_family">Couldn\'t load your family. Check your connection and try again.</string>
     <string name="share_started_toast">Sharing your location.</string>
     <string name="share_visible_to">Visible to</string>
     <string name="share_selected_count">%1$d of %2$d</string>
@@ -211,9 +211,9 @@
     <string name="recipients_updated">Updated who can see your location.</string>
     <string name="recipients_share_ended">Location sharing has ended.</string>
     <string name="recipients_share_stopped">Stopped sharing your location.</string>
-    <string name="recipients_stop_error">Couldn’t stop sharing. Try again.</string>
-    <string name="recipients_save_error">Couldn’t update who can see you. Try again.</string>
-    <string name="recipients_check_status_error">Couldn’t check your sharing status. Try again.</string>
+    <string name="recipients_stop_error">Couldn\'t stop sharing. Try again.</string>
+    <string name="recipients_save_error">Couldn\'t update who can see you. Try again.</string>
+    <string name="recipients_check_status_error">Couldn\'t check your sharing status. Try again.</string>
     <string name="recipients_error_update">Update the app to change who can see your location.</string>
     <string name="recipients_error_validation">Check who you picked and try again.</string>
     <string name="recipients_error_member_gone">Someone you picked is no longer in your family. Reload and try again.</string>
@@ -357,6 +357,7 @@
         <item quantity="other">%1$d min</item>
     </plurals>
     <string name="context_remaining_seconds">%1$d s</string>
+    <string name="context_seconds_value">%1$d s</string>
     <string name="context_when_you_move">When you move</string>
     <string name="context_or_at_least_every">or at least every %1$d s</string>
     <string name="context_latest_check">Latest check: %1$s</string>
@@ -481,7 +482,7 @@
     <string name="context_check_no_change">Nothing significant changed</string>
     <string name="context_check_accuracy_low">GPS accuracy is too low</string>
     <string name="context_check_outlier">GPS position jumped, ignored</string>
-    <string name="context_check_battery_slow">Battery is below 15%%, sending less</string>
+    <string name="context_check_battery_slow" formatted="false">Battery is below 15%, sending less</string>
     <string name="context_check_invalid_fix">GPS gave no usable position</string>
     <string name="context_check_retry">Sending the last position again</string>
     <string name="context_check_first_fix">First position</string>
@@ -490,7 +491,7 @@
     <string name="context_check_stopped_moving">You stopped</string>
     <string name="context_check_turned">You changed direction</string>
     <string name="context_check_moved">You moved away from the last sent position</string>
-    <string name="context_check_fewer_status">Sent the last position again</string>
+    <string name="context_check_retried">Sent the last position again</string>
     <string name="context_paused">Paused</string>
     <string name="context_paused_next">Paused, next in %1$d s</string>
     <string name="context_acquisition_started">Finding out if you\'re moving</string>
@@ -542,7 +543,6 @@
     <!-- Location snapshot -->
     <string name="accuracy_label">±%1$.0f m</string>
     <string name="accuracy_label_low">±%1$.0f m · Low accuracy</string>
-    <string name="low_accuracy">Low accuracy</string>
     <string name="captured_at">Captured %1$s</string>
 
     <!-- Freshness -->
@@ -584,7 +584,7 @@
     <string name="map_unavailable">Map unavailable</string>
     <string name="showing_family_as_list">Showing your family as a list.</string>
     <string name="retry_map">Retry map</string>
-    <string name="family_locations_load_failed">Couldn’t load your family’s locations.</string>
+    <string name="family_locations_load_failed">Couldn\'t load your family\'s locations.</string>
     <string name="try_again">Try again</string>
     <string name="no_family_members_locations">No one in your family yet. Invite someone to see them here.</string>
     <string name="family_locations_accessibility">Family locations, %1$d live</string>

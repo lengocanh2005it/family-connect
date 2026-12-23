@@ -115,7 +115,7 @@ internal class ShareLocationViewModel @Inject constructor(
                 StartShareResult.StartedWithPublishError -> null.also { _started.value = ShareStarted(toast = null) }
                 StartShareResult.PermissionDenied -> UiText(R.string.share_error_location_permission)
                 StartShareResult.Timeout -> UiText(R.string.share_error_location_timeout)
-                is StartShareResult.LocationUnavailable -> UiText(R.string.share_error_location_unavailable)
+                StartShareResult.LocationUnavailable -> UiText(R.string.warning_location_unavailable)
                 StartShareResult.ShareEnded -> UiText(R.string.share_error_ended)
                 StartShareResult.AlreadyInProgress -> UiText(R.string.share_error_already_active)
                 is StartShareResult.Failed -> startErrorMessage(result.error)

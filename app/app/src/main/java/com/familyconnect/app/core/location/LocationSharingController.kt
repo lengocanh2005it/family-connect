@@ -56,6 +56,7 @@ internal sealed interface LocationSharingState {
         val pendingSample: LocationSample? = null,
         val warningMessage: String? = null,
         val stopPending: Boolean = false,
+        val stopError: PublishErrorKind? = null,
         val publishError: PublishErrorKind? = null,
         val visibilityMode: String? = null,
         val recipientIds: List<String> = emptyList(),
@@ -71,7 +72,7 @@ internal sealed interface StartShareResult {
     data object StartedWithPublishError : StartShareResult
     data object PermissionDenied : StartShareResult
     data object Timeout : StartShareResult
-    data class LocationUnavailable(val message: String?) : StartShareResult
+    data object LocationUnavailable : StartShareResult
     data object ShareEnded : StartShareResult
     data object AlreadyInProgress : StartShareResult
     data class Failed(val error: ApiError) : StartShareResult
@@ -97,7 +98,7 @@ internal sealed interface PublishResult {
     data object ShareEnded : PublishResult
     data object PermissionLost : PublishResult
     data object Busy : PublishResult
-    data class Failed(val message: String, val error: ApiError? = null) : PublishResult
+    data class Failed(val message: UiText, val error: ApiError? = null) : PublishResult
 }
 
 internal data class EventUpdateStatus(
@@ -492,7 +493,7 @@ internal class LocationSharingController(
         when (val stopped = stop(userId)) {
             StopShareResult.Stopped -> PublishResult.ShareEnded
             StopShareResult.Busy -> PublishResult.Busy
-            is StopShareResult.Failed -> PublishResult.Failed(stopErrorMessage(stopped.error), stopped.error)
+            is StopShareResult.Failed -> PublishResult.Failed(stopErrorText(stopped.error), stopped.error)
         }
 
     private fun observationWasHandledRecently(shareId: String, now: Instant): Boolean {
@@ -644,8 +645,8 @@ internal class LocationSharingController(
             throw error
         } catch (_: SecurityException) {
             return abortStart(acquiring, StartShareResult.PermissionDenied)
-        } catch (error: Exception) {
-            return abortStart(acquiring, StartShareResult.LocationUnavailable(error.message))
+        } catch (_: Exception) {
+            return abortStart(acquiring, StartShareResult.LocationUnavailable)
         }
 
         if (startCancelled) return abortStart(acquiring, StartShareResult.ShareEnded)
@@ -781,6 +782,7 @@ internal class LocationSharingController(
                                 lastSentAt = null,
                                 stopPending = true,
                                 warningMessage = stopErrorMessage(stopped.error),
+                                stopError = stopErrorKind(stopped.error),
                                 visibilityMode = old.visibilityMode,
                                 recipientIds = old.recipientIds,
                             )
@@ -837,14 +839,19 @@ internal class LocationSharingController(
             try {
                 currentSample(precise, (pending?.seq ?: active.lastSeq) + 1, userId)
             } catch (_: TimeoutCancellationException) {
-                return fixFailed(userId, active, "Location request timed out. Try again outdoors.")
+                return fixFailed(
+                    userId,
+                    active,
+                    UiText(R.string.location_request_timed_out),
+                    "Location request timed out. Try again outdoors.",
+                )
             } catch (error: CancellationException) {
                 if (pendingStops.get() > 0) return PublishResult.Busy
                 throw error
             } catch (_: SecurityException) {
                 return stopAfterPermissionLoss(userId)
-            } catch (error: Exception) {
-                return fixFailed(userId, active, error.message ?: "Unable to get your location.")
+            } catch (_: Exception) {
+                return fixFailed(userId, active, UiText(R.string.warning_location_unavailable), "Unable to get your location.")
             }
         }
         if (pendingStops.get() > 0) return PublishResult.Busy
@@ -870,13 +877,18 @@ internal class LocationSharingController(
     private fun toPermissionLost(stopped: StopShareResult): PublishResult = when (stopped) {
         StopShareResult.Stopped -> PublishResult.PermissionLost
         StopShareResult.Busy -> PublishResult.Busy
-        is StopShareResult.Failed -> PublishResult.Failed(stopErrorMessage(stopped.error), stopped.error)
+        is StopShareResult.Failed -> PublishResult.Failed(stopErrorText(stopped.error), stopped.error)
     }
 
-    private suspend fun fixFailed(userId: String, active: LocationSharingState.Active, message: String): PublishResult {
+    private suspend fun fixFailed(
+        userId: String,
+        active: LocationSharingState.Active,
+        message: UiText,
+        storedMessage: String,
+    ): PublishResult {
         stateLock.withLock {
             if (owns(userId, active)) {
-                val warned = active.copy(warningMessage = message, publishError = PublishErrorKind.LocationUnavailable)
+                val warned = active.copy(warningMessage = storedMessage, publishError = PublishErrorKind.LocationUnavailable)
                 save(userId, warned)
                 _state.value = warned
             }
@@ -901,7 +913,7 @@ internal class LocationSharingController(
             if (!saved) {
                 _state.value = pending
                 if (eventReason != null) eventPolicy.failed()
-                return PublishResult.Failed(UNCERTAIN_PUBLISH_WARNING, ApiError.Storage)
+                return PublishResult.Failed(UiText(R.string.warning_uncertain_publish), ApiError.Storage)
             }
         }
         if (revokeRequested || signedInUserId() != userId || _state.value !== from) return PublishResult.ShareEnded
@@ -938,7 +950,6 @@ internal class LocationSharingController(
                     val failedActive = pending.copy(
                         lastSeq = if (keepSample) pending.lastSeq else sample.seq,
                         pendingSample = if (keepSample) sample else null,
-                        warningMessage = message,
                         publishError = kind,
                     )
                     save(userId, failedActive)
@@ -1001,6 +1012,7 @@ internal class LocationSharingController(
         val pendingStop = active.copy(
             pendingSample = null,
             stopPending = true,
+            stopError = null,
             publishError = null,
             warningMessage = STOP_WARNING,
         )
@@ -1017,7 +1029,10 @@ internal class LocationSharingController(
             is ApiResult.Failure -> if (result.error.endsShare) {
                 finishStop(userId, stopping)
             } else {
-                val failedStop = pendingStop.copy(warningMessage = stopErrorMessage(result.error))
+                val failedStop = pendingStop.copy(
+                    warningMessage = stopErrorMessage(result.error),
+                    stopError = stopErrorKind(result.error),
+                )
                 stateLock.withLock {
                     if (owns(userId, stopping)) {
                         save(userId, failedStop)
@@ -1068,12 +1083,20 @@ internal class LocationSharingController(
     private fun PendingCreateShare.matches(request: ShareRequest): Boolean =
         familyId == request.familyId && everyone == request.everyone && recipientIds == request.recipientIds
 
-    private fun classifyPublishError(error: ApiError): Triple<PublishErrorKind, String, Boolean> = when (error) {
-        ApiError.AppUpdateRequired -> Triple(PublishErrorKind.UpdateRequired, "Update the app to keep sharing your location.", false)
-        ApiError.Unauthorized -> Triple(PublishErrorKind.Unauthorized, "Your session expired. Sign in again.", false)
-        is ApiError.Validation -> Triple(PublishErrorKind.Validation, error.message ?: "Location update was rejected.", false)
-        else -> Triple(PublishErrorKind.Uncertain, UNCERTAIN_PUBLISH_WARNING, true)
+    private fun classifyPublishError(error: ApiError): Triple<PublishErrorKind, UiText, Boolean> = when (error) {
+        ApiError.AppUpdateRequired -> Triple(PublishErrorKind.UpdateRequired, UiText(R.string.warning_update_required), false)
+        ApiError.Unauthorized -> Triple(PublishErrorKind.Unauthorized, UiText(R.string.warning_unauthorized), false)
+        is ApiError.Validation -> Triple(PublishErrorKind.Validation, UiText(R.string.warning_validation), false)
+        else -> Triple(PublishErrorKind.Uncertain, UiText(R.string.warning_uncertain_publish), true)
     }
+
+    private fun stopErrorKind(error: ApiError): PublishErrorKind = when (error) {
+        ApiError.AppUpdateRequired -> PublishErrorKind.UpdateRequired
+        ApiError.Unauthorized -> PublishErrorKind.Unauthorized
+        else -> PublishErrorKind.Uncertain
+    }
+
+    private fun stopErrorText(error: ApiError): UiText = UiText(stopErrorKind(error).stopErrorTextResId())
 
     private fun stopErrorMessage(error: ApiError): String = when (error) {
         ApiError.AppUpdateRequired -> "Update the app to stop sharing your location."

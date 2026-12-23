@@ -1,11 +1,13 @@
 package com.familyconnect.app.core.location
 
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.ui.home.share.ShareRequest
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -247,9 +249,13 @@ class LocationSharingControllerTest {
         now = now.plus(Duration.ofMinutes(10))
         repository.publishResult = { ApiResult.Success(Unit) }
         fixes.fix = { throw IllegalStateException("No location fix was returned.") }
-        assertTrue(controller.publishUpdate(hasPermission = true, precise = true) is PublishResult.Failed)
+        assertEquals(
+            PublishResult.Failed(UiText(R.string.warning_location_unavailable)),
+            controller.publishUpdate(hasPermission = true, precise = true),
+        )
         assertEquals(1, repository.publishes.size)
         assertEquals(PublishErrorKind.LocationUnavailable, controller.active.publishError)
+        assertEquals("Unable to get your location.", controller.active.warningMessage)
 
         fixes.fix = { LocationFix(11.0, 107.0, 8f) }
         assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
@@ -437,7 +443,7 @@ class LocationSharingControllerTest {
     @Test fun missingAccuracyRequiresANewFixBeforeCreatingOrUpdating() = runTest {
         val controller = controller()
         fixes.fix = { LocationFix(10.0, 106.0, null) }
-        assertTrue(controller.startEveryone() is StartShareResult.LocationUnavailable)
+        assertEquals(StartShareResult.LocationUnavailable, controller.startEveryone())
         assertTrue(repository.creates.isEmpty())
         fixes.fix = { LocationFix(10.0, 106.0, 8f) }
         assertEquals(StartShareResult.Started, controller.startEveryone())
@@ -451,7 +457,10 @@ class LocationSharingControllerTest {
         val controller = controller()
         controller.startEveryone()
         fixes.fix = { awaitCancellation() }
-        assertTrue(controller.publishUpdate(hasPermission = true, precise = true) is PublishResult.Failed)
+        assertEquals(
+            PublishResult.Failed(UiText(R.string.location_request_timed_out)),
+            controller.publishUpdate(hasPermission = true, precise = true),
+        )
         assertEquals(PublishErrorKind.LocationUnavailable, controller.active.publishError)
         assertEquals("Location request timed out. Try again outdoors.", controller.active.warningMessage)
         assertEquals(controller.active, store.read(userId))
@@ -471,6 +480,8 @@ class LocationSharingControllerTest {
         repository.stopResult = { ApiResult.Failure(ApiError.Network) }
         assertEquals(StopShareResult.Failed(ApiError.Network), first.stopSharing())
         assertTrue(first.active.stopPending)
+        assertEquals(PublishErrorKind.Uncertain, first.active.stopError)
+        assertNull(first.active.publishError)
         assertNull(first.active.pendingSample)
         assertEquals(PublishResult.ShareEnded, first.publishUpdate(hasPermission = true, precise = true))
         assertEquals(1, repository.publishes.size)
@@ -481,6 +492,16 @@ class LocationSharingControllerTest {
         assertEquals(LocationSharingState.Inactive, reopened.state.value)
         assertEquals(listOf("share-1", "share-1"), repository.stops)
         assertNull(store.read(userId))
+    }
+
+    @Test fun failedStopKeepsTheUpdateRequiredReasonSeparateFromPublishErrors() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        repository.stopResult = { ApiResult.Failure(ApiError.AppUpdateRequired) }
+
+        assertEquals(StopShareResult.Failed(ApiError.AppUpdateRequired), controller.stopSharing())
+        assertEquals(PublishErrorKind.UpdateRequired, controller.active.stopError)
+        assertNull(controller.active.publishError)
     }
 
     @Test fun expiryConfirmsStopOnServerAndKeepsStopWhenOffline() = runTest {
@@ -725,7 +746,7 @@ class LocationSharingControllerTest {
         assertEquals(StartShareResult.StartedWithPublishError, controller.startEveryone())
         assertEquals(PublishErrorKind.UpdateRequired, controller.active.publishError)
         assertNull(controller.active.pendingSample)
-        assertTrue(controller.active.warningMessage!!.contains("Update", ignoreCase = true))
+        assertEquals(R.string.warning_update_required, controller.active.warningTextResId())
     }
 
     @Test fun createStoresWhoCanSeeTheShare() = runTest {

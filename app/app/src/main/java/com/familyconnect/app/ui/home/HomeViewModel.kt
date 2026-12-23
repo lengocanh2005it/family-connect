@@ -74,7 +74,7 @@ internal class HomeViewModel @Inject constructor(
                 PublishResult.Sent -> UiText(R.string.share_location_sent)
                 PublishResult.ShareEnded -> UiText(R.string.share_location_ended)
                 PublishResult.PermissionLost -> PERMISSION_LOST_MESSAGE
-                is PublishResult.Failed -> result.error.toUiText()
+                is PublishResult.Failed -> result.message
                 PublishResult.Busy -> null
             }
         }
@@ -118,7 +118,7 @@ internal class HomeViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 _isLocationEnabled.value = _location.value != null
-                _locationStatus.value = UiText(R.string.share_error_location_unavailable)
+                _locationStatus.value = UiText(R.string.warning_location_unavailable)
             }
         }
     }
@@ -153,13 +153,6 @@ internal class HomeViewModel @Inject constructor(
     }
 
     fun setLocationStatus(message: UiText?) { _locationStatus.value = message }
-
-    private fun ApiError?.toUiText(): UiText = when (this) {
-        ApiError.AppUpdateRequired -> UiText(R.string.warning_update_required)
-        ApiError.Unauthorized -> UiText(R.string.warning_unauthorized)
-        is ApiError.Validation -> UiText(R.string.warning_validation)
-        else -> UiText(R.string.error_network)
-    }
 
     private companion object {
         val LOCATION_GETTING = UiText(R.string.location_getting)
