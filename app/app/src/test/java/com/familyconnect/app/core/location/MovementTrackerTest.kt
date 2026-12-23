@@ -38,6 +38,7 @@ class MovementTrackerTest {
     private val request = ShareRequest("family-1", FAKE_SHARE_EXPIRES, emptyList(), everyone = true)
     private var ids = 0
     private var precise = true
+    private var battery: Int? = null
 
     private fun TestScope.clock() = object : Clock() {
         override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -54,6 +55,7 @@ class MovementTrackerTest {
     private fun TestScope.tracker(sharing: LocationSharingController, observations: MovementObservationSource = source) = MovementTracker(
         observations, sharing, session,
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+        batteryLevel = { battery },
         nowMs = { currentTime },
     )
 
@@ -85,16 +87,39 @@ class MovementTrackerTest {
         )
     }
 
-    @Test fun observationsReachMovingThenUnknownAfterThirtySeconds() = runTest {
+    @Test fun observationsReachMovingThenUnknownAfterThirtyFiveSeconds() = runTest {
         val (_, tracker) = started()
         backgroundScope.launch { tracker.run({ precise }) }
         runCurrent()
         assertEquals(1, source.active)
         walkToMoving(tracker)
-        advanceTimeBy(31_000)
+        advanceTimeBy(35_000)
+        runCurrent()
+        assertEquals(MovementState.MOVING, (tracker.status.value as MovementStatus.Reading).state)
+        advanceTimeBy(1_000)
         runCurrent()
         assertEquals(MovementStatus.Reading(MovementState.UNKNOWN, MovementReason.GAP, null), tracker.status.value)
         assertNull(tracker.observationAgeSeconds())
+    }
+
+    @Test fun aRestoredSendKeepsItsAge() = runTest {
+        val sharing = controller()
+        sharing.start()
+        advanceTimeBy(40_000)
+        battery = 14
+        // This tracker first sees the share 40 s after its send, so the probe is due 50 s later.
+        val tracker = tracker(sharing)
+        backgroundScope.launch { tracker.run({ precise }) }
+        runCurrent()
+        source.emit(obs(currentTime, 0.0))
+        runCurrent()
+        assertEquals(0, source.active)
+        advanceTimeBy(49_000)
+        runCurrent()
+        assertEquals(1, source.subscriptions)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(2, source.subscriptions)
     }
 
     @Test fun stopResetsAndCancelsCollection() = runTest {
@@ -359,7 +384,7 @@ class MovementTrackerTest {
         var collector: FlowCollector<MovementObservation>? = null
             private set
 
-        override fun observations(): Flow<MovementObservation> = object : Flow<MovementObservation> {
+        override fun observations(intervalMs: Long): Flow<MovementObservation> = object : Flow<MovementObservation> {
             override suspend fun collect(collector: FlowCollector<MovementObservation>) {
                 this@InFlightSource.collector = collector
                 awaitCancellation()
@@ -374,7 +399,7 @@ class MovementTrackerTest {
             private set
         private var sender: Channel<MovementObservation>? = null
 
-        override fun observations(): Flow<MovementObservation> = channelFlow {
+        override fun observations(intervalMs: Long): Flow<MovementObservation> = channelFlow {
             subscriptions++
             active++
             val channel = Channel<MovementObservation>(Channel.UNLIMITED)
