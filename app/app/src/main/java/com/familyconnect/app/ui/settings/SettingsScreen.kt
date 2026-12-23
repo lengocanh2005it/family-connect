@@ -208,7 +208,7 @@ internal fun SettingsContent(
         val spec = when (action) {
             "delete" -> ConfirmationSpec(
                 stringResource(R.string.settings_confirm_delete_title),
-                stringResource(R.string.settings_confirm_delete_text, content.profile?.displayName ?: stringResource(R.string.settings_your_profile)),
+                stringResource(R.string.settings_confirm_delete_text, content.profile?.displayName ?: stringResource(R.string.settings_your_profile_lower)),
                 destructive = false,
                 onDeletion,
             )
@@ -617,7 +617,10 @@ private fun Footnote(text: String) {
 private val ActiveGreen = Color(0xFF1F7A45)
 private val ActiveContainer = Color(0xFFE3F3E8)
 
-private val StampFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
-
-private fun formatStamp(iso: String): String =
-    runCatching { StampFormat.format(Instant.parse(iso).atZone(ZoneId.systemDefault())) }.getOrDefault(iso)
+@Composable
+private fun formatStamp(iso: String): String {
+    val context = LocalContext.current
+    val locale = context.resources.configuration.locales[0]
+    val format = DateTimeFormatter.ofPattern("d MMM, HH:mm", locale)
+    return runCatching { format.format(Instant.parse(iso).atZone(ZoneId.systemDefault())) }.getOrDefault(iso)
+}

@@ -18,11 +18,9 @@ internal fun PublishErrorKind.warningTextResId(): Int = when (this) {
 
 /**
  * Derives the warning text resource from the typed [PublishErrorKind].
- * Falls back to the legacy stored [warningMessage] for states persisted by older app versions.
+ * Returns null when there is no publishError; the stored warningMessage is never shown
+ * because it may contain English text from an older app version.
  */
 @StringRes
 internal fun LocationSharingState.Active.warningTextResId(): Int? =
     publishError?.warningTextResId()
-
-/** The legacy stored warning message, only used as a fallback for old persisted states. */
-internal val LocationSharingState.Active.legacyWarningMessage: String? get() = warningMessage

@@ -2,10 +2,12 @@ package com.familyconnect.app.ui.auth
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.RegisteredProfile
 import com.familyconnect.app.testing.FakeAuthRepository
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,9 +127,13 @@ class RegisterViewModelTest {
     }
 
     @Test fun errorMessagesCoverEveryFailureTheServerDocuments() {
-        assertEquals("This email is already registered. Sign in instead.", ApiError.EmailAlreadyExists.registerMessage())
-        assertEquals("Email or password is incorrect.", ApiError.Unauthorized.loginMessage())
+        assertEquals(UiText(R.string.register_error_email_taken), ApiError.EmailAlreadyExists.registerMessage())
+        assertEquals(UiText(R.string.signin_error_unauthorized), ApiError.Unauthorized.loginMessage())
         assertEquals(ApiError.Network.loginMessage(), ApiError.Network.registerMessage())
-        assertEquals("Please check your details and try again.", ApiError.Validation(null).registerMessage())
+        assertEquals(UiText(R.string.register_error_validation), ApiError.Validation(null).registerMessage())
+        // ApiError.Validation must never yield the server's text.
+        val validation = ApiError.Validation("server text")
+        assertEquals(UiText(R.string.signin_error_validation), validation.loginMessage())
+        assertEquals(UiText(R.string.register_error_validation), validation.registerMessage())
     }
 }

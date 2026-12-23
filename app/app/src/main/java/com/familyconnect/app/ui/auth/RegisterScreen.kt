@@ -37,6 +37,7 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.model.resolve
 
 @Composable
 internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegistered: (email: String) -> Unit) {
@@ -54,65 +55,31 @@ internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegiste
         vm.register()
     }
 
-    // Resolve all strings at the top (composable context)
-    val title = stringResource(R.string.register_title)
-    val namePlaceholder = stringResource(R.string.register_name)
-    val emailPlaceholder = stringResource(R.string.register_email)
-    val passwordPlaceholder = stringResource(R.string.register_password)
-    val passphraseHint = stringResource(R.string.register_passphrase_hint)
-    val createAccountButton = stringResource(R.string.register_button)
-    val haveAccountText = stringResource(R.string.register_have_account)
-    val signInButton = stringResource(R.string.register_sign_in)
-    val generalError = stringResource(R.string.register_error_general)
+    // Resolve field error messages using AuthMessages
+    val displayNameError = errors.displayName?.message()?.resolve()
+    val emailError = errors.email?.message()?.resolve()
+    val passwordError = errors.password?.message()?.resolve()
 
-    // Resolve field error messages
-    val displayNameError = when (errors.displayName) {
-        AuthFieldError.DisplayNameRequired -> stringResource(R.string.register_error_name_required)
-        AuthFieldError.DisplayNameTooLong -> stringResource(R.string.register_error_name_too_long, AuthFieldRules.DISPLAY_NAME_MAX)
-        AuthFieldError.DisplayNameInvalid -> stringResource(R.string.register_error_name_invalid)
-        else -> null
-    }
-    val emailError = when (errors.email) {
-        AuthFieldError.EmailRequired -> stringResource(R.string.register_error_email_required)
-        AuthFieldError.EmailInvalid -> stringResource(R.string.register_error_email_invalid)
-        AuthFieldError.EmailTaken -> stringResource(R.string.register_error_email_taken)
-        else -> null
-    }
-    val passwordError = when (errors.password) {
-        AuthFieldError.PasswordTooShort -> stringResource(R.string.register_error_password_too_short, AuthFieldRules.PASSWORD_MIN)
-        AuthFieldError.PasswordTooLong -> stringResource(R.string.register_error_password_too_long, AuthFieldRules.PASSWORD_MAX)
-        AuthFieldError.PasswordInvalid -> stringResource(R.string.register_error_password_invalid)
-        else -> null
-    }
-
-    // Resolve the failed error message outside LaunchedEffect
-    val failedErrorMessage = (state as? RegisterUiState.Failed)?.error?.let { error ->
-        when (error) {
-            is com.familyconnect.app.core.network.ApiError.EmailAlreadyExists -> context.getString(R.string.register_error_email_taken)
-            is com.familyconnect.app.core.network.ApiError.Network -> context.getString(R.string.register_error_network)
-            is com.familyconnect.app.core.network.ApiError.AppUpdateRequired -> context.getString(R.string.register_error_update)
-            is com.familyconnect.app.core.network.ApiError.Validation -> context.getString(R.string.register_error_validation)
-            else -> context.getString(R.string.register_error_general)
-        }
-    }
+    // Resolve the failed error message using AuthMessages
+    val failedErrorMessage = (state as? RegisterUiState.Failed)?.error?.registerMessage()?.resolve(context)
 
     LaunchedEffect(state) {
         when (val current = state) {
             is RegisterUiState.Registered -> onRegistered(current.email)
             is RegisterUiState.Failed -> {
-                toast.show(failedErrorMessage ?: generalError, type = AppToastType.Error)
+                toast.show(failedErrorMessage ?: context.getString(R.string.register_error_general), type = AppToastType.Error)
                 vm.errorShown()
             }
             else -> Unit
         }
     }
 
-    AppScreenLayout(title, onBack) {
+    AppScreenLayout(stringResource(R.string.register_title), onBack) {
         item {
             AppTextField(
                 value = displayName,
                 onValueChange = vm::updateDisplayName,
-                placeholder = namePlaceholder,
+                placeholder = stringResource(R.string.register_name),
                 modifier = Modifier.fillMaxWidth(),
                 error = displayNameError,
                 enabled = !submitting,
@@ -128,7 +95,7 @@ internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegiste
             AppTextField(
                 value = email,
                 onValueChange = vm::updateEmail,
-                placeholder = emailPlaceholder,
+                placeholder = stringResource(R.string.register_email),
                 modifier = Modifier.fillMaxWidth(),
                 error = emailError,
                 enabled = !submitting,
@@ -141,7 +108,7 @@ internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegiste
             AppPasswordField(
                 value = password,
                 onValueChange = vm::updatePassword,
-                placeholder = passwordPlaceholder,
+                placeholder = stringResource(R.string.register_password),
                 modifier = Modifier.fillMaxWidth(),
                 error = passwordError,
                 enabled = !submitting,
@@ -151,14 +118,14 @@ internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegiste
         }
         item {
             Text(
-                passphraseHint,
+                stringResource(R.string.register_passphrase_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         item {
             AppButton(
-                text = createAccountButton,
+                text = stringResource(R.string.register_button),
                 onClick = register,
                 modifier = Modifier.fillMaxWidth(),
                 size = AppButtonSize.Large,
@@ -171,8 +138,8 @@ internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegiste
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(haveAccountText, style = MaterialTheme.typography.bodyMedium)
-                AppButton(text = signInButton, onClick = onBack, style = AppButtonStyle.Text)
+                Text(stringResource(R.string.register_have_account), style = MaterialTheme.typography.bodyMedium)
+                AppButton(text = stringResource(R.string.register_sign_in), onClick = onBack, style = AppButtonStyle.Text)
             }
         }
         item {

@@ -1,45 +1,47 @@
 package com.familyconnect.app.core.location
 
-import android.content.Context
 import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal data class ShareNotificationText(val title: String, val text: String?)
+/**
+ * Notification content as UiText values. [textParts] are joined with " · " when resolved
+ * by the service, which also picks the language via ContextCompat.getContextForLanguage.
+ */
+internal data class ShareNotificationText(val title: UiText, val textParts: List<UiText> = emptyList())
 
 internal fun shareNotificationText(
-    context: Context,
     state: LocationSharingState,
     stopRequested: Boolean,
     zone: ZoneId,
 ): ShareNotificationText {
     if (stopRequested || state is LocationSharingState.Stopping) {
-        return ShareNotificationText(context.getString(R.string.notification_stopping_title), null)
+        return ShareNotificationText(UiText(R.string.notification_stopping_title))
     }
     val active = state as? LocationSharingState.Active
-        ?: return ShareNotificationText(context.getString(R.string.notification_location_sharing_title), null)
+        ?: return ShareNotificationText(UiText(R.string.notification_location_sharing_title))
     val time = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
-    val text = when (active.publishError) {
-        null -> listOfNotNull(
-            context.getString(R.string.notification_until, time.format(active.expiresAt)),
-            active.lastSentAt?.let { context.getString(R.string.notification_last_sent, time.format(it)) },
-        ).joinToString(" · ")
-        PublishErrorKind.LocationUnavailable -> context.getString(R.string.notification_cant_get_location)
-        PublishErrorKind.Uncertain -> context.getString(R.string.notification_cant_reach_server)
-        else -> active.publishError?.let { context.getString(it.warningTextResId()) }
-            ?: active.warningMessage // legacy fallback for old persisted states
+    val textParts = when (active.publishError) {
+        null -> buildList {
+            add(UiText(R.string.notification_until, time.format(active.expiresAt)))
+            active.lastSentAt?.let { add(UiText(R.string.notification_last_sent, time.format(it))) }
+        }
+        PublishErrorKind.LocationUnavailable -> listOf(UiText(R.string.notification_cant_get_location))
+        PublishErrorKind.Uncertain -> listOf(UiText(R.string.notification_cant_reach_server))
+        else -> active.publishError?.let { listOf(UiText(it.warningTextResId())) } ?: emptyList()
     }
-    return ShareNotificationText(context.getString(R.string.notification_location_sharing_title), text)
+    return ShareNotificationText(UiText(R.string.notification_location_sharing_title), textParts)
 }
 
-internal fun endNotificationText(context: Context, end: BackgroundEnd): ShareNotificationText? = when (end) {
+internal fun endNotificationText(end: BackgroundEnd): ShareNotificationText? = when (end) {
     BackgroundEnd.StopUnconfirmed -> ShareNotificationText(
-        context.getString(R.string.notification_sharing_stopped_phone),
-        context.getString(R.string.notification_sharing_stopped_phone_text),
+        UiText(R.string.notification_sharing_stopped_phone),
+        listOf(UiText(R.string.notification_sharing_stopped_phone_text)),
     )
     BackgroundEnd.PermissionLost -> ShareNotificationText(
-        context.getString(R.string.notification_location_sharing_stopped),
-        context.getString(R.string.warning_permission_lost),
+        UiText(R.string.notification_location_sharing_stopped),
+        listOf(UiText(R.string.warning_permission_lost)),
     )
     else -> null
 }

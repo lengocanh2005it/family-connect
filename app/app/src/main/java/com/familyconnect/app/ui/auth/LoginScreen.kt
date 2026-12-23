@@ -52,6 +52,7 @@ import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.model.resolve
 
 @Composable
 internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
@@ -66,18 +67,8 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
         focusManager.clearFocus()
         vm.signIn()
     }
-    // Resolve the error message outside LaunchedEffect (which is not @Composable)
-    val errorMessage = (state as? LoginUiState.Failed)?.error?.let { error ->
-        // We can't call @Composable functions here, so resolve manually
-        when (error) {
-            is com.familyconnect.app.core.network.ApiError.Unauthorized -> context.getString(R.string.signin_error_unauthorized)
-            is com.familyconnect.app.core.network.ApiError.Network -> context.getString(R.string.signin_error_network)
-            is com.familyconnect.app.core.network.ApiError.AppUpdateRequired -> context.getString(R.string.signin_error_update)
-            is com.familyconnect.app.core.network.ApiError.Storage -> context.getString(R.string.signin_error_storage)
-            is com.familyconnect.app.core.network.ApiError.Validation -> context.getString(R.string.signin_error_validation)
-            else -> context.getString(R.string.signin_error_general)
-        }
-    }
+    // Resolve the error message using AuthMessages (returns UiText, resolved with context)
+    val errorMessage = (state as? LoginUiState.Failed)?.error?.loginMessage()?.resolve(context)
     LaunchedEffect(state) {
         val failed = state as? LoginUiState.Failed ?: return@LaunchedEffect
         toast.show(errorMessage ?: context.getString(R.string.signin_error_general), type = AppToastType.Error)

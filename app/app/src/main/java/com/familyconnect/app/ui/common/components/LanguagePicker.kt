@@ -1,17 +1,17 @@
 package com.familyconnect.app.ui.common.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -26,16 +26,17 @@ import java.util.Locale
 /**
  * Two-option language picker: English and Tiếng Việt, with the current one marked.
  * Shown on the sign-in and register screens and in Settings.
+ * Marks the language the app really shows, using the app_language_tag string resource.
  */
 @Composable
 fun LanguagePicker(
     modifier: Modifier = Modifier,
-    onLocaleChanged: (Locale?) -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val currentLocale = LocaleManager.getSelectedLocale(context) ?: Locale.getDefault()
+    val shownTag = stringResource(R.string.app_language_tag)
 
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier.selectableGroup(),
+    ) {
         Text(
             text = stringResource(R.string.language),
             style = MaterialTheme.typography.labelLarge,
@@ -44,19 +45,13 @@ fun LanguagePicker(
         )
         LanguageOption(
             label = stringResource(R.string.language_english),
-            isSelected = currentLocale.language == "en",
-            onClick = {
-                LocaleManager.setLocale(context, Locale.ENGLISH)
-                onLocaleChanged(Locale.ENGLISH)
-            },
+            isSelected = shownTag == "en",
+            onClick = { LocaleManager.setLocale(Locale.ENGLISH) },
         )
         LanguageOption(
             label = stringResource(R.string.language_vietnamese),
-            isSelected = currentLocale.language == "vi",
-            onClick = {
-                LocaleManager.setLocale(context, Locale.forLanguageTag("vi"))
-                onLocaleChanged(Locale.forLanguageTag("vi"))
-            },
+            isSelected = shownTag == "vi",
+            onClick = { LocaleManager.setLocale(Locale.forLanguageTag("vi")) },
         )
     }
 }
@@ -70,8 +65,11 @@ private fun LanguageOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .semantics { role = Role.RadioButton }
+            .selectable(
+                selected = isSelected,
+                onClick = onClick,
+                role = Role.RadioButton,
+            )
             .padding(vertical = AppSpacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {

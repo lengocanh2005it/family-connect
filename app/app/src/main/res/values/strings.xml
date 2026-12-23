@@ -7,6 +7,7 @@
     <string name="language">Language</string>
     <string name="language_english">English</string>
     <string name="language_vietnamese">Tiếng Việt</string>
+    <string name="app_language_tag" translatable="false">en</string>
 
     <!-- Common actions -->
     <string name="action_back">Back</string>
@@ -50,7 +51,7 @@
     <string name="signin_error_general">Unable to sign in. Please try again.</string>
 
     <!-- Register -->
-    <string name="register_title">Create your account</string>
+    <string name="register_title">Create account</string>
     <string name="register_subtitle">Join your family on FamilyConnect.</string>
     <string name="register_name">Your name</string>
     <string name="register_email">Email</string>
@@ -89,6 +90,7 @@
     <string name="settings_title_full">Settings and Privacy</string>
     <string name="settings_refresh">Refresh</string>
     <string name="settings_your_profile">Your Profile</string>
+    <string name="settings_your_profile_lower">your Profile</string>
     <string name="settings_display_name_hint">Display name</string>
     <string name="settings_display_name_shown">Shown to your Family on the map and in Moments.</string>
     <string name="settings_save_display_name">Save display name</string>
