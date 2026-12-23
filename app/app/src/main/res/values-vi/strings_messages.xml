@@ -30,4 +30,12 @@
     <string name="chat_photo_content_description">Ảnh</string>
     <string name="chat_open_map">Mở bản đồ</string>
     <string name="chat_unsupported_message">Tin nhắn này cần phiên bản mới hơn của ứng dụng.</string>
+    <string name="messages_title">Tin nhắn</string>
+    <string name="messages_subtitle">Trò chuyện cùng gia đình bạn.</string>
+    <string name="messages_no_family">Bạn chưa tham gia gia đình nào. Hãy tạo gia đình hoặc tham gia bằng lời mời để bắt đầu trò chuyện.</string>
+    <string name="messages_create_or_join">Tạo hoặc tham gia gia đình</string>
+    <string name="messages_search">Tìm kiếm cuộc trò chuyện</string>
+    <string name="messages_no_results">Không tìm thấy cuộc trò chuyện phù hợp với “%1$s”.</string>
+    <string name="messages_family_group_chat">Nhóm chat gia đình</string>
+    <string name="messages_direct_message">Tin nhắn riêng</string>
 </resources>

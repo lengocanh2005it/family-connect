@@ -30,4 +30,12 @@
     <string name="chat_photo_content_description">Photo</string>
     <string name="chat_open_map">Open map</string>
     <string name="chat_unsupported_message">This message needs a newer version of the app.</string>
+    <string name="messages_title">Messages</string>
+    <string name="messages_subtitle">Chat with your family.</string>
+    <string name="messages_no_family">You are not in a family yet. Create one or join with an invite to start chatting.</string>
+    <string name="messages_create_or_join">Create or join a family</string>
+    <string name="messages_search">Search conversations</string>
+    <string name="messages_no_results">No conversations match &quot;%1$s&quot;.</string>
+    <string name="messages_family_group_chat">Family group chat</string>
+    <string name="messages_direct_message">Direct message</string>
 </resources>

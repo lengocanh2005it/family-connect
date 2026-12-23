@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.messages
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.ConversationDto
 import com.familyconnect.app.api.chat.DirectConversationDto
@@ -17,7 +18,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.Conversation
-import com.familyconnect.app.ui.chat.chatErrorMessage
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -113,9 +114,9 @@ class MessagesViewModelTest {
         assertEquals(MessagesLoad.Loaded, vm.load.value)
         assertEquals(
             listOf(
-                Conversation(familyId = "family-1", name = "Nguyễn Home", detail = "Family group chat"),
-                Conversation(familyId = "family-1", name = "Ngọc Anh", detail = "Direct message", peerUserId = "user-ngoc"),
-                Conversation(familyId = "family-1", name = "Tuấn Anh", detail = "Direct message", peerUserId = "user-tuan"),
+            Conversation(familyId = "family-1", name = "Nguyễn Home", detail = ""),
+            Conversation(familyId = "family-1", name = "Ngọc Anh", detail = "", peerUserId = "user-ngoc"),
+            Conversation(familyId = "family-1", name = "Tuấn Anh", detail = "", peerUserId = "user-tuan"),
             ),
             vm.conversations.value,
         )
@@ -146,7 +147,7 @@ class MessagesViewModelTest {
         families.members = ApiResult.Failure(ApiError.Network)
         val vm = viewModel()
 
-        assertEquals(MessagesLoad.Error(chatErrorMessage(ApiError.Network)), vm.load.value)
+        assertEquals(MessagesLoad.Error(UiText(R.string.chat_error_network)), vm.load.value)
         assertEquals(listOf("Nguyễn Home"), vm.conversations.value.map { it.name })
 
         families.members = ApiResult.Success(MEMBERS)
@@ -154,6 +155,16 @@ class MessagesViewModelTest {
 
         assertEquals(MessagesLoad.Loaded, vm.load.value)
         assertEquals(3, vm.conversations.value.size)
+    }
+
+    @Test
+    fun validationErrorsUseTheAppMessageInsteadOfServerText() {
+        val failing = FakeFamilies(ApiResult.Success(listOf(MyFamily("family-1", "Home", FamilyRole.OWNER))))
+        failing.members = ApiResult.Failure(ApiError.Validation("private server detail"))
+
+        val vm = viewModel(repo = failing)
+
+        assertEquals(MessagesLoad.Error(UiText(R.string.chat_error_validation)), vm.load.value)
     }
 
     @Test
@@ -213,7 +224,7 @@ class MessagesViewModelTest {
         assertTrue(vm.conversations.value.isEmpty())
 
         vm.load.test {
-            assertEquals(MessagesLoad.Error(chatErrorMessage(ApiError.Network)), awaitItem())
+            assertEquals(MessagesLoad.Error(UiText(R.string.chat_error_network)), awaitItem())
             flaky.result = families.result
             flaky.gate = CompletableDeferred()
             vm.retry()
