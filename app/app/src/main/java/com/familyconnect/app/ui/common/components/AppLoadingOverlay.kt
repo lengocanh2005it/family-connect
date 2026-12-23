@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -32,6 +33,7 @@ import com.familyconnect.app.R
 @Composable
 fun AppLoadingOverlay(isLoading: Boolean) {
     if (!isLoading) return
+    val loadingDescription = stringResource(R.string.common_loading)
 
     Dialog(
         onDismissRequest = {},
@@ -49,7 +51,7 @@ fun AppLoadingOverlay(isLoading: Boolean) {
             modifier = Modifier
                 .fillMaxSize()
                 .semantics {
-                    contentDescription = "Loading"
+                    contentDescription = loadingDescription
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 }
                 .background(Color.Black.copy(alpha = 0.2f)),

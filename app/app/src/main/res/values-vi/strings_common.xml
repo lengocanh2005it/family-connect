@@ -3,4 +3,20 @@
     <string name="navigation_account_created">Đã tạo tài khoản. Hãy đăng nhập để tiếp tục.</string>
     <string name="navigation_moment_posted">Đã đăng khoảnh khắc.</string>
     <string name="navigation_moment_queued">Khoảnh khắc đang chờ gửi. Xem bài đăng đang chờ trong Bảng tin.</string>
+    <string name="common_back">Quay lại</string>
+    <string name="common_cancel">Hủy</string>
+    <string name="common_hide_password">Ẩn mật khẩu</string>
+    <string name="common_loading">Đang tải</string>
+    <string name="common_ok">Đồng ý</string>
+    <string name="common_offline_title">Bạn đang ngoại tuyến</string>
+    <string name="common_offline_detail">Một số thông tin có thể chưa được cập nhật. Tin nhắn và khoảnh khắc sẽ được gửi khi có mạng trở lại.</string>
+    <string name="common_retry">Thử lại</string>
+    <string name="common_show_password">Hiện mật khẩu</string>
+    <string name="common_sync_sending">Đang gửi…</string>
+    <string name="common_sync_waiting">Đang chờ gửi</string>
+    <string name="common_sync_failed">Chưa gửi</string>
+    <string name="common_toast_success">Thành công</string>
+    <string name="common_toast_error">Lỗi</string>
+    <string name="common_toast_warning">Cảnh báo</string>
+    <string name="common_toast_information">Thông tin</string>
 </resources>

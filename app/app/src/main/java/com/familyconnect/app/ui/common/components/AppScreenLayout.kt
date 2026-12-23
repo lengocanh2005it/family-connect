@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.Lucide
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
 @Composable
@@ -71,7 +73,7 @@ fun AppHeader(
         },
         navigationIcon = {
             AppIconButton(onClick = onBack) {
-                Icon(Lucide.ChevronLeft, contentDescription = "Back")
+                Icon(Lucide.ChevronLeft, contentDescription = stringResource(R.string.common_back))
             }
         },
         actions = actions,

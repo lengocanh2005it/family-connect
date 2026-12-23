@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.liveRegion
@@ -56,6 +57,7 @@ import com.composables.icons.lucide.CircleX
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.AppToastColors
@@ -205,10 +207,10 @@ private fun AppToast(toast: AppToastData, onDismiss: () -> Unit) {
                         else -> Lucide.Info
                     },
                     contentDescription = when (toast.type) {
-                        AppToastType.Success -> "Success"
-                        AppToastType.Error -> "Error"
-                        AppToastType.Warning -> "Warning"
-                        AppToastType.Info -> "Information"
+                        AppToastType.Success -> stringResource(R.string.common_toast_success)
+                        AppToastType.Error -> stringResource(R.string.common_toast_error)
+                        AppToastType.Warning -> stringResource(R.string.common_toast_warning)
+                        AppToastType.Info -> stringResource(R.string.common_toast_information)
                         else -> null
                     },
                     tint = accent,

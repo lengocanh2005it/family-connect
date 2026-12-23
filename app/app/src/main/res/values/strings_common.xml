@@ -3,4 +3,20 @@
     <string name="navigation_account_created">Account created. Sign in to continue.</string>
     <string name="navigation_moment_posted">Moment posted.</string>
     <string name="navigation_moment_queued">Moment queued. View pending posts in Feed.</string>
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_hide_password">Hide password</string>
+    <string name="common_loading">Loading</string>
+    <string name="common_ok">OK</string>
+    <string name="common_offline_title">You're offline</string>
+    <string name="common_offline_detail">Some info may be out of date. Messages and posts send when you're back online.</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_show_password">Show password</string>
+    <string name="common_sync_sending">Sending…</string>
+    <string name="common_sync_waiting">Waiting to send</string>
+    <string name="common_sync_failed">Not sent</string>
+    <string name="common_toast_success">Success</string>
+    <string name="common_toast_error">Error</string>
+    <string name="common_toast_warning">Warning</string>
+    <string name="common_toast_information">Information</string>
 </resources>
