@@ -1,7 +1,9 @@
 package com.familyconnect.app.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.profile.DeletionReceiptDto
 import com.familyconnect.app.api.profile.OwnProfileDto
@@ -30,7 +32,7 @@ internal sealed interface SettingsUiState {
         val pendingDeletion: Boolean = false,
         val receipt: DeletionReceiptDto? = null,
         val busy: Boolean = false,
-        val message: String? = null,
+        @StringRes val messageResId: Int? = null,
     ) : SettingsUiState
 }
 
@@ -79,10 +81,10 @@ internal class SettingsViewModel @Inject constructor(
                     privacy = saved.privacy,
                     verified = privacy is ApiResult.Success && networkConnected,
                     busy = false,
-                    message = if (privacy is ApiResult.Failure) "Access is unverified. Connect and refresh to check current permissions." else null,
+                    messageResId = if (privacy is ApiResult.Failure) R.string.settings_access_unverified_message else null,
                 )
             } catch (_: IOException) {
-                _state.value = content.copy(verified = false, busy = false, message = "Settings storage is unavailable. Privacy actions are unconfirmed.")
+                _state.value = content.copy(verified = false, busy = false, messageResId = R.string.settings_storage_unavailable)
             } finally {
                 working = false
             }
@@ -96,8 +98,8 @@ internal class SettingsViewModel @Inject constructor(
 
     fun updateName(name: String) = action {
         when (val result = repository.updateName(name.trim())) {
-            is ApiResult.Success -> _state.value = content.copy(profile = result.value, message = "Display name saved.")
-            is ApiResult.Failure -> _state.value = content.copy(message = "Couldn't save display name. Try again.")
+            is ApiResult.Success -> _state.value = content.copy(profile = result.value, messageResId = R.string.settings_display_name_saved)
+            is ApiResult.Failure -> _state.value = content.copy(messageResId = R.string.settings_couldnt_save_name)
         }
     }
 
@@ -108,12 +110,12 @@ internal class SettingsViewModel @Inject constructor(
             is ApiResult.Success -> {
                 saved = saved.copy(privacy = null)
                 persist()
-                _state.value = content.copy(privacy = null, pendingRevoke = false, message = "All sharing stopped. Refresh to check current permissions.")
+                _state.value = content.copy(privacy = null, pendingRevoke = false, messageResId = R.string.settings_all_sharing_stopped)
                 if (shouldSignOut) signOut()
             }
             is ApiResult.Failure -> _state.value = content.copy(
                 pendingRevoke = true,
-                message = "Stopping is unconfirmed. Local capture and uploads have stopped; server-side shares may remain active. Retry or choose Sign Out Only.",
+                messageResId = R.string.settings_stopping_unconfirmed_long,
             )
         }
     }
@@ -127,9 +129,9 @@ internal class SettingsViewModel @Inject constructor(
             is ApiResult.Success -> {
                 saved = saved.copy(pendingDeletionId = null, receipt = result.value)
                 persist()
-                _state.value = content.copy(pendingDeletion = false, receipt = result.value, message = "Request received for manual processing. You can continue using the app.")
+                _state.value = content.copy(pendingDeletion = false, receipt = result.value, messageResId = R.string.settings_deletion_received)
             }
-            is ApiResult.Failure -> _state.value = content.copy(message = "Deletion request is unconfirmed. Retry when connected.")
+            is ApiResult.Failure -> _state.value = content.copy(messageResId = R.string.settings_deletion_unconfirmed)
         }
     }
 
@@ -147,12 +149,12 @@ internal class SettingsViewModel @Inject constructor(
     private fun action(block: suspend () -> Unit) {
         if (working || _signingOut.value) return
         working = true
-        _state.value = content.copy(busy = true, message = null)
+        _state.value = content.copy(busy = true, messageResId = null)
         viewModelScope.launch {
             try {
                 block()
             } catch (_: IOException) {
-                _state.value = content.copy(verified = false, message = "Settings storage is unavailable. The action is unconfirmed; retry before signing out.")
+                _state.value = content.copy(verified = false, messageResId = R.string.settings_storage_unavailable_action)
             } finally {
                 working = false
                 _state.value = content.copy(busy = false)
