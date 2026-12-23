@@ -19,4 +19,15 @@
     <string name="common_toast_error">Lỗi</string>
     <string name="common_toast_warning">Cảnh báo</string>
     <string name="common_toast_information">Thông tin</string>
+    <string name="auth_try_again">Thử lại</string>
+    <string name="auth_session_unavailable">Hiện không thể khôi phục phiên đăng nhập. Hãy kiểm tra kết nối và dung lượng trống rồi thử lại.</string>
+    <string name="auth_update_title">Cập nhật Family Connect</string>
+    <string name="auth_update_body">Phiên bản ứng dụng này không còn được hỗ trợ. Hãy cập nhật lên phiên bản mới nhất để tiếp tục dùng Family Connect. Dữ liệu đã lưu vẫn ở trên thiết bị này.</string>
+    <string name="auth_update_version">Bạn đang dùng phiên bản %1$s</string>
+    <string name="auth_update_app">Cập nhật ứng dụng</string>
+    <string name="auth_view_cached">Xem dữ liệu đã lưu</string>
+    <string name="auth_stop_sharing">Dừng chia sẻ</string>
+    <string name="auth_sharing_stopped">Đã dừng chia sẻ.</string>
+    <string name="auth_stop_sharing_failed">Không thể dừng chia sẻ. Hãy thử lại.</string>
+    <string name="auth_log_out">Đăng xuất</string>
 </resources>

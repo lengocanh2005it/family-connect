@@ -118,7 +118,7 @@ internal fun RegisterScreen(vm: RegisterViewModel, onBack: () -> Unit, onRegiste
         }
         item {
             Text(
-                stringResource(R.string.register_passphrase_hint),
+                stringResource(R.string.register_passphrase_hint, AuthFieldRules.PASSWORD_MIN),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

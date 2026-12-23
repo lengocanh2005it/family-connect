@@ -32,7 +32,7 @@
     <string name="register_name">Tên của bạn</string>
     <string name="register_email">Email</string>
     <string name="register_password">Mật khẩu</string>
-    <string name="register_passphrase_hint">Cụm mật khẩu dài dễ nhớ hơn. Cho phép khoảng trắng.</string>
+    <string name="register_passphrase_hint">Dùng ít nhất %1$d ký tự. Cụm mật khẩu dài dễ nhớ hơn, có thể dùng khoảng trắng.</string>
     <string name="register_button">Tạo tài khoản</string>
     <string name="register_have_account">Đã có tài khoản?</string>
     <string name="register_sign_in">Đăng nhập</string>
