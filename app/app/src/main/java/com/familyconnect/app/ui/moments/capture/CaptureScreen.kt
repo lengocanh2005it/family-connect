@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.familyconnect.app.ui.common.model.resolve
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.ui.common.components.AppButton
@@ -154,7 +155,7 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             state.message?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(it.resolve(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             PostStatus(state.post)
         }
@@ -192,7 +193,7 @@ private fun PostStatus(post: PostState) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         is PostState.Failed ->
-            Text(post.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(post.message.resolve(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         PostState.Queued -> Text(
             "No connection. The moment will be posted when you are back online.",
             style = MaterialTheme.typography.bodySmall,

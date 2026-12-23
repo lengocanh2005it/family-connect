@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 internal sealed interface EditMomentUiState {
     data object Loading : EditMomentUiState
 
-    data class Failed(val message: String) : EditMomentUiState
+    data class Failed(val message: com.familyconnect.app.ui.common.model.UiText) : EditMomentUiState
 
     data object Missing : EditMomentUiState
 
@@ -121,7 +121,7 @@ internal class EditMomentViewModel @Inject constructor(
         )
         viewModelScope.launch {
             when (val result = repository.updateMoment(momentId, edit)) {
-                is ApiResult.Success -> close(MomentMessage("Moment updated.", isError = false))
+                is ApiResult.Success -> close(MomentMessage(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_updated), isError = false))
                 is ApiResult.Failure -> if (result.error.isGone) {
                     close(MomentMessage(MOMENT_GONE_MESSAGE))
                 } else {

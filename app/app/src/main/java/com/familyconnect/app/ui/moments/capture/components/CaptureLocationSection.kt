@@ -51,6 +51,7 @@ import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.capture.PLACE_NAME_MAX_LENGTH
 import com.familyconnect.app.ui.moments.capture.PlaceState
+import com.familyconnect.app.ui.common.model.resolve
 import kotlin.math.roundToInt
 
 @Composable
@@ -159,11 +160,12 @@ private fun title(place: PlaceState, placeName: String?): String = when (place) 
     else -> "Add location"
 }
 
+@Composable
 private fun subtitle(place: PlaceState): String? = when (place) {
     PlaceState.Off -> null
     PlaceState.Waiting -> "Added when you take the photo"
     PlaceState.Locating -> "Finding where you are…"
-    is PlaceState.Failed -> place.message
+    is PlaceState.Failed -> place.message.resolve()
     is PlaceState.Attached -> buildString {
         append(if (place.precise) "Precise" else "Approximate")
         place.fix.accuracyMeters?.let { append(" · ±${it.roundToInt()} m") }

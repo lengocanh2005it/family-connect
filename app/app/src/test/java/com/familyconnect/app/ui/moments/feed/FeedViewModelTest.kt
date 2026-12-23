@@ -257,7 +257,7 @@ class FeedViewModelTest {
             assertTrue(awaitItem() is FeedUiState.Loading)
             advanceUntilIdle()
             val error = awaitItem() as FeedUiState.Error
-            assertTrue(error.message.isNotBlank())
+            assertEquals(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_feed_network), error.message)
 
             repo.refreshError = null
             vm.retry()
@@ -338,7 +338,7 @@ class FeedViewModelTest {
             vm.deleteMoment("old")
             advanceUntilIdle()
 
-            assertEquals(MomentMessage("Moment deleted.", isError = false), awaitItem())
+            assertEquals(MomentMessage(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_deleted), isError = false), awaitItem())
         }
         assertEquals(listOf("old"), vm.state.value.moments.map { it.id })
         assertNull(vm.state.value.deletingId)
@@ -378,7 +378,7 @@ class FeedViewModelTest {
 
             val message = awaitItem()
             assertTrue(message.isError)
-            assertEquals("Only the author can change this.", message.text)
+            assertEquals(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_error_author_only), message.text)
         }
         assertEquals(listOf("new", "old"), vm.state.value.moments.map { it.id })
     }

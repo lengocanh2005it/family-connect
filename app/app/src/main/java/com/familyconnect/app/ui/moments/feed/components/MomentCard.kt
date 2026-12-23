@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.moments.feed.components
 
 import android.text.format.DateUtils
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -23,12 +24,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.Moment
+import com.familyconnect.app.R
 import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.model.ReactionType
 import com.familyconnect.app.repository.momentsrepository.FakeMomentsRepository
@@ -50,7 +55,7 @@ internal fun MomentCard(
     modifier: Modifier = Modifier,
     owner: MomentOwnerActions? = null,
 ) {
-    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).clickable(onClickLabel = "Open post", onClick = onOpen)) {
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).clickable(onClickLabel = stringResource(R.string.moments_open_post), onClick = onOpen)) {
         MomentHeader(moment, owner)
         MomentPhoto(moment, onPlace)
         MomentActions(moment, onReaction, onComments)
@@ -71,7 +76,8 @@ internal fun MomentCard(
     }
 }
 
-private fun commentsLink(count: Int) = if (count == 1) "View 1 comment" else "View all $count comments"
+@Composable
+private fun commentsLink(count: Int) = pluralStringResource(R.plurals.moments_view_comments, count, count)
 
 @Composable
 internal fun MomentHeader(
@@ -98,7 +104,7 @@ internal fun MomentHeader(
                 )
                 if (moment.mediaIds.size > 1) PhotoCount(moment.mediaIds.size)
             }
-            Text(relativeTime(moment.momentAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(relativeTime(LocalContext.current, moment.momentAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (owner != null) MomentOptionsButton(owner)
     }
@@ -106,10 +112,11 @@ internal fun MomentHeader(
 
 @Composable
 private fun PhotoCount(count: Int) {
+    val description = pluralStringResource(R.plurals.moments_photos_count, count, count)
     Row(
         Modifier.background(MaterialTheme.colorScheme.surfaceContainer, AppShapes.pill)
             .padding(horizontal = AppSpacing.small, vertical = 2.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "$count photos" },
+            .semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
     ) {
@@ -130,11 +137,11 @@ private fun MomentOptionsButton(owner: MomentOwnerActions) {
     var open by remember { mutableStateOf(false) }
     Box {
         AppIconButton(onClick = { open = true }, size = AppButtonSize.Small) {
-            Icon(Lucide.Ellipsis, "Post options", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Lucide.Ellipsis, stringResource(R.string.moments_post_options), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         MomentMenu(open, onDismiss = { open = false }) {
-            MomentMenuItem("Edit post", Lucide.Pencil) { open = false; owner.onEdit() }
-            MomentMenuItem("Delete post", Lucide.Trash2, destructive = true) { open = false; owner.onDelete() }
+            MomentMenuItem(stringResource(R.string.moments_edit_post), Lucide.Pencil) { open = false; owner.onEdit() }
+            MomentMenuItem(stringResource(R.string.moments_delete_post), Lucide.Trash2, destructive = true) { open = false; owner.onDelete() }
         }
     }
 }
@@ -163,7 +170,7 @@ internal fun MomentMenuItem(label: String, icon: ImageVector, destructive: Boole
 @Composable
 internal fun MomentPhoto(moment: Moment, onPlace: (MomentPlace) -> Unit, modifier: Modifier = Modifier) {
     val mediaIds = moment.mediaIds
-    val description = moment.caption ?: "Photo by ${moment.authorName}"
+    val description = moment.caption ?: stringResource(R.string.moments_photo_by, moment.authorName)
     val placeholder = MaterialTheme.colorScheme.surfaceContainer
     Box(modifier.fillMaxWidth()) {
         when {
@@ -213,7 +220,7 @@ private fun PhotoCarousel(mediaIds: List<String>, description: String) {
             itemsIndexed(mediaIds, key = { _, id -> id }) { index, mediaId ->
                 MediaImage(
                     mediaId,
-                    contentDescription = "$description, photo ${index + 1} of ${mediaIds.size}",
+                    contentDescription = stringResource(R.string.moments_photo_position, description, index + 1, mediaIds.size),
                     modifier = Modifier.width(itemWidth).aspectRatio(PHOTO_ASPECT_RATIO)
                         .background(MaterialTheme.colorScheme.surfaceContainer),
                 )
@@ -265,7 +272,7 @@ internal fun MomentActions(
             }
         }
         Spacer(Modifier.weight(1f))
-        CountAction(Lucide.MessageCircle, "Comments", moment.commentCount, onComments)
+        CountAction(Lucide.MessageCircle, stringResource(R.string.moments_comments), moment.commentCount, onComments)
     }
 }
 
@@ -295,12 +302,8 @@ private fun CountAction(icon: ImageVector, label: String, count: Int, onClick: (
     }
 }
 
-internal fun relativeTime(at: Instant, now: Instant = Instant.now()): String =
-    DateUtils.getRelativeTimeSpanString(
-        minOf(at, now).toEpochMilli(),
-        now.toEpochMilli(),
-        DateUtils.MINUTE_IN_MILLIS,
-    ).toString()
+internal fun relativeTime(context: Context, at: Instant, now: Instant = Instant.now()): String =
+    DateUtils.getRelativeTimeSpanString(context, minOf(at, now).toEpochMilli(), true).toString()
 
 @Preview
 @Composable

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -57,6 +58,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -184,6 +186,7 @@ private fun rememberPhotoBitmap(photo: CapturedPhoto, maxEdge: Int?): State<Prev
 @Composable
 private fun PhotoImage(photo: CapturedPhoto, maxEdge: Int? = null, showTakenAt: Boolean = true) {
     val image by rememberPhotoBitmap(photo, maxEdge)
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     when (val current = image) {
         PreviewImage.Loading -> CircularProgressIndicator(Modifier.size(if (showTakenAt) 40.dp else 20.dp), strokeWidth = 2.dp)
         PreviewImage.Broken -> Text(
@@ -199,7 +202,7 @@ private fun PhotoImage(photo: CapturedPhoto, maxEdge: Int? = null, showTakenAt: 
             )
             if (showTakenAt) {
                 Text(
-                    formatTakenAt(photo.takenAtMillis),
+                    formatTakenAt(photo.takenAtMillis, locale),
                     Modifier.align(Alignment.BottomStart).padding(AppSpacing.medium)
                         .background(Color.Black.copy(alpha = .4f), AppShapes.pill)
                         .padding(horizontal = AppSpacing.small + AppSpacing.tiny, vertical = AppSpacing.tiny),
@@ -214,7 +217,6 @@ private fun PhotoImage(photo: CapturedPhoto, maxEdge: Int? = null, showTakenAt: 
 private val THUMB_SIZE = 64.dp
 private const val THUMB_EDGE_PX = 256
 
-private val takenAtFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-
-private fun formatTakenAt(millis: Long): String =
-    takenAtFormat.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+private fun formatTakenAt(millis: Long, locale: Locale): String =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+        .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))

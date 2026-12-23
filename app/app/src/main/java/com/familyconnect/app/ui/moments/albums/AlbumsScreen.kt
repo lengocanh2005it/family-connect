@@ -52,6 +52,7 @@ import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.feed.components.MediaImage
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import com.familyconnect.app.ui.common.model.resolve
 
 @Composable
 internal fun AlbumsScreen(
@@ -76,7 +77,7 @@ internal fun AlbumsScreen(
             )
             is AlbumsUiState.Error -> AlbumsNotice(
                 title = "Couldn’t load albums",
-                text = current.message,
+                text = current.message.resolve(),
                 action = "Try again",
                 onAction = vm::refresh,
             )
@@ -132,7 +133,7 @@ private fun AlbumGrid(
                             content.paging.loadingMore -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                             content.paging.pageError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    content.paging.pageError,
+                                    content.paging.pageError!!.resolve(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

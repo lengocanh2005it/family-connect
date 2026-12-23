@@ -57,7 +57,7 @@ class EditMomentViewModelTest {
             assertTrue(vm.editing.canSave)
             vm.save()
 
-            assertEquals(EditMomentEvent.Close(MomentMessage("Moment updated.", isError = false)), awaitItem())
+            assertEquals(EditMomentEvent.Close(MomentMessage(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_updated), isError = false)), awaitItem())
         }
         val body = service.updates.single().second
         assertEquals("New words", body.text("caption"))

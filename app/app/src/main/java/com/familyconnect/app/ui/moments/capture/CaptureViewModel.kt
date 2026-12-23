@@ -16,6 +16,8 @@ import com.familyconnect.app.core.media.PhotoCrop
 import com.familyconnect.app.core.media.UploadPhotoEncoder
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.core.outbox.MomentOutbox
 import com.familyconnect.app.core.outbox.QueuedMoment
 import com.familyconnect.app.core.outbox.QueuedPhoto
@@ -72,13 +74,13 @@ internal class CaptureViewModel @Inject constructor(
         if (!canEdit()) return null
         savedState[RETAKE_URI] = if (retake) current.photo?.uri else null
         if (savedState.get<String>(RETAKE_URI) == null && current.photos.size >= MAX_PHOTOS) {
-            update { it.copy(message = "A moment can have up to $MAX_PHOTOS photos.") }
+            update { it.copy(message = UiText(R.string.moments_max_photos, MAX_PHOTOS)) }
             return null
         }
         return try {
             photoStore.newPhoto().also { savedState[PENDING_URI] = it }
         } catch (_: Exception) {
-            update { it.copy(message = "Unable to prepare storage for the photo.") }
+            update { it.copy(message = UiText(R.string.moments_storage_prepare_error)) }
             null
         }
     }
@@ -140,7 +142,7 @@ internal class CaptureViewModel @Inject constructor(
         savedState.get<String>(PENDING_URI)?.let(photoStore::delete)
         savedState[PENDING_URI] = null
         savedState[RETAKE_URI] = null
-        update { it.copy(message = "No camera app is available on this device.") }
+        update { it.copy(message = UiText(R.string.moments_no_camera)) }
     }
 
     fun enableLocation(precise: Boolean) {
@@ -163,7 +165,7 @@ internal class CaptureViewModel @Inject constructor(
 
     fun onLocationDenied() {
         disableLocation()
-        update { it.copy(message = "Location permission was denied. The photo is kept without a place.") }
+        update { it.copy(message = UiText(R.string.moments_location_denied)) }
     }
 
     fun retryLocation() {
@@ -199,7 +201,7 @@ internal class CaptureViewModel @Inject constructor(
 
     private fun canEdit(): Boolean {
         if (_state.value.hasUnconfirmedPost) {
-            update { it.copy(message = "This moment may already be posted. Tap Post to confirm it before editing.") }
+            update { it.copy(message = UiText(R.string.moments_already_posted_edit)) }
         }
         return _state.value.canEdit
     }
@@ -256,7 +258,7 @@ internal class CaptureViewModel @Inject constructor(
         val familyId = savedState.get<String>(FAMILY_ID) ?: when (val result = families.list()) {
             is ApiResult.Failure -> return PostState.Failed(failureMessage(result.error))
             is ApiResult.Success -> result.value.singleOrNull()?.id?.also { savedState[FAMILY_ID] = it }
-                ?: return PostState.Failed("Join or create a family before posting a moment.")
+                ?: return PostState.Failed(UiText(R.string.moments_join_before_posting))
         }
         val mediaIds = photos.mapIndexed { index, photo ->
             uploadedMedia()[photo.uri] ?: run {
@@ -265,10 +267,7 @@ internal class CaptureViewModel @Inject constructor(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
-                    return PostState.Failed(
-                        if (photos.size == 1) "Unable to read this photo. Retake it and try again."
-                        else "Unable to read photo ${index + 1}. Remove it and try again.",
-                    )
+                    return PostState.Failed(if (photos.size == 1) UiText(R.string.moments_read_photo_error) else UiText(R.string.moments_read_photo_index_error, index + 1))
                 }
                 val uploaded = uploads.uploadPhoto(familyId, jpeg) { progress ->
                     val overall = (index + progress) / photos.size
@@ -291,7 +290,7 @@ internal class CaptureViewModel @Inject constructor(
         // Persist the exact submission before sending: a lost response must retry the same payload.
         savedState[PENDING_REQUEST] = Json.encodeToString(CreateMomentRequest.serializer(), request)
         update { it.copy(post = PostState.Creating, hasUnconfirmedPost = true) }
-        if (!drafts.flush()) return PostState.Failed("Unable to save this post on your phone. Free up some storage, then tap Post to try again.")
+        if (!drafts.flush()) return PostState.Failed(UiText(R.string.moments_save_post_error))
         return when (val created = uploads.createMoment(familyId, request)) {
             is ApiResult.Success -> {
                 savedState[PENDING_REQUEST] = null
@@ -342,18 +341,18 @@ internal class CaptureViewModel @Inject constructor(
         }
     }
 
-    private fun failureMessage(error: ApiError): String {
+    private fun failureMessage(error: ApiError): UiText {
         val status = (error as? ApiError.Unexpected)?.status
         if (status == 404) forgetUpload()
         if (status == 404) savedState[FAMILY_ID] = null
         return when {
-            error == ApiError.Network -> "No connection. Your photos are kept, tap Post to try again."
-            error == ApiError.Unauthorized -> "Your session has expired. Sign in again to post."
-            status == 413 -> "This photo is too large to upload."
-            status == 404 -> "This family is no longer available. Tap Post to try again."
-            status == 409 -> "This post could not be confirmed. Tap Post to retry the original submission."
-            error is ApiError.Validation -> error.message ?: "The moment was rejected. Check the photo and caption."
-            else -> "Unable to post right now. Tap Post to try again."
+            error == ApiError.Network -> UiText(R.string.moments_post_network)
+            error == ApiError.Unauthorized -> UiText(R.string.moments_post_session)
+            status == 413 -> UiText(R.string.moments_photo_too_large)
+            status == 404 -> UiText(R.string.moments_family_unavailable)
+            status == 409 -> UiText(R.string.moments_post_unconfirmed)
+            error is ApiError.Validation -> UiText(R.string.moments_error_validation)
+            else -> UiText(R.string.moments_post_error)
         }
     }
 
@@ -386,11 +385,11 @@ internal class CaptureViewModel @Inject constructor(
             val next = try {
                 PlaceState.Attached(withTimeout(LOCATION_TIMEOUT_MS) { locationSource.current(precise) }, precise)
             } catch (_: TimeoutCancellationException) {
-                PlaceState.Failed("Location timed out. Try again near a window or outdoors.")
+                PlaceState.Failed(UiText(R.string.moments_location_timeout))
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                PlaceState.Failed("Unable to get your location. Check that location is turned on.")
+                PlaceState.Failed(UiText(R.string.moments_location_unavailable))
             }
             update { it.copy(place = next) }
         }
@@ -470,10 +469,10 @@ internal class CaptureViewModel @Inject constructor(
                 place = place,
                 customPlaceName = pending?.placeName.takeIf { pendingFix != null },
                 hasUnconfirmedPost = pending != null,
-                post = if (pending != null) PostState.Failed("This moment may already be posted. Tap Post to confirm it.") else PostState.Idle,
+                post = if (pending != null) PostState.Failed(UiText(R.string.moments_already_posted)) else PostState.Idle,
                 message = when {
-                    pending == null && draft.placeWasOn -> "Draft restored without its location. Turn on Add location to share where it was taken."
-                    photos.size < draft.photos.size -> "Draft restored. Some photos are no longer on this device."
+                    pending == null && draft.placeWasOn -> UiText(R.string.moments_draft_missing_location)
+                    photos.size < draft.photos.size -> UiText(R.string.moments_draft_missing_photos)
                     else -> null
                 },
             )
@@ -495,7 +494,7 @@ internal class CaptureViewModel @Inject constructor(
                 savedState.get<Boolean>(PRECISE) ?: false,
             )
             photos.isEmpty() -> PlaceState.Waiting
-            else -> PlaceState.Failed("Getting the location was interrupted.")
+            else -> PlaceState.Failed(UiText(R.string.moments_location_interrupted))
         }
         return CaptureUiState(
             photos = photos,
@@ -505,7 +504,7 @@ internal class CaptureViewModel @Inject constructor(
             customPlaceName = savedState.get<String>(CUSTOM_PLACE_NAME).takeIf { place is PlaceState.Attached },
             hasUnconfirmedPost = savedState.get<String>(PENDING_REQUEST) != null,
             post = if (savedState.get<Boolean>(HANDED_OFF) == true) PostState.Queued
-            else if (savedState.get<String>(PENDING_REQUEST) != null) PostState.Failed("This moment may already be posted. Tap Post to confirm it.") else PostState.Idle,
+            else if (savedState.get<String>(PENDING_REQUEST) != null) PostState.Failed(UiText(R.string.moments_already_posted)) else PostState.Idle,
         )
     }
 

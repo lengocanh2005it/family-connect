@@ -36,7 +36,7 @@ internal sealed interface CommentsLoad {
 
     data object Loaded : CommentsLoad
 
-    data class Failed(val message: String) : CommentsLoad
+    data class Failed(val message: com.familyconnect.app.ui.common.model.UiText) : CommentsLoad
 }
 
 internal data class MomentDetailUiState(
@@ -200,7 +200,7 @@ internal class MomentDetailViewModel @Inject constructor(
         closing = true
         viewModelScope.launch {
             when (val result = repository.deleteMoment(momentId)) {
-                is ApiResult.Success -> emit(MomentDetailEvent.Close(MomentMessage("Moment deleted.", isError = false)))
+                is ApiResult.Success -> emit(MomentDetailEvent.Close(MomentMessage(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_deleted), isError = false)))
                 is ApiResult.Failure -> {
                     if (result.error.isGone) {
                         emit(MomentDetailEvent.Close(MomentMessage(MOMENT_GONE_MESSAGE)))
@@ -220,7 +220,7 @@ internal class MomentDetailViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = repository.loadComments(momentId)) {
                 is ApiResult.Failure -> {
-                    status.update { it.copy(load = CommentsLoad.Failed("Couldn't load comments.")) }
+                    status.update { it.copy(load = CommentsLoad.Failed(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_error_comments))) }
                     if (result.error.isGone) close(MomentMessage(MOMENT_GONE_MESSAGE))
                 }
                 is ApiResult.Success -> {
@@ -352,6 +352,6 @@ internal class MomentDetailViewModel @Inject constructor(
         const val MOMENT_ID_ARG = "momentId"
         private const val DRAFT_KEY = "commentDraft"
         private const val EDITING_KEY = "editingCommentId"
-        private const val COMMENT_GONE_MESSAGE = "This comment was already removed."
+        private val COMMENT_GONE_MESSAGE = com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_comment_gone)
     }
 }

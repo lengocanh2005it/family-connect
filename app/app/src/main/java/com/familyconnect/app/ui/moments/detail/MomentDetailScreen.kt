@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.familyconnect.app.ui.common.model.resolve
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -60,6 +62,7 @@ internal fun MomentDetailScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
     val toast = LocalAppToastState.current
+    val context = LocalContext.current
     var closed by remember { mutableStateOf(false) }
     var confirmDeleteMoment by rememberSaveable { mutableStateOf(false) }
     var commentToDelete by remember { mutableStateOf<MomentComment?>(null) }
@@ -69,10 +72,10 @@ internal fun MomentDetailScreen(
     LaunchedEffect(vm) {
         vm.eventFlow.collect { event ->
             when (event) {
-                is MomentDetailEvent.Show -> toast.show(event.message)
+                is MomentDetailEvent.Show -> toast.show(context, event.message)
                 is MomentDetailEvent.Close -> if (!closed) {
                     closed = true
-                    event.message?.let { toast.show(it) }
+                    event.message?.let { toast.show(context, it) }
                     onBack()
                 }
             }
@@ -87,7 +90,7 @@ internal fun MomentDetailScreen(
                 val load = state.load
                 if (load is CommentsLoad.Failed) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(load.message)
+                        Text(load.message.resolve())
                         TextButton(onClick = vm::retryComments) { Text("Retry") }
                     }
                 } else CircularProgressIndicator()
@@ -127,7 +130,7 @@ internal fun MomentDetailScreen(
                 }
                 is CommentsLoad.Failed -> item {
                     Row(Modifier.fillMaxWidth().padding(start = AppSpacing.regular, end = AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-                        Text(load.message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(load.message.resolve(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(onClick = vm::retryComments) { Text("Retry") }
                     }
                 }
@@ -266,6 +269,7 @@ private fun CommentRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
     val canChange = isMine && !comment.pending
     Row(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular, vertical = 6.dp).alpha(if (comment.pending) .6f else 1f)) {
@@ -303,8 +307,8 @@ private fun CommentRow(
             Text(
                 when {
                     comment.pending -> if (comment.id.startsWith("local-")) "Sending…" else "Saving…"
-                    comment.isEdited -> "${relativeTime(comment.createdAt)} · Edited"
-                    else -> relativeTime(comment.createdAt)
+                    comment.isEdited -> "${relativeTime(context, comment.createdAt)} · Edited"
+                    else -> relativeTime(context, comment.createdAt)
                 },
                 Modifier.padding(start = 12.dp, top = 2.dp),
                 style = MaterialTheme.typography.labelSmall,

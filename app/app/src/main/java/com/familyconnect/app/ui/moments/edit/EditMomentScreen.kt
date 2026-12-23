@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.familyconnect.app.ui.common.model.resolve
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,16 +43,17 @@ import com.familyconnect.app.ui.moments.show
 internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val toast = LocalAppToastState.current
+    val context = LocalContext.current
     var closed by remember { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(vm) {
         vm.eventFlow.collect { event ->
             when (event) {
-                is EditMomentEvent.Show -> toast.show(event.message)
+                is EditMomentEvent.Show -> toast.show(context, event.message)
                 is EditMomentEvent.Close -> if (!closed) {
                     closed = true
-                    event.message?.let { toast.show(it) }
+                    event.message?.let { toast.show(context, it) }
                     onBack()
                 }
             }
@@ -85,7 +88,7 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
                 val current = state
                 if (current is EditMomentUiState.Failed) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(current.message)
+                        Text(current.message.resolve())
                         TextButton(onClick = vm::retry) { Text("Retry") }
                     }
                 } else if (current == EditMomentUiState.Loading) CircularProgressIndicator()
@@ -148,7 +151,7 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Clock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    "Posted ${relativeTime(moment.momentAt)}",
+                    "Posted ${relativeTime(context, moment.momentAt)}",
                     Modifier.padding(start = AppSpacing.small),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

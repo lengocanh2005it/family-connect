@@ -16,6 +16,8 @@ import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
 import com.familyconnect.app.ui.moments.MomentMessage
 import com.familyconnect.app.ui.moments.isGone
 import com.familyconnect.app.ui.moments.momentErrorMessage
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -37,7 +39,7 @@ private data class FeedLoadStatus(
     val loadingMore: Boolean = false,
     val canLoadMore: Boolean = false,
     val noFamily: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     val pageFailed: Boolean = false,
 )
 
@@ -180,14 +182,14 @@ internal class FeedViewModel @Inject constructor(
             try {
                 val changed = if (discard) outbox.discard(family, requestId) else outbox.retry(family, requestId)
                 events.trySend(when {
-                    !changed -> MomentMessage("This post couldn't be changed. Check its status and try again.")
-                    discard -> MomentMessage("Saved post removed.", isError = false)
-                    else -> MomentMessage("Moment queued for another attempt.", isError = false)
+                    !changed -> MomentMessage(UiText(R.string.moments_saved_post_changed))
+                    discard -> MomentMessage(UiText(R.string.moments_saved_post_removed), isError = false)
+                    else -> MomentMessage(UiText(R.string.moments_queued), isError = false)
                 })
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                events.trySend(MomentMessage("Couldn't update this saved post. Please try again."))
+                events.trySend(MomentMessage(UiText(R.string.moments_saved_post_update_error)))
             } finally {
                 _pendingActionId.value = null
             }
@@ -249,7 +251,7 @@ internal class FeedViewModel @Inject constructor(
             deletingId.value = null
             events.trySend(
                 when (result) {
-                    is ApiResult.Success -> MomentMessage("Moment deleted.", isError = false)
+                    is ApiResult.Success -> MomentMessage(UiText(R.string.moments_deleted), isError = false)
                     is ApiResult.Failure ->
                         MomentMessage(if (result.error.isGone) MOMENT_GONE_MESSAGE else momentErrorMessage(result.error))
                 },
@@ -270,9 +272,9 @@ internal class FeedViewModel @Inject constructor(
     }
 
     private fun message(error: ApiError) = when (error) {
-        ApiError.Network -> "No connection. Pull down to try again."
-        ApiError.Unauthorized -> "Your session has expired. Sign in again."
-        else -> "Unable to load moments right now."
+        ApiError.Network -> UiText(R.string.moments_feed_network)
+        ApiError.Unauthorized -> UiText(R.string.moments_error_session)
+        else -> UiText(R.string.moments_feed_error)
     }
 
     companion object {
