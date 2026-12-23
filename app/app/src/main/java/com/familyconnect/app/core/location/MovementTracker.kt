@@ -33,6 +33,15 @@ internal sealed interface MovementStatus {
     ) : MovementStatus
 }
 
+/** What was asked for and what arrived in the live share; counts are not GPS activations (issue #101). */
+internal data class AcquisitionStatus(
+    val plan: AcquisitionPlan,
+    val cadenceChanges: Int,
+    val received: Int,
+    val usable: Int,
+    val config: AcquisitionConfig,
+)
+
 @Singleton
 internal class MovementTracker(
     private val source: MovementObservationSource,
@@ -55,6 +64,14 @@ internal class MovementTracker(
     private val estimator = MovementEstimator(planner::gapLimitMs, nowMs)
     private val _status = MutableStateFlow<MovementStatus>(MovementStatus.NotSharing)
     val status: StateFlow<MovementStatus> = _status.asStateFlow()
+    private val _acquisition = MutableStateFlow<AcquisitionStatus?>(null)
+
+    /** Null while nothing follows a plan, for example without a live share or with the app closed. */
+    val acquisition: StateFlow<AcquisitionStatus?> = _acquisition.asStateFlow()
+    private var countedShareId: String? = null
+    private var cadenceChanges = 0
+    private var received = 0
+    private var usable = 0
     private var trackedShareId: String? = null
     private var generation = 0L
     private var collectionJob: Job? = null
@@ -77,6 +94,11 @@ internal class MovementTracker(
     fun observationAgeSeconds(): Long? {
         val last = (_status.value as? MovementStatus.Reading)?.lastObservationMs ?: return null
         return ((nowMs() - last) / 1_000).coerceAtLeast(0)
+    }
+
+    fun nextProbeSeconds(): Long? {
+        val dueMs = _acquisition.value?.plan?.nextProbeAtMs ?: return null
+        return ((dueMs - nowMs() + 999) / 1_000).coerceAtLeast(0)
     }
 
     suspend fun run(
@@ -158,6 +180,7 @@ internal class MovementTracker(
         generation++
         request(null, shareId = "")
         planner.reset()
+        _acquisition.value = null
         sharing.expectObservationWithin(null)
     }
 
@@ -182,7 +205,13 @@ internal class MovementTracker(
         val active = sharing.state.value as? LocationSharingState.Active ?: return
         noteConfirmedSend(active)
         val now = nowMs()
-        val wasPaused = planner.plan?.mode == AcquisitionMode.PAUSED
+        if (countedShareId != shareId) {
+            countedShareId = shareId
+            cadenceChanges = 0
+            received = 0
+            usable = 0
+        }
+        val before = planner.plan
         val plan = planner.update(
             now,
             estimator.reading().state,
@@ -190,7 +219,9 @@ internal class MovementTracker(
             sendPending = active.pendingSample != null,
             batteryPct = batteryLevel.percent(),
         )
-        if (wasPaused && plan.mode != AcquisitionMode.PAUSED) pauseEndedMs = now
+        if (before != null && before.intervalMs != plan.intervalMs) cadenceChanges++
+        _acquisition.value = AcquisitionStatus(plan, cadenceChanges, received, usable, planner.config)
+        if (before?.mode == AcquisitionMode.PAUSED && plan.mode != AcquisitionMode.PAUSED) pauseEndedMs = now
         sharing.expectObservationWithin(quietLimitMs(plan))
         request(plan.intervalMs, shareId)
     }
@@ -216,6 +247,8 @@ internal class MovementTracker(
                         val current = estimator.observe(observation)
                         planner.observed(observation, current)
                         lastObservedMs = nowMs()
+                        received++
+                        if (current.lastObservationMs == observation.elapsedMs) usable++
                         _status.value = MovementStatus.Reading(current.state, current.reason, current.lastObservationMs)
                         current
                     } else {

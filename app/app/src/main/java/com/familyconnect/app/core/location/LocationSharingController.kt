@@ -103,6 +103,8 @@ internal data class EventUpdateStatus(
     val holdsSinceSend: Int,
     val lastSendReason: EventReason?,
     val config: EventUpdateConfig,
+    val sendsTried: Int = 0,
+    val sendsConfirmed: Int = 0,
 )
 
 @Singleton
@@ -162,6 +164,8 @@ internal class LocationSharingController(
     @Volatile private var eventLatestDecision: EventDecision? = null
     @Volatile private var eventHoldsSinceSend = 0
     @Volatile private var eventLastSendReason: EventReason? = null
+    @Volatile private var sendsTried = 0
+    @Volatile private var sendsConfirmed = 0
     private val pendingStops = AtomicInteger(0)
     private var stopRetries = 0
 
@@ -457,7 +461,7 @@ internal class LocationSharingController(
         if (active.stopPending) return null
         val latest = eventLatestDecision ?: return null
         if (!observationWasHandledRecently(active.shareId, clock.instant())) return null
-        return EventUpdateStatus(latest, eventHoldsSinceSend, eventLastSendReason, eventPolicy.config)
+        return EventUpdateStatus(latest, eventHoldsSinceSend, eventLastSendReason, eventPolicy.config, sendsTried, sendsConfirmed)
     }
 
     private fun updateContext(): UpdateContext = lastFixContext.copy(batteryPct = batteryLevel.percent())
@@ -471,6 +475,8 @@ internal class LocationSharingController(
         eventLatestDecision = null
         eventHoldsSinceSend = 0
         eventLastSendReason = null
+        sendsTried = 0
+        sendsConfirmed = 0
     }
 
     private fun ensureEventPolicyFor(shareId: String) {
@@ -895,6 +901,7 @@ internal class LocationSharingController(
             }
         }
         if (revokeRequested || signedInUserId() != userId || _state.value !== from) return PublishResult.ShareEnded
+        sendsTried++
         val result = repository.publishLocation(pending.shareId, sample)
         var sent: SendLogEntry? = null
         val outcome = stateLock.withLock {
@@ -914,6 +921,7 @@ internal class LocationSharingController(
                     eventPolicy.acknowledged(sample.lat, sample.lon, sample.accuracy)
                     eventHoldsSinceSend = 0
                     eventLastSendReason = eventReason
+                    sendsConfirmed++
                     sent = sendLogEntry(active.shareId, sample.seq, sentAt, eventReason, sample.accuracy.toFloat())
                     PublishResult.Sent
                 }

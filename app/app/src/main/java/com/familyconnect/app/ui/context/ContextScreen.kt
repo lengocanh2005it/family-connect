@@ -60,6 +60,9 @@ import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.WifiOff
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.core.location.AcquisitionConfig
+import com.familyconnect.app.core.location.AcquisitionPlan
+import com.familyconnect.app.core.location.AcquisitionReason
 import com.familyconnect.app.core.location.EventReason
 import com.familyconnect.app.core.location.MovementReason
 import com.familyconnect.app.core.location.MovementState
@@ -289,6 +292,18 @@ private fun DeviceSection(data: ContextUiState.Content) {
             },
         )
         RowDivider()
+        data.acquisition?.let { status ->
+            InfoRow(
+                Lucide.Timer, "Location checks", status.plan.valueText(data.snapshot.nextProbeSeconds),
+                supporting = status.plan.reason.text(),
+            )
+            RowDivider()
+            InfoRow(
+                Lucide.Radio, "This share", "${status.received} received · ${status.usable} usable",
+                supporting = data.snapshot.share?.event?.let { "${it.sendsTried} sends tried · ${it.sendsConfirmed} confirmed" },
+            )
+            RowDivider()
+        }
         InfoRow(Lucide.Clock, "Last fix", data.fixAgeSeconds?.let { formatSecondsAgo(it) } ?: "No fix yet")
         RowDivider()
         InfoRow(Lucide.BatteryMedium, "Battery", device.batteryPct?.let { "$it%" } ?: "—")
@@ -519,6 +534,59 @@ private fun EventReason.latestCheckText(publishFailed: Boolean): String = when (
 private fun EventReason.sentReasonText(): String =
     if (this == EventReason.RETRY) "Sent the last position again" else latestCheckText(publishFailed = false)
 
+internal fun AcquisitionPlan.valueText(nextProbeSeconds: Long?): String = when {
+    intervalMs != null -> "Every ${intervalMs / 1000} s"
+    nextProbeSeconds != null -> "Paused, next in $nextProbeSeconds s"
+    else -> "Paused"
+}
+
+private fun AcquisitionReason.text(): String = when (this) {
+    AcquisitionReason.STARTED -> "Finding out if you're moving"
+    AcquisitionReason.STATE_LOST -> "No recent GPS fix, checking again"
+    AcquisitionReason.POSSIBLE_START -> "You may have started moving"
+    AcquisitionReason.POSSIBLE_STOP -> "You may have stopped"
+    AcquisitionReason.PROBE_MISSED -> "The last check found no position"
+    AcquisitionReason.UNSETTLED -> "Can't tell yet if you're moving"
+    AcquisitionReason.SEND_PENDING -> "Waiting until an update is confirmed"
+    AcquisitionReason.MOVING -> "You're moving"
+    AcquisitionReason.STATIONARY -> "You're standing still"
+    AcquisitionReason.PROBE_DUE -> "Checking if you're still here"
+    AcquisitionReason.LOW_BATTERY -> "Battery is below 15%"
+}
+
+/** Requested, delivered and sent, kept apart; no coordinates. */
+internal fun ContextUiState.Content.acquisitionLog(): Map<String, Any?> {
+    val status = acquisition
+    val event = snapshot.share?.event.takeIf { status != null }
+    return mapOf(
+        "acquisitionMode" to status?.plan?.mode?.name,
+        "acquisitionReason" to status?.plan?.reason?.name,
+        "acquisitionIntervalSeconds" to status?.plan?.intervalMs?.div(1000),
+        "acquisitionNextProbeSeconds" to snapshot.nextProbeSeconds.takeIf { status != null },
+        "acquisitionCadenceChanges" to status?.cadenceChanges,
+        "observationsReceived" to status?.received,
+        "observationsUsable" to status?.usable,
+        "sendsTried" to event?.sendsTried,
+        "sendsConfirmed" to event?.sendsConfirmed,
+    )
+}
+
+internal fun AcquisitionConfig.logParameters(): Map<String, Any> = mapOf(
+    "checkingMs" to checkingMs,
+    "checkLimitMs" to checkLimitMs,
+    "checkEvidenceMs" to checkEvidenceMs,
+    "movingMs" to movingMs,
+    "defaultMs" to defaultMs,
+    "settleMs" to settleMs,
+    "pauseMs" to pauseMs,
+    "probeTimeoutMs" to probeTimeoutMs,
+    "gapMarginMs" to gapMarginMs,
+    "minGapMs" to minGapMs,
+    "speedHintMps" to speedHintMps,
+    "movedM" to movedM,
+    "lowBatteryPct" to lowBatteryPct,
+)
+
 private fun MovementStatus.valueText(): String = when (this) {
     MovementStatus.NotSharing -> "—"
     MovementStatus.PreciseLocationNeeded -> "Unknown"
@@ -592,11 +660,12 @@ private fun ContextUiState.Content.logJson(latency: List<SampleLatency>): String
         "movementState" to snapshot.movement.logState(),
         "movementReason" to snapshot.movement.logReason(),
         "movementObservationAgeSeconds" to snapshot.movementAgeSeconds,
+        "acquisitionParameters" to acquisition?.let { JSONObject(it.config.logParameters()) },
         "sampleLatency" to JSONArray(latency.map { JSONObject(mapOf(
             "receivedAt" to it.receivedAt.toString(), "captureToReceiveMs" to it.captureToReceiveMs,
             "receiveToRenderMs" to it.receiveToRenderMs,
         )) }),
-    )).toString()
+    ) + acquisitionLog()).toString()
 }
 
 private fun MovementStatus.logState(): String? = when (this) {

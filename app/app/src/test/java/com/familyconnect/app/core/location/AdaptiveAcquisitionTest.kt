@@ -37,6 +37,7 @@ class AdaptiveAcquisitionTest {
     private var precise = true
     private var speedMps = 0f
     private var hasFixes = true
+    private var accuracyM = 5f
     private var active = 0
     private var ids = 0
 
@@ -56,7 +57,7 @@ class AdaptiveAcquisitionTest {
                     val t = now()
                     val northM = speedMps * t / 1000.0
                     if (hasFixes) delivered += t
-                    if (hasFixes) emit(MovementObservation(t, 10.0 + Math.toDegrees(northM / 6_371_008.8), 106.0, 5f, speedMps))
+                    if (hasFixes) emit(MovementObservation(t, 10.0 + Math.toDegrees(northM / 6_371_008.8), 106.0, accuracyM, speedMps))
                     delay(intervalMs)
                 }
             } finally {
@@ -123,6 +124,46 @@ class AdaptiveAcquisitionTest {
         assertEquals(3, requests.size)
         assertTrue(app.tracker.status.value is MovementStatus.Reading)
         assertEquals("no observation is lost when the interval changes", delivered, handedOver)
+    }
+
+    @Test fun requestedChangesAndObservationsAreCountedUntilTheShareEnds() = runTest {
+        val app = App(this)
+        assertEquals(null, app.tracker.acquisition.value)
+        app.share()
+        val run = app.open()
+        app.at(160)
+        val paused = checkNotNull(app.tracker.acquisition.value)
+        assertEquals(AcquisitionMode.PAUSED, paused.plan.mode)
+        assertEquals("5 s to 15 s to a pause", 2, paused.cadenceChanges)
+        assertEquals(delivered.size, paused.received)
+        assertEquals(delivered.size, paused.usable)
+        assertEquals("due at 181 s", 21L, app.tracker.nextProbeSeconds())
+        run.cancel()
+        runCurrent()
+        assertEquals("nothing is followed with the app closed", null, app.tracker.acquisition.value)
+        assertEquals(null, app.tracker.nextProbeSeconds())
+        app.open()
+        assertEquals("the counts go on", paused.received, app.tracker.acquisition.value?.received)
+        assertEquals(2, app.tracker.acquisition.value?.cadenceChanges)
+
+        app.sharing.stopSharing()
+        runCurrent()
+        assertEquals(null, app.tracker.acquisition.value)
+        repository.createResult = {
+            ApiResult.Success(ActiveShare("share-2", "family-1", "ACTIVE", FAKE_SHARE_STARTED, FAKE_SHARE_EXPIRES))
+        }
+        app.share("cmd-2")
+        app.at(162)
+        assertEquals("a new share starts at zero", 0, app.tracker.acquisition.value?.received)
+        assertEquals(0, app.tracker.acquisition.value?.cadenceChanges)
+    }
+
+    @Test fun anObservationTheEstimatorRejectsIsReceivedButNotUsable() = runTest {
+        accuracyM = 500f
+        val app = openedApp()
+        app.at(20)
+        assertEquals(delivered.size, app.tracker.acquisition.value?.received)
+        assertEquals(0, app.tracker.acquisition.value?.usable)
     }
 
     @Test fun aMovingShareAsksEveryFifteenSeconds() = runTest {
