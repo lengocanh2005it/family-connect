@@ -1,51 +1,63 @@
 # Limits and Future Work
 
-> Draft for W5-B2 (issue #66). Author: Văn Bảo. Sources: SRS Sections 13 and 16, the module note `docs/modules/chat-realtime.md` (Section 8) and open issues.
-> Status as of 1 Dec 2026, checked against the open pull requests and the issue tracker. *(not on `main` yet)* marks work that is not merged; the `PENDING` marker after it names its owner and issue. `<!-- PENDING: … -->` names the chapter or screen still missing and who owns it.
+> Draft for W5-B2 (issue #66). Author: Văn Bảo. Sources: SRS Sections 13 and 16, the module notes `docs/modules/chat-realtime.md` (Section 8) and `docs/modules/location-moments.md` (Section 7), and open issues.
+> Refreshed on 23 Dec 2026 against the code on `main` (`63a2da7`). Every PR cited here is merged. "Device check open" means no result on real phones is recorded yet. `<!-- PENDING: … -->` names what is still missing and who owns it.
 
 ## 1. Approach
 
-The report states what the system does **not** do as clearly as what it does. Section 13.1 of the SRS lists what is not promised to users; this chapter adds the technical limits found while building and testing, and the features that were cut.
+The report states what the system does **not** do as clearly as what it does. Section 13.1 of the SRS lists what is not promised to users; this chapter adds the technical limits found while building and testing, and the features that were cut or are only partly built.
 
 ## 2. Technical limits
 
+The numbers are the ones of the first draft. L2 and L9 were fixed since then and moved to Section 2.1.
+
 | # | Limit | Consequence | Mitigation in place | Possible fix |
 |---|---|---|---|---|
-| L1 | **Single WebSocket instance.** Rooms live in the memory of one API process. | The API cannot scale out without losing hints. | The MVP runs one instance; REST stays the source of truth. | A shared bus (Redis pub/sub or PostgreSQL `LISTEN/NOTIFY`) behind the same `HintPublisher` port, sticky sessions, and eviction broadcast to every instance. |
-| L2 | **Mid-handshake logout window.** A logout between the session check and the socket registration leaves that socket open. | It may receive id-only hints for up to the access-token lifetime. | Bounded by the expiry timer (at most 15 minutes); hints carry no content and every read is re-authorized. | Re-check the session after registration. |
-| L3 | **No rate limiting yet** on login, register and invite claim (issue #124), nor on chat send. | Brute force and email enumeration are possible. | Argon2 password hashing; uniform error bodies. | Per-IP and per-email limits before a public deploy (#124, open on 1 Dec 2026). |
-| L4 | **No delivery guarantee for hints.** No FCM push. | A killed or offline app learns of changes only when it next opens. | Refetch on start, on resume and after every `ready`. | Optional FCM push (F19). |
-| L5 | **Family rooms fixed at connect.** | A family joined later is heard only after a reconnect. | A new conversation joins connected sockets at once (`ConversationRooms`, #142); the app closes the socket in the background and reconnects and refetches on every resume (`RealtimeLifecycle`, #137). | Join rooms on the membership event. |
-| L6 | **Background location is limited by the operating system.** | No promise of updates while the app is in the background or in Doze. | The MVP shares in the foreground only (a new fix every 30 s while the app is open, *(not on `main` yet)* <!-- PENDING: repeated foreground location updates (Huy, #21) -->), with time-limited sessions that expire on the server. | See the OS-limits report and the pervasive computing chapter (Tuấn Anh, W5-T1, W5-T3). <!-- PENDING: chapter titles from Tuấn Anh's W5-T1 and W5-T3, not written yet --> |
-| L7 | **Revocation while the receiver is offline.** | The receiving device keeps its old cache until it reconnects. | The API blocks access at once; the cache is purged on reconnect (SRS Section 13). In the Room cache *(not on `main` yet)* <!-- PENDING: Room offline cache (Huy, #38) --> a `404` on a family's members deletes that family's cached members, chats, messages and cursors, and sign-out clears every table. | — |
-| L8 | **Approximate GPS.** | A wrong "arrived" signal is possible. | The server flags accuracy worse than 100 m (`accuracyLow`) without changing the freshness status. Check-in is manual (`MANUAL`) and `UNVERIFIED` unless the submitted fix is within 150 m of the place, accurate to 50 m and at most 2 minutes old; the client cannot set either field *(not on `main` yet)* <!-- PENDING: check-in API (Tuấn Anh, #45) -->. The Check-in screen sends the current fix only when location is already allowed and shows the server's labels *(not on `main` yet)* <!-- PENDING: places and check-in screens (Tuấn Anh, #44 #45) -->. | Automatic geofencing (F23) can add a `GEOFENCE` source. |
-| L9 | **Revoked member's location share.** | A member whose membership becomes inactive keeps an active share until it expires, so the family can still see their last position. | Reads are refused at once for the revoked member; shares always expire on the server. Pinned as a known-gap `it.failing` test (#157). | Planned *(not on `main` yet)* <!-- PENDING: leave, transfer and remove member with revocation (Ngọc Anh, #30) -->: leave and remove member set the member's `ACTIVE` shares in that family to `STOPPED` and delete their recipient rows in the same transaction; an upload to the old share id then gets `410 SHARE_REVOKED`. The limit stays on `main` until that revocation work merges and #157's `it.failing` test becomes `it`. |
-| L10 | **Updates only while the app is open.** | While a share is active and FamilyConnect is in the foreground, it sends a fresh fix every 30 s (back-off to 90 s on failures) *(not on `main` yet)* <!-- PENDING: repeated foreground location updates (Huy, #21); share recipients (Huy, #23) -->. In the background nothing is sent, so the marker turns `STALE` two minutes after the last upload. Without them a share sends one fix at start. | Freshness and age are always shown, so the receiver is never told "here now" for an old point. The Stop bar says "Updates only while FamilyConnect is open". | A location foreground service (F24), future work: a disabled skeleton was closed. <!-- PENDING: F24 background sharing stays future work (not scheduled; W5-N3, Ngọc Anh, records it in the Definition of Done) --> |
+| L1 | **Single API instance.** WebSocket rooms and rate-limit counters live in the memory of one process. | The API cannot scale out without losing hints, and each instance would count attempts on its own. | The MVP runs one instance; REST stays the source of truth. | A shared bus (Redis pub/sub or PostgreSQL `LISTEN/NOTIFY`) behind the same `HintPublisher` port, sticky sessions, sign-out and eviction broadcast to every instance, and shared rate-limit counters. |
+| L3 | **Rate limiting is not complete.** Token refresh and chat send have no limit. The API checks that `JWT_SECRET` is set, not that it is strong. | A signed-in client can flood a chat; a weak secret would go unnoticed. | Register, login, and invite creation, preview and claim are limited (#247, #309). Passwords use Argon2. | Limits on refresh and chat send, and a minimum secret length checked at start. |
+| L4 | **No delivery guarantee for hints.** No FCM push. `location.updated` and `moment.created` are in the contract, but no module sends them yet. | A killed or offline app learns of changes only when it next opens. A new location or Moment reaches an open map or feed only at its next refetch. | Refetch on start, on resume and after every `ready`. | Send the two missing hints; optional FCM push (F19). |
+| L5 | **Family rooms fixed at connect.** | A family joined later is heard only after a reconnect. | A conversation room is joined at its first hint, after an access check. The app closes the socket in the background, and reconnects and refetches on every resume. | Join rooms on the membership event. |
+| L6 | **Background location is limited by the operating system.** | No promise of updates while the app is in the background or in Doze. | The release build shares in the foreground only, with time-limited sessions that expire on the server. | See F24 in Section 3, the OS-limits report and the pervasive computing chapter. <!-- PENDING: OS-limits report (Tuấn Anh, #63) --> |
+| L7 | **Revocation while the receiver is offline.** | The receiving device keeps its old cache until it reconnects. | The API blocks access at once. When a family read answers `404`, the app deletes that family's cached data. | — |
+| L8 | **Approximate GPS.** | A wrong "arrived" signal is possible. | The server flags accuracy worse than 100 m (`accuracyLow`) without changing the freshness status. Check-in is manual (`MANUAL`), and `UNVERIFIED` unless the submitted fix is accurate to 100 m and inside the radius of the Saved Place. The server decides this, not the client. | Automatic geofencing (F23). |
+| L10 | **Updates only while the app is open** (release build). | In the background nothing is sent, so the marker turns `STALE` two minutes after the last upload. | Freshness and age are always shown, so the receiver is never told "here now" for an old point. The share screen says "Updates are sent only while Family Connect is open". | A location foreground service (F24), so far a proof of concept in debug builds. |
+| L11 | **Adaptive sharing (F29) is evaluated on synthetic journeys only.** | Nothing is known yet about battery use or accuracy on real phones. In the simulation, a car that leaves during a pause is noticed up to 103 s later, and the P95 error of that journey is 205 m instead of 133 m. | The criteria were frozen before each evaluation run, and the failed first run is reported (`docs/srs/04-specs-location.md`). The marker still turns `STALE` when updates stop. | Measure on real devices. <!-- PENDING: F29 measurement on real devices (Huy, Tuấn Anh, #102) --> |
 
-## 3. Features recorded as future work
+### 2.1. Limits of the first draft that are fixed
 
-The Definition of Done (SRS Section 16) requires that any feature without a working, tested proof of concept is recorded as future work and never claimed as done. On the date of this draft the list is (work plan Section 8, row 2, and W5-N3): <!-- PENDING: Ngọc Anh's W5-N3 updates the Definition of Done at the end of week 5; re-read this list against it -->
-
-| Feature | Status | Note |
+| # | Limit | Fix |
 |---|---|---|
-| F18 photo messages in chat | API built; Android send/show is *(not on `main` yet)* <!-- PENDING: chat photo messages, Android (Văn Bảo, #42) --> | The API stores a photo message and restricts downloads to the conversation's readers. The Android part needs a device check (pick, send, open on a second phone). |
-| F18 location messages in chat | Built *(in review: #150 API, #162 Android display)* | The send button is *(not on `main` yet)* <!-- PENDING: location snapshot button in chat (Tuấn Anh, #42) -->: one fix, a text preview (coordinates, accuracy, time) and nothing sent until Send; a tapped card centers the family map on the point. The preview is text, not the small map the spec asks for. |
-| F15, F20, F23, F24 | Not scheduled (work plan Section 8, row 2) | F24 (background sharing) depends on L6 and L10; the disabled foreground-service skeleton was closed. |
-| F28 Context screen, F29 adaptive policy | F28 *(not on `main` yet)* <!-- PENDING: Context screen (Tuấn Anh, #48) -->; F29 not built | The Context screen reads real components (network, permission, Location setting, last fix, battery, own share and own latency only) and its "Copy log" holds no coordinates. Its interval row comes from `FixedUpdatePolicy` (always 30 s), the same policy the foreground update loop uses *(not on `main` yet)* <!-- PENDING: repeated foreground location updates (Huy, #21) -->; no adaptive policy exists. <!-- PENDING: F29 adaptive UpdatePolicy W3-T7 (Tuấn Anh), W3-H7 (Huy), research #98-#102, no PR --> |
-| F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026); device check open (#252) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level. |
+| L2 | A logout between the session check and the socket registration left that socket open. | The gateway checks the session again after it registers the socket, and closes the sockets of a signed-out session with `4001` (#322). |
+| L9 | A removed member kept an active share until it expired. | Leaving or being removed stops the member's shares in that family in the same transaction, and removes the member from the recipients of other shares (#289). An upload to the old share gets `404` and stores nothing (test in `location-sharing.e2e-spec.ts`). |
+
+## 3. Features not finished or not claimed as done
+
+The Definition of Done (SRS Section 16) requires that any feature without a working, tested proof of concept is recorded as future work and never claimed as done. This table lists those features, and the ones that are built but still have an open part. <!-- PENDING: Ngọc Anh's W5-N3 (#65) updates the Definition of Done; re-read this list against it -->
+
+| Feature | Status | What is open |
+|---|---|---|
+| F15 albums and filters | Built in the app (#350), issue #255 open | Filters by month, poster and place work on the Moments loaded so far; the API has no album query. |
+| F18 photo messages in chat | Built (#354, #355) | Device check open. |
+| F18 location messages in chat | Built (#275, #331) | The location is sent as soon as a fix is found; the map preview before sending that the spec asks for is not built. Tapping the card opens a map at the sent point. |
+| F20 SOS | Not built | The Help message (#320, #362) is a chat message to the family, not an emergency service. |
+| F23 geofencing | Not built | Proof of concept planned in #258. |
+| F24 background sharing | Proof of concept, debug builds only (#359) | The release build has no such service. Doze, battery saver, force-stop, reboot and permission revocation are not verified (#259). |
+| F28 Context screen, F29 adaptive sharing | Built (#299, #298, #387, #393, #394) | The comparison on real devices (#102). See L11. |
+| F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level (#252). |
 | F26 "Arrived" (stretch) | Partly built (#254) | The group message and its outbox entry are on `main` (#315); no screen uses them yet. |
-| F27 quick status (stretch) | Built (#253) | API in #323, Android in #349. |
-| `audit_events`, avatar upload, refresh-token reuse detection | Not scheduled (work plan Section 8, row 2) | Listed in W5-N3. |
+| F27 quick status (stretch) | Built (#323, #349) | — |
+| `audit_events`, avatar upload, refresh-token reuse detection | Not built | Listed in W5-N3 (#65). |
 | Push notifications (FCM) | Not built | See L4. |
-| Polling fallback when WebSocket is blocked | Not built | Needs no server code: the same REST refetch on a timer. The app already refetches on start, on resume and after every `ready`. |
+| Polling fallback when WebSocket is blocked | Not built | Needs no server code: the same REST refetch on a timer. |
 
 ## 4. Future work
 
 In order of value for a real deployment:
 
-1. **Rate limiting and abuse protection** (L3), required before any public release.
-2. **Horizontal scaling of real-time hints** (L1) through a shared bus behind the existing port.
-3. **Push notifications** (L4) so that a family member learns of a message without opening the app.
-4. **Finish photo messages** (F18; Tuấn Anh #32, Văn Bảo #42) and the location-snapshot button (Tuấn Anh, #42), and add the small map preview the spec asks for (W3-T5).
-5. **Background sharing** (F24), after a study of foreground-service rules per Android version and Google Play policy.
-6. **Legal and consent review** before any use with children (SRS Section 13.1).
+1. **Finish abuse protection** (L3), required before any public release.
+2. **Real-device evidence** for adaptive sharing (L11) and for the features above whose device check is open.
+3. **Horizontal scaling** (L1) through a shared bus behind the existing port.
+4. **Push notifications** (L4) so that a family member learns of a message without opening the app.
+5. **Close the gaps in built features:** the map preview before a location is sent in chat (F18), an album query in the API (F15) and the "Arrived" button (F26).
+6. **Background sharing** (F24), after real-device evidence and a study of foreground-service rules per Android version and Google Play policy.
+7. **Legal and consent review** before any use with children (SRS Section 13.1).
