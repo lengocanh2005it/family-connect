@@ -13,12 +13,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.R
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.AppUpdateRequiredState
 import com.familyconnect.app.ui.auth.LoginScreen
@@ -63,7 +65,7 @@ fun AppNavHost(
         state == SessionState.Unavailable -> SessionUnavailableScreen(onRetry)
         state == SessionState.SignOutFailed -> SessionUnavailableScreen(
             onRetry,
-            message = "Cannot delete the saved session. Free up storage and tap Try again to finish signing out. Keep the app open until it completes.",
+            message = stringResource(R.string.navigation_session_delete_failed),
         )
         else -> SessionNavHost(state == SessionState.SignedIn, pendingInvites)
     }
@@ -95,13 +97,14 @@ private fun SessionNavHost(isAuthenticated: Boolean, pendingInvites: PendingInvi
                 composable("register") {
                     val vm: RegisterViewModel = hiltViewModel()
                     val toast = LocalAppToastState.current
+                    val accountCreated = stringResource(R.string.navigation_account_created)
                     RegisterScreen(
                         vm,
                         onBack = { nav.popBackStack() },
                         onRegistered = { email ->
                             nav.previousBackStackEntry?.savedStateHandle?.set(REGISTERED_EMAIL, email)
                             nav.popBackStack()
-                            toast.show("Account created. Sign in to continue.", type = AppToastType.Success)
+                            toast.show(accountCreated, type = AppToastType.Success)
                         },
                     )
                 }

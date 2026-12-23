@@ -1,0 +1,6 @@
+<resources>
+    <string name="navigation_session_delete_failed">Cannot delete the saved session. Free up storage and tap Try again to finish signing out. Keep the app open until it completes.</string>
+    <string name="navigation_account_created">Account created. Sign in to continue.</string>
+    <string name="navigation_moment_posted">Moment posted.</string>
+    <string name="navigation_moment_queued">Moment queued. View pending posts in Feed.</string>
+</resources>
