@@ -19,6 +19,7 @@ import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.ReactionSummary
+import com.familyconnect.app.R
 import com.familyconnect.app.repository.momentsrepository.FakeMomentsRepository
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -74,7 +75,8 @@ class AlbumsScreenTest {
         compose.waitUntil(5_000) { compose.onNodeWithTag("album-grid").isDisplayed() }
 
         compose.onNodeWithText("+1").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Sunset, 2 photos").performClick()
+        val photos = compose.activity.resources.getQuantityString(R.plurals.moments_photos_count, 2, 2)
+        compose.onNodeWithContentDescription("Sunset, $photos").performClick()
         assertEquals("moment-1", opened?.id)
     }
 
@@ -93,10 +95,12 @@ class AlbumsScreenTest {
                 }
             }
         }
-        compose.waitUntil(5_000) { compose.onNodeWithText("Place").isDisplayed() }
-        compose.onNodeWithText("Place").performClick()
-        compose.onNodeWithText("Every place").assertIsDisplayed()
-        compose.onNodeWithText("Every place").performClick()
+        val place = compose.activity.getString(R.string.moments_place)
+        val everyPlace = compose.activity.getString(R.string.moments_every_place)
+        compose.waitUntil(5_000) { compose.onNodeWithText(place).isDisplayed() }
+        compose.onNodeWithText(place).performClick()
+        compose.onNodeWithText(everyPlace).assertIsDisplayed()
+        compose.onNodeWithText(everyPlace).performClick()
         compose.onNodeWithText("+1").assertIsDisplayed()
     }
 
@@ -116,9 +120,11 @@ class AlbumsScreenTest {
                 }
             }
         }
-        compose.waitUntil(5_000) { compose.onNodeWithText("No matching moments").isDisplayed() }
+        val noMatches = compose.activity.getString(R.string.moments_no_matching)
+        val clearFilters = compose.activity.getString(R.string.moments_clear_filters)
+        compose.waitUntil(5_000) { compose.onNodeWithText(noMatches).isDisplayed() }
 
-        compose.onNodeWithText("Clear filters").performClick()
+        compose.onNodeWithText(clearFilters).performClick()
         compose.waitUntil(5_000) { compose.onNodeWithText("+1").isDisplayed() }
     }
 }

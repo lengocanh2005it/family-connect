@@ -40,6 +40,7 @@
     <string name="moments_place">Địa điểm</string>
     <string name="moments_every_place">Mọi địa điểm</string>
     <string name="moments_open">Mở khoảnh khắc</string>
+    <string name="moments_moment_by">Khoảnh khắc của %1$s</string>
     <string name="moments_saved_post_changed">Không thể thay đổi bài đăng này. Hãy kiểm tra trạng thái rồi thử lại.</string>
     <string name="moments_saved_post_removed">Đã xóa bài đăng đã lưu.</string>
     <string name="moments_queued">Khoảnh khắc đã được xếp hàng để thử lại.</string>

@@ -40,6 +40,7 @@
     <string name="moments_place">Place</string>
     <string name="moments_every_place">Every place</string>
     <string name="moments_open">Open moment</string>
+    <string name="moments_moment_by">Moment by %1$s</string>
     <string name="moments_saved_post_changed">"This post couldn't be changed. Check its status and try again."</string>
     <string name="moments_saved_post_removed">Saved post removed.</string>
     <string name="moments_queued">Moment queued for another attempt.</string>
