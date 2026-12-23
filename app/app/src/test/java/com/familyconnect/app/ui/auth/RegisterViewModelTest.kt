@@ -2,10 +2,12 @@ package com.familyconnect.app.ui.auth
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.RegisteredProfile
 import com.familyconnect.app.testing.FakeAuthRepository
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,7 +18,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -125,29 +126,45 @@ class RegisterViewModelTest {
         assertFalse(state.contains("password"))
     }
 
-    @Test fun errorMessagesCoverEveryFailureTheServerDocuments() {
-        // Verify the mapping produces distinct, non-zero resource ids.
-        // We cannot compare raw R ids across test/main builds; we check the mapping structure.
-        val emailTaken = ApiError.EmailAlreadyExists.registerMessage()
-        assertTrue(emailTaken.id != 0)
-        assertTrue(emailTaken.args.isEmpty())
+    @Test fun loginMessageCoversEveryApiError() {
+        assertEquals(UiText(R.string.signin_error_unauthorized), ApiError.Unauthorized.loginMessage())
+        assertEquals(UiText(R.string.error_network), ApiError.Network.loginMessage())
+        assertEquals(UiText(R.string.signin_error_update), ApiError.AppUpdateRequired.loginMessage())
+        assertEquals(UiText(R.string.signin_error_storage), ApiError.Storage.loginMessage())
+        assertEquals(UiText(R.string.signin_error_validation), ApiError.Validation(null).loginMessage())
+        assertEquals(UiText(R.string.signin_error_validation), ApiError.Validation("server text").loginMessage())
+        assertEquals(UiText(R.string.signin_error_general), ApiError.EmailAlreadyExists.loginMessage())
+        assertEquals(UiText(R.string.signin_error_general), ApiError.Unexpected(500, null).loginMessage())
+    }
 
-        val unauthorized = ApiError.Unauthorized.loginMessage()
-        assertTrue(unauthorized.id != 0)
-        assertTrue(unauthorized.id != emailTaken.id)
+    @Test fun registerMessageCoversEveryApiError() {
+        assertEquals(UiText(R.string.register_error_email_taken), ApiError.EmailAlreadyExists.registerMessage())
+        assertEquals(UiText(R.string.error_network), ApiError.Network.registerMessage())
+        assertEquals(UiText(R.string.register_error_update), ApiError.AppUpdateRequired.registerMessage())
+        assertEquals(UiText(R.string.register_error_validation), ApiError.Validation(null).registerMessage())
+        assertEquals(UiText(R.string.register_error_validation), ApiError.Validation("server text").registerMessage())
+        assertEquals(UiText(R.string.register_error_general), ApiError.Unauthorized.registerMessage())
+        assertEquals(UiText(R.string.register_error_general), ApiError.Unexpected(500, null).registerMessage())
+    }
 
-        assertEquals(ApiError.Network.loginMessage(), ApiError.Network.registerMessage())
-
-        val validationNull = ApiError.Validation(null).registerMessage()
-        assertTrue(validationNull.id != 0)
-        assertTrue(validationNull.id != emailTaken.id)
-
-        // ApiError.Validation must never yield the server's text.
-        val validation = ApiError.Validation("server text")
-        assertTrue(validation.loginMessage().id != 0)
-        assertTrue(validation.registerMessage().id != 0)
-        // The server text must not appear in the args either.
-        assertFalse(validation.loginMessage().args.contains("server text"))
-        assertFalse(validation.registerMessage().args.contains("server text"))
+    @Test fun authFieldErrorMessagesCoverEveryCase() {
+        assertEquals(UiText(R.string.register_error_email_required), AuthFieldError.EmailRequired.message())
+        assertEquals(UiText(R.string.register_error_email_invalid), AuthFieldError.EmailInvalid.message())
+        assertEquals(UiText(R.string.register_error_email_taken), AuthFieldError.EmailTaken.message())
+        assertEquals(UiText(R.string.register_error_name_required), AuthFieldError.DisplayNameRequired.message())
+        assertEquals(
+            UiText(R.string.register_error_name_too_long, AuthFieldRules.DISPLAY_NAME_MAX),
+            AuthFieldError.DisplayNameTooLong.message(),
+        )
+        assertEquals(UiText(R.string.register_error_name_invalid), AuthFieldError.DisplayNameInvalid.message())
+        assertEquals(
+            UiText(R.string.register_error_password_too_short, AuthFieldRules.PASSWORD_MIN),
+            AuthFieldError.PasswordTooShort.message(),
+        )
+        assertEquals(
+            UiText(R.string.register_error_password_too_long, AuthFieldRules.PASSWORD_MAX),
+            AuthFieldError.PasswordTooLong.message(),
+        )
+        assertEquals(UiText(R.string.register_error_password_invalid), AuthFieldError.PasswordInvalid.message())
     }
 }

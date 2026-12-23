@@ -6,7 +6,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShareNotificationTest {
@@ -24,13 +23,19 @@ class ShareNotificationTest {
     @Test fun showsTheEndAndTheLastSend() {
         val result = text(active)
         assertEquals(UiText(R.string.notification_location_sharing_title), result.title)
-        assertEquals(2, result.textParts.size)
-        assertEquals(R.string.notification_until, result.textParts[0].id)
-        assertEquals(R.string.notification_last_sent, result.textParts[1].id)
+        assertEquals(
+            listOf(
+                UiText(R.string.notification_until, "10:45"),
+                UiText(R.string.notification_last_sent, "10:12"),
+            ),
+            result.textParts,
+        )
 
         val noLastSent = text(active.copy(lastSentAt = null))
-        assertEquals(1, noLastSent.textParts.size)
-        assertEquals(R.string.notification_until, noLastSent.textParts[0].id)
+        assertEquals(
+            listOf(UiText(R.string.notification_until, "10:45")),
+            noLastSent.textParts,
+        )
     }
 
     @Test fun saysWhenTheLocationOrTheServerIsUnavailable() {
@@ -57,10 +62,13 @@ class ShareNotificationTest {
         // It must not show the stored English text; it shows the normal until/last-sent parts.
         val oldState = active.copy(warningMessage = "Update the app to keep sharing your location.")
         val result = text(oldState)
-        // The text parts should be the until/last-sent parts, not the warningMessage
-        assertEquals(2, result.textParts.size)
-        assertEquals(R.string.notification_until, result.textParts[0].id)
-        assertEquals(R.string.notification_last_sent, result.textParts[1].id)
+        assertEquals(
+            listOf(
+                UiText(R.string.notification_until, "10:45"),
+                UiText(R.string.notification_last_sent, "10:12"),
+            ),
+            result.textParts,
+        )
     }
 
     @Test fun stoppingShowsFromTheTapUntilTheAnswer() {

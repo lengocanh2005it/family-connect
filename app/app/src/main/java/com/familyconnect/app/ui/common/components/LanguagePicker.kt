@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.common.components
 
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,10 +17,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.core.os.LocaleListCompat
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.familyconnect.app.R
-import com.familyconnect.app.core.language.LocaleManager
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import java.util.Locale
 
@@ -46,14 +47,19 @@ fun LanguagePicker(
         LanguageOption(
             label = stringResource(R.string.language_english),
             isSelected = shownTag == "en",
-            onClick = { LocaleManager.setLocale(Locale.ENGLISH) },
+            onClick = { setAppLocale(Locale.ENGLISH) },
         )
         LanguageOption(
             label = stringResource(R.string.language_vietnamese),
             isSelected = shownTag == "vi",
-            onClick = { LocaleManager.setLocale(Locale.forLanguageTag("vi")) },
+            onClick = { setAppLocale(Locale.forLanguageTag("vi")) },
         )
     }
+}
+
+private fun setAppLocale(locale: Locale?) {
+    val locales = if (locale == null) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.create(locale)
+    AppCompatDelegate.setApplicationLocales(locales)
 }
 
 @Composable
