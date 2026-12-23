@@ -403,6 +403,16 @@ class ShareLocationViewModelTest {
         assertNotEquals(shares.creates[0].commandId, shares.creates[1].commandId)
     }
 
+    @Test fun startValidationDoesNotExposeServerText() = runTest(dispatcher) {
+        shares.createResult = { ApiResult.Failure(ApiError.Validation("server detail")) }
+        val vm = loadedVm()
+
+        vm.start(hasPermission = true, precise = true)
+        advanceUntilIdle()
+
+        assertEquals("Check the share settings and try again.", vm.editing.startError)
+    }
+
     @Test fun editingAfterUncertainNetworkFailureReconcilesOldCommandBeforeNewOne() = runTest(dispatcher) {
         shares.createResult = { ApiResult.Failure(ApiError.Network) }
         val vm = loadedVm()

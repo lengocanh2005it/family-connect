@@ -269,6 +269,18 @@ class ShareRecipientsViewModelTest {
         assertEquals("Someone you picked is no longer in your family. Reload and try again.", vm.editing.error)
     }
 
+    @Test fun recipientValidationDoesNotExposeServerText() = runTest(dispatcher) {
+        sharedWith("RECIPIENTS", listOf("a"))
+        shares.updateResult = { ApiResult.Failure(ApiError.Validation("server detail")) }
+        val vm = vm(activeController())
+
+        vm.toggleMember("b")
+        vm.save()
+        settle()
+
+        assertEquals("Check who you picked and try again.", vm.editing.error)
+    }
+
     @Test fun shareThatEndedOnTheServerClosesTheScreen() = runTest(dispatcher) {
         sharedWith("RECIPIENTS", listOf("a"))
         shares.updateResult = { ApiResult.Failure(ApiError.Unexpected(410, "GONE")) }
