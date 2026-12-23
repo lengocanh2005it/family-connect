@@ -119,7 +119,7 @@ internal fun ShareLocationContent(
                 ShareLocationUiState.Loading -> LoadingBody()
                 is ShareLocationUiState.Error -> ErrorBody(state.message, onRetry)
                 is ShareLocationUiState.Editing -> {
-                    SectionLabel("Stop sharing")
+                    SectionLabel("Sharing ends")
                     StopCard(state, onSelectDuration, onSelectExact, onExactDate, onExactTime)
                     if (BuildConfig.BACKGROUND_SHARING) {
                         BackgroundCard(state.keepInBackground, onKeepInBackground, Modifier.padding(top = AppSpacing.medium))

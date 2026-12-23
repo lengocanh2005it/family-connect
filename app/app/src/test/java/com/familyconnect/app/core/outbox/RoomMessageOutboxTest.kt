@@ -287,6 +287,19 @@ class RoomMessageOutboxTest {
     }
 
     @Test
+    fun aNotFoundWithoutAnApiCodeKeepsTheMessageQueued() = runTest {
+        chat.result = { ApiResult.Failure(ApiError.Unexpected(404, null)) }
+        val outcome = outbox.send("family-1", "conv-1", "c-1", "hello")
+
+        assertEquals(SendOutcome.Queued, outcome)
+        assertEquals(OutboxState.QUEUED, dao.rows.value.getValue("c-1").state)
+
+        chat.result = ::stored
+        assertTrue(outbox.flush())
+        assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
+    }
+
+    @Test
     fun aNotFoundDirectConversationDropsOnlyItsOwnQueuedMessages() = runTest {
         outbox.send("family-1", "dm-gone", "dm-1", "to a member who left")
         outbox.send("family-1", "dm-gone", "dm-2", "also to them")
@@ -312,7 +325,6 @@ class RoomMessageOutboxTest {
 
         assertTrue(outbox.flush())
 
-        // The photo's media may be gone; the conversation and its other rows are not.
         assertNull(dao.rows.value["p-1"])
         assertEquals(OutboxState.SENT, dao.rows.value.getValue("c-1").state)
     }
@@ -408,7 +420,6 @@ class RoomMessageOutboxTest {
         chat.result = ::stored
         assertTrue(outbox.flush())
 
-        // Two attempts, one media id: the payload survives the retry.
         assertEquals(listOf("p-1" to "media-1", "p-1" to "media-1"), chat.photoSent)
         assertEquals(OutboxState.SENT, outbox.messages("conv-1").first().single().state)
     }

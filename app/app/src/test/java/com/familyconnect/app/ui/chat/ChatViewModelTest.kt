@@ -103,7 +103,6 @@ private class FakeChatRepository : ChatRepository {
         return direct(familyId, peerUserId)
     }
 
-    /** Answers for one conversation's pages, whatever the cursor; the others use [pages]. */
     val pagesOf = mutableMapOf<String, ApiResult<MessagePageDto>>()
     val sentTo = mutableListOf<String>()
 
@@ -144,7 +143,6 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
     val photoTargets = mutableListOf<String>()
     val photoMediaIds = mutableListOf<String>()
 
-    /** The conversation each sent item was queued for; items a test sets directly belong to any. */
     private val conversationOf = mutableMapOf<String, String>()
     val helpRetries = mutableListOf<Triple<String, String, LocationSnapshotDto?>>()
 
@@ -670,7 +668,6 @@ class ChatViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        // A late message with an earlier server time arrives together with one already shown.
         repo.pages[null] = ApiResult.Success(
             MessagePageDto(listOf(message("2", OTHER, "2026-12-01T10:01:00Z"), message("1", OTHER, "2026-12-01T10:00:00Z")), null),
         )
@@ -686,7 +683,6 @@ class ChatViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        // More than a page arrived while the screen was away: the newest page shares no id with what is shown.
         repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("90", OTHER, "2026-12-01T11:00:00Z")), "gap"))
         vm.refresh()
         advanceUntilIdle()
@@ -944,7 +940,6 @@ class ChatViewModelTest {
         repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
         val vm = directViewModel()
         advanceUntilIdle()
-        // The peer left and rejoined: the open conversation is archived, the pair has a new one.
         repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
         repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
         repo.sendResult = {
@@ -1020,7 +1015,6 @@ class ChatViewModelTest {
         repo.pagesOf["dm-1"] = ApiResult.Failure(ApiError.Network)
         val vm = directViewModel()
         advanceUntilIdle()
-        // Archived by a rejoin while the error was showing: the old id would answer 404 for ever.
         repo.pagesOf["dm-1"] = NOT_FOUND
         repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
 
@@ -1037,7 +1031,6 @@ class ChatViewModelTest {
 
     @Test
     fun refreshMovesTheMemberWhoStayedToThePairsNewConversation() = runTest(dispatcher) {
-        // The archived conversation still reads fine for the member who stayed.
         repo.pagesOf["dm-1"] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
         val vm = directViewModel()
         advanceUntilIdle()
@@ -1090,7 +1083,6 @@ class ChatViewModelTest {
             setOf("first" to MessageStatus.FAILED, "second" to MessageStatus.SENT),
             vm.content().messages.map { it.text to it.status }.toSet(),
         )
-        // A tap on the one left failed sends it to the new conversation, not the archived one.
         vm.retrySend(vm.content().messages.first { it.text == "first" }.clientMessageId)
         advanceUntilIdle()
         assertEquals("dm-2", repo.sentTo.last())
@@ -1236,6 +1228,35 @@ class ChatViewModelTest {
         assertEquals(listOf("1"), vm.content().messages.map { it.id })
     }
 
+    @Test
+    fun aChatThatFailedToOpenOfflineLoadsOnReconnect() = runTest(dispatcher) {
+        repo.conversation = ApiResult.Failure(ApiError.Network)
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertTrue(vm.state.value is ChatUiState.Error)
+
+        repo.conversation = ApiResult.Success(ConversationDto("conv-1", "family-1", "GROUP", "2026-12-01T00:00:00Z"))
+        repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", OTHER, "2026-12-01T10:00:00Z")), null))
+        hints.events.emit(RealtimeEvent.Resync)
+        advanceUntilIdle()
+
+        assertEquals(listOf("1"), vm.content().messages.map { it.id })
+    }
+
+    @Test
+    fun aClosedDirectChatIsNotReopenedOnReconnect() = runTest(dispatcher) {
+        repo.direct = { _, _ -> ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")) }
+        val vm = directViewModel()
+        advanceUntilIdle()
+        val closed = vm.state.value
+
+        hints.events.emit(RealtimeEvent.Resync)
+        advanceUntilIdle()
+
+        assertEquals(closed, vm.state.value)
+        assertEquals(false, (closed as ChatUiState.Error).canRetry)
+    }
+
     private fun newestIs(vararg messages: MessageDto) {
         repo.pages[null] = ApiResult.Success(MessagePageDto(messages.toList(), null))
     }
@@ -1246,7 +1267,6 @@ class ChatViewModelTest {
         val vm = viewModel()
         vm.setVisible(true)
         advanceUntilIdle()
-        // Coming back to the screen fetches again; nothing new arrived, so nothing more is read.
         vm.refresh()
         advanceUntilIdle()
 
@@ -1284,7 +1304,6 @@ class ChatViewModelTest {
 
     @Test
     fun openingAChatWithNoMessageFromOthersStillReportsItOnce() = runTest(dispatcher) {
-        // The unread message may be older than the page, behind my own sent from another device.
         newestIs(message("1", ME, "2026-12-01T10:00:00Z"))
         val vm = viewModel()
         vm.setVisible(true)
@@ -1307,7 +1326,6 @@ class ChatViewModelTest {
         vm.refresh()
         advanceUntilIdle()
 
-        // The peer left and rejoined: the pair now has a new, empty conversation.
         repo.direct = { familyId, peer -> ApiResult.Success(DirectConversationDto("dm-2", familyId, "DIRECT", "2026-12-02T00:00:00Z", peer)) }
         repo.pagesOf["dm-2"] = ApiResult.Success(MessagePageDto(emptyList(), null))
         vm.refresh()

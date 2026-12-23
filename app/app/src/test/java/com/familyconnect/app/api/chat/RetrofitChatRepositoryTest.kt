@@ -190,7 +190,7 @@ class RetrofitChatRepositoryTest {
         repository.messages(conversation.id, cursor = null)
         service.status = 404
 
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), repository.messages(conversation.id, null, refresh = true))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), repository.messages(conversation.id, null, refresh = true))
         assertEquals(listOf(FAMILY), purger.purgedFamilies)
         assertTrue(dao.messageRows.isEmpty())
         assertTrue(dao.conversationRows.isEmpty())
@@ -293,11 +293,10 @@ class RetrofitChatRepositoryTest {
         val readCalls = mutableListOf<String>()
         override suspend fun markRead(conversationId: String): Response<Unit> {
             readCalls += conversationId
-            // A 204 has no body.
             return if (status == 200) Response.success(204, null as Unit?) else error(status)
         }
 
-        private fun <T> error(status: Int): Response<T> = Response.error(status, "{}".toResponseBody("application/json".toMediaType()))
+        private fun <T> error(status: Int): Response<T> = Response.error(status, (if (status == 404) """{"code":"NOT_FOUND"}""" else "{}").toResponseBody("application/json".toMediaType()))
     }
 
     private class FakeProfile : ProfileService {

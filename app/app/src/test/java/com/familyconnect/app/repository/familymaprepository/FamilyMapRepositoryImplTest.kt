@@ -77,7 +77,7 @@ class FamilyMapRepositoryImplTest {
 
     @Test fun removalFromTheFamilyShowsNoMembersInsteadOfAnError() = runTest {
         removedOnServer = true
-        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":"NOT_FOUND"}"""))
         assertEquals(emptyList<MemberPin>(), repository.loadMembers())
         assertEquals(listOf(false, true), refreshes)
     }
@@ -90,7 +90,7 @@ class FamilyMapRepositoryImplTest {
     }
 
     @Test fun aRepeatedNotFoundIsAnErrorAndIsCheckedOnlyOnce() = runTest {
-        repeat(2) { server.enqueue(MockResponse().setResponseCode(404)) }
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":"NOT_FOUND"}""")) }
         val error = runCatching { repository.loadMembers() }.exceptionOrNull()
         assertEquals(true, error is IOException)
         assertEquals(listOf(false, true), refreshes)

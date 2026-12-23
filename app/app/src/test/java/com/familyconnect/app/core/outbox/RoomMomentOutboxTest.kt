@@ -393,7 +393,7 @@ class RoomMomentOutboxTest {
             OutboxState.QUEUED, 0, null, clock.millis(), clock.millis(), ownerUserId = "me"))
         service.status = 404
 
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), request(repository))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), request(repository))
         assertTrue(dao.rows.value.isEmpty())
         assertEquals(listOf("p1"), photos.deleted)
         assertTrue(cache.momentRows.isEmpty())
