@@ -82,7 +82,7 @@ internal class ShareForegroundService : Service() {
             }
             updates.cancel()
             ServiceCompat.stopForeground(this@ShareForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            endNotificationText(end)?.let { postNotification(END_NOTIFICATION_ID, it, ongoing = false) }
+            endNotificationText(this@ShareForegroundService, end)?.let { postNotification(END_NOTIFICATION_ID, it, ongoing = false) }
             stopSelf(latestStartId)
         }
     }
@@ -90,7 +90,7 @@ internal class ShareForegroundService : Service() {
     @SuppressLint("InlinedApi")
     private fun enterForeground(active: LocationSharingState.Active): Boolean {
         createChannel()
-        val text = shareNotificationText(active, stopRequested = false, ZoneId.systemDefault())
+        val text = shareNotificationText(this, active, stopRequested = false, ZoneId.systemDefault())
         return try {
             ServiceCompat.startForeground(
                 this, NOTIFICATION_ID, notification(text, ongoing = true), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
@@ -114,7 +114,7 @@ internal class ShareForegroundService : Service() {
 
     private suspend fun keepNotificationCurrent() {
         combine(sharing.state, stopRequested) { state, stopping ->
-            shareNotificationText(state, stopping, ZoneId.systemDefault())
+            shareNotificationText(this@ShareForegroundService, state, stopping, ZoneId.systemDefault())
         }.distinctUntilChanged().collect { postNotification(NOTIFICATION_ID, it, ongoing = true) }
     }
 
@@ -152,7 +152,7 @@ internal class ShareForegroundService : Service() {
     private fun notifications() = getSystemService(NotificationManager::class.java)
 
     private fun createChannel() = notifications().createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Location sharing", NotificationManager.IMPORTANCE_LOW),
+        NotificationChannel(CHANNEL_ID, getString(R.string.notification_channel_location_sharing), NotificationManager.IMPORTANCE_LOW),
     )
 
     private fun notification(content: ShareNotificationText, ongoing: Boolean): Notification {
@@ -169,7 +169,7 @@ internal class ShareForegroundService : Service() {
         }
         if (ongoing && !stopRequested.value) {
             val stop = Intent(this, ShareForegroundService::class.java).setAction(ACTION_STOP)
-            builder.addAction(0, "Stop", PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE))
+            builder.addAction(0, getString(R.string.notification_action_stop), PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE))
         }
         return builder.build()
     }
