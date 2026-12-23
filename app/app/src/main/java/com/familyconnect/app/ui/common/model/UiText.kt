@@ -1,8 +1,10 @@
 package com.familyconnect.app.ui.common.model
 
 import android.content.Context
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 /**
@@ -11,18 +13,25 @@ import androidx.compose.ui.res.stringResource
  * Arguments may themselves be [UiText]; [resolve] resolves them recursively.
  */
 data class UiText(
-    @StringRes val id: Int,
+    val id: Int,
     val args: List<Any> = emptyList(),
+    val quantity: Int? = null,
 ) {
     constructor(@StringRes id: Int, vararg args: Any) : this(id, args.toList())
+
+    companion object {
+        fun plural(@PluralsRes id: Int, quantity: Int, vararg args: Any) = UiText(id = id, args = args.toList(), quantity = quantity)
+    }
 }
 
 /** Resolve in a composable, following the current app language. Nested UiText args are resolved recursively. */
 @Composable
-fun UiText.resolve(): String = stringResource(id, *resolveArgs().toTypedArray())
+fun UiText.resolve(): String = quantity?.let { pluralStringResource(id, it, *resolveArgs().toTypedArray()) }
+    ?: stringResource(id, *resolveArgs().toTypedArray())
 
 /** Resolve with an explicit context (for services, notifications, below Android 13). Nested UiText args are resolved recursively. */
-fun UiText.resolve(context: Context): String = context.getString(id, *resolveArgs(context).toTypedArray())
+fun UiText.resolve(context: Context): String = quantity?.let { context.resources.getQuantityString(id, it, *resolveArgs(context).toTypedArray()) }
+    ?: context.getString(id, *resolveArgs(context).toTypedArray())
 
 @Composable
 private fun UiText.resolveArgs(): List<Any> = args.map { arg ->

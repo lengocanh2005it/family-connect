@@ -94,7 +94,7 @@ class ArrivedMessagesTest {
         override suspend fun deliver(item: OutboxEntity, epoch: Long, session: AccessToken) = false
     }
     private val outbox = RoomMessageOutbox(dao, server, scheduler, clock, CachePolicy(clock), tokens, Json, moments)
-    private val arrived = OutboxArrivedMessages(outbox)
+    private val arrived = OutboxArrivedMessages(outbox) { "Arrived at $it" }
 
     private val commandId = "3f0c2a52-5d0e-4c0b-9d3e-0f1a2b3c4d5e"
     private val messageId = ArrivedCommand.messageId(commandId)
@@ -119,6 +119,14 @@ class ArrivedMessagesTest {
         assertEquals(checkIn, UUID.fromString(checkIn).toString())
         assertEquals(messageId, UUID.fromString(messageId).toString())
         assertNotEquals(messageId, ArrivedCommand.messageId(ArrivedCommand.newId()))
+    }
+
+    @Test
+    fun retryKeepsTheMessageTextStoredOnTheFirstTap() = runTest {
+        arrived.send(commandId, school)
+        OutboxArrivedMessages(outbox) { "Đã đến $it" }.send(commandId, school)
+
+        assertEquals(listOf(Triple("conv-1", messageId, "Arrived at School")), server.posts)
     }
 
     @Test

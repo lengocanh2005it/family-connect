@@ -46,7 +46,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
-/** Page size requested from the comments endpoint, sent explicitly instead of relying on the server default. */
 private const val COMMENTS_PAGE_SIZE = 20
 
 @Singleton
@@ -105,7 +104,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
                 }
             }
         } while (cursor != null)
-        ApiResult.Failure(ApiError.Unexpected(404, null))
+        ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
     }
 
     override suspend fun refresh(familyId: String): ApiResult<Unit> = mutex.withLock {
@@ -170,7 +169,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
         if (!added) return ApiResult.Success(Unit)
         try {
             val moment = _moments.value.firstOrNull { it.id == momentId }
-                ?: return ApiResult.Failure(ApiError.Unexpected(404, null))
+                ?: return ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
             val snapshot = moment.reactions
             val epoch = policy.epoch()
             updateMoment(momentId) { it.copy(reactions = snapshot.withReaction(reaction)) }

@@ -42,45 +42,34 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Same limit as `MESSAGE_BODY_MAX_LENGTH` in the API's send-message DTO. */
 internal const val MESSAGE_MAX_LENGTH = 4000
 
 internal sealed interface ChatUiState {
     data object Loading : ChatUiState
-    /** [canRetry] is false when retrying cannot help, such as a peer who left the Family. */
     data class Error(val message: String, val canRetry: Boolean = true) : ChatUiState
     data class Content(
         val messages: List<ChatMessage>,
         val canLoadMore: Boolean,
         val loadingOlder: Boolean = false,
         val members: MemberNames = MemberNames.Unavailable,
-        /** A direct conversation names no senders: the only other one is in the title. */
         val isDirect: Boolean = false,
         val capturingSnapshot: Boolean = false,
         val sendingPhoto: Boolean = false,
         val mapSnapshot: LocationSnapshotDto? = null,
     ) : ChatUiState {
-        /** Group chats name senders next to an avatar column; a DM has one other sender, in the title. */
         val showsSenders: Boolean get() = !isDirect
 
-        /** The sender to show above [messages][index]: only on the first message of someone else's run. */
         fun senderAt(index: Int): Sender? =
             if (showsSenders && startsSenderRun(messages, index)) members.senderOf(messages[index].senderId) else null
     }
 }
 
-/** A one-off message for a toast; [retry] repeats the request that failed. */
 internal data class ChatNotice(val text: String, val retry: (() -> Unit)? = null)
 
 private data class OpenConversation(val id: String, val myUserId: String)
 
-/** What get-or-create says about the DM held: still it, a new one, none for now, or no answer. */
 private enum class Reopen { SAME, MOVED, CLOSED, UNREACHABLE }
 
-/**
- * The family group chat (F16), or a direct conversation with [peerUserId] (F17) when the route
- * names one. Server time and id decide the order, never the phone clock.
- */
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
@@ -117,7 +106,6 @@ internal class ChatViewModel @Inject constructor(
     private var observedOutboxIds = emptySet<String>()
     private val sentIds = HashSet<String>()
     private var visible = false
-    /** What the server was last told is read: the open conversation and its newest message from someone else. */
     private var readUpTo: Pair<String, String?>? = null
 
     init {
@@ -126,7 +114,6 @@ internal class ChatViewModel @Inject constructor(
         refetchOnHints()
     }
 
-    /** A hint says only that something changed; the newest page is fetched over REST (realtime contract). */
     private fun refetchOnHints() = viewModelScope.launch {
         hints.events.collect { event ->
             val forThisChat = event is RealtimeEvent.MessageCreated && event.conversationId == openConversation?.id
@@ -134,10 +121,6 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Names are a nicety: a failure keeps the chat usable, and [retry] or [refresh] fetch again
-     * while the list is missing or a shown sender is not in it (someone who joined since).
-     */
     private fun loadMembersIfNeeded() {
         if (peerUserId != null || membersJob?.isActive == true) return
         val known = members
@@ -151,18 +134,11 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** The screen is in front ([visible]) or not; only a chat the user can see counts as read. */
     fun setVisible(visible: Boolean) {
         this.visible = visible
         markReadIfNeeded()
     }
 
-    /**
-     * Tells the server the chat is read (F19) so its inbox row closes: once when the chat is
-     * first on screen, then for each newer message from someone else. A failure is silent: the
-     * next successful fetch or return to the screen tries again, and the inbox can still be
-     * marked read by hand.
-     */
     private fun markReadIfNeeded() {
         if (!visible) return
         val conversation = openConversation ?: return
@@ -198,7 +174,6 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private fun load() = viewModelScope.launch {
-        // A DM is asked for again on every load: the one held may have been archived meanwhile.
         val conversation = openConversation?.takeIf { peerUserId == null } ?: run {
             val me = repository.myUserId().valueOr { return@launch fail(it) }
             val id = if (peerUserId == null) {
@@ -229,7 +204,6 @@ internal class ChatViewModel @Inject constructor(
 
     private fun watchOutbox(conversation: OpenConversation) {
         if (watchedConversationId == conversation.id) return
-        // A DM that moved to a new conversation has its own outbox; the old one's items stay behind.
         outboxJob?.cancel()
         watchedConversationId = conversation.id
         outboxItems = emptyList()
@@ -267,14 +241,6 @@ internal class ChatViewModel @Inject constructor(
         observedOutboxIds = ids
     }
 
-    /**
-     * A leave or remove archives the pair's DM. Get-or-create then answers with their current
-     * conversation, new and empty after a rejoin, which replaces the held one here; or with 404
-     * ([Reopen.CLOSED]) while the two are not both Family Members. Messages not yet sent stay on
-     * screen as failed, under new ids, so a tap sends them to the new conversation; the outbox
-     * drops the old ones for the archived conversation at its first 404 there.
-     * [resending] is the one the caller delivers again itself.
-     */
     private suspend fun reopenDirect(held: OpenConversation, resending: String? = null): Reopen {
         if (peerUserId == null) return Reopen.SAME
         val current = repository.directConversation(familyId, peerUserId)
@@ -293,16 +259,15 @@ internal class ChatViewModel @Inject constructor(
     }
 
     fun refresh() {
+        if ((_state.value as? ChatUiState.Error)?.canRetry == true) return retry()
         loadMembersIfNeeded()
         val conversation = openConversation ?: return
         if (peerUserId == null) return refreshMessages(conversation)
         viewModelScope.launch {
-            // The member who stayed can still read an archived DM, so only asking finds the new one.
             if (reopenDirect(conversation) != Reopen.MOVED) refreshMessages(conversation)
         }
     }
 
-    /** Fetches the newest page; a newer call replaces one still running. */
     private fun refreshMessages(conversation: OpenConversation) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
@@ -320,9 +285,7 @@ internal class ChatViewModel @Inject constructor(
                 val unsent = current.messages.filter { it.id == null }
                 current.copy(messages = mergeMessages(unsent, incoming), canLoadMore = true)
             }
-            // A sender seen for the first time in this page may have joined since the last fetch.
             loadMembersIfNeeded()
-            // A fetch that outlived a DM's move to a new conversation says nothing about the new one.
             if (conversation.id == openConversation?.id) markReadIfNeeded()
         }
     }
@@ -362,11 +325,6 @@ internal class ChatViewModel @Inject constructor(
         _state.value = content.copy(mapSnapshot = location)
     }
 
-    /**
-     * Picks a photo (a content URI from the Photo Picker), re-encodes it to a
-     * bounded JPEG, uploads it once, then queues the PHOTO message with the
-     * returned media id. A retry of the message reuses the stored id.
-     */
     fun sendPhoto(uri: String) {
         val conversation = openConversation ?: return
         val content = _state.value as? ChatUiState.Content ?: return
@@ -374,7 +332,6 @@ internal class ChatViewModel @Inject constructor(
         _state.value = content.copy(sendingPhoto = true)
         viewModelScope.launch {
             try {
-                // The encoder already switches to IO for the decode and compress.
                 val jpeg = encoder.encode(uri)
                 when (val uploaded = uploads.uploadPhoto(familyId, jpeg) { }) {
                     is ApiResult.Success -> {
@@ -476,7 +433,6 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** Resends a failed message with the same clientMessageId, so the server stores it once. */
     fun retrySend(clientMessageId: String) {
         val content = _state.value as? ChatUiState.Content ?: return
         val failed = content.messages.firstOrNull { it.clientMessageId == clientMessageId && it.status == MessageStatus.FAILED } ?: return
@@ -507,7 +463,6 @@ internal class ChatViewModel @Inject constructor(
         else deliver(failed.clientMessageId, failed.text)
     }
 
-    /** Sends a PHOTO message whose media is uploaded already: a retry never uploads again. */
     private fun deliverPhoto(clientMessageId: String, mediaId: String) {
         val conversation = openConversation ?: return
         mergeIntoContent(listOf(unsent(clientMessageId, "📷 Photo", MessageStatus.PENDING, conversation.myUserId).copy(mediaId = mediaId)))
@@ -523,7 +478,6 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** Like a text send, a refused photo reopens an archived DM before it is dropped. */
     private suspend fun handlePhotoRejected(clientMessageId: String, mediaId: String, error: ApiError) {
         val conversation = openConversation ?: return
         val reopen = if (error.isNotFound) reopenDirect(conversation, resending = clientMessageId) else Reopen.SAME
@@ -550,13 +504,9 @@ internal class ChatViewModel @Inject constructor(
                 }
                 SendOutcome.Queued, SendOutcome.Failed -> Unit
                 is SendOutcome.Rejected -> {
-                    // The server will never accept this message here (removed from the family, invalid
-                    // body, id reused), so retrying is pointless: drop the bubble and say why, unless
-                    // the pair has a new conversation to send it to.
                     val reopen = if (outcome.error.isNotFound) reopenDirect(conversation, resending = clientMessageId) else Reopen.SAME
                     if (reopen == Reopen.MOVED) return@launch deliver(clientMessageId, text)
                     if (reopen == Reopen.UNREACHABLE) {
-                        // The outbox dropped the rejected message; a tap queues it again.
                         return@launch mergeIntoContent(listOf(unsent(clientMessageId, text, MessageStatus.FAILED, conversation.myUserId)))
                     }
                     _state.update { current ->
@@ -578,7 +528,6 @@ internal class ChatViewModel @Inject constructor(
         _state.value = ChatUiState.Error(chatErrorMessage(error))
     }
 
-    /** A read of an archived DM moves to the pair's new conversation, or closes the thread when there is none. */
     private suspend fun readFailed(conversation: OpenConversation, error: ApiError, retry: () -> Unit) {
         when (if (error.isNotFound) reopenDirect(conversation) else Reopen.SAME) {
             Reopen.MOVED -> Unit
@@ -587,10 +536,8 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** Either of the pair may be the one who left, so the wording names neither as gone. */
     private val closedDirectMessage get() = "You and $title are no longer in the same family, so you can't message each other."
 
-    /** A 404 while opening a DM means one of the pair is no longer an active Family Member. */
     private fun failDirect(error: ApiError) {
         _state.value = if (error.isNotFound) {
             ChatUiState.Error(closedDirectMessage, canRetry = false)
@@ -610,7 +557,6 @@ private fun unsent(clientMessageId: String, text: String, status: MessageStatus,
 private fun List<MessageDto>.toModels(conversation: OpenConversation) =
     mergeMessages(emptyList(), map { it.toModel(conversation.myUserId) })
 
-/** TEXT and HELP show their body; the bubble marks a request for help. Other types get a line, never an empty bubble, until the app shows them. */
 private fun MessageDto.displayText(): String = when (type) {
     "TEXT", "HELP" -> body.orEmpty()
     LOCATION -> "📍 Shared a location"

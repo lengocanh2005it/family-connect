@@ -29,9 +29,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Users
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import java.time.Instant
@@ -45,18 +50,18 @@ internal data class SharingAudience(
     val known: Boolean = true,
 )
 
-internal fun audienceLabel(audience: SharingAudience): String {
+internal fun audienceLabel(audience: SharingAudience): UiText {
     val names = audience.names
     val count = audience.recipientCount
     return when {
-        !audience.known -> "Sharing your location"
-        audience.everyone -> "Your family can see you"
-        names.isEmpty() -> if (count == 1) "1 person can see you" else "$count people can see you"
-        count == 1 -> "${names[0]} can see you"
-        count == 2 && names.size >= 2 -> "${names[0]} and ${names[1]} can see you"
-        count == 3 && names.size >= 3 -> "${names[0]}, ${names[1]} and ${names[2]} can see you"
-        names.size >= 2 -> "${names[0]}, ${names[1]} and ${count - 2} others can see you"
-        else -> "${names[0]} and ${count - 1} others can see you"
+        !audience.known -> UiText(R.string.share_location_unknown_audience)
+        audience.everyone -> UiText(R.string.share_location_family_audience)
+        names.isEmpty() -> UiText.plural(R.plurals.share_people_can_see_you, count, count)
+        count == 1 -> UiText(R.string.share_named_person_can_see_you, names[0])
+        count == 2 && names.size >= 2 -> UiText(R.string.share_two_named_people_can_see_you, names[0], names[1])
+        count == 3 && names.size >= 3 -> UiText(R.string.share_three_named_people_can_see_you, names[0], names[1], names[2])
+        names.size >= 2 -> UiText(R.string.share_named_people_and_others_can_see_you, names[0], names[1], count - 2)
+        else -> UiText(R.string.share_named_person_and_others_can_see_you, names[0], count - 1)
     }
 }
 
@@ -67,17 +72,33 @@ internal fun SharingNowPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accuracyMeters: Int? = null,
-    updatesHint: String = PILL_FOREGROUND_HINT,
+    updatesHint: UiText = PILL_FOREGROUND_HINT,
 ) {
-    val label = audienceLabel(audience)
-    val until = expiresAt.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-    val details = listOfNotNull("until $until", accuracyMeters?.let { "±$it m" }).joinToString(" · ")
-    val accuracyDescription = accuracyMeters?.let { " Location accuracy: plus or minus $it meters." }.orEmpty()
+    val locale = LocalConfiguration.current.locales[0]
+    val labelText = audienceLabel(audience)
+    val label = labelText.resolve()
+    val until = expiresAt.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm", locale))
+    val details = listOfNotNull(
+        stringResource(R.string.share_until_time, until),
+        accuracyMeters?.let { stringResource(R.string.share_accuracy_short, it) },
+    ).joinToString(" · ")
+    val hint = updatesHint.resolve()
+    val description = if (accuracyMeters == null) {
+        stringResource(R.string.share_now_accessibility, label, until, hint)
+    } else {
+        stringResource(
+            R.string.share_now_accuracy_accessibility,
+            label,
+            until,
+            stringResource(R.string.share_accuracy_accessibility, accuracyMeters),
+            hint,
+        )
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label until $until.$accuracyDescription $updatesHint. Change who can see you."
+                contentDescription = description
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -115,7 +136,7 @@ internal fun SharingNowPill(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    updatesHint,
+                    hint,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

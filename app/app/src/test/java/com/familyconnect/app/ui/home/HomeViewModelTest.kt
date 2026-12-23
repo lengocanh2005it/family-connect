@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home
 
+import com.familyconnect.app.R
 import app.cash.turbine.test
 import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.FakeActiveShareStore
@@ -13,6 +14,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.ui.home.share.ShareRequest
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
 import io.mockk.mockk
@@ -70,7 +72,7 @@ class HomeViewModelTest {
             assertNull(awaitItem())
             vm.stopSharing()
             runCurrent()
-            assertEquals("Stopped sharing your location.", awaitItem())
+            assertEquals(UiText(R.string.share_stopped_toast), awaitItem())
         }
         assertEquals(listOf("share-1"), shares.stops)
         assertEquals(LocationSharingState.Inactive, sharing.state.value)
@@ -101,7 +103,7 @@ class HomeViewModelTest {
         val vm = vm(sharing)
         vm.stopSharing()
         runCurrent()
-        assertEquals("Couldn't stop sharing. Tap Stop again to retry.", vm.shareMessage.value)
+        assertEquals(UiText(R.string.share_stop_failed), vm.shareMessage.value)
         assertEquals("share-1", sharing.active.shareId)
     }
 
@@ -119,7 +121,7 @@ class HomeViewModelTest {
             assertNull(awaitItem())
             vm.retryPendingSample(hasPermission = true, precise = true)
             runCurrent()
-            assertEquals("Location sent.", awaitItem())
+            assertEquals(UiText(R.string.share_location_sent), awaitItem())
         }
         assertEquals(1, fixes.calls)
         assertEquals(pending.sampleId, shares.publishes.last().second.sampleId)
@@ -133,7 +135,7 @@ class HomeViewModelTest {
         val vm = vm(sharing)
         vm.retryPendingSample(hasPermission = true, precise = true)
         runCurrent()
-        assertEquals(sharing.active.warningMessage, vm.shareMessage.value)
+        assertEquals(UiText(R.string.error_network), vm.shareMessage.value)
         assertEquals(2, shares.publishes.size)
         assertTrue(sharing.active.pendingSample != null)
         vm.clearShareMessage()

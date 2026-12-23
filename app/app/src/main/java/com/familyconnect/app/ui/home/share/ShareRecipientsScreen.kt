@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -42,6 +43,9 @@ import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import java.time.Duration
 import java.time.Instant
@@ -58,7 +62,8 @@ internal fun ShareRecipientsScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val closed by vm.closed.collectAsStateWithLifecycle()
-    LaunchedEffect(closed) { closed?.let { onClosed(it.toast) } }
+    val closedToast = closed?.toast?.resolve()
+    LaunchedEffect(closed, closedToast) { closed?.let { onClosed(closedToast ?: return@let) } }
     ShareRecipientsContent(
         state = state,
         onBack = onBack,
@@ -87,7 +92,7 @@ internal fun ShareRecipientsContent(
             .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding(),
     ) {
-        AppHeader(title = "Who can see you", onBack = onBack)
+        AppHeader(title = stringResource(R.string.share_who_can_see), onBack = onBack)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -96,7 +101,7 @@ internal fun ShareRecipientsContent(
         ) {
             when (state) {
                 ShareRecipientsUiState.Loading -> LoadingBody()
-                is ShareRecipientsUiState.Error -> ErrorBody(state.message, onRetry)
+                is ShareRecipientsUiState.Error -> ErrorBody(state.message.resolve(), onRetry)
                 is ShareRecipientsUiState.Editing -> {
                     SharingStatusCard(state.expiresAt)
                     RecipientsSection(
@@ -109,9 +114,9 @@ internal fun ShareRecipientsContent(
                     )
                     Text(
                         if (state.losingAccess.isEmpty()) {
-                            "Changes apply as soon as you save."
+                            stringResource(R.string.recipients_changes_apply)
                         } else {
-                            "People you remove stop seeing your location as soon as you save."
+                            stringResource(R.string.recipients_removed_apply)
                         },
                         modifier = Modifier.padding(start = AppSpacing.tiny, end = AppSpacing.tiny, bottom = AppSpacing.small),
                         style = MaterialTheme.typography.bodySmall,
@@ -122,7 +127,7 @@ internal fun ShareRecipientsContent(
         }
         editing?.error?.let {
             Text(
-                it,
+                it.resolve(),
                 modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
@@ -140,12 +145,13 @@ internal fun ShareRecipientsContent(
     }
 }
 
+@Composable
 private fun saveLabel(state: ShareRecipientsUiState.Editing?): String = when {
-    state == null -> "Save changes"
-    state.isSaving -> "Saving…"
-    state.selectedIds.isEmpty() -> "Choose who can see"
-    !state.hasChanges && !state.audienceUncertain -> "No changes"
-    else -> "Save changes"
+    state == null -> stringResource(R.string.recipients_save_changes)
+    state.isSaving -> stringResource(R.string.recipients_saving)
+    state.selectedIds.isEmpty() -> stringResource(R.string.share_choose_who)
+    !state.hasChanges && !state.audienceUncertain -> stringResource(R.string.recipients_no_changes)
+    else -> stringResource(R.string.recipients_save_changes)
 }
 
 @Composable
@@ -164,7 +170,7 @@ private fun SharingStatusCard(expiresAt: Instant) {
         ) {
             LiveDot()
             Text(
-                "Sharing your location",
+                stringResource(R.string.share_started_toast),
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = AppSpacing.medium),
@@ -172,9 +178,9 @@ private fun SharingStatusCard(expiresAt: Instant) {
                 fontWeight = FontWeight.Medium,
             )
             Column(horizontalAlignment = Alignment.End) {
-                Text("until $endsAt", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.share_until_time, endsAt), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    remainingLabel(minutesLeft),
+                    remainingLabel(minutesLeft).resolve(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -183,11 +189,16 @@ private fun SharingStatusCard(expiresAt: Instant) {
     }
 }
 
-internal fun remainingLabel(minutesLeft: Long): String = when {
-    minutesLeft < 1 -> "ending now"
-    minutesLeft < 60 -> "$minutesLeft min left"
-    minutesLeft % 60 == 0L -> "${minutesLeft / 60} h left"
-    else -> "${minutesLeft / 60} h ${minutesLeft % 60} min left"
+internal fun remainingLabel(minutesLeft: Long): UiText = when {
+    minutesLeft < 1 -> UiText(R.string.recipients_ending_now)
+    minutesLeft < 60 -> UiText.plural(R.plurals.share_minutes_left, minutesLeft.toInt(), minutesLeft.toInt())
+    minutesLeft % 60 == 0L -> UiText.plural(R.plurals.share_hours_left, (minutesLeft / 60).toInt(), minutesLeft / 60)
+    else -> UiText.plural(
+        R.plurals.share_hours_minutes_left,
+        (minutesLeft / 60).toInt(),
+        minutesLeft / 60,
+        minutesLeft % 60,
+    )
 }
 
 @Composable
@@ -236,7 +247,7 @@ internal fun LiveDot(size: Dp = 10.dp) {
 @Composable
 private fun StopSharingLink(busy: Boolean, enabled: Boolean, onStop: () -> Unit) {
     AppButton(
-        text = if (busy) "Stopping…" else "Stop sharing",
+        text = stringResource(if (busy) R.string.recipients_stopping else R.string.recipients_stop_sharing),
         onClick = onStop,
         modifier = Modifier
             .fillMaxWidth()

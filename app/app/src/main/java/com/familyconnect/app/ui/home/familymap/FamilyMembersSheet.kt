@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.ui.common.components.AppButton
@@ -136,7 +137,7 @@ private fun SheetHeader(state: FamilyMapUiState) {
         val members = (state as? FamilyMapUiState.Content)?.members
         if (!members.isNullOrEmpty()) {
             Text(
-                text = stringResource(R.plurals.members_sharing, state.sharingCount(), state.sharingCount(), members.size),
+                text = pluralStringResource(R.plurals.members_sharing, state.sharingCount(), state.sharingCount(), members.size),
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surfaceContainer, AppShapes.pill)
                     .padding(horizontal = AppSpacing.medium, vertical = AppSpacing.tiny + 2.dp),

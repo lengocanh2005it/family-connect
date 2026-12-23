@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home.share
 
+import com.familyconnect.app.R
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.ActiveShare
@@ -16,6 +17,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -174,7 +176,7 @@ class ShareRecipientsViewModelTest {
             vm.toggleMember("a")
             vm.save()
             settle()
-            assertEquals(ShareRecipientsClosed("Updated who can see your location."), awaitItem())
+            assertEquals(ShareRecipientsClosed(UiText(R.string.recipients_updated)), awaitItem())
         }
         assertEquals(UpdateCall("share-1", listOf("b", "c")), shares.updates.single())
         assertEquals(listOf("b", "c"), (controller.state.value as LocationSharingState.Active).recipientIds)
@@ -254,7 +256,7 @@ class ShareRecipientsViewModelTest {
             val failed = expectMostRecentItem() as ShareRecipientsUiState.Editing
             assertFalse(failed.isSaving)
             assertEquals(setOf("a", "b"), failed.selectedIds)
-            assertEquals("Couldn't reach the server. Check your connection and try again.", failed.error)
+            assertEquals(UiText(R.string.share_error_network), failed.error)
         }
         assertNull(vm.closed.value)
     }
@@ -266,7 +268,19 @@ class ShareRecipientsViewModelTest {
         vm.toggleMember("b")
         vm.save()
         settle()
-        assertEquals("Someone you picked is no longer in your family. Reload and try again.", vm.editing.error)
+        assertEquals(UiText(R.string.recipients_error_member_gone), vm.editing.error)
+    }
+
+    @Test fun recipientValidationDoesNotExposeServerText() = runTest(dispatcher) {
+        sharedWith("RECIPIENTS", listOf("a"))
+        shares.updateResult = { ApiResult.Failure(ApiError.Validation("server detail")) }
+        val vm = vm(activeController())
+
+        vm.toggleMember("b")
+        vm.save()
+        settle()
+
+        assertEquals(UiText(R.string.recipients_error_validation), vm.editing.error)
     }
 
     @Test fun shareThatEndedOnTheServerClosesTheScreen() = runTest(dispatcher) {
@@ -277,7 +291,7 @@ class ShareRecipientsViewModelTest {
         vm.toggleMember("b")
         vm.save()
         settle()
-        assertEquals(ShareRecipientsClosed("Location sharing has ended."), vm.closed.value)
+        assertEquals(ShareRecipientsClosed(UiText(R.string.recipients_share_ended)), vm.closed.value)
         assertEquals(LocationSharingState.Inactive, controller.state.value)
     }
 
@@ -287,7 +301,7 @@ class ShareRecipientsViewModelTest {
         val vm = vm(controller)
         vm.stopSharing()
         settle()
-        assertEquals(ShareRecipientsClosed("Stopped sharing your location."), vm.closed.value)
+        assertEquals(ShareRecipientsClosed(UiText(R.string.recipients_share_stopped)), vm.closed.value)
         assertEquals(listOf("share-1"), shares.stops)
     }
 
@@ -297,7 +311,7 @@ class ShareRecipientsViewModelTest {
         val vm = vm(controller)
         controller.stopSharing()
         settle()
-        assertEquals(ShareRecipientsClosed("Location sharing has ended."), vm.closed.value)
+        assertEquals(ShareRecipientsClosed(UiText(R.string.recipients_share_ended)), vm.closed.value)
     }
 
     @Test fun openingWithoutAnActiveShareClosesAtOnce() = runTest(dispatcher) {
@@ -307,7 +321,7 @@ class ShareRecipientsViewModelTest {
         )
         val repository = FakeMembers { members }
         val vm = vm(controller, repository)
-        assertEquals(ShareRecipientsClosed("Location sharing has ended."), vm.closed.value)
+        assertEquals(ShareRecipientsClosed(UiText(R.string.recipients_share_ended)), vm.closed.value)
         assertEquals(0, repository.calls)
     }
 
@@ -429,7 +443,7 @@ class ShareRecipientsViewModelTest {
         settle()
         assertEquals(UpdateCall("share-1", listOf("a")), shares.updates.last())
         assertFalse((controller.state.value as LocationSharingState.Active).recipientsUncertain)
-        assertEquals(ShareRecipientsClosed("Updated who can see your location."), reopened.closed.value)
+        assertEquals(ShareRecipientsClosed(UiText(R.string.recipients_updated)), reopened.closed.value)
     }
 
     @Test fun reopenedEditorRefreshesBaselineWhenInFlightUpdateCompletes() = runTest(dispatcher) {
@@ -470,11 +484,11 @@ class ShareRecipientsViewModelTest {
         assertTrue(vm.editing.stopPending)
         assertFalse(vm.editing.isStopping)
         assertFalse(vm.editing.canSave)
-        assertEquals("Couldn't stop sharing. Try again.", vm.editing.error)
+        assertEquals(UiText(R.string.recipients_stop_error), vm.editing.error)
 
         vm.toggleMember("c")
         assertEquals(setOf("a", "b"), vm.editing.selectedIds)
-        assertEquals("Couldn't stop sharing. Try again.", vm.editing.error)
+        assertEquals(UiText(R.string.recipients_stop_error), vm.editing.error)
         vm.save()
         settle()
         assertNull(vm.closed.value)
@@ -489,26 +503,26 @@ class ShareRecipientsViewModelTest {
         settle()
 
         val vm = vm(controller)
-        assertEquals(ShareRecipientsClosed("Couldn't stop sharing. Try again."), vm.closed.value)
+        assertEquals(ShareRecipientsClosed(UiText(R.string.recipients_stop_error)), vm.closed.value)
     }
 
     @Test fun audienceLabelsReadNaturally() {
-        assertEquals("Your family can see you", audienceLabel(SharingAudience(everyone = true, names = emptyList(), recipientCount = 0)))
-        assertEquals("Mom can see you", audienceLabel(SharingAudience(false, listOf("Mom"), 1)))
-        assertEquals("Mom and Dad can see you", audienceLabel(SharingAudience(false, listOf("Mom", "Dad"), 2)))
-        assertEquals("Mom, Dad and Emily can see you", audienceLabel(SharingAudience(false, listOf("Mom", "Dad", "Emily"), 3)))
+        assertEquals(UiText(R.string.share_location_family_audience), audienceLabel(SharingAudience(everyone = true, names = emptyList(), recipientCount = 0)))
+        assertEquals(UiText(R.string.share_named_person_can_see_you, "Mom"), audienceLabel(SharingAudience(false, listOf("Mom"), 1)))
+        assertEquals(UiText(R.string.share_two_named_people_can_see_you, "Mom", "Dad"), audienceLabel(SharingAudience(false, listOf("Mom", "Dad"), 2)))
+        assertEquals(UiText(R.string.share_three_named_people_can_see_you, "Mom", "Dad", "Emily"), audienceLabel(SharingAudience(false, listOf("Mom", "Dad", "Emily"), 3)))
         assertEquals(
-            "Mom, Dad and 3 others can see you",
+            UiText(R.string.share_named_people_and_others_can_see_you, "Mom", "Dad", 3),
             audienceLabel(SharingAudience(false, listOf("Mom", "Dad", "Emily", "Lily", "Joe"), 5)),
         )
-        assertEquals("2 people can see you", audienceLabel(SharingAudience(false, emptyList(), 2)))
-        assertEquals("Sharing your location", audienceLabel(SharingAudience(false, emptyList(), 0, known = false)))
+        assertEquals(UiText.plural(R.plurals.share_people_can_see_you, 2, 2), audienceLabel(SharingAudience(false, emptyList(), 2)))
+        assertEquals(UiText(R.string.share_location_unknown_audience), audienceLabel(SharingAudience(false, emptyList(), 0, known = false)))
     }
 
     @Test fun remainingTimeLabels() {
-        assertEquals("ending now", remainingLabel(0))
-        assertEquals("42 min left", remainingLabel(42))
-        assertEquals("1 h left", remainingLabel(60))
-        assertEquals("1 h 5 min left", remainingLabel(65))
+        assertEquals(UiText(R.string.recipients_ending_now), remainingLabel(0))
+        assertEquals(UiText.plural(R.plurals.share_minutes_left, 42, 42), remainingLabel(42))
+        assertEquals(UiText.plural(R.plurals.share_hours_left, 1, 1L), remainingLabel(60))
+        assertEquals(UiText.plural(R.plurals.share_hours_minutes_left, 1, 1L, 5L), remainingLabel(65))
     }
 }

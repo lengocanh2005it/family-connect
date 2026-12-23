@@ -40,7 +40,10 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.dp
+import com.familyconnect.app.R
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
@@ -96,9 +99,9 @@ internal fun ColumnScope.RecipientsSection(
     losingAccess: Set<String> = emptySet(),
 ) {
     SectionLabel(
-        "Visible to",
+        stringResource(R.string.share_visible_to),
         modifier = Modifier.padding(top = AppSpacing.large),
-        trailing = if (members.isEmpty()) null else "${members.count { it.id in selectedIds }} of ${members.size}",
+        trailing = if (members.isEmpty()) null else stringResource(R.string.share_selected_count, members.count { it.id in selectedIds }, members.size),
     )
     if (members.isEmpty()) {
         EmptyMembers()
@@ -165,9 +168,9 @@ internal fun EveryoneRow(state: ToggleableState, memberCount: Int, onClick: () -
                 .weight(1f)
                 .padding(horizontal = AppSpacing.medium),
         ) {
-            Text("Everyone", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.share_everyone), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                if (memberCount == 1) "1 person in your family" else "$memberCount people in your family",
+                pluralStringResource(R.plurals.share_people_in_family, memberCount, memberCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -212,7 +215,7 @@ internal fun MemberRow(member: ShareMember, selected: Boolean, onToggle: () -> U
 @Composable
 private fun LosingAccessTag(modifier: Modifier = Modifier) {
     Text(
-        "Will lose access",
+        stringResource(R.string.share_will_lose_access),
         modifier = modifier
             .background(MaterialTheme.colorScheme.errorContainer, CircleShape)
             .padding(horizontal = AppSpacing.small, vertical = 2.dp),
@@ -267,12 +270,12 @@ internal fun EmptyMembers() {
                 Icon(Lucide.UserPlus, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
             }
             Text(
-                "No connected members yet",
+                stringResource(R.string.share_no_connected_members),
                 modifier = Modifier.padding(top = AppSpacing.medium),
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                "Connect with your family first, then share your location with them.",
+                stringResource(R.string.share_connect_first),
                 modifier = Modifier.padding(top = AppSpacing.tiny),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -310,7 +313,7 @@ internal fun ErrorBody(message: String, onRetry: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
             AppButton(
-                text = "Try again",
+                text = stringResource(R.string.try_again),
                 onClick = onRetry,
                 modifier = Modifier.padding(top = AppSpacing.medium),
                 style = AppButtonStyle.Outlined,

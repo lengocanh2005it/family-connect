@@ -38,11 +38,12 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.model.UiText
 
 @Composable
 internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Modifier) {
     val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
-    val isLocating = vm.locationStatus.collectAsStateWithLifecycle().value == "Getting location…"
+    val isLocating = vm.locationStatus.collectAsStateWithLifecycle().value == UiText(R.string.location_getting)
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val preferences = remember(context) {
@@ -98,7 +99,7 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
             preferences.edit().putBoolean("blocked", blocked).apply()
             showSettings = blocked
-            vm.setLocationStatus("Location is off. Chat and Moments are still available.")
+            vm.setLocationStatus(UiText(R.string.location_off_optional))
         }
     }
 

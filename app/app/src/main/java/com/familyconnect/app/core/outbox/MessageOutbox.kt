@@ -37,28 +37,20 @@ internal data class OutboxMessage(
     val state: OutboxState,
     val sentMessage: MessageDto? = null,
     val failureReason: String? = null,
-    /** True for a HELP message (F20); [body] is then its text. */
     val isHelp: Boolean = false,
-    /** The media id of a PHOTO message (F18); [body] is then its display text. */
     val mediaId: String? = null,
     val location: LocationSnapshotDto? = null,
 )
 
-/** What a queued HELP message carries: stored whole, so a retry sends exactly what the user confirmed. */
 @Serializable
 internal data class HelpPayload(val body: String, val location: LocationSnapshotDto? = null)
 
-/** What a queued PHOTO message carries: the media id stored after its upload. */
 @Serializable
 internal data class PhotoPayload(val mediaId: String)
 
 internal interface MessageOutbox {
     suspend fun send(familyId: String, conversationId: String, clientMessageId: String, body: String): SendOutcome
 
-    /**
-     * Queues and sends a HELP message (F20) with the same retry and idempotency as [send]. An id that already
-     * holds another text or location is refused with [SendOutcome.Rejected] and the stored entry stays as it was.
-     */
     suspend fun sendHelp(
         familyId: String,
         conversationId: String,
@@ -67,10 +59,6 @@ internal interface MessageOutbox {
         location: LocationSnapshotDto?,
     ): SendOutcome
 
-    /**
-     * Queues and sends a PHOTO message (F18) for media already uploaded to the Family. The payload keeps the
-     * media id, so a retry never uploads again.
-     */
     suspend fun sendPhoto(familyId: String, conversationId: String, clientMessageId: String, mediaId: String): SendOutcome
     fun messages(conversationId: String): Flow<List<OutboxMessage>>
 }
@@ -119,8 +107,6 @@ internal class RoomMessageOutbox @Inject constructor(
             policy.writeIfCurrent(epoch) {
                 val existing = dao.find(clientMessageId)
                 when {
-                    // A help message keeps what the user confirmed: the same id never carries other content,
-                    // as on the server (409). A text retry is not checked: the chat resends the bubble's text.
                     kind == OutboxEntity.KIND_HELP && existing != null && (existing.kind != kind || existing.payload != payload) ->
                         changed = true
                     existing?.state == OutboxState.SENT && existing.ownerUserId == owner -> alreadySent = existing.sentMessage()
@@ -145,10 +131,6 @@ internal class RoomMessageOutbox @Inject constructor(
         }
     }
 
-    /**
-     * Sends to the Family's group conversation without knowing its id yet: the entry is stored first and
-     * the conversation is looked up at delivery time, so it can be queued offline before chat was ever opened.
-     */
     suspend fun sendToGroup(familyId: String, clientMessageId: String, body: String): SendOutcome =
         send(familyId, UNRESOLVED_GROUP, clientMessageId, body)
 
@@ -158,7 +140,6 @@ internal class RoomMessageOutbox @Inject constructor(
             items.filter { it.ownerUserId == owner }.mapNotNull { it.toMessage() }
         }
 
-    /** The caller's own chat entry (text or help) for [clientMessageId], or null. */
     fun message(clientMessageId: String): Flow<OutboxMessage?> = dao.observe(clientMessageId).map { item ->
         item?.takeIf { it.kind in CHAT_KINDS && it.ownerUserId == tokens.current()?.userId() }?.toMessage()
     }
@@ -168,13 +149,11 @@ internal class RoomMessageOutbox @Inject constructor(
         items.filter { it.ownerUserId == owner }.mapNotNull { it.toMessage() }
     }
 
-    /** [sendHelp] to the Family's group conversation, looked up at delivery time like [sendToGroup]. */
     suspend fun sendHelpToGroup(familyId: String, clientMessageId: String, body: String, location: LocationSnapshotDto?): SendOutcome =
         sendHelp(familyId, UNRESOLVED_GROUP, clientMessageId, body, location)
 
     private fun OutboxEntity.sentMessage() = sentMessageJson?.let { json.decodeFromString(MessageDto.serializer(), it) }
 
-    /** Null for a HELP row that cannot be read: it is not shown, and the next delivery attempt drops it. */
     private fun OutboxEntity.toMessage(): OutboxMessage? {
         val isHelp = kind == OutboxEntity.KIND_HELP
         val help = if (isHelp) help() ?: return null else null
@@ -190,15 +169,12 @@ internal class RoomMessageOutbox @Inject constructor(
         )
     }
 
-    /** The payload of a HELP row; null when it cannot be read. */
     private fun OutboxEntity.help(): HelpPayload? =
         runCatching { json.decodeFromString(HelpPayload.serializer(), payload) }.getOrNull()
 
-    /** The payload of a PHOTO row; null when it cannot be read. */
     private fun OutboxEntity.photo(): PhotoPayload? =
         runCatching { json.decodeFromString(PhotoPayload.serializer(), payload) }.getOrNull()
 
-    /** The conversation of [item]; a group message stored before its conversation was known gets it now. */
     private suspend fun conversationOf(item: OutboxEntity, epoch: Long): ApiResult<String> {
         if (item.targetId != UNRESOLVED_GROUP) return ApiResult.Success(item.targetId)
         return when (val group = chat.groupConversation(item.familyId)) {
@@ -243,7 +219,6 @@ internal class RoomMessageOutbox @Inject constructor(
                 return if (moments.deliver(item, epoch, session)) SendOutcome.Queued else null
             }
             val help = if (item.kind == OutboxEntity.KIND_HELP) {
-                // Never fall back to a text message: an unreadable help row is dropped instead.
                 item.help() ?: run {
                     policy.writeIfCurrent(epoch) { dao.delete(key) }
                     return SendOutcome.Rejected(ApiError.Storage)
@@ -252,7 +227,6 @@ internal class RoomMessageOutbox @Inject constructor(
                 null
             }
             val conversation = conversationOf(item, epoch)
-            // The lookup is a network call: the session may have ended or changed while it ran.
             if (policy.epoch() != epoch || tokens.current()?.sessionId != session.sessionId) return null
             val result = when (conversation) {
                 is ApiResult.Failure -> conversation
@@ -294,8 +268,6 @@ internal class RoomMessageOutbox @Inject constructor(
                         val error = (result as ApiResult.Failure).error
                         when {
                             !result.isNotFound -> dao.delete(key)
-                            // A photo's 404 may be its expired media, not a closed
-                            // conversation: drop that row only, never the others.
                             item.kind == OutboxEntity.KIND_PHOTO -> dao.delete(key)
                             conversation is ApiResult.Failure -> dao.deleteFamily(item.familyId)
                             conversation is ApiResult.Success -> dao.deleteConversation(item.familyId, conversation.value)
@@ -318,16 +290,15 @@ internal class RoomMessageOutbox @Inject constructor(
         const val STUCK_SENDING_MS = 60_000L
         const val SENT_RETENTION_MS = 24 * 60 * 60_000L
 
-        /** The kinds that are chat messages, as in [OutboxDao.messages]. */
         private val CHAT_KINDS = setOf(OutboxEntity.KIND_MESSAGE, OutboxEntity.KIND_HELP, OutboxEntity.KIND_PHOTO)
 
-        /** `targetId` of a group message whose conversation id is not known yet. */
         const val UNRESOLVED_GROUP = ""
     }
 }
 
 internal val ApiError.isRetryable: Boolean
-    get() = this == ApiError.Network || (this is ApiError.Unexpected && status != null && status >= 500)
+    get() = this == ApiError.Network ||
+        (this is ApiError.Unexpected && status != null && (status >= 500 || (status == 404 && code == null)))
 
 internal val ApiError.requiresUpgrade: Boolean
     get() = this == ApiError.AppUpdateRequired || (this is ApiError.Unexpected && status == 410)

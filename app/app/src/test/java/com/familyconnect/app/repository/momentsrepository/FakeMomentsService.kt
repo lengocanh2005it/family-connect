@@ -131,7 +131,7 @@ internal class FakeMomentsService(
         return Response.success(ReactionStateDto(emptyMap(), null))
     }
 
-    private fun <T> error(code: Int): Response<T> = Response.error(code, "{}".toResponseBody("application/json".toMediaType()))
+    private fun <T> error(code: Int): Response<T> = Response.error(code, (if (code == 404) """{"code":"NOT_FOUND"}""" else "{}").toResponseBody("application/json".toMediaType()))
 }
 
 internal class FakeProfileService(var id: String = ME, var status: Int = 200) : ProfileService {
@@ -139,7 +139,7 @@ internal class FakeProfileService(var id: String = ME, var status: Int = 200) : 
 
     override suspend fun me(): Response<OwnProfileDto> {
         calls++
-        if (status != 200) return Response.error(status, "{}".toResponseBody("application/json".toMediaType()))
+        if (status != 200) return Response.error(status, (if (status == 404) """{"code":"NOT_FOUND"}""" else "{}").toResponseBody("application/json".toMediaType()))
         return Response.success(OwnProfileDto(id, "me@example.test", "Me"))
     }
 }

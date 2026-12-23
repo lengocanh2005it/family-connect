@@ -73,9 +73,9 @@ internal class CachePolicy @Inject constructor(private val clock: Clock) {
 }
 
 internal val ApiResult<*>.isNotFound: Boolean
-    get() = this is ApiResult.Failure && (error as? ApiError.Unexpected)?.status == 404
+    get() = this is ApiResult.Failure && (error as? ApiError.Unexpected)?.let { it.status == 404 && it.code != null } == true
 
 internal val ApiResult<*>.isTransient: Boolean
     get() = this is ApiResult.Failure &&
         (error == ApiError.Network || error == ApiError.AppUpdateRequired ||
-            (error as? ApiError.Unexpected)?.let { it.status == null || it.status >= 500 } == true)
+            (error as? ApiError.Unexpected)?.let { it.status == null || it.status >= 500 || (it.status == 404 && it.code == null) } == true)

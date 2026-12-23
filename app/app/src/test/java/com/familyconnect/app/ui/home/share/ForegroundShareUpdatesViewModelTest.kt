@@ -117,7 +117,7 @@ class ForegroundShareUpdatesViewModelTest {
             now = now.plusSeconds(30)
             shares.publishResult = { ApiResult.Failure(ApiError.Unexpected(410, null)) }
             vm.publishIfDue(hasPermission = true, precise = true)
-            assertEquals("Location sharing has ended.", awaitItem())
+            assertEquals(SHARE_ENDED_MESSAGE, awaitItem())
 
             vm.clearMessage()
             assertNull(awaitItem())

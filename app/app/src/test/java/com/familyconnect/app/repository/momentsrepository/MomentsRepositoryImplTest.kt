@@ -82,7 +82,7 @@ class MomentsRepositoryImplTest {
 
         val result = repository.refresh("family-2")
 
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), result)
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), result)
         assertTrue(repository.moments.value.isEmpty())
     }
 
@@ -366,7 +366,7 @@ class MomentsRepositoryImplTest {
         repository.refresh("family-1")
         service.status = 404
 
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), repository.refresh("family-1"))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), repository.refresh("family-1"))
 
         assertTrue(repository.moments.value.isEmpty())
         assertNull(repository.myProfileId.value)
@@ -380,7 +380,7 @@ class MomentsRepositoryImplTest {
         repository.refresh("family-1")
         service.status = 404
 
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), repository.loadMore())
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), repository.loadMore())
 
         assertTrue(repository.moments.value.isEmpty())
         assertNull(repository.myProfileId.value)
@@ -476,7 +476,7 @@ class MomentsRepositoryImplTest {
         service.status = 404
 
         val restarted = momentsRepository(service, dao = dao)
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), restarted.restoreMoment("gone", "family-1"))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), restarted.restoreMoment("gone", "family-1"))
         assertTrue(dao.moments("family-1").isEmpty())
     }
 

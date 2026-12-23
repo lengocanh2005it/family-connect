@@ -1,5 +1,7 @@
 package com.familyconnect.app.core.location
 
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -23,8 +25,8 @@ internal class BackgroundSharing @Inject constructor(private val sharing: Locati
     val requestedShareId: StateFlow<String?> = _requestedShareId.asStateFlow()
     private val _runningShareId = MutableStateFlow<String?>(null)
     val runningShareId: StateFlow<String?> = _runningShareId.asStateFlow()
-    private val _notice = MutableStateFlow<String?>(null)
-    val notice: StateFlow<String?> = _notice.asStateFlow()
+    private val _notice = MutableStateFlow<UiText?>(null)
+    val notice: StateFlow<UiText?> = _notice.asStateFlow()
 
     fun requestForActiveShare() {
         val active = sharing.state.value as? LocationSharingState.Active ?: return
@@ -94,8 +96,6 @@ internal class BackgroundSharing @Inject constructor(private val sharing: Locati
     }
 }
 
-internal const val SHARE_ENDED_MESSAGE = "Location sharing has ended."
-internal const val START_FAILED_MESSAGE =
-    "Couldn't keep sharing in the background. Updates are sent only while Family Connect is open."
-internal const val NOTIFICATIONS_OFF_MESSAGE =
-    "Notifications are off, so updates are sent only while Family Connect is open."
+internal val SHARE_ENDED_MESSAGE = UiText(R.string.share_location_ended)
+internal val START_FAILED_MESSAGE = UiText(R.string.share_background_start_failed)
+internal val NOTIFICATIONS_OFF_MESSAGE = UiText(R.string.share_notifications_off)

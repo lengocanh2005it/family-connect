@@ -89,7 +89,7 @@ class RetrofitFamilyRepositoryTest {
         clock.nowMs += CachePolicy.MEMBERS_TTL_MS
         service.memberStatus = 404
 
-        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, null)), repository.members(FAMILY))
+        assertEquals(ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND")), repository.members(FAMILY))
         assertEquals(listOf(FAMILY), purger.purgedFamilies)
         assertTrue(dao.members(FAMILY).isEmpty())
         assertTrue(dao.messageRows.isEmpty())
@@ -272,14 +272,14 @@ class RetrofitFamilyRepositoryTest {
         override suspend fun list(): Response<List<MyFamily>> {
             listCalls++
             if (offline) throw IOException("Synthetic offline")
-            if (listStatus != 200) return Response.error(listStatus, "{}".toResponseBody("application/json".toMediaType()))
+            if (listStatus != 200) return Response.error(listStatus, (if (listStatus == 404) """{"code":"NOT_FOUND"}""" else "{}").toResponseBody("application/json".toMediaType()))
             return Response.success(families)
         }
 
         override suspend fun members(familyId: String): Response<List<FamilyMember>> {
             memberCalls++
             if (offline) throw IOException("Synthetic offline")
-            if (memberStatus != 200) return Response.error(memberStatus, "{}".toResponseBody("application/json".toMediaType()))
+            if (memberStatus != 200) return Response.error(memberStatus, (if (memberStatus == 404) """{"code":"NOT_FOUND"}""" else "{}").toResponseBody("application/json".toMediaType()))
             return Response.success(members)
         }
 
@@ -290,7 +290,7 @@ class RetrofitFamilyRepositoryTest {
         private fun lifecycleResponse(): Response<Unit> = if (lifecycleStatus == 204) {
             Response.success(204, Unit)
         } else {
-            Response.error(lifecycleStatus, "{}".toResponseBody("application/json".toMediaType()))
+            Response.error(lifecycleStatus, (if (lifecycleStatus == 404) """{"code":"NOT_FOUND"}""" else "{}").toResponseBody("application/json".toMediaType()))
         }
     }
 

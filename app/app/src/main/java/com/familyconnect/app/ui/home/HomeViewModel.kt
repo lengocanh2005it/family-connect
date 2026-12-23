@@ -12,6 +12,8 @@ import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.PublishResult
 import com.familyconnect.app.core.location.StopShareResult
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -31,18 +33,18 @@ internal class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     val sharingState: StateFlow<LocationSharingState> = sharing.state
     val backgroundShareId: StateFlow<String?> = background.runningShareId
-    private val _shareMessage = MutableStateFlow<String?>(null)
+    private val _shareMessage = MutableStateFlow<UiText?>(null)
     val shareMessage = _shareMessage.asStateFlow()
     fun clearShareMessage() { _shareMessage.value = null }
 
     fun stopSharing() {
         viewModelScope.launch {
             _shareMessage.value = when (val result = sharing.stopSharing()) {
-                StopShareResult.Stopped -> "Stopped sharing your location."
+                StopShareResult.Stopped -> UiText(R.string.share_stopped_toast)
                 is StopShareResult.Failed -> when (result.error) {
-                    ApiError.AppUpdateRequired -> "Update the app to stop sharing your location."
-                    ApiError.Unauthorized -> "Your session expired. Sign in again to stop sharing."
-                    else -> "Couldn't stop sharing. Tap Stop again to retry."
+                    ApiError.AppUpdateRequired -> UiText(R.string.share_stop_update_required)
+                    ApiError.Unauthorized -> UiText(R.string.share_stop_unauthorized)
+                    else -> UiText(R.string.share_stop_failed)
                 }
                 StopShareResult.Busy -> null
             }
@@ -54,7 +56,7 @@ internal class HomeViewModel @Inject constructor(
         if (!active.stopPending && !sharing.hasExpired(active)) return
         viewModelScope.launch {
             if (sharing.stopSharing() == StopShareResult.Stopped) {
-                _shareMessage.value = "Stopped sharing your location."
+                _shareMessage.value = UiText(R.string.share_stopped_toast)
             }
         }
     }
@@ -69,10 +71,10 @@ internal class HomeViewModel @Inject constructor(
         if (active.stopPending || active.pendingSample == null || active.publishError != PublishErrorKind.Uncertain) return
         viewModelScope.launch {
             _shareMessage.value = when (val result = sharing.publishUpdate(hasPermission, precise)) {
-                PublishResult.Sent -> "Location sent."
-                PublishResult.ShareEnded -> "Location sharing has ended."
+                PublishResult.Sent -> UiText(R.string.share_location_sent)
+                PublishResult.ShareEnded -> UiText(R.string.share_location_ended)
                 PublishResult.PermissionLost -> PERMISSION_LOST_MESSAGE
-                is PublishResult.Failed -> result.message
+                is PublishResult.Failed -> result.error.toUiText()
                 PublishResult.Busy -> null
             }
         }
@@ -93,7 +95,7 @@ internal class HomeViewModel @Inject constructor(
 
     private val _location = MutableStateFlow<Location?>(null)
     val location = _location.asStateFlow()
-    private val _locationStatus = MutableStateFlow<String?>(null)
+    private val _locationStatus = MutableStateFlow<UiText?>(null)
     val locationStatus = _locationStatus.asStateFlow()
     private var locationJob: Job? = null
     private var requestedPreciseLocation = false
@@ -105,18 +107,18 @@ internal class HomeViewModel @Inject constructor(
         _isLocationEnabled.value = true
         requestedPreciseLocation = precise
         locationJob = viewModelScope.launch {
-            _locationStatus.value = "Getting location…"
+            _locationStatus.value = LOCATION_GETTING
             try {
                 _location.value = withTimeout(15_000) { locationSource.currentLocation(precise) }
                 _locationStatus.value = null
             } catch (_: TimeoutCancellationException) {
                 _isLocationEnabled.value = _location.value != null
-                _locationStatus.value = "Location request timed out. Try again outdoors."
+                _locationStatus.value = UiText(R.string.location_request_timed_out)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 _isLocationEnabled.value = _location.value != null
-                _locationStatus.value = error.message ?: "Unable to get your location. Check GPS and try again."
+                _locationStatus.value = UiText(R.string.share_error_location_unavailable)
             }
         }
     }
@@ -147,8 +149,19 @@ internal class HomeViewModel @Inject constructor(
         }
         locationJob?.cancel()
         locationJob = null
-        if (_locationStatus.value == "Getting location…") _locationStatus.value = null
+        if (_locationStatus.value == LOCATION_GETTING) _locationStatus.value = null
     }
 
-    fun setLocationStatus(message: String?) { _locationStatus.value = message }
+    fun setLocationStatus(message: UiText?) { _locationStatus.value = message }
+
+    private fun ApiError?.toUiText(): UiText = when (this) {
+        ApiError.AppUpdateRequired -> UiText(R.string.warning_update_required)
+        ApiError.Unauthorized -> UiText(R.string.warning_unauthorized)
+        is ApiError.Validation -> UiText(R.string.warning_validation)
+        else -> UiText(R.string.error_network)
+    }
+
+    private companion object {
+        val LOCATION_GETTING = UiText(R.string.location_getting)
+    }
 }
