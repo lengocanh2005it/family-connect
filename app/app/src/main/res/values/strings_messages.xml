@@ -38,4 +38,30 @@
     <string name="messages_no_results">No conversations match &quot;%1$s&quot;.</string>
     <string name="messages_family_group_chat">Family group chat</string>
     <string name="messages_direct_message">Direct message</string>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_mark_all_read">Mark all read</string>
+    <string name="inbox_empty_title">No notifications yet</string>
+    <string name="inbox_empty_message">New members, comments, check-ins and messages show up here.</string>
+    <string name="inbox_load_error_title">"Couldn't load your inbox"</string>
+    <string name="inbox_try_again">Try again</string>
+    <string name="inbox_today">Today</string>
+    <string name="inbox_earlier">Earlier</string>
+    <string name="inbox_show_older">Show older</string>
+    <string name="inbox_unread">Unread</string>
+    <plurals name="inbox_new_family_messages">
+        <item quantity="one">%1$d new message in the family chat</item>
+        <item quantity="other">%1$d new messages in the family chat</item>
+    </plurals>
+    <string name="inbox_latest_from">Latest from %1$s</string>
+    <string name="inbox_commented_on_moment">%1$s commented on a moment</string>
+    <string name="inbox_joined_family">%1$s joined the family</string>
+    <string name="inbox_checked_in">%1$s checked in</string>
+    <string name="inbox_sent_message">%1$s sent you a message</string>
+    <string name="inbox_asked_for_help">%1$s asked for help</string>
+    <string name="inbox_in_family_chat">In the family chat</string>
+    <string name="inbox_former_member">A former member</string>
+    <string name="inbox_new_activity">New activity</string>
+    <string name="inbox_no_longer_available">This is no longer available. It may have been deleted.</string>
+    <string name="inbox_update_to_open">Update the app to open this.</string>
+    <string name="inbox_update_required">Update the app to keep using it.</string>
 </resources>

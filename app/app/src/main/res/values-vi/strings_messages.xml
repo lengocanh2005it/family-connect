@@ -38,4 +38,30 @@
     <string name="messages_no_results">Không tìm thấy cuộc trò chuyện phù hợp với “%1$s”.</string>
     <string name="messages_family_group_chat">Nhóm chat gia đình</string>
     <string name="messages_direct_message">Tin nhắn riêng</string>
+    <string name="inbox_title">Thông báo</string>
+    <string name="inbox_mark_all_read">Đánh dấu tất cả đã đọc</string>
+    <string name="inbox_empty_title">Chưa có thông báo nào</string>
+    <string name="inbox_empty_message">Thành viên mới, bình luận, lượt điểm danh và tin nhắn sẽ xuất hiện ở đây.</string>
+    <string name="inbox_load_error_title">Không thể tải thông báo</string>
+    <string name="inbox_try_again">Thử lại</string>
+    <string name="inbox_today">Hôm nay</string>
+    <string name="inbox_earlier">Trước đó</string>
+    <string name="inbox_show_older">Xem cũ hơn</string>
+    <string name="inbox_unread">Chưa đọc</string>
+    <plurals name="inbox_new_family_messages">
+        <item quantity="one">%1$d tin nhắn mới trong nhóm chat gia đình</item>
+        <item quantity="other">%1$d tin nhắn mới trong nhóm chat gia đình</item>
+    </plurals>
+    <string name="inbox_latest_from">Tin nhắn mới nhất từ %1$s</string>
+    <string name="inbox_commented_on_moment">%1$s đã bình luận về một khoảnh khắc</string>
+    <string name="inbox_joined_family">%1$s đã tham gia gia đình</string>
+    <string name="inbox_checked_in">%1$s đã điểm danh</string>
+    <string name="inbox_sent_message">%1$s đã gửi tin nhắn cho bạn</string>
+    <string name="inbox_asked_for_help">%1$s đã nhờ bạn giúp đỡ</string>
+    <string name="inbox_in_family_chat">Trong nhóm chat gia đình</string>
+    <string name="inbox_former_member">Thành viên cũ</string>
+    <string name="inbox_new_activity">Hoạt động mới</string>
+    <string name="inbox_no_longer_available">Nội dung này không còn khả dụng. Có thể nội dung đã bị xóa.</string>
+    <string name="inbox_update_to_open">Hãy cập nhật ứng dụng để mở nội dung này.</string>
+    <string name="inbox_update_required">Hãy cập nhật ứng dụng để tiếp tục sử dụng.</string>
 </resources>
