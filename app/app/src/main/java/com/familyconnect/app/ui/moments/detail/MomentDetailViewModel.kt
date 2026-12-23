@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.R
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.model.MomentComment
 import com.familyconnect.app.model.ReactionType
@@ -14,6 +15,7 @@ import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
 import com.familyconnect.app.ui.moments.MomentMessage
 import com.familyconnect.app.ui.moments.isGone
 import com.familyconnect.app.ui.moments.momentErrorMessage
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.UUID
@@ -36,7 +38,7 @@ internal sealed interface CommentsLoad {
 
     data object Loaded : CommentsLoad
 
-    data class Failed(val message: com.familyconnect.app.ui.common.model.UiText) : CommentsLoad
+    data class Failed(val message: UiText) : CommentsLoad
 }
 
 internal data class MomentDetailUiState(
@@ -200,7 +202,7 @@ internal class MomentDetailViewModel @Inject constructor(
         closing = true
         viewModelScope.launch {
             when (val result = repository.deleteMoment(momentId)) {
-                is ApiResult.Success -> emit(MomentDetailEvent.Close(MomentMessage(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_deleted), isError = false)))
+                is ApiResult.Success -> emit(MomentDetailEvent.Close(MomentMessage(UiText(R.string.moments_deleted), isError = false)))
                 is ApiResult.Failure -> {
                     if (result.error.isGone) {
                         emit(MomentDetailEvent.Close(MomentMessage(MOMENT_GONE_MESSAGE)))
@@ -220,7 +222,7 @@ internal class MomentDetailViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = repository.loadComments(momentId)) {
                 is ApiResult.Failure -> {
-                    status.update { it.copy(load = CommentsLoad.Failed(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_error_comments))) }
+                    status.update { it.copy(load = CommentsLoad.Failed(UiText(R.string.moments_error_comments))) }
                     if (result.error.isGone) close(MomentMessage(MOMENT_GONE_MESSAGE))
                 }
                 is ApiResult.Success -> {
@@ -274,7 +276,7 @@ internal class MomentDetailViewModel @Inject constructor(
             id = "local-${UUID.randomUUID()}",
             momentId = momentId,
             authorId = repository.myProfileId.value.orEmpty(),
-            authorName = "You",
+            authorName = "",
             text = text,
             createdAt = now,
             pending = true,
@@ -352,6 +354,6 @@ internal class MomentDetailViewModel @Inject constructor(
         const val MOMENT_ID_ARG = "momentId"
         private const val DRAFT_KEY = "commentDraft"
         private const val EDITING_KEY = "editingCommentId"
-        private val COMMENT_GONE_MESSAGE = com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_comment_gone)
+        private val COMMENT_GONE_MESSAGE = UiText(R.string.moments_comment_gone)
     }
 }

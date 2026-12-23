@@ -16,6 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import com.familyconnect.app.ui.common.model.resolve
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -31,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.MomentComment
 import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppHeader
@@ -84,14 +87,14 @@ internal fun MomentDetailScreen(
 
     val current = moment
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
-        AppHeader(current?.let { "${it.authorName}'s post" } ?: "", onBack)
+        AppHeader(current?.let { stringResource(R.string.moments_someones_post, it.authorName) } ?: "", onBack)
         if (current == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val load = state.load
                 if (load is CommentsLoad.Failed) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(load.message.resolve())
-                        TextButton(onClick = vm::retryComments) { Text("Retry") }
+                        TextButton(onClick = vm::retryComments) { Text(stringResource(R.string.moments_try_again)) }
                     }
                 } else CircularProgressIndicator()
             }
@@ -116,7 +119,9 @@ internal fun MomentDetailScreen(
             item {
                 HorizontalDivider(Modifier.padding(top = AppSpacing.regular))
                 Text(
-                    if (current.commentCount > 0) "Comments · ${current.commentCount}" else "Comments",
+                    if (current.commentCount > 0) {
+                        pluralStringResource(R.plurals.moments_comments_count, current.commentCount, current.commentCount)
+                    } else stringResource(R.string.moments_comments),
                     Modifier.padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -131,12 +136,12 @@ internal fun MomentDetailScreen(
                 is CommentsLoad.Failed -> item {
                     Row(Modifier.fillMaxWidth().padding(start = AppSpacing.regular, end = AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
                         Text(load.message.resolve(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = vm::retryComments) { Text("Retry") }
+                        TextButton(onClick = vm::retryComments) { Text(stringResource(R.string.moments_try_again)) }
                     }
                 }
                 CommentsLoad.Loaded -> if (state.comments.isEmpty()) item {
                     Text(
-                        "No comments yet. Be the first to comment.",
+                        stringResource(R.string.moments_no_comments),
                         Modifier.padding(horizontal = AppSpacing.regular),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -157,7 +162,7 @@ internal fun MomentDetailScreen(
                     if (state.loadingMore) {
                         CircularProgressIndicator(Modifier.padding(AppSpacing.small).size(20.dp), strokeWidth = 2.dp)
                     } else {
-                        TextButton(onClick = vm::loadMoreComments) { Text("Show more comments") }
+                        TextButton(onClick = vm::loadMoreComments) { Text(stringResource(R.string.moments_more_comments)) }
                     }
                 }
             }
@@ -177,12 +182,12 @@ internal fun MomentDetailScreen(
 
     if (confirmDeleteMoment) {
         AppDialog(
-            title = "Delete this moment?",
-            text = "It will be removed from the family feed. This can't be undone.",
-            confirmText = "Delete",
+            title = stringResource(R.string.moments_delete_title),
+            text = stringResource(R.string.moments_delete_body),
+            confirmText = stringResource(R.string.moments_delete),
             onConfirm = { confirmDeleteMoment = false; vm.deleteMoment() },
             onDismissRequest = { confirmDeleteMoment = false },
-            dismissText = "Cancel",
+            dismissText = stringResource(R.string.moments_cancel),
             onDismiss = { confirmDeleteMoment = false },
             confirmStyle = AppDialogConfirmStyle.Destructive,
             confirmEnabled = !state.deletingMoment,
@@ -190,12 +195,12 @@ internal fun MomentDetailScreen(
     }
     commentToDelete?.let { comment ->
         AppDialog(
-            title = "Delete comment?",
-            text = "Your comment will be removed for everyone in the family.",
-            confirmText = "Delete",
+            title = stringResource(R.string.moments_delete_comment_title),
+            text = stringResource(R.string.moments_delete_comment_body),
+            confirmText = stringResource(R.string.moments_delete),
             onConfirm = { commentToDelete = null; vm.deleteComment(comment) },
             onDismissRequest = { commentToDelete = null },
-            dismissText = "Cancel",
+            dismissText = stringResource(R.string.moments_cancel),
             onDismiss = { commentToDelete = null },
             confirmStyle = AppDialogConfirmStyle.Destructive,
         )
@@ -211,13 +216,13 @@ private fun EditingBar(onCancel: () -> Unit) {
         ) {
             Icon(Lucide.Pencil, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             Text(
-                "Editing comment",
+                stringResource(R.string.moments_editing_comment),
                 Modifier.weight(1f).padding(start = AppSpacing.small),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             AppIconButton(onClick = onCancel, size = AppButtonSize.Small) {
-                Icon(Lucide.X, "Cancel editing", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Lucide.X, stringResource(R.string.moments_cancel_editing), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -237,7 +242,7 @@ private fun CommentInput(
             AppTextField(
                 draft,
                 onDraftChange,
-                if (editing) "Edit your comment…" else "Write a comment…",
+                stringResource(if (editing) R.string.moments_edit_comment_hint else R.string.moments_write_comment_hint),
                 Modifier.weight(1f).then(modifier),
                 singleLine = false,
                 maxLines = 4,
@@ -246,7 +251,7 @@ private fun CommentInput(
                 onClick = onSubmit,
                 enabled = draft.isNotBlank() && !sending,
             ) {
-                if (editing) Icon(Lucide.Check, "Save comment") else Icon(Lucide.Send, "Send comment")
+                if (editing) Icon(Lucide.Check, stringResource(R.string.moments_save_comment)) else Icon(Lucide.Send, stringResource(R.string.moments_send_comment))
             }
         }
         if (draft.length >= COMMENT_COUNTER_FROM) {
@@ -270,10 +275,11 @@ private fun CommentRow(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
+    val authorName = if (comment.id.startsWith("local-")) stringResource(R.string.moments_you) else comment.authorName
     var menuOpen by remember { mutableStateOf(false) }
     val canChange = isMine && !comment.pending
     Row(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular, vertical = 6.dp).alpha(if (comment.pending) .6f else 1f)) {
-        AppAvatar(comment.authorName, Modifier.size(36.dp).clip(CircleShape))
+        AppAvatar(authorName, Modifier.size(36.dp).clip(CircleShape))
         Column(Modifier.padding(start = AppSpacing.small).weight(1f)) {
             Box {
                 Surface(
@@ -284,30 +290,30 @@ private fun CommentRow(
                         .then(
                             if (canChange) {
                                 Modifier
-                                    .combinedClickable(onClickLabel = null, onLongClickLabel = "Comment options", onClick = {}, onLongClick = { menuOpen = true })
+                                    .combinedClickable(onClickLabel = null, onLongClickLabel = stringResource(R.string.moments_comment_options), onClick = {}, onLongClick = { menuOpen = true })
                                     .semantics {
                                         customActions = listOf(
-                                            CustomAccessibilityAction("Edit comment") { onEdit(); true },
-                                            CustomAccessibilityAction("Delete comment") { onDelete(); true },
+                                            CustomAccessibilityAction(stringResource(R.string.moments_edit_comment_action)) { onEdit(); true },
+                                            CustomAccessibilityAction(stringResource(R.string.moments_delete_comment_action)) { onDelete(); true },
                                         )
                                     }
                             } else Modifier,
                         ),
                 ) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text(comment.authorName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(authorName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                         Text(comment.text, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 MomentMenu(menuOpen, onDismiss = { menuOpen = false }) {
-                    MomentMenuItem("Edit", Lucide.Pencil) { menuOpen = false; onEdit() }
-                    MomentMenuItem("Delete", Lucide.Trash2, destructive = true) { menuOpen = false; onDelete() }
+                    MomentMenuItem(stringResource(R.string.moments_edit), Lucide.Pencil) { menuOpen = false; onEdit() }
+                    MomentMenuItem(stringResource(R.string.moments_delete), Lucide.Trash2, destructive = true) { menuOpen = false; onDelete() }
                 }
             }
             Text(
                 when {
-                    comment.pending -> if (comment.id.startsWith("local-")) "Sending…" else "Saving…"
-                    comment.isEdited -> "${relativeTime(context, comment.createdAt)} · Edited"
+                    comment.pending -> stringResource(if (comment.id.startsWith("local-")) R.string.moments_sending_comment else R.string.moments_saving_comment)
+                    comment.isEdited -> stringResource(R.string.moments_comment_edited, relativeTime(context, comment.createdAt))
                     else -> relativeTime(context, comment.createdAt)
                 },
                 Modifier.padding(start = 12.dp, top = 2.dp),
