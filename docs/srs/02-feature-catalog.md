@@ -31,6 +31,7 @@
 | F27 | Quick Status | P2 | M2 + M4 |
 | F28 | Context Panel | P1 | M1 |
 | F29 | Adaptive Update Interval | P1 | M1 |
+| F30 | App Language (English / Vietnamese) | P2 | M4 |
 
 The roles M1–M4 are defined in [10. Team and Roadmap](10-team-and-roadmap.md).
 
