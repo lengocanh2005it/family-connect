@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.help
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.MyFamily
@@ -15,6 +16,7 @@ import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.SendOutcome
 import com.familyconnect.app.ui.chat.MESSAGE_MAX_LENGTH
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.Duration
@@ -39,12 +41,12 @@ internal sealed interface HelpUiState {
         val text: String = "",
         val location: LocationSnapshotDto? = null,
         val locating: Boolean = false,
-        val locationError: String? = null,
+        val locationError: UiText? = null,
         val confirming: Boolean = false,
         val sending: Boolean = false,
         val requests: List<HelpRequest> = emptyList(),
         val retryRequest: HelpRequest? = null,
-        val notice: String? = null,
+        val notice: UiText? = null,
         val noticeFailed: Boolean = false,
     ) : HelpUiState {
         val canReview: Boolean get() = text.isNotBlank() && text.trim().length <= MESSAGE_MAX_LENGTH &&
@@ -52,9 +54,9 @@ internal sealed interface HelpUiState {
     }
 }
 
-private const val STORED_NOTICE = "Stored on the server. This does not mean anyone has received or read it."
-private const val WAITING_NOTICE = "Waiting on this phone. It will retry when connected; delivery is not guaranteed."
-private const val FAILED_NOTICE = "Not sent. Automatic retries stopped. Retry the same request from the list."
+private val STORED_NOTICE = UiText(R.string.help_stored_notice)
+private val WAITING_NOTICE = UiText(R.string.help_waiting_notice)
+private val FAILED_NOTICE = UiText(R.string.help_failed_notice)
 
 @Serializable
 private data class ConfirmedHelpRequest(val familyId: String, val request: HelpRequest)
@@ -112,7 +114,7 @@ internal class HelpViewModel @Inject constructor(
                         requests = requests,
                         retryRequest = current.retryRequest.takeUnless { recovered },
                         notice = when {
-                            dropped -> "Not sent. A waiting request was refused or removed; your family access may have changed."
+                            dropped -> UiText(R.string.help_waiting_request_removed)
                             waitingDelivery == HelpDelivery.STORED -> STORED_NOTICE
                             waitingDelivery == HelpDelivery.FAILED -> FAILED_NOTICE
                             else -> current.notice
@@ -135,7 +137,7 @@ internal class HelpViewModel @Inject constructor(
         locationJob?.cancel()
         if (precise == null) {
             _state.value = current.copy(location = null, locating = false,
-                locationError = "Location permission wasn't granted. Retry or send without a location.")
+                locationError = UiText(R.string.help_location_permission_denied))
             return
         }
         _state.value = current.copy(location = null, locating = true, locationError = null)
@@ -156,7 +158,7 @@ internal class HelpViewModel @Inject constructor(
                 null
             }
             updateReady { it.copy(location = snapshot, locating = false,
-                locationError = if (snapshot == null) "Couldn't get a current location. Turn on Location and retry, or send without it." else null) }
+                locationError = if (snapshot == null) UiText(R.string.help_location_unavailable) else null) }
         }
     }
 
@@ -208,16 +210,16 @@ internal class HelpViewModel @Inject constructor(
                         if (clearDraft) savedState.remove<String>("helpConfirmedRequest")
                         latest.copy(sending = false, retryRequest = null, noticeFailed = true,
                             notice = when (outcome.error) {
-                                ApiError.Unauthorized -> "Not sent. Sign in again before asking for help."
-                                ApiError.Storage -> "Not sent. The request couldn't be saved on this phone."
+                                ApiError.Unauthorized -> UiText(R.string.help_send_session_expired)
+                                ApiError.Storage -> UiText(R.string.help_send_storage_failed)
                                 is ApiError.Unexpected -> if (outcome.error.code == "CLIENT_MESSAGE_ID_REUSED") {
-                                    "Not sent. This request id already holds different content. Open family chat to check the original request."
-                                } else "Not sent. The request was refused; check your family access before trying again."
-                                else -> "Not sent. The request was refused; check your family access before trying again."
+                                    UiText(R.string.help_send_id_conflict)
+                                } else UiText(R.string.help_send_rejected)
+                                else -> UiText(R.string.help_send_rejected)
                         })
                     }
                     null -> latest.copy(sending = false, retryRequest = request.copy(delivery = HelpDelivery.FAILED).takeIf { clearDraft }, noticeFailed = true,
-                        notice = "Couldn't confirm this request. Retry this same request to avoid a duplicate.")
+                        notice = UiText(R.string.help_send_unconfirmed))
                     else -> {
                         if (clearDraft) clearConfirmedDraft()
                         waitingNoticeId = request.clientMessageId
