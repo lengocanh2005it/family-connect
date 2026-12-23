@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.moments.albums
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
 import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
@@ -31,6 +33,7 @@ class AlbumsScreenTest {
     val compose = createComposeRule()
 
     private val me = "01920000-0000-7000-8000-000000000001"
+    private val context = ApplicationProvider.getApplicationContext<Context>()
 
     private val families = object : FamilyRepository {
         override suspend fun create(name: String, requestId: String): ApiResult<Family> = error("unused")
@@ -75,7 +78,7 @@ class AlbumsScreenTest {
         compose.waitUntil(5_000) { compose.onNodeWithTag("album-grid").isDisplayed() }
 
         compose.onNodeWithText("+1").assertIsDisplayed()
-        val photos = compose.activity.resources.getQuantityString(R.plurals.moments_photos_count, 2, 2)
+        val photos = context.resources.getQuantityString(R.plurals.moments_photos_count, 2, 2)
         compose.onNodeWithContentDescription("Sunset, $photos").performClick()
         assertEquals("moment-1", opened?.id)
     }
@@ -95,8 +98,8 @@ class AlbumsScreenTest {
                 }
             }
         }
-        val place = compose.activity.getString(R.string.moments_place)
-        val everyPlace = compose.activity.getString(R.string.moments_every_place)
+        val place = context.getString(R.string.moments_place)
+        val everyPlace = context.getString(R.string.moments_every_place)
         compose.waitUntil(5_000) { compose.onNodeWithText(place).isDisplayed() }
         compose.onNodeWithText(place).performClick()
         compose.onNodeWithText(everyPlace).assertIsDisplayed()
@@ -120,8 +123,8 @@ class AlbumsScreenTest {
                 }
             }
         }
-        val noMatches = compose.activity.getString(R.string.moments_no_matching)
-        val clearFilters = compose.activity.getString(R.string.moments_clear_filters)
+        val noMatches = context.getString(R.string.moments_no_matching)
+        val clearFilters = context.getString(R.string.moments_clear_filters)
         compose.waitUntil(5_000) { compose.onNodeWithText(noMatches).isDisplayed() }
 
         compose.onNodeWithText(clearFilters).performClick()
