@@ -43,7 +43,7 @@ The Definition of Done (SRS Section 16) requires that any feature without a work
 | F23 geofencing | Not built | Proof of concept planned in #258. |
 | F24 background sharing | Proof of concept, debug builds only (#359) | The release build has no such service. Doze, battery saver, force-stop, reboot and permission revocation are not verified (#259). |
 | F28 Context screen, F29 adaptive sharing | Built (#299, #298, #387, #393, #394) | The comparison on real devices (#102). See L11. |
-| F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level (#252). |
+| F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level (device run, #61). |
 | F26 "Arrived" (stretch) | Partly built (#254) | The group message and its outbox entry are on `main` (#315); no screen uses them yet. |
 | F27 quick status (stretch) | Built (#323, #349) | — |
 | `audit_events`, avatar upload, refresh-token reuse detection | Not built | Listed in W5-N3 (#65). |

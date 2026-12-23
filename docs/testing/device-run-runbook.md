@@ -139,6 +139,7 @@ To avoid redoing setup, run: T01/Flow A → T12 → T13 → T02 → T14 → T03 
 3. Phone B: open the family list and tap Owner A. → A card with "Updated just now", "Live" and "±N m". Screenshot `s3_B`.
 4. Only permitted data: `call $OUTSIDER $API/v1/families/$FAMILY_A/locations`. → `HTTP 404`. Save as `T02_api.txt`.
 5. Recipients (needs Member A2 in Family A, T01 step 6): stop, then share again and pick only Member A2. Phone B refreshes. → No location for Owner A on phone B. Screenshot `s5_B`. Stop that share and start one with "Everyone" for T14 and T03.
+6. Battery level (F25, not part of the T02 result): with the "Everyone" share active and phone A's app on screen, phone B refreshes and opens Owner A. → The card shows "N% at last update", and N matches phone A's battery level at that time. It must not read as a live value. Screenshot `s6_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
@@ -297,6 +298,7 @@ A real phone can produce a low-accuracy fix on its own: indoors, away from windo
 2. Laptop, deterministic: with a share by Owner A active, get its id: `SHARE=$(call $OWNER $API/v1/me/privacy | head -1 | jq -r '.sessions[0].id')`. Press Home on phone A so it stops sending. Publish a 500 m sample at a public spot:
    `call $OWNER -X PUT $API/v1/shares/$SHARE/location -H 'content-type: application/json' -d "{\"sampleId\":\"t14-$(date +%s)\",\"seq\":1000000000,\"lat\":10.7769,\"lon\":106.7009,\"accuracy\":500,\"capturedAt\":\"$(date -u +%FT%TZ)\"}"`. → `HTTP 204`. The high `seq` keeps later phone samples from replacing it, so stop this share after the test.
 3. Phone B: refresh and open Owner A. → "±500 m · Low accuracy", no "arrived" text. Screenshot `s3_B`. Save the API output as `T14_api.txt`.
+4. Low battery (F25, not part of the T14 result): repeat the command of step 2 with `\"seq\":1000000001` and `\"batteryPct\":14` added to the body. → `HTTP 204`. Phone B: refresh and open Owner A. → "14% at last update · Battery was low", and no notification on phone B. Screenshot `s4_B`.
 
 | Result | Evidence | Issue |
 |---|---|---|
