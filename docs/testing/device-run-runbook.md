@@ -302,7 +302,7 @@ A real phone can produce a low-accuracy fix on its own: indoors, away from windo
 |---|---|---|
 | | | |
 
-### T15: App A is force-stopped during a share
+### T15: App A is force-stopped or uninstalled during a share
 
 **Start:** turn battery optimisation back on for phone A. Start a screen recording on phone B (`T15_B.mp4`).
 
@@ -311,6 +311,14 @@ A real phone can produce a low-accuracy fix on its own: indoors, away from windo
 3. Phone A: Android Settings → Apps → FamilyConnect → Force stop. Note the time.
 4. Phone B: refresh after 2 minutes. → "Last seen" with the age. No claim that A is live or still there. Screenshot `s4_B`.
 5. After the 5 minutes are up, phone B refreshes. → Owner A is "Sharing off" (the session expired on the server). Screenshot `s5_B`. Stop the recording. Reopen the app on phone A. → No sharing bar.
+
+**Uninstall variant.** Keep the same build's APK on phone A so you can reinstall it. Start a new screen recording on phone B (`T15u_B.mp4`).
+
+6. Phone A: share with everyone for **5 minutes** again. Phone B: refresh. → Owner A is "Live".
+7. Phone A: Android Settings → Apps → FamilyConnect → Uninstall, and confirm. Note the time.
+8. Phone B: refresh after 2 minutes. → "Last seen" with the age, and no guess such as "uninstalled" or "app closed". Screenshot `s8_B`.
+9. After the 5 minutes are up, phone B refreshes. → Owner A is "Sharing off". Screenshot `s9_B`. Stop the recording.
+10. Phone A: reinstall the same APK and sign in as Owner A. → No sharing bar, and nothing starts sharing by itself. Screenshot `s10_A`.
 
 | Result | Evidence | Issue |
 |---|---|---|

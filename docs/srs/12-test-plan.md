@@ -13,12 +13,12 @@
 | T07 | A checks in manually | The timeline shows `MANUAL` and the appropriate verified/unverified state |
 | T08 | A posts a photo + place tag, B comments | B reads the right post and the right comment; a user from another family is blocked |
 | T09 | A sends coordinates in the chat | B opens the snapshot on the map; no automatic continuous tracking |
-| T10 | Pass | A removed B (confirm: "Bob Test loses access to this Family immediately"). B's next requests to the Family's locations, moments, members and messages got `404`. Chat shows "You are not in a family yet". The map sheet and feed showed "Couldn't load…" until B's app restarted, then "No family yet"; no cached Family data was shown (#369). | |
+| T10 | B is removed from the family | B has no API access after the revoke; reconnecting clears the relevant cached state |
 | T11 | B logs in on another device | A previously stopped/expired share session is not turned on again |
 | T12 | A client calls the API with a guessed different `family_id` | The API rejects the read/write (403/404) |
 | T13 | Send the same `client_message_id` twice | Exactly one message on the server |
 | T14 | Obtain a fix with very low accuracy | The UI shows it as approximate and does not conclude that the user arrived |
-| T15 | Pass | A's app was force-stopped during a 30-minute share. B showed "Updated 4 min ago · Last seen". At the share's `expiresAt` the server reported `EXPIRED` / `SHARING_OFF` with no coordinates, and B showed "Sharing off". The uninstall variant was not run. | |
+| T15 | App A is force-stopped / uninstalled during a share | No signal is promised; the session expires server-side, and B has clear freshness data |
 | T16 | A Profile with an active Family tries to create another Family | `409 ALREADY_IN_FAMILY`; no Family, membership or request record is added |
 | T17 | Two create requests with different request IDs race for one Profile | One succeeds; the other returns `409 ALREADY_IN_FAMILY`; exactly one active membership remains |
 | T18 | A Profile with an active Family claims an invite from another Family | `409 ALREADY_IN_FAMILY`; the invite remains unused and all memberships remain unchanged |
@@ -93,7 +93,7 @@ Run locally on a fresh PostgreSQL 16 database, on `main` at `56e2649d`:
 | T07 | Pass | A checked in manually at a saved place about 5 km away. A's and B's timelines show "IN · MANUAL · UNVERIFIED". | |
 | T08 | Pass | A posted a camera photo with a place tag. B saw the post and commented. The outsider got `404` on the Family's moments, the comments, the photo media and `POST` comment. | |
 | T09 | Pass | A sent the current location in the family chat. B opened the snapshot map ("Captured … ±5 m"). No share was started. | |
-| T10 | Pass | A removed B. B's next requests to the Family's locations, moments and messages got `404`, and B's app shows no Family. | |
+| T10 | Pass | A removed B (confirm: "Bob Test loses access to this Family immediately"). B's next requests to the Family's locations, moments, members and messages got `404`. Chat shows "You are not in a family yet". The map sheet and feed showed "Couldn't load…" until B's app restarted, then "No family yet"; no cached Family data was shown (#369). | |
 | T11 | Pass | B shared and then stopped. B then signed in on a fresh install (app data cleared). The old share stays `STOPPED` and the app shows "Share my location". | |
 | T12 | Pass | The outsider got `404` on 11 Family-scoped reads and writes, and on a random `familyId`. B got `200` on the same reads. | |
 | T13 | Pass | The same `clientMessageId` was sent twice, then 3 times in parallel. Each case stored exactly one message. | |
