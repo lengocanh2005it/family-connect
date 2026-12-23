@@ -94,6 +94,8 @@
 
 ## F25 — Battery Level on Member Card (P2)
 
+> **Status:** built (#397) and covered by unit and e2e tests. The check on two real devices is still open (#252).
+
 **Purpose:** help a viewer understand why a location may be stale: the other phone may be low on battery.
 
 **Main flow:** (1) The sharer's app reads the battery level from `BatteryManager` (no permission needed); (2) it sends an optional `batteryPct` (integer 0–100) with each location sample; (3) the server stores it on the sample and returns it with `GET /families/:id/locations`; (4) the member card shows the level and, below 15%, a soft hint.

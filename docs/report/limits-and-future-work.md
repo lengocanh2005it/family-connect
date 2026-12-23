@@ -32,7 +32,9 @@ The Definition of Done (SRS Section 16) requires that any feature without a work
 | F18 location messages in chat | Built *(in review: #150 API, #162 Android display)* | The send button is *(not on `main` yet)* <!-- PENDING: location snapshot button in chat (Tuấn Anh, #42) -->: one fix, a text preview (coordinates, accuracy, time) and nothing sent until Send; a tapped card centers the family map on the point. The preview is text, not the small map the spec asks for. |
 | F15, F20, F23, F24 | Not scheduled (work plan Section 8, row 2) | F24 (background sharing) depends on L6 and L10; the disabled foreground-service skeleton was closed. |
 | F28 Context screen, F29 adaptive policy | F28 *(not on `main` yet)* <!-- PENDING: Context screen (Tuấn Anh, #48) -->; F29 not built | The Context screen reads real components (network, permission, Location setting, last fix, battery, own share and own latency only) and its "Copy log" holds no coordinates. Its interval row comes from `FixedUpdatePolicy` (always 30 s), the same policy the foreground update loop uses *(not on `main` yet)* <!-- PENDING: repeated foreground location updates (Huy, #21) -->; no adaptive policy exists. <!-- PENDING: F29 adaptive UpdatePolicy W3-T7 (Tuấn Anh), W3-H7 (Huy), research #98-#102, no PR --> |
-| F25–F27 (stretch) | Not scheduled | Work plan, week 5 goal. |
+| F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026); device check open (#252) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level. |
+| F26 "Arrived" (stretch) | Partly built (#254) | The group message and its outbox entry are on `main` (#315); no screen uses them yet. |
+| F27 quick status (stretch) | Built (#253) | API in #323, Android in #349. |
 | `audit_events`, avatar upload, refresh-token reuse detection | Not scheduled (work plan Section 8, row 2) | Listed in W5-N3. |
 | Push notifications (FCM) | Not built | See L4. |
 | Polling fallback when WebSocket is blocked | Not built | Needs no server code: the same REST refetch on a timer. The app already refetches on start, on resume and after every `ready`. |
