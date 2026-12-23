@@ -55,6 +55,7 @@
     <string name="register_name">Your name</string>
     <string name="register_email">Email</string>
     <string name="register_password">Password</string>
+    <string name="register_passphrase_hint">A long passphrase is easier to remember. Spaces are allowed.</string>
     <string name="register_button">Create account</string>
     <string name="register_have_account">Already have an account?</string>
     <string name="register_sign_in">Sign in</string>

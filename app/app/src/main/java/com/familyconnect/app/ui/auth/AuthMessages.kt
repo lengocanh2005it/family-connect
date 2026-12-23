@@ -1,35 +1,38 @@
 package com.familyconnect.app.ui.auth
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.familyconnect.app.R
 import com.familyconnect.app.core.network.ApiError
 
-private const val NETWORK = "Cannot reach the server. Check your connection and try again."
-private const val UPDATE = "Please update the app to continue."
-
+@Composable
 internal fun ApiError.loginMessage(): String = when (this) {
-    ApiError.Unauthorized -> "Email or password is incorrect."
-    ApiError.Network -> NETWORK
-    ApiError.AppUpdateRequired -> UPDATE
-    ApiError.Storage -> "Cannot save your session on this phone. Free up storage and try again."
-    is ApiError.Validation -> "Please check your email and password."
-    else -> "Unable to sign in. Please try again."
+    ApiError.Unauthorized -> stringResource(R.string.signin_error_unauthorized)
+    ApiError.Network -> stringResource(R.string.signin_error_network)
+    ApiError.AppUpdateRequired -> stringResource(R.string.signin_error_update)
+    ApiError.Storage -> stringResource(R.string.signin_error_storage)
+    is ApiError.Validation -> stringResource(R.string.signin_error_validation)
+    else -> stringResource(R.string.signin_error_general)
 }
 
+@Composable
 internal fun ApiError.registerMessage(): String = when (this) {
-    ApiError.EmailAlreadyExists -> AuthFieldError.EmailTaken.message()
-    ApiError.Network -> NETWORK
-    ApiError.AppUpdateRequired -> UPDATE
-    is ApiError.Validation -> "Please check your details and try again."
-    else -> "Unable to create your account. Please try again."
+    ApiError.EmailAlreadyExists -> stringResource(R.string.register_error_email_taken)
+    ApiError.Network -> stringResource(R.string.register_error_network)
+    ApiError.AppUpdateRequired -> stringResource(R.string.register_error_update)
+    is ApiError.Validation -> stringResource(R.string.register_error_validation)
+    else -> stringResource(R.string.register_error_general)
 }
 
+@Composable
 internal fun AuthFieldError.message(): String = when (this) {
-    AuthFieldError.EmailRequired -> "Enter your email."
-    AuthFieldError.EmailInvalid -> "Enter a valid email address."
-    AuthFieldError.EmailTaken -> "This email is already registered. Sign in instead."
-    AuthFieldError.DisplayNameRequired -> "Enter your name."
-    AuthFieldError.DisplayNameTooLong -> "Use at most ${AuthFieldRules.DISPLAY_NAME_MAX} characters."
-    AuthFieldError.DisplayNameInvalid -> "Your name contains a character that is not supported."
-    AuthFieldError.PasswordTooShort -> "Use at least ${AuthFieldRules.PASSWORD_MIN} characters."
-    AuthFieldError.PasswordTooLong -> "Use at most ${AuthFieldRules.PASSWORD_MAX} characters."
-    AuthFieldError.PasswordInvalid -> "Your password contains a character that is not supported."
+    AuthFieldError.EmailRequired -> stringResource(R.string.register_error_email_required)
+    AuthFieldError.EmailInvalid -> stringResource(R.string.register_error_email_invalid)
+    AuthFieldError.EmailTaken -> stringResource(R.string.register_error_email_taken)
+    AuthFieldError.DisplayNameRequired -> stringResource(R.string.register_error_name_required)
+    AuthFieldError.DisplayNameTooLong -> stringResource(R.string.register_error_name_too_long, AuthFieldRules.DISPLAY_NAME_MAX)
+    AuthFieldError.DisplayNameInvalid -> stringResource(R.string.register_error_name_invalid)
+    AuthFieldError.PasswordTooShort -> stringResource(R.string.register_error_password_too_short, AuthFieldRules.PASSWORD_MIN)
+    AuthFieldError.PasswordTooLong -> stringResource(R.string.register_error_password_too_long, AuthFieldRules.PASSWORD_MAX)
+    AuthFieldError.PasswordInvalid -> stringResource(R.string.register_error_password_invalid)
 }

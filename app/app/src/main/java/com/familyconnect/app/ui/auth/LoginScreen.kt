@@ -29,8 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,6 +46,7 @@ import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppPasswordField
 import com.familyconnect.app.ui.common.components.AppTextField
+import com.familyconnect.app.ui.common.components.LanguagePicker
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.model.AppButtonSize
@@ -58,13 +61,26 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
     val focusManager = LocalFocusManager.current
     val toast = LocalAppToastState.current
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val signIn = {
         focusManager.clearFocus()
         vm.signIn()
     }
+    // Resolve the error message outside LaunchedEffect (which is not @Composable)
+    val errorMessage = (state as? LoginUiState.Failed)?.error?.let { error ->
+        // We can't call @Composable functions here, so resolve manually
+        when (error) {
+            is com.familyconnect.app.core.network.ApiError.Unauthorized -> context.getString(R.string.signin_error_unauthorized)
+            is com.familyconnect.app.core.network.ApiError.Network -> context.getString(R.string.signin_error_network)
+            is com.familyconnect.app.core.network.ApiError.AppUpdateRequired -> context.getString(R.string.signin_error_update)
+            is com.familyconnect.app.core.network.ApiError.Storage -> context.getString(R.string.signin_error_storage)
+            is com.familyconnect.app.core.network.ApiError.Validation -> context.getString(R.string.signin_error_validation)
+            else -> context.getString(R.string.signin_error_general)
+        }
+    }
     LaunchedEffect(state) {
         val failed = state as? LoginUiState.Failed ?: return@LaunchedEffect
-        toast.show(failed.error.loginMessage(), type = AppToastType.Error)
+        toast.show(errorMessage ?: context.getString(R.string.signin_error_general), type = AppToastType.Error)
         vm.errorShown()
     }
 
@@ -94,13 +110,13 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
             )
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 Text(
-                    "Your people,\nalways close.",
+                    stringResource(R.string.signin_title),
                     style = MaterialTheme.typography.headlineLarge,
                     fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Share moments, chat and see where your family is.",
+                    stringResource(R.string.signin_subtitle),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )
@@ -109,7 +125,7 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
                 AppTextField(
                     value = email,
                     onValueChange = vm::updateEmail,
-                    placeholder = "Email",
+                    placeholder = stringResource(R.string.signin_email),
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
@@ -118,7 +134,7 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
                 AppPasswordField(
                     value = password,
                     onValueChange = vm::updatePassword,
-                    placeholder = "Password",
+                    placeholder = stringResource(R.string.signin_password),
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { signIn() }),
@@ -126,7 +142,7 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 AppButton(
-                    text = "Sign in",
+                    text = stringResource(R.string.signin_button),
                     onClick = signIn,
                     modifier = Modifier.fillMaxWidth(),
                     size = AppButtonSize.Large,
@@ -138,14 +154,15 @@ internal fun LoginScreen(vm: LoginViewModel, onSignUp: () -> Unit) {
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("No account yet?", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.signin_no_account), style = MaterialTheme.typography.bodyMedium)
                     AppButton(
-                        text = "Sign up",
+                        text = stringResource(R.string.signin_sign_up),
                         onClick = onSignUp,
                         style = AppButtonStyle.Text,
                     )
                 }
             }
+            LanguagePicker()
         }
     }
 }
