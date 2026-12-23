@@ -95,6 +95,21 @@
     <string name="moments_saving_comment">Đang lưu…</string>
     <string name="moments_comment_edited">Đã chỉnh sửa · %1$s</string>
     <string name="moments_you">Bạn</string>
+    <string name="moments_edit_moment">Sửa khoảnh khắc</string>
+    <string name="moments_save">Lưu</string>
+    <string name="moments_photo_of_moment">Ảnh của khoảnh khắc này</string>
+    <string name="moments_edit_caption">Thêm chú thích…</string>
+    <string name="moments_posted_at">Đã đăng %1$s</string>
+    <string name="moments_discard_changes_title">Bỏ thay đổi?</string>
+    <string name="moments_discard_changes_body">Các chỉnh sửa khoảnh khắc này sẽ không được lưu.</string>
+    <string name="moments_discard">Bỏ</string>
+    <string name="moments_keep_editing">Tiếp tục chỉnh sửa</string>
+    <string name="moments_removed_when_saved">Sẽ xóa khi bạn lưu</string>
+    <string name="moments_undo">Hoàn tác</string>
+    <plurals name="moments_photos_unchangeable">
+        <item quantity="one">Không thể thay đổi ảnh sau khi đăng.</item>
+        <item quantity="other">%1$d ảnh · Không thể thay đổi ảnh sau khi đăng.</item>
+    </plurals>
     <plurals name="moments_comments_count">
         <item quantity="one">Bình luận · %1$d</item>
         <item quantity="other">Bình luận · %1$d</item>

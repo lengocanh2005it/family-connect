@@ -95,6 +95,21 @@
     <string name="moments_saving_comment">Saving…</string>
     <string name="moments_comment_edited">%1$s · Edited</string>
     <string name="moments_you">You</string>
+    <string name="moments_edit_moment">Edit moment</string>
+    <string name="moments_save">Save</string>
+    <string name="moments_photo_of_moment">Photo of this moment</string>
+    <string name="moments_edit_caption">Add a caption…</string>
+    <string name="moments_posted_at">Posted %1$s</string>
+    <string name="moments_discard_changes_title">Discard changes?</string>
+    <string name="moments_discard_changes_body">"Your edits to this moment won't be saved."</string>
+    <string name="moments_discard">Discard</string>
+    <string name="moments_keep_editing">Keep editing</string>
+    <string name="moments_removed_when_saved">Removed when you save</string>
+    <string name="moments_undo">Undo</string>
+    <plurals name="moments_photos_unchangeable">
+        <item quantity="one">"Photos can't be changed after posting."</item>
+        <item quantity="other">"%1$d photos · Photos can't be changed after posting."</item>
+    </plurals>
     <plurals name="moments_comments_count">
         <item quantity="one">Comments · %1$d</item>
         <item quantity="other">Comments · %1$d</item>

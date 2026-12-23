@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import com.familyconnect.app.ui.common.model.resolve
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
 import com.familyconnect.app.model.MomentPlace
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppHeader
@@ -73,9 +76,9 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
     BackHandler(enabled = hasChanges || saving) { leave() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
-        AppHeader("Edit moment", onBack = ::leave, actions = {
+        AppHeader(stringResource(R.string.moments_edit_moment), onBack = ::leave, actions = {
             AppButton(
-                text = "Save",
+                text = stringResource(R.string.moments_save),
                 onClick = vm::save,
                 style = AppButtonStyle.Text,
                 size = AppButtonSize.Small,
@@ -89,7 +92,7 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
                 if (current is EditMomentUiState.Failed) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(current.message.resolve())
-                        TextButton(onClick = vm::retry) { Text("Retry") }
+                        TextButton(onClick = vm::retry) { Text(stringResource(R.string.moments_try_again)) }
                     }
                 } else if (current == EditMomentUiState.Loading) CircularProgressIndicator()
             }
@@ -106,12 +109,11 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
                 when {
                     mediaIds.size > 1 -> EditPhotoRow(mediaIds)
                     else -> Box(Modifier.fillMaxWidth().aspectRatio(PHOTO_ASPECT_RATIO).clip(AppShapes.card)) {
-                        MediaImage(mediaIds.firstOrNull(), contentDescription = "Photo of this moment", modifier = Modifier.fillMaxSize())
+                        MediaImage(mediaIds.firstOrNull(), contentDescription = stringResource(R.string.moments_photo_of_moment), modifier = Modifier.fillMaxSize())
                     }
                 }
                 Text(
-                    if (mediaIds.size > 1) "${mediaIds.size} photos · Photos can't be changed after posting."
-                    else "Photos can't be changed after posting.",
+                    pluralStringResource(R.plurals.moments_photos_unchangeable, mediaIds.size, mediaIds.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -121,7 +123,7 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
                 AppTextField(
                     editing.caption,
                     vm::updateCaption,
-                    "Add a caption…",
+                    stringResource(R.string.moments_edit_caption),
                     Modifier.fillMaxWidth(),
                     enabled = !editing.saving,
                     singleLine = false,
@@ -151,7 +153,7 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Clock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    "Posted ${relativeTime(context, moment.momentAt)}",
+                    stringResource(R.string.moments_posted_at, relativeTime(context, moment.momentAt)),
                     Modifier.padding(start = AppSpacing.small),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -162,12 +164,12 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
 
     if (confirmDiscard) {
         AppDialog(
-            title = "Discard changes?",
-            text = "Your edits to this moment won't be saved.",
-            confirmText = "Discard",
+            title = stringResource(R.string.moments_discard_changes_title),
+            text = stringResource(R.string.moments_discard_changes_body),
+            confirmText = stringResource(R.string.moments_discard),
             onConfirm = { confirmDiscard = false; onBack() },
             onDismissRequest = { confirmDiscard = false },
-            dismissText = "Keep editing",
+            dismissText = stringResource(R.string.moments_keep_editing),
             onDismiss = { confirmDiscard = false },
         )
     }
@@ -204,15 +206,15 @@ private fun PlaceSection(place: MomentPlace, removed: Boolean, enabled: Boolean,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (removed) "Removed when you save" else "Place",
+                    stringResource(if (removed) R.string.moments_removed_when_saved else R.string.moments_place),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
             }
             if (removed) {
-                TextButton(onClick = onUndo, enabled = enabled) { Text("Undo") }
+                TextButton(onClick = onUndo, enabled = enabled) { Text(stringResource(R.string.moments_undo)) }
             } else {
-                TextButton(onClick = onRemove, enabled = enabled) { Text("Remove", color = if (enabled) colors.error else colors.onSurfaceVariant) }
+                TextButton(onClick = onRemove, enabled = enabled) { Text(stringResource(R.string.moments_remove), color = if (enabled) colors.error else colors.onSurfaceVariant) }
             }
         }
     }
@@ -234,7 +236,7 @@ private fun EditPhotoRow(mediaIds: List<String>) {
             itemsIndexed(mediaIds, key = { _, id -> id }) { index, mediaId ->
                 MediaImage(
                     mediaId,
-                    contentDescription = "Photo ${index + 1} of ${mediaIds.size}",
+                    contentDescription = stringResource(R.string.moments_photo_number, index + 1, mediaIds.size),
                     modifier = Modifier.width(itemWidth).aspectRatio(PHOTO_ASPECT_RATIO).clip(AppShapes.card)
                         .background(MaterialTheme.colorScheme.surfaceContainer),
                 )
