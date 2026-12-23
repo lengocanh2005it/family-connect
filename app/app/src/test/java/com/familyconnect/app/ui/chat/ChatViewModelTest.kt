@@ -779,8 +779,9 @@ class ChatViewModelTest {
             vm.send()
             advanceUntilIdle()
 
-            assertEquals(UiText(R.string.chat_message_too_long, MESSAGE_MAX_LENGTH), awaitItem().text)
-            assertEquals(null, awaitItem().retry)
+            val notice = awaitItem()
+            assertEquals(UiText(R.string.chat_message_too_long, MESSAGE_MAX_LENGTH), notice.text)
+            assertEquals(null, notice.retry)
         }
         assertTrue(repo.sends.isEmpty())
         assertEquals(tooLong, vm.draft.value)
