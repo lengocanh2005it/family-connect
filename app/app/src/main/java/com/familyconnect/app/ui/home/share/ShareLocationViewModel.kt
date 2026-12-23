@@ -124,7 +124,7 @@ internal class ShareLocationViewModel @Inject constructor(
 
     private fun startErrorMessage(error: ApiError): String = when (error) {
         ApiError.Network -> "Couldn't reach the server. Check your connection and try again."
-        is ApiError.Validation -> error.message ?: "Check the share settings and try again."
+        is ApiError.Validation -> "Check the share settings and try again."
         ApiError.Unauthorized -> "Your session expired. Sign in again."
         ApiError.AppUpdateRequired -> "Update the app to share your location."
         is ApiError.Unexpected -> if (error.status == 404) {

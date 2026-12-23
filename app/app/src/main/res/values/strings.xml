@@ -139,6 +139,7 @@
     <string name="warning_update_required">Update the app to keep sharing your location.</string>
     <string name="warning_unauthorized">Your session expired. Sign in again.</string>
     <string name="warning_validation">Location update was rejected.</string>
+    <string name="warning_stop_sharing">Couldn’t stop sharing. Tap Stop again to retry.</string>
     <string name="warning_location_unavailable">Unable to get your location.</string>
 
     <!-- Location sharing notification -->

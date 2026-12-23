@@ -4,6 +4,8 @@ import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.model.UiText
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -69,6 +71,14 @@ class ShareNotificationTest {
             ),
             result.textParts,
         )
+    }
+
+    @Test fun decodesAStateSavedBeforeTheTypedWarningWasAdded() {
+        val savedByMain = """{"shareId":"share-1","familyId":"family-1","expiresAt":"2026-11-28T10:45:00Z","lastSeq":1,"lastSentAt":null,"warningMessage":"Update the app to keep sharing your location."}"""
+        val restored = Json.decodeFromString(LocationSharingState.Active.serializer(), savedByMain)
+
+        assertEquals("Update the app to keep sharing your location.", restored.warningMessage)
+        assertNull(restored.publishError)
     }
 
     @Test fun stoppingShowsFromTheTapUntilTheAnswer() {

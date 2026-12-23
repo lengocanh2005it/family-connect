@@ -259,7 +259,7 @@ internal class ShareRecipientsViewModel @Inject constructor(
         ApiError.Network -> "Couldn't reach the server. Check your connection and try again."
         ApiError.Unauthorized -> "Your session expired. Sign in again."
         ApiError.AppUpdateRequired -> "Update the app to change who can see your location."
-        is ApiError.Validation -> error.message ?: "Check who you picked and try again."
+        is ApiError.Validation -> "Check who you picked and try again."
         is ApiError.Unexpected -> if (error.status == 404) {
             "Someone you picked is no longer in your family. Reload and try again."
         } else {

@@ -39,6 +39,9 @@ import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.GeoPoint
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.PublishErrorKind
+import com.familyconnect.app.core.location.warningTextResId
+import com.familyconnect.app.R
+import androidx.compose.ui.res.stringResource
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
@@ -238,11 +241,11 @@ internal fun HomeScreen(
                         onRetry = vm::retryRestoreShare,
                     )
                     activeShare?.stopPending == true -> SharingStatusNotice(
-                        message = activeShare.warningMessage ?: "Couldn't stop sharing. Tap Stop again to retry.",
+                        message = stringResource(R.string.warning_stop_sharing),
                         onRetry = null,
                     )
-                    activeShare?.publishError != null && activeShare.warningMessage != null -> SharingStatusNotice(
-                        message = activeShare.warningMessage,
+                    activeShare?.publishError != null -> SharingStatusNotice(
+                        message = stringResource(activeShare.warningTextResId() ?: R.string.warning_validation),
                         onRetry = if (activeShare.publishError == PublishErrorKind.Uncertain && activeShare.pendingSample != null) {
                             {
                                 fun granted(permission: String) =

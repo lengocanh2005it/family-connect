@@ -138,6 +138,7 @@
     <string name="warning_update_required">Cập nhật ứng dụng để tiếp tục chia sẻ vị trí.</string>
     <string name="warning_unauthorized">Phiên đăng nhập đã hết hạn. Đăng nhập lại.</string>
     <string name="warning_validation">Cập nhật vị trí đã bị từ chối.</string>
+    <string name="warning_stop_sharing">Không thể dừng chia sẻ. Chạm Dừng để thử lại.</string>
     <string name="warning_location_unavailable">Không thể lấy vị trí của bạn.</string>
 
     <!-- Location sharing notification -->
