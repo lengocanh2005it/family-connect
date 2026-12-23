@@ -6,7 +6,7 @@ import com.familyconnect.app.ui.common.model.UiText
 
 internal fun ApiError.loginMessage(): UiText = when (this) {
     ApiError.Unauthorized -> UiText(R.string.signin_error_unauthorized)
-    ApiError.Network -> UiText(R.string.signin_error_network)
+    ApiError.Network -> UiText(R.string.error_network)
     ApiError.AppUpdateRequired -> UiText(R.string.signin_error_update)
     ApiError.Storage -> UiText(R.string.signin_error_storage)
     is ApiError.Validation -> UiText(R.string.signin_error_validation)
@@ -15,7 +15,7 @@ internal fun ApiError.loginMessage(): UiText = when (this) {
 
 internal fun ApiError.registerMessage(): UiText = when (this) {
     ApiError.EmailAlreadyExists -> UiText(R.string.register_error_email_taken)
-    ApiError.Network -> UiText(R.string.register_error_network)
+    ApiError.Network -> UiText(R.string.error_network)
     ApiError.AppUpdateRequired -> UiText(R.string.register_error_update)
     is ApiError.Validation -> UiText(R.string.register_error_validation)
     else -> UiText(R.string.register_error_general)

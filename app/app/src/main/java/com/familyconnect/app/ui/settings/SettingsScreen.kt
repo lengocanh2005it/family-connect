@@ -619,8 +619,8 @@ private val ActiveContainer = Color(0xFFE3F3E8)
 
 @Composable
 private fun formatStamp(iso: String): String {
-    val context = LocalContext.current
-    val locale = context.resources.configuration.locales[0]
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val locale = configuration.locales[0]
     val format = DateTimeFormatter.ofPattern("d MMM, HH:mm", locale)
     return runCatching { format.format(Instant.parse(iso).atZone(ZoneId.systemDefault())) }.getOrDefault(iso)
 }

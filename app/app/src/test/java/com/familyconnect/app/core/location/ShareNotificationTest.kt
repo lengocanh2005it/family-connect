@@ -54,9 +54,13 @@ class ShareNotificationTest {
 
     @Test fun oldPersistedStateWithWarningMessageShowsNoText() {
         // A state saved by an older app version has a warningMessage but no publishError.
-        // It must not show the stored English text.
+        // It must not show the stored English text; it shows the normal until/last-sent parts.
         val oldState = active.copy(warningMessage = "Update the app to keep sharing your location.")
-        assertTrue(text(oldState).textParts.isEmpty())
+        val result = text(oldState)
+        // The text parts should be the until/last-sent parts, not the warningMessage
+        assertEquals(2, result.textParts.size)
+        assertEquals(R.string.notification_until, result.textParts[0].id)
+        assertEquals(R.string.notification_last_sent, result.textParts[1].id)
     }
 
     @Test fun stoppingShowsFromTheTapUntilTheAnswer() {
