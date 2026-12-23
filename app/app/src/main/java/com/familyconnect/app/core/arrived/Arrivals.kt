@@ -1,5 +1,7 @@
 package com.familyconnect.app.core.arrived
 
+import android.content.Context
+import androidx.core.content.ContextCompat
 import com.familyconnect.app.api.location.CheckInEvent
 import com.familyconnect.app.api.location.CheckInInput
 import com.familyconnect.app.api.location.CheckInType
@@ -9,6 +11,7 @@ import com.familyconnect.app.core.outbox.CheckInPayload
 import com.familyconnect.app.core.outbox.OutboxEntity
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.core.outbox.RoomMessageOutbox
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -36,10 +39,18 @@ internal data class Arrival(
 
 internal enum class ArrivedStore { STORED, NEEDS_CONFIRMATION, NOT_STORED }
 
-internal class Arrivals @Inject constructor(
+internal class Arrivals constructor(
     private val outbox: RoomMessageOutbox,
     private val json: Json,
+    private val messageForPlace: (String) -> String,
 ) {
+    @Inject
+    constructor(@ApplicationContext context: Context, outbox: RoomMessageOutbox, json: Json) : this(
+        outbox,
+        json,
+        { placeName -> arrivedText(ContextCompat.getContextForLanguage(context), placeName) },
+    )
+
     /**
      * Stores the check-in (IN, MANUAL, no coordinates) and the chat message of one tap together. A private
      * place without confirmation stores neither.
@@ -48,7 +59,7 @@ internal class Arrivals @Inject constructor(
         if (place.visibility == PlaceVisibility.PRIVATE && !privateNameConfirmed) return ArrivedStore.NEEDS_CONFIRMATION
         val input = CheckInInput(place.id, ArrivedCommand.checkInRequestId(commandId), CheckInType.IN)
         val stored = outbox.storeArrived(
-            place.familyId, CheckInPayload(place.name, input), ArrivedCommand.messageId(commandId), arrivedText(place.name),
+            place.familyId, CheckInPayload(place.name, input), ArrivedCommand.messageId(commandId), messageForPlace(place.name),
         )
         return if (stored) ArrivedStore.STORED else ArrivedStore.NOT_STORED
     }

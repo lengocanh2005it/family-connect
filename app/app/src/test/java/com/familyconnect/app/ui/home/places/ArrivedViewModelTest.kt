@@ -68,6 +68,7 @@ class ArrivedViewModelTest {
     }
     private var lookupError: ApiError? = null
     private var sendError: ApiError? = null
+    private var senderLanguage = "en"
     private var beforeSend: suspend () -> Unit = {}
     private val posts = mutableListOf<Pair<String, String>>()
     private var sendCalls = 0
@@ -94,7 +95,9 @@ class ArrivedViewModelTest {
     /** One app process over the same stored rows; a second one is a restart. */
     private inner class Process {
         val outbox = RoomMessageOutbox(dao, chat, scheduler, clock, policy, tokens, Json, moments, places)
-        val arrivals = Arrivals(outbox, Json)
+        val arrivals = Arrivals(outbox, Json) { placeName ->
+            if (senderLanguage == "vi") "Đã đến $placeName" else "Arrived at $placeName"
+        }
         val vm = ArrivedViewModel(
             arrivals, clock, SavedStateHandle(mapOf("familyId" to "family")),
         ) { "command-${++commands}" }
@@ -224,6 +227,22 @@ class ArrivedViewModelTest {
         assertTrue(app.outbox.flush())
         assertEquals(1, places.submissions.size)
         assertEquals(listOf(messageId to "Arrived at School"), posts)
+    }
+
+    @Test fun `retry keeps the sender language used when the arrival was stored`() = test {
+        sendError = ApiError.Network
+        val app = Process()
+        app.vm.arrive(school)
+        advanceUntilIdle()
+        assertEquals(OutboxState.SENT to OutboxState.QUEUED, app.arrival.checkIn to app.arrival.message)
+
+        senderLanguage = "vi"
+        sendError = null
+        app.vm.retry(app.arrival.messageId)
+        advanceUntilIdle()
+
+        assertEquals(listOf(messageId to "Arrived at School"), posts)
+        assertEquals(OutboxState.SENT, app.arrival.message)
     }
 
     @Test fun `permanent errors stop retrying, show not sent and each half is retried alone`() = test {

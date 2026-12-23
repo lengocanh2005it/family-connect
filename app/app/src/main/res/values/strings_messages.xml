@@ -123,4 +123,28 @@
     <string name="help_send_id_conflict">Not sent. This request id already holds different content. Open family chat to check the original request.</string>
     <string name="help_send_rejected">Not sent. The request was refused; check your family access before trying again.</string>
     <string name="help_send_unconfirmed">"Couldn't confirm this request. Retry this same request to avoid a duplicate."</string>
+    <string name="arrived_action">Arrived</string>
+    <string name="arrived_not_saved">Arrived was not saved. Sign in again, then retry.</string>
+    <string name="arrived_check_in">Manual check-in</string>
+    <string name="arrived_message">Chat message</string>
+    <string name="arrived_sent">Sent</string>
+    <string name="arrived_confirm_title">Share a private place?</string>
+    <string name="arrived_confirm_body">&quot;%1$s&quot; is a private place. The whole family will see the name &quot;%1$s&quot; in the chat.</string>
+    <string name="arrived_confirm">Share and send</string>
+    <string name="arrived_cancel">Cancel</string>
+    <string name="arrived_failure_detail">%1$s: %2$s</string>
+    <string name="messages_outbox_not_accepted">The server did not accept it.</string>
+    <string name="messages_outbox_message_update">Update the app before retrying this message.</string>
+    <string name="messages_outbox_check_in_update">Update the app before retrying this check-in.</string>
+    <string name="messages_outbox_post_update">Update the app before retrying this post.</string>
+    <plurals name="messages_outbox_message_retries_exhausted">
+        <item quantity="one">Gave up after %1$d attempt.</item>
+        <item quantity="other">Gave up after %1$d attempts.</item>
+    </plurals>
+    <plurals name="messages_outbox_post_retries_exhausted">
+        <item quantity="one">Not posted after %1$d attempt.</item>
+        <item quantity="other">Not posted after %1$d attempts.</item>
+    </plurals>
+    <string name="messages_outbox_photo_missing">A photo of this post is no longer on the device. Take it again to post.</string>
+    <string name="messages_outbox_post_unreadable">This post could not be read. Create it again.</string>
 </resources>

@@ -95,7 +95,7 @@ class ArrivedMessagesTest {
         override suspend fun deliver(item: OutboxEntity, epoch: Long, session: AccessToken) = false
     }
     private val outbox = RoomMessageOutbox(dao, server, scheduler, clock, CachePolicy(clock), tokens, Json, moments, FakePlacesRepository())
-    private val arrived = OutboxArrivedMessages(outbox)
+    private val arrived = OutboxArrivedMessages(outbox) { "Arrived at $it" }
 
     private val commandId = "3f0c2a52-5d0e-4c0b-9d3e-0f1a2b3c4d5e"
     private val messageId = ArrivedCommand.messageId(commandId)

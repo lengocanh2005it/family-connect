@@ -25,6 +25,7 @@ import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.LocationSnapshotRow
 import com.familyconnect.app.ui.common.components.SyncStatusChip
 import com.familyconnect.app.ui.common.components.syncStatus
+import com.familyconnect.app.ui.common.model.outboxFailureText
 import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -108,7 +109,7 @@ private fun MessageBody(
             SyncStatusChip(
                 status = status,
                 modifier = Modifier.widthIn(max = BubbleMaxWidth).padding(top = AppSpacing.tiny),
-                detail = message.failureReason,
+                detail = message.failureReason?.let(::outboxFailureText)?.resolve(),
                 onRetry = onRetry,
                 horizontalAlignment = alignment,
             )

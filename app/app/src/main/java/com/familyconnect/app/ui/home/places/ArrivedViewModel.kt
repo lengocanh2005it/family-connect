@@ -3,11 +3,13 @@ package com.familyconnect.app.ui.home.places
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.location.SavedPlace
 import com.familyconnect.app.core.arrived.ArrivedCommand
 import com.familyconnect.app.core.arrived.ArrivedStore
 import com.familyconnect.app.core.arrived.Arrival
 import com.familyconnect.app.core.arrived.Arrivals
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import javax.inject.Inject
@@ -24,7 +26,7 @@ internal sealed interface ArrivedState {
 
     /** Nothing is stored yet: the user decides whether the family may see the private [place] name. */
     data class ConfirmPrivate(override val arrivals: List<Arrival>, val place: SavedPlace) : ArrivedState
-    data class NotStored(override val arrivals: List<Arrival>) : ArrivedState
+    data class NotStored(override val arrivals: List<Arrival>, val message: UiText) : ArrivedState
 }
 
 @HiltViewModel
@@ -45,7 +47,7 @@ internal class ArrivedViewModel(
     val state = combine(arrivals.arrivals(familyId), confirming, notStored) { items, place, failed ->
         when {
             place != null -> ArrivedState.ConfirmPrivate(items, place)
-            failed -> ArrivedState.NotStored(items)
+            failed -> ArrivedState.NotStored(items, UiText(R.string.arrived_not_saved))
             else -> ArrivedState.Ready(items)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ArrivedState.Ready(emptyList()))

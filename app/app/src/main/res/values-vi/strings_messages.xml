@@ -123,4 +123,28 @@
     <string name="help_send_id_conflict">Chưa gửi. Mã yêu cầu này đã được dùng cho nội dung khác. Hãy mở nhóm chat gia đình để kiểm tra yêu cầu ban đầu.</string>
     <string name="help_send_rejected">Chưa gửi. Yêu cầu bị từ chối. Hãy kiểm tra quyền truy cập gia đình của bạn rồi thử lại.</string>
     <string name="help_send_unconfirmed">Không thể xác nhận yêu cầu này. Hãy gửi lại chính yêu cầu này để tránh bị trùng.</string>
+    <string name="arrived_action">Đã đến</string>
+    <string name="arrived_not_saved">Không lưu được lượt check-in. Hãy đăng nhập lại rồi thử lại.</string>
+    <string name="arrived_check_in">Lượt check-in thủ công</string>
+    <string name="arrived_message">Tin nhắn nhóm chat</string>
+    <string name="arrived_sent">Đã gửi</string>
+    <string name="arrived_confirm_title">Chia sẻ địa điểm riêng tư?</string>
+    <string name="arrived_confirm_body">“%1$s” là địa điểm riêng tư. Cả gia đình sẽ thấy tên “%1$s” trong nhóm chat.</string>
+    <string name="arrived_confirm">Chia sẻ và gửi</string>
+    <string name="arrived_cancel">Hủy</string>
+    <string name="arrived_failure_detail">%1$s: %2$s</string>
+    <string name="messages_outbox_not_accepted">Máy chủ không chấp nhận nội dung này.</string>
+    <string name="messages_outbox_message_update">Hãy cập nhật ứng dụng trước khi gửi lại tin nhắn.</string>
+    <string name="messages_outbox_check_in_update">Hãy cập nhật ứng dụng trước khi gửi lại lượt check-in.</string>
+    <string name="messages_outbox_post_update">Hãy cập nhật ứng dụng trước khi đăng lại khoảnh khắc.</string>
+    <plurals name="messages_outbox_message_retries_exhausted">
+        <item quantity="one">Đã dừng thử gửi sau %1$d lần.</item>
+        <item quantity="other">Đã dừng thử gửi sau %1$d lần.</item>
+    </plurals>
+    <plurals name="messages_outbox_post_retries_exhausted">
+        <item quantity="one">Không thể đăng sau %1$d lần thử.</item>
+        <item quantity="other">Không thể đăng sau %1$d lần thử.</item>
+    </plurals>
+    <string name="messages_outbox_photo_missing">Ảnh của khoảnh khắc này không còn trên thiết bị. Hãy chụp lại để đăng.</string>
+    <string name="messages_outbox_post_unreadable">Không đọc được khoảnh khắc này. Hãy tạo lại.</string>
 </resources>

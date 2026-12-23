@@ -26,6 +26,7 @@ import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
+import com.familyconnect.app.ui.common.model.outboxFailureText
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.feed.components.MomentCard
@@ -168,7 +169,7 @@ private fun PendingPostCard(post: OutboxMoment, actionsEnabled: Boolean, onRetry
             post.state.syncStatus()?.let { status ->
                 SyncStatusChip(
                     status = status,
-                    detail = post.failureReason ?: stringResource(R.string.moments_failed_send),
+                    detail = post.failureReason?.let(::outboxFailureText)?.resolve() ?: stringResource(R.string.moments_failed_send),
                     onRetry = onRetry.takeIf { post.canRetry },
                     retryEnabled = actionsEnabled,
                 )
