@@ -305,6 +305,16 @@ class CaptureViewModelTest {
     }
 
     @Test
+    fun validationErrorUsesTheAppMessageInsteadOfServerText() = runTest(dispatcher) {
+        uploads.createResults.addLast(ApiResult.Failure(ApiError.Validation("private server detail")))
+        val vm = viewModel().withPhoto()
+        vm.post(null)
+        advanceUntilIdle()
+
+        assertEquals(PostState.Failed(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_error_validation)), vm.state.value.post)
+    }
+
+    @Test
     fun postWithoutFamilyFailsWithoutUploading() = runTest(dispatcher) {
         families.families = emptyList()
         val vm = viewModel().withPhoto()
