@@ -48,7 +48,7 @@ class MomentsRepositoryImplTest {
         assertEquals(3, a.commentCount)
         assertEquals(2, a.reactions.counts[ReactionType.LIKE])
         assertEquals(2, a.reactions.total)
-        assertEquals(MomentPlace("Pinned place", 10.0, 106.0), b.place)
+        assertEquals(MomentPlace("", 10.0, 106.0), b.place)
         assertNull(c.place)
         assertEquals(listOf("family-1" to null), service.calls)
     }

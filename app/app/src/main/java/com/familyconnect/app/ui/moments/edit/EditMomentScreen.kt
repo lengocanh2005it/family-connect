@@ -197,7 +197,7 @@ private fun PlaceSection(place: MomentPlace, removed: Boolean, enabled: Boolean,
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    place.label,
+                    place.label.ifBlank { stringResource(R.string.moments_pinned_place) },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = if (removed) colors.onSurfaceVariant else colors.onSurface,

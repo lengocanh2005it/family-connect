@@ -117,6 +117,7 @@
     <string name="moments_reaction_sad">Buồn</string>
     <string name="moments_reaction_label">%1$s</string>
     <string name="moments_photo_unavailable">Không có ảnh</string>
+    <string name="moments_pinned_place">Địa điểm đã ghim</string>
     <plurals name="moments_reaction_action">
         <item quantity="one">%1$s · %2$d</item>
         <item quantity="other">%1$s · %2$d</item>

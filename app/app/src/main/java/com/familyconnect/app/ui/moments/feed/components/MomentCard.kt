@@ -194,7 +194,7 @@ internal fun MomentPhoto(moment: Moment, onPlace: (MomentPlace) -> Unit, modifie
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Lucide.MapPin, null, Modifier.size(14.dp))
                     Text(
-                        place.label,
+                        place.label.ifBlank { stringResource(R.string.moments_pinned_place) },
                         Modifier.padding(start = AppSpacing.tiny).widthIn(max = 240.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,

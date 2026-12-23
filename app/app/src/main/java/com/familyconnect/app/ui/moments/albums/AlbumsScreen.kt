@@ -158,6 +158,9 @@ private fun AlbumGrid(
 @Composable
 private fun AlbumFilters(content: AlbumsUiState.Content, vm: AlbumsViewModel, locale: Locale) {
     val monthFormatter = DateTimeFormatter.ofPattern("MM/yyyy", locale)
+    val selectedPlaceLabel = content.filters.place?.let { place ->
+        if (place.isBlank()) stringResource(R.string.moments_pinned_place) else place
+    } ?: stringResource(R.string.moments_place)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular, vertical = AppSpacing.small),
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
@@ -186,10 +189,10 @@ private fun AlbumFilters(content: AlbumsUiState.Content, vm: AlbumsViewModel, lo
                 }
             }
         }
-        FilterMenu(label = content.filters.place ?: stringResource(R.string.moments_place), selected = content.filters.place != null) { close ->
+        FilterMenu(label = selectedPlaceLabel, selected = content.filters.place != null) { close ->
             MenuItem(stringResource(R.string.moments_every_place), content.filters.place == null) { vm.selectPlace(null); close() }
             content.places.forEach { place ->
-                MenuItem(place, place == content.filters.place) {
+                MenuItem(place.ifBlank { stringResource(R.string.moments_pinned_place) }, place == content.filters.place) {
                     vm.selectPlace(place)
                     close()
                 }
