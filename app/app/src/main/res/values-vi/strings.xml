@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">FamilyConnect</string>
+
+    <!-- Language picker -->
+    <string name="language">Ngôn ngữ</string>
+    <string name="language_english">English</string>
+    <string name="language_vietnamese">Tiếng Việt</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Quay lại</string>
+    <string name="action_cancel">Hủy</string>
+    <string name="action_confirm">Xác nhận</string>
+    <string name="action_delete">Xóa</string>
+    <string name="action_edit">Sửa</string>
+    <string name="action_save">Lưu</string>
+    <string name="action_retry">Thử lại</string>
+    <string name="action_sign_out">Đăng xuất</string>
+    <string name="action_sign_in">Đăng nhập</string>
+    <string name="action_sign_up">Đăng ký</string>
+    <string name="action_send">Gửi</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_copy">Sao chép</string>
+    <string name="action_share">Chia sẻ</string>
+    <string name="action_remove">Gỡ</string>
+    <string name="action_add">Thêm</string>
+    <string name="action_search">Tìm kiếm</string>
+    <string name="action_refresh">Làm mới</string>
+    <string name="action_done">Xong</string>
+    <string name="action_next">Tiếp</string>
+    <string name="action_view">Xem</string>
+    <string name="action_ok">OK</string>
+    <string name="action_yes">Có</string>
+    <string name="action_no">Không</string>
+
+    <!-- Sign in -->
+    <string name="signin_title">Người thân của bạn,\nluôn bên cạnh.</string>
+    <string name="signin_subtitle">Chia sẻ khoảnh khắc, trò chuyện và xem gia đình bạn đang ở đâu.</string>
+    <string name="signin_email">Email</string>
+    <string name="signin_password">Mật khẩu</string>
+    <string name="signin_button">Đăng nhập</string>
+    <string name="signin_no_account">Chưa có tài khoản?</string>
+    <string name="signin_sign_up">Đăng ký</string>
+    <string name="signin_error_unauthorized">Email hoặc mật khẩu không đúng.</string>
+    <string name="signin_error_network">Không thể kết nối máy chủ. Kiểm tra kết nối và thử lại.</string>
+    <string name="signin_error_update">Vui lòng cập nhật ứng dụng để tiếp tục.</string>
+    <string name="signin_error_storage">Không thể lưu phiên đăng nhập trên điện thoại này. Giải phóng bộ nhớ và thử lại.</string>
+    <string name="signin_error_validation">Vui lòng kiểm tra email và mật khẩu.</string>
+    <string name="signin_error_general">Không thể đăng nhập. Vui lòng thử lại.</string>
+
+    <!-- Register -->
+    <string name="register_title">Tạo tài khoản</string>
+    <string name="register_subtitle">Tham gia gia đình bạn trên FamilyConnect.</string>
+    <string name="register_name">Tên của bạn</string>
+    <string name="register_email">Email</string>
+    <string name="register_password">Mật khẩu</string>
+    <string name="register_button">Tạo tài khoản</string>
+    <string name="register_have_account">Đã có tài khoản?</string>
+    <string name="register_sign_in">Đăng nhập</string>
+    <string name="register_error_email_required">Nhập email của bạn.</string>
+    <string name="register_error_email_invalid">Nhập địa chỉ email hợp lệ.</string>
+    <string name="register_error_email_taken">Email này đã được đăng ký. Đăng nhập thay vì.</string>
+    <string name="register_error_name_required">Nhập tên của bạn.</string>
+    <string name="register_error_name_too_long">Dùng tối đa %1$d ký tự.</string>
+    <string name="register_error_name_invalid">Tên của bạn chứa ký tự không được hỗ trợ.</string>
+    <string name="register_error_password_too_short">Dùng ít nhất %1$d ký tự.</string>
+    <string name="register_error_password_too_long">Dùng tối đa %1$d ký tự.</string>
+    <string name="register_error_password_invalid">Mật khẩu của bạn chứa ký tự không được hỗ trợ.</string>
+    <string name="register_error_validation">Vui lòng kiểm tra thông tin và thử lại.</string>
+    <string name="register_error_network">Không thể kết nối máy chủ. Kiểm tra kết nối và thử lại.</string>
+    <string name="register_error_update">Vui lòng cập nhật ứng dụng để tiếp tục.</string>
+    <string name="register_error_general">Không thể tạo tài khoản. Vui lòng thử lại.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_profile">Hồ sơ</string>
+    <string name="settings_display_name">Tên hiển thị</string>
+    <string name="settings_families">Gia đình</string>
+    <string name="settings_privacy">Quyền riêng tư</string>
+    <string name="settings_language">Ngôn ngữ</string>
+    <string name="settings_sign_out">Đăng xuất</string>
+    <string name="settings_delete_account">Xóa tài khoản</string>
+    <string name="settings_about">Giới thiệu</string>
+    <string name="settings_version">Phiên bản</string>
+
+    <!-- Sign out toast -->
+    <string name="signout_completed">Bạn đã đăng xuất.</string>
+    <string name="signout_server_unconfirmed">Đã đăng xuất trên điện thoại này. Máy chủ chưa thể kết nối để kết thúc phiên.</string>
+    <string name="signout_local_clear_failed">Không thể xóa phiên đã lưu. Nhấn Thử lại để hoàn tất đăng xuất.</string>
+
+    <!-- General error messages -->
+    <string name="error_network">Không thể kết nối máy chủ. Kiểm tra kết nối và thử lại.</string>
+    <string name="error_update_required">Vui lòng cập nhật ứng dụng để tiếp tục.</string>
+    <string name="error_storage">Không thể lưu dữ liệu trên điện thoại này. Giải phóng bộ nhớ và thử lại.</string>
+    <string name="error_unauthorized">Phiên đăng nhập của bạn đã hết hạn. Vui lòng đăng nhập lại.</string>
+    <string name="error_validation">Vui lòng kiểm tra thông tin và thử lại.</string>
+    <string name="error_general">Đã có lỗi xảy ra. Vui lòng thử lại.</string>
+    <string name="error_unexpected">Đã có lỗi không mong muốn.</string>
+
+    <!-- Family -->
+    <string name="family">Gia đình</string>
+    <string name="family_member">Thành viên</string>
+    <string name="family_owner">Trưởng nhóm</string>
+    <string name="family_invite">Lời mời</string>
+    <string name="family_members">Thành viên</string>
+    <string name="family_create">Tạo gia đình</string>
+    <string name="family_join">Tham gia gia đình</string>
+    <string name="family_leave">Rời gia đình</string>
+
+    <!-- Location sharing -->
+    <string name="location_sharing">Chia sẻ vị trí</string>
+    <string name="location_share_start">Bắt đầu chia sẻ</string>
+    <string name="location_share_stop">Dừng chia sẻ</string>
+    <string name="location_sharing_active">Đang chia sẻ vị trí</string>
+    <string name="location_sharing_inactive">Chưa chia sẻ</string>
+
+    <!-- Context Panel -->
+    <string name="context">Ngữ cảnh</string>
+    <string name="context_panel">Ngữ cảnh</string>
+
+    <!-- Quick Status -->
+    <string name="quick_status">Trạng thái</string>
+    <string name="quick_status_available">Rảnh</string>
+    <string name="quick_status_busy">Bận</string>
+    <string name="quick_status_on_way">Đang trên đường</string>
+    <string name="quick_status_running_late">Đến muộn</string>
+
+    <!-- Saved Places -->
+    <string name="saved_place">Địa điểm đã lưu</string>
+    <string name="saved_places">Địa điểm đã lưu</string>
+    <string name="check_in">Check-in</string>
+    <string name="arrived_at">Đã đến %1$s</string>
+
+    <!-- Moments -->
+    <string name="moment">Khoảnh khắc</string>
+    <string name="moments">Khoảnh khắc</string>
+    <string name="album">Album</string>
+    <string name="albums">Album</string>
+    <string name="moment_caption">Chú thích</string>
+    <string name="moment_add_photo">Thêm ảnh</string>
+    <string name="moment_delete">Xóa khoảnh khắc</string>
+
+    <!-- Chat -->
+    <string name="chat">Trò chuyện</string>
+    <string name="messages">Tin nhắn</string>
+    <string name="inbox">Hộp thư</string>
+    <string name="chat_send_photo">Gửi ảnh</string>
+    <string name="chat_share_location">Chia sẻ vị trí hiện tại</string>
+    <string name="chat_type_message">Nhập tin nhắn…</string>
+
+    <!-- Help -->
+    <string name="help">Nhờ giúp đỡ</string>
+    <string name="help_request">Yêu cầu giúp đỡ</string>
+    <string name="help_send">Gửi yêu cầu giúp đỡ</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_location_sharing">Chia sẻ vị trí</string>
+    <string name="notification_location_sharing_title">Đang chia sẻ vị trí</string>
+    <string name="notification_location_sharing_text">FamilyConnect đang chia sẻ vị trí của bạn.</string>
+
+    <!-- Relative time -->
+    <string name="time_just_now">Vừa xong</string>
+    <string name="time_minutes_ago">%1$d phút trước</string>
+    <string name="time_hours_ago">%1$d giờ trước</string>
+    <string name="time_days_ago">%1$d ngày trước</string>
+
+    <!-- Distance -->
+    <string name="distance_meters">%1$d m</string>
+    <string name="distance_kilometers">%1$.1f km</string>
+
+    <!-- Plurals -->
+    <plurals name="plural_members">
+        <item quantity="one">%d thành viên</item>
+        <item quantity="other">%d thành viên</item>
+    </plurals>
+    <plurals name="plural_moments">
+        <item quantity="one">%d khoảnh khắc</item>
+        <item quantity="other">%d khoảnh khắc</item>
+    </plurals>
+    <plurals name="plural_minutes">
+        <item quantity="one">%d phút</item>
+        <item quantity="other">%d phút</item>
+    </plurals>
+</resources>

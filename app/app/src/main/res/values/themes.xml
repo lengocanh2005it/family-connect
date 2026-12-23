@@ -1,15 +1,20 @@
 <resources>
-    <style name="Base.Theme.FamilyConnect" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Base.Theme.FamilyConnect" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:fontFamily">@font/sf_pro</item>
         <item name="android:windowBackground">#F7F7F5</item>
         <item name="android:colorBackground">#F7F7F5</item>
         <item name="android:textColorPrimary">#262626</item>
+        <item name="colorPrimary">#262626</item>
+        <item name="colorPrimaryDark">#262626</item>
+        <item name="colorAccent">#262626</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
     <style name="Theme.FamilyConnect" parent="Base.Theme.FamilyConnect" />
 
-    <style name="Theme.FamilyConnect.Picker" parent="android:Theme.Material.Light.Dialog">
+    <style name="Theme.FamilyConnect.Picker" parent="Theme.AppCompat.Light.Dialog">
         <item name="android:fontFamily">@font/sf_pro</item>
-        <item name="android:colorAccent">#262626</item>
+        <item name="colorAccent">#262626</item>
         <item name="android:textColorPrimary">#262626</item>
     </style>
 </resources>
