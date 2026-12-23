@@ -6,8 +6,8 @@ import com.familyconnect.app.api.chat.ConversationDto
 import com.familyconnect.app.api.chat.MessageDto
 import com.familyconnect.app.api.location.*
 import com.familyconnect.app.core.arrived.ArrivedCommand
+import com.familyconnect.app.core.arrived.ArrivedStore
 import com.familyconnect.app.core.arrived.Arrivals
-import com.familyconnect.app.core.arrived.OutboxArrivedMessages
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.FamilyConnectDatabase
@@ -94,8 +94,9 @@ class ArrivedViewModelTest {
     /** One app process over the same stored rows; a second one is a restart. */
     private inner class Process {
         val outbox = RoomMessageOutbox(dao, chat, scheduler, clock, policy, tokens, Json, moments, places)
+        val arrivals = Arrivals(outbox, Json)
         val vm = ArrivedViewModel(
-            Arrivals(outbox, OutboxArrivedMessages(outbox), Json), clock, SavedStateHandle(mapOf("familyId" to "family")),
+            arrivals, clock, SavedStateHandle(mapOf("familyId" to "family")),
         ) { "command-${++commands}" }
         val arrival get() = vm.state.value.arrivals.single()
     }
@@ -291,16 +292,33 @@ class ArrivedViewModelTest {
         assertEquals(1, posts.size)
     }
 
-    @Test fun `leaving the family or signing out removes both entries, also mid-send`() = test {
+    private fun purger(): RoomCachePurger {
         val database = mockk<FamilyConnectDatabase> {
             every { outboxDao() } returns dao
             every { cacheDao() } returns FakeCacheDao()
             every { draftDao() } returns FakeDraftDao()
             every { clearAllTables() } answers { dao.rows.value = emptyMap() }
         }
-        val purger = RoomCachePurger(
+        return RoomCachePurger(
             database, policy, Lazy { mockk<MomentsRepository>(relaxed = true) }, scheduler, mockk(relaxed = true), Json,
         )
+    }
+
+    @Test fun `leaving the family between storing and delivering brings neither entry back`() = test {
+        val app = Process()
+        assertEquals(ArrivedStore.STORED, app.arrivals.store("command-1", school, privateNameConfirmed = false))
+        assertEquals(2, dao.rows.value.size)
+        purger().purgeFamily("family")
+
+        app.arrivals.deliver("command-1")
+
+        assertTrue(dao.rows.value.isEmpty())
+        assertTrue(posts.isEmpty())
+        assertTrue(places.submissions.isEmpty())
+    }
+
+    @Test fun `leaving the family or signing out removes both entries, also mid-send`() = test {
+        val purger = purger()
         val app = Process()
         places.beforeCheckIn = { purger.purgeFamily("family") }
         app.vm.arrive(school)

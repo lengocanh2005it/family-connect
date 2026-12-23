@@ -84,7 +84,7 @@ internal class ArrivedViewModel(
             } finally {
                 storing = false
             }
-            stored?.let { arrivals.deliver(it, place) }
+            stored?.let { arrivals.deliver(it) }
         }
     }
 

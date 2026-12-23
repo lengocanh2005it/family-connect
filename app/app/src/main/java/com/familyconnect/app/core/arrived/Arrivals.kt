@@ -38,7 +38,6 @@ internal enum class ArrivedStore { STORED, NEEDS_CONFIRMATION, NOT_STORED }
 
 internal class Arrivals @Inject constructor(
     private val outbox: RoomMessageOutbox,
-    private val messages: ArrivedMessages,
     private val json: Json,
 ) {
     /**
@@ -54,9 +53,12 @@ internal class Arrivals @Inject constructor(
         return if (stored) ArrivedStore.STORED else ArrivedStore.NOT_STORED
     }
 
-    /** The first attempt of both halves of a stored tap, side by side; what fails stays in the outbox. */
-    suspend fun deliver(commandId: String, place: SavedPlace): Unit = coroutineScope {
-        launch { messages.send(commandId, place, privateNameConfirmed = true) }
+    /**
+     * The first attempt of both halves of a stored tap, side by side; what fails stays in the outbox. Only stored
+     * rows are sent, so a purge since [store] (leaving the Family, sign-out) is not undone.
+     */
+    suspend fun deliver(commandId: String): Unit = coroutineScope {
+        launch { outbox.deliver(ArrivedCommand.messageId(commandId)) }
         launch { outbox.deliver(ArrivedCommand.checkInRequestId(commandId)) }
     }
 
