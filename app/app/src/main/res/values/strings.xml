@@ -169,12 +169,39 @@
     <!-- Notifications -->
 
     <!-- Relative time -->
+    <string name="time_just_now">Just now</string>
+    <string name="time_minutes_ago">%1$d min ago</string>
+    <string name="time_hours_ago">%1$d h ago</string>
+    <string name="time_days_ago">%1$d d ago</string>
 
     <!-- Location snapshot -->
+    <string name="accuracy_label">±%1$.0f m</string>
+    <string name="accuracy_label_low">±%1$.0f m · Low accuracy</string>
+    <string name="low_accuracy">Low accuracy</string>
+    <string name="captured_at">Captured %1$s</string>
 
     <!-- Freshness -->
+    <string name="freshness_live">Live</string>
+    <string name="freshness_last_seen">Last seen</string>
+    <string name="freshness_locating">Locating</string>
+    <string name="freshness_sharing_off">Sharing off</string>
+    <string name="freshness_not_sharing">Not sharing</string>
+    <string name="location_received">Location received</string>
+    <string name="sharing_on_waiting">Sharing on · waiting for the first location</string>
+    <string name="stopped_sharing">Stopped sharing</string>
+    <string name="not_sharing_location">Not sharing their location with you</string>
+    <string name="updated_prefix">Updated</string>
+    <string name="last_update_prefix">last update</string>
 
     <!-- Distance -->
+    <string name="distance_meters">%1$d m</string>
+    <string name="distance_kilometers">%1$.1f km</string>
+    <string name="distance_kilometers_whole">%1$d km</string>
+
+    <!-- Duration -->
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
 
     <!-- Plurals -->
 </resources>

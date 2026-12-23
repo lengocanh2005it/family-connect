@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home.familymap
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.formatting.formatAge
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -40,28 +44,35 @@ private val LastSeenContent = Color(0xFF7A5300)
 internal fun Freshness.style(): FreshnessStyle {
     val colors = MaterialTheme.colorScheme
     return when (this) {
-        Freshness.FRESH -> FreshnessStyle("Live", LiveGreen, LiveContainer, LiveContent)
-        Freshness.STALE -> FreshnessStyle("Last seen", LastSeenAmber, LastSeenContainer, LastSeenContent)
+        Freshness.FRESH -> FreshnessStyle(stringResource(R.string.freshness_live), LiveGreen, LiveContainer, LiveContent)
+        Freshness.STALE -> FreshnessStyle(stringResource(R.string.freshness_last_seen), LastSeenAmber, LastSeenContainer, LastSeenContent)
         Freshness.UNKNOWN ->
-            FreshnessStyle("Locating", colors.outline, colors.surfaceContainerHigh, colors.onSurfaceVariant)
+            FreshnessStyle(stringResource(R.string.freshness_locating), colors.outline, colors.surfaceContainerHigh, colors.onSurfaceVariant)
         Freshness.SHARING_OFF ->
-            FreshnessStyle("Sharing off", colors.outline, colors.surfaceContainer, colors.onSurfaceVariant)
+            FreshnessStyle(stringResource(R.string.freshness_sharing_off), colors.outline, colors.surfaceContainer, colors.onSurfaceVariant)
         Freshness.NOT_SHARING ->
-            FreshnessStyle("Not sharing", colors.outlineVariant, colors.surfaceContainer, colors.onSurfaceVariant)
+            FreshnessStyle(stringResource(R.string.freshness_not_sharing), colors.outlineVariant, colors.surfaceContainer, colors.onSurfaceVariant)
     }
 }
 
-internal fun MemberPin.statusLine(now: Instant): String = when (freshnessAt(now)) {
-    Freshness.FRESH, Freshness.STALE -> updatedLine("Updated", now) ?: "Location received"
-    Freshness.UNKNOWN -> "Sharing on · waiting for the first location"
-    Freshness.SHARING_OFF -> listOfNotNull("Stopped sharing", updatedLine("last update", now)).joinToString(" · ")
-    Freshness.NOT_SHARING -> "Not sharing their location with you"
+internal fun MemberPin.statusLine(context: Context, now: Instant): String = when (freshnessAt(now)) {
+    Freshness.FRESH, Freshness.STALE -> updatedLine(context, R.string.updated_prefix, now)
+        ?: context.getString(R.string.location_received)
+    Freshness.UNKNOWN -> context.getString(R.string.sharing_on_waiting)
+    Freshness.SHARING_OFF -> listOfNotNull(
+        context.getString(R.string.stopped_sharing),
+        updatedLine(context, R.string.last_update_prefix, now),
+    ).joinToString(" · ")
+    Freshness.NOT_SHARING -> context.getString(R.string.not_sharing_location)
 }
 
-internal fun MemberPin.markerAgeLabel(now: Instant): String? = receivedAt?.let { formatAge(it, now) }
+internal fun MemberPin.markerAgeLabel(context: Context, now: Instant): String? =
+    receivedAt?.let { formatAge(it, now).resolve(context) }
 
-private fun MemberPin.updatedLine(prefix: String, now: Instant): String? =
-    receivedAt?.let { "$prefix ${formatAge(it, now)}" }
+private fun MemberPin.updatedLine(context: Context, prefixResId: Int, now: Instant): String? =
+    receivedAt?.let { age ->
+        "${context.getString(prefixResId)} ${formatAge(age, now).resolve(context)}"
+    }
 
 @Composable
 internal fun FreshnessBadge(freshness: Freshness, modifier: Modifier = Modifier) {
