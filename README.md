@@ -4,26 +4,40 @@ An Android app that keeps a family connected: voluntary location sharing, shared
 
 FamilyConnect is **not** a parental-control app. Everyone turns their own sharing on and off, nothing runs in secret, and the app works without location permission.
 
-> **Status:** early scaffold. The requirements are written (see [docs](#documentation)); the code is a starting skeleton with a health endpoint and an app screen that calls it. No product feature is implemented yet.
+> **Status:** 27 of the 29 features (F01–F29) are in the release build. Geofencing (F23) is not built, and background sharing (F24) is a proof of concept in debug builds only. What was tested, and on which devices, is in [testing and results](docs/report/testing-and-results.md); what the app does not promise is in [limits and future work](docs/report/limits-and-future-work.md).
 
 ## What it does
 
-- Create a family and invite members with a time-limited QR/code.
-- Show members' locations on a map while they share, always with freshness and accuracy, never as a guaranteed "live" position.
-- Manual and session-based sharing that can be stopped at any time, saved places and manual check-in.
-- Moments: photos with an optional place and time, comments and reactions.
-- Family group chat and direct messages, including location snapshots.
-- Offline cache, drafts and a retry outbox.
+- **Family:** create a family, invite members with a one-time QR code, code or link that expires, and manage members.
+- **Location:** share with everyone or chosen members for a limited time, and stop at any time. The map always shows freshness and accuracy, never a guaranteed "live" position.
+- **Context-aware updates:** while sharing, the app sends a location every 15 to 90 seconds depending on speed, battery and accuracy. The Context screen shows the current interval and the reason.
+- **Places:** saved places, manual check-in, and a one-tap "Arrived" message.
+- **Moments:** 1–10 photos with an optional place and time, comments, reactions and albums. EXIF and GPS data are removed from photos.
+- **Messages:** group chat and direct messages with photos and location snapshots, help requests, quick status and an activity inbox.
+- **Offline:** cached data, drafts, and an outbox that retries without creating duplicates.
+- **Privacy:** someone outside the family gets `404`, and a test suite checks every route that serves family data.
 
-The full list of 29 features (F01–F29) and their priorities is in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
+In the release build, location updates are sent only while the app is open. The full feature list and priorities are in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
+
+## Try the app
+
+You need two phones with Android 8.0 or later to see sharing work.
+
+1. Download `app-release.apk` from the [Releases](https://github.com/lengocanh2005it/family-connect/releases) page. It is signed and uses the production server.
+2. Open the file on the phone. If Android blocks it, allow **Install unknown apps** for the browser or file manager you opened it with, then open the file again.
+3. Register on both phones. The password needs at least 15 characters.
+4. On phone A, create a family and open **Invite to Family**. On phone B, choose **Join family** and scan the QR code.
+5. On phone A, allow location access from the map's location button and start sharing. Phone B shows the marker within about 15 seconds.
+
+The full 10-step demo is in [docs/demo/video-script.md](docs/demo/video-script.md).
 
 ## Tech stack
 
 | Part | Stack |
 |---|---|
-| Android app (`app/`) | Kotlin, Jetpack Compose, Material 3, Hilt, Retrofit + OkHttp + kotlinx.serialization, Navigation Compose. Planned: Room, WorkManager, Google Maps, Coil. |
-| Backend (`api/`) | NestJS 12 on Fastify (native ESM), TypeScript 5, bun for packages, Node 22 at runtime. Planned: PostgreSQL + Prisma, JWT auth, WebSocket hints. Clean Architecture, enforced by `eslint-plugin-boundaries`. |
-| Infra | Docker Compose (`api` + `postgres`); production on one VPS behind HTTPS. |
+| Android app (`app/`) | Kotlin, Jetpack Compose, Material 3, Hilt, Navigation Compose, Retrofit + OkHttp + kotlinx.serialization, Room, DataStore, WorkManager, Coil. Maps: MapLibre with OpenFreeMap (no API key). Location and QR scanning: Google Play services. |
+| Backend (`api/`) | NestJS 12 on Fastify (native ESM), TypeScript 5, PostgreSQL 16 + Prisma 7, JWT auth with Argon2 password hashes, WebSocket hints. bun installs packages and runs scripts; Node 22 runs the server. Clean Architecture, enforced by `eslint-plugin-boundaries`. |
+| Infra | Docker Compose on one VPS behind Caddy (HTTPS), with separate production and sandbox stacks and photos in private Azure Blob containers. GitHub Actions runs the checks, deploys the API from `main`, and builds the signed APK from a `v*` tag. |
 
 Details and rationale: [docs/srs/06-technical-architecture.md](docs/srs/06-technical-architecture.md).
 
@@ -32,12 +46,13 @@ Details and rationale: [docs/srs/06-technical-architecture.md](docs/srs/06-techn
 ```
 family-connect/
 ├─ app/                # Android project (Gradle, module :app)
-├─ api/                # NestJS backend
-├─ docs/
-│  ├─ srs/             # Requirements and technical design, split by topic
-│  └─ agents/          # Config for coding agents (issue tracker, labels, domain docs)
-├─ docker-compose.yml
-├─ AGENTS.md
+├─ api/                # NestJS backend, Prisma schema and migrations
+├─ contracts/golden/   # Recorded API responses that the app's tests decode
+├─ deploy/             # Production and sandbox stacks, backup and deploy scripts
+├─ docs/               # Requirements, decisions, report, demo and test documents
+├─ docker-compose.yml  # Local API + PostgreSQL
+├─ AGENTS.md           # Rules for working with AI agents
+├─ GLOSSARY.md         # Domain terms
 └─ README.md
 ```
 
@@ -45,41 +60,62 @@ family-connect/
 
 ### Backend
 
-Requires [bun](https://bun.sh) and Node 22.
+Requires [bun](https://bun.sh), Node 22 and Docker (for PostgreSQL).
 
 ```bash
+docker compose up -d db
 cd api
 bun install
-bun run start:dev     # http://localhost:3000, Swagger UI at /docs
+cp .env.example .env
 ```
 
-Other scripts: `bun run build`, `bun run lint` (includes the architecture boundary rules), `bun run test:e2e`, `bun run prisma:generate`, `bun run db:migrate` (requires `DATABASE_URL`).
+In `api/.env`, set `JWT_SECRET` to a long random value and point `DATABASE_URL` at the local database:
 
-The API is native ESM (`"type": "module"`), so relative imports in `api/src` and `api/test` must end in `.js`, for example `import { AppModule } from './app.module.js'`. Jest runs in ESM mode through `node --experimental-vm-modules`, which prints an experimental warning.
+```
+DATABASE_URL=postgresql://family:family@localhost:5432/familyconnect
+```
 
-With Docker (API + PostgreSQL):
+Then create the tables and start the API. The scripts do not read `.env` by themselves, so pass it:
 
 ```bash
-docker compose up --build
+bun --env-file=.env run prisma migrate deploy
+bun --env-file=.env run start:dev     # http://localhost:3000, Swagger UI at /docs
 ```
 
 Health check: `GET http://localhost:3000/health` returns `{"status":"ok"}`.
 
+To run the API in Docker instead of `start:dev`, apply the migrations as above, then run `docker compose up --build` from the repository root.
+
+Checks: `bun run lint` (includes the architecture boundary rules), `bun run typecheck` and `bun run test`. The end-to-end and integration tests need a database and **empty every table in it**, so never point them at data you want to keep:
+
+```bash
+bun --env-file=.env run test:e2e
+bun --env-file=.env run test:integration
+```
+
+The API is native ESM (`"type": "module"`), so relative imports in `api/src` and `api/test` must end in `.js`, for example `import { AppModule } from './app.module.js'`. Jest runs in ESM mode through `node --experimental-vm-modules`, which prints an experimental warning.
+
 ### Android app
 
-Requires Android Studio and a JDK 17+. Open the `app/` folder in Android Studio and let it sync. Android Studio creates `local.properties` with your SDK path.
+Requires Android Studio and JDK 17. Open the `app/` folder in Android Studio and let it sync. Android Studio creates `local.properties` with your SDK path.
 
-The debug build reads the API URL from `BuildConfig.API_BASE_URL`:
+The debug build uses the emulator address by default. To change it, copy `app/.env.example` to `app/.env`, set `API_BASE_URL` and build again:
 
-| Where the app runs | API URL |
+| Where the app runs | `API_BASE_URL` |
 |---|---|
 | Emulator | `http://10.0.2.2:3000/` (default) |
-| Phone on a USB cable | run `adb reverse tcp:3000 tcp:3000`, then set `API_BASE_URL_DEBUG=http://localhost:3000/` |
-| Phone on Wi-Fi | set `API_BASE_URL_DEBUG=http://<your-PC-LAN-IP>:3000/` in `app/local.properties`, and allow port 3000 through the firewall |
+| Phone on a USB cable | `http://localhost:3000/`, after `adb reverse tcp:3000 tcp:3000` |
+| Phone on Wi-Fi | `http://<your-PC-LAN-IP>:3000/`, with port 3000 allowed through the firewall |
 
-The debug build allows cleartext HTTP so it can talk to a local API; the release build is meant for HTTPS only. The home screen calls `/health` so you can confirm the app reaches the API.
+The debug build allows cleartext HTTP so it can talk to a local API; the release build uses HTTPS only.
 
-> The Android project has not been built yet. Library versions in `app/gradle/libs.versions.toml` are unverified; if sync fails, check them first.
+Checks, from `app/`:
+
+```bash
+./gradlew assembleDebug lint testDebugUnitTest
+```
+
+See [app/README.md](app/README.md) for how to add a screen. Deployment, backup and restore are in [deploy/README.md](deploy/README.md).
 
 ## Documentation
 
@@ -106,6 +142,17 @@ The requirements live in [`docs/srs/`](docs/srs/). Section numbers match the ori
 | [13-risks-and-limits.md](docs/srs/13-risks-and-limits.md) | Risks and what is explicitly not promised |
 | [14-demo-and-defense.md](docs/srs/14-demo-and-defense.md) | Demo script and defense Q&A (Sections 14 and 15) |
 | [16-definition-of-done-and-references.md](docs/srs/16-definition-of-done-and-references.md) | Definition of done and references (Sections 16 and 17) |
+
+Other documents:
+
+| Path | Contents |
+|---|---|
+| [docs/report/](docs/report/) | Testing and results, limits and future work, chat and realtime |
+| [docs/demo/video-script.md](docs/demo/video-script.md) | The 10-step demo, shot by shot |
+| [docs/defense/](docs/defense/) | Defense questions and the rehearsal plan |
+| [docs/testing/](docs/testing/) | Device-run runbook, route authorization table, security checklist |
+| [docs/modules/](docs/modules/) | Notes on each module |
+| [docs/adr/](docs/adr/) | Architecture decisions |
 
 ## Contributing
 
