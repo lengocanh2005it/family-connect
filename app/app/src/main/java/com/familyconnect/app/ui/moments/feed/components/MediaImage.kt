@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -25,6 +26,7 @@ import coil3.request.ImageRequest
 import com.composables.icons.lucide.ImageOff
 import com.composables.icons.lucide.Lucide
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.R
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -85,5 +87,5 @@ internal fun MediaImage(mediaId: String?, contentDescription: String?, modifier:
 
 @Composable
 private fun PhotoUnavailable() {
-    Icon(Lucide.ImageOff, "Photo unavailable", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(Lucide.ImageOff, stringResource(R.string.moments_photo_unavailable), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }

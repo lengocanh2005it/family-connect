@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -276,12 +277,26 @@ internal fun MomentActions(
     }
 }
 
-private fun reactionName(type: ReactionType): String =
-    type.name.lowercase().replaceFirstChar { it.uppercase() }
+@Composable
+private fun reactionName(type: ReactionType): String = stringResource(reactionNameResource(type))
 
+@Composable
 private fun reactionLabel(type: ReactionType, count: Int): String {
     val name = reactionName(type)
-    return if (count > 0) "$name reaction, $count" else "$name reaction"
+    return if (count > 0) {
+        pluralStringResource(R.plurals.moments_reaction_action, count, name, count)
+    } else {
+        stringResource(R.string.moments_reaction_label, name)
+    }
+}
+
+@StringRes
+private fun reactionNameResource(type: ReactionType): Int = when (type) {
+    ReactionType.LIKE -> R.string.moments_reaction_like
+    ReactionType.LOVE -> R.string.moments_reaction_love
+    ReactionType.HAHA -> R.string.moments_reaction_haha
+    ReactionType.WOW -> R.string.moments_reaction_wow
+    ReactionType.SAD -> R.string.moments_reaction_sad
 }
 
 @Composable

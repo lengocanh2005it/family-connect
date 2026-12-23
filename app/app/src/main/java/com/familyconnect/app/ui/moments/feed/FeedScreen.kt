@@ -174,7 +174,7 @@ private fun PendingPostCard(post: OutboxMoment, actionsEnabled: Boolean, onRetry
                 )
             }
             if (post.state == OutboxState.FAILED) {
-                TextButton(onClick = onDiscard, enabled = actionsEnabled) { Text("Remove") }
+                TextButton(onClick = onDiscard, enabled = actionsEnabled) { Text(stringResource(R.string.moments_remove)) }
             }
         }
     }
