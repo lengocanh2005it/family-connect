@@ -94,7 +94,7 @@
 
 ## F25 — Battery Level on Member Card (P2)
 
-> **Status:** built (#397) and covered by unit and e2e tests. The check on two real devices is still open (#252).
+> **Status:** built (#397) and covered by unit and e2e tests. The check on two real devices is still open: T02 step 6 and T14 step 4 of the [device run](../testing/device-run-runbook.md) (#61).
 
 **Purpose:** help a viewer understand why a location may be stale: the other phone may be low on battery.
 
