@@ -46,6 +46,8 @@ import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.formatting.rememberTickingNow
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -96,15 +98,16 @@ internal fun HomeScreen(
     val location by vm.location.collectAsStateWithLifecycle()
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
     val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
-    val isLocating = locationStatus == "Getting location…"
+    val isLocating = locationStatus == UiText(R.string.location_getting)
     val canShare = isLocationEnabled && location != null
     val sharingState by vm.sharingState.collectAsStateWithLifecycle()
     val isSharing = sharingState is LocationSharingState.Active || sharingState is LocationSharingState.Stopping
     val isShareBusy = sharingState is LocationSharingState.Starting || sharingState is LocationSharingState.Stopping
     val shareMessage by vm.shareMessage.collectAsStateWithLifecycle()
+    val shareMessageText = shareMessage?.resolve()
     val toast = LocalAppToastState.current
-    LaunchedEffect(shareMessage) {
-        shareMessage?.let {
+    LaunchedEffect(shareMessageText) {
+        shareMessageText?.let {
             toast.show(it)
             vm.clearShareMessage()
         }
@@ -237,7 +240,7 @@ internal fun HomeScreen(
                 }
                 when {
                     sharingState is LocationSharingState.RestoreFailed -> SharingStatusNotice(
-                        message = "Couldn't check your sharing status.",
+                        message = stringResource(R.string.share_status_unavailable),
                         onRetry = vm::retryRestoreShare,
                     )
                     activeShare?.stopPending == true -> SharingStatusNotice(
@@ -265,6 +268,7 @@ internal fun HomeScreen(
                     exit = fadeOut() + shrinkVertically(),
                 ) {
                     val meters = accuracyMeters ?: 0
+                    val accuracyDescription = stringResource(R.string.share_accuracy_home_accessibility, meters)
                     Surface(
                         modifier = Modifier.padding(top = AppSpacing.small),
                         shape = AppShapes.pill,
@@ -275,7 +279,7 @@ internal fun HomeScreen(
                             text = "±$meters m",
                             modifier = Modifier
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .clearAndSetSemantics { contentDescription = "Location accuracy: plus or minus $meters meters" },
+                                .clearAndSetSemantics { contentDescription = accuracyDescription },
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -293,7 +297,7 @@ internal fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(Lucide.LocateOff, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Text(text = it, style = MaterialTheme.typography.labelSmall)
+                            Text(text = it.resolve(), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

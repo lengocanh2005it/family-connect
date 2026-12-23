@@ -10,6 +10,8 @@ import com.familyconnect.app.core.network.userId
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.di.SessionScope
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.home.share.ShareRequest
 import java.io.IOException
 import java.time.Clock
@@ -87,8 +89,8 @@ internal sealed interface UpdateRecipientsResult {
     data class Failed(val error: ApiError) : UpdateRecipientsResult
 }
 
-internal const val PERMISSION_LOST_MESSAGE = "Location access is off, so sharing stopped."
-internal const val ENDED_ELSEWHERE_MESSAGE = "Location sharing had already ended, so it stays off."
+internal val PERMISSION_LOST_MESSAGE = UiText(R.string.warning_permission_lost)
+internal val ENDED_ELSEWHERE_MESSAGE = UiText(R.string.share_ended_elsewhere)
 
 internal sealed interface PublishResult {
     data object Sent : PublishResult
@@ -148,8 +150,8 @@ internal class LocationSharingController(
     private val stopAllLock = Mutex()
     private val _pendingStopAll = MutableStateFlow<PendingStopAll?>(null)
     override val pendingStopAll = _pendingStopAll.asStateFlow()
-    private val _restoreNotice = MutableStateFlow<String?>(null)
-    val restoreNotice: StateFlow<String?> = _restoreNotice.asStateFlow()
+    private val _restoreNotice = MutableStateFlow<UiText?>(null)
+    val restoreNotice: StateFlow<UiText?> = _restoreNotice.asStateFlow()
     @Volatile private var revokeRequested = false
     @Volatile private var capture: Deferred<Result<LocationFix>>? = null
     @Volatile private var owner: String? = null

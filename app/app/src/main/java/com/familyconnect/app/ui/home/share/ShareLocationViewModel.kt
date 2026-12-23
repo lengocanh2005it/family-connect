@@ -7,6 +7,8 @@ import com.familyconnect.app.core.location.BackgroundSharing
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.StartShareResult
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
@@ -73,9 +75,9 @@ internal class ShareLocationViewModel @Inject constructor(
 
     fun setKeepInBackground(keep: Boolean) = updateBackground(keep, error = null)
 
-    fun notificationsUnavailable() = updateBackground(keep = false, error = NOTIFICATIONS_NEEDED_MESSAGE)
+    fun notificationsUnavailable() = updateBackground(keep = false, error = UiText(R.string.share_notifications_needed))
 
-    private fun updateBackground(keep: Boolean, error: String?) {
+    private fun updateBackground(keep: Boolean, error: UiText?) {
         val current = _state.value as? ShareLocationUiState.Editing ?: return
         if (current.isStarting) return
         savedState[KEY_BACKGROUND] = keep
@@ -109,30 +111,30 @@ internal class ShareLocationViewModel @Inject constructor(
                 background.requestForActiveShare()
             }
             val error = when (result) {
-                StartShareResult.Started -> null.also { _started.value = ShareStarted("Sharing your location.") }
+                StartShareResult.Started -> null.also { _started.value = ShareStarted(UiText(R.string.share_started_toast)) }
                 StartShareResult.StartedWithPublishError -> null.also { _started.value = ShareStarted(toast = null) }
-                StartShareResult.PermissionDenied -> "Allow location access to share your location."
-                StartShareResult.Timeout -> "Couldn't get your location in time. Try again outdoors."
-                is StartShareResult.LocationUnavailable -> result.message ?: "Unable to get your location. Check GPS and try again."
-                StartShareResult.ShareEnded -> "That share already ended. Try again."
-                StartShareResult.AlreadyInProgress -> "Location sharing is already starting or active."
+                StartShareResult.PermissionDenied -> UiText(R.string.share_error_location_permission)
+                StartShareResult.Timeout -> UiText(R.string.share_error_location_timeout)
+                is StartShareResult.LocationUnavailable -> UiText(R.string.share_error_location_unavailable)
+                StartShareResult.ShareEnded -> UiText(R.string.share_error_ended)
+                StartShareResult.AlreadyInProgress -> UiText(R.string.share_error_already_active)
                 is StartShareResult.Failed -> startErrorMessage(result.error)
             }
             _state.update { (it as? ShareLocationUiState.Editing)?.copy(isStarting = false, startError = error) ?: it }
         }
     }
 
-    private fun startErrorMessage(error: ApiError): String = when (error) {
-        ApiError.Network -> "Couldn't reach the server. Check your connection and try again."
-        is ApiError.Validation -> "Check the share settings and try again."
-        ApiError.Unauthorized -> "Your session expired. Sign in again."
-        ApiError.AppUpdateRequired -> "Update the app to share your location."
+    private fun startErrorMessage(error: ApiError): UiText = when (error) {
+        ApiError.Network -> UiText(R.string.share_error_network)
+        is ApiError.Validation -> UiText(R.string.share_error_validation)
+        ApiError.Unauthorized -> UiText(R.string.share_error_unauthorized)
+        ApiError.AppUpdateRequired -> UiText(R.string.share_error_update)
         is ApiError.Unexpected -> if (error.status == 404) {
-            "This family or someone you picked is no longer available. Reload and try again."
+            UiText(R.string.share_error_family_or_member_gone)
         } else {
-            "Couldn't start sharing. Try again."
+            UiText(R.string.share_error_start)
         }
-        else -> "Couldn't start sharing. Try again."
+        else -> UiText(R.string.share_error_start)
     }
 
     private fun expiresAt(expiry: ShareExpiry): Instant = when (expiry) {
@@ -143,7 +145,7 @@ internal class ShareLocationViewModel @Inject constructor(
     private fun validated(state: ShareLocationUiState.Editing): ShareLocationUiState.Editing {
         val expiry = state.expiry as? ShareExpiry.At ?: return state.copy(expiryError = null)
         val tooSoon = expiresAt(expiry) < clock.instant().plus(MIN_LEAD_MINUTES, ChronoUnit.MINUTES)
-        return state.copy(expiryError = if (tooSoon) "Pick a time at least 1 minute from now." else null)
+        return state.copy(expiryError = if (tooSoon) UiText(R.string.share_error_pick_time) else null)
     }
 
     private fun editExact(transform: (LocalDateTime) -> LocalDateTime) = edit { current ->
@@ -158,7 +160,7 @@ internal class ShareLocationViewModel @Inject constructor(
             try {
                 val family = repository.connectedFamily()
                 if (family.familyId == null) {
-                    _state.value = ShareLocationUiState.Error(NO_FAMILY_MESSAGE)
+                    _state.value = ShareLocationUiState.Error(UiText(R.string.share_no_family))
                     return@launch
                 }
                 val members = family.members
@@ -178,7 +180,7 @@ internal class ShareLocationViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                _state.value = ShareLocationUiState.Error("Couldn't load your family. Check your connection and try again.")
+                _state.value = ShareLocationUiState.Error(UiText(R.string.share_error_load_family))
             }
         }
     }
@@ -220,8 +222,5 @@ internal class ShareLocationViewModel @Inject constructor(
         const val KEY_EXACT = "share_exact"
         const val KEY_BACKGROUND = "share_background"
         const val MIN_LEAD_MINUTES = 1L
-        const val NO_FAMILY_MESSAGE = "Join or create a family to share your location."
-        const val NOTIFICATIONS_NEEDED_MESSAGE =
-            "Background sharing needs notifications. Turn them on in system settings, or share only while the app is open."
     }
 }

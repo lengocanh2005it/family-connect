@@ -3,12 +3,14 @@ package com.familyconnect.app.ui.home.share
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.core.location.LocationSharingController
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.StopShareResult
 import com.familyconnect.app.core.location.UpdateRecipientsResult
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -22,7 +24,7 @@ import kotlinx.coroutines.launch
 
 internal sealed interface ShareRecipientsUiState {
     data object Loading : ShareRecipientsUiState
-    data class Error(val message: String) : ShareRecipientsUiState
+    data class Error(val message: UiText) : ShareRecipientsUiState
 
     data class Editing(
         val members: List<ShareMember>,
@@ -31,7 +33,7 @@ internal sealed interface ShareRecipientsUiState {
         val expiresAt: Instant,
         val isSaving: Boolean = false,
         val isStopping: Boolean = false,
-        val error: String? = null,
+        val error: UiText? = null,
         val audienceUncertain: Boolean = false,
         val stopPending: Boolean = false,
         val shareId: String = "",
@@ -45,7 +47,13 @@ internal sealed interface ShareRecipientsUiState {
     }
 }
 
-internal data class ShareRecipientsClosed(val toast: String)
+internal data class ShareRecipientsClosed(val toast: UiText)
+
+private val SAVED_MESSAGE = UiText(R.string.recipients_updated)
+private val ENDED_MESSAGE = UiText(R.string.recipients_share_ended)
+private val STOPPED_MESSAGE = UiText(R.string.recipients_share_stopped)
+private val STOP_ERROR_MESSAGE = UiText(R.string.recipients_stop_error)
+private val DEFAULT_SAVE_ERROR = UiText(R.string.recipients_save_error)
 
 @HiltViewModel
 internal class ShareRecipientsViewModel @Inject constructor(
@@ -133,7 +141,7 @@ internal class ShareRecipientsViewModel @Inject constructor(
         }
     }
 
-    private fun close(toast: String) {
+    private fun close(toast: UiText) {
         if (_closed.value == null) _closed.value = ShareRecipientsClosed(toast)
     }
 
@@ -192,7 +200,7 @@ internal class ShareRecipientsViewModel @Inject constructor(
             try {
                 when (val current = sharing.restoredState()) {
                     LocationSharingState.RestoreFailed -> {
-                        _state.value = ShareRecipientsUiState.Error("Couldn't check your sharing status. Try again.")
+                        _state.value = ShareRecipientsUiState.Error(UiText(R.string.recipients_check_status_error))
                         return@launch
                     }
                     is LocationSharingState.Active -> {
@@ -237,7 +245,7 @@ internal class ShareRecipientsViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                _state.value = ShareRecipientsUiState.Error("Couldn't load your family. Check your connection and try again.")
+                _state.value = ShareRecipientsUiState.Error(UiText(R.string.share_error_load_family))
             }
         }
     }
@@ -255,13 +263,13 @@ internal class ShareRecipientsViewModel @Inject constructor(
         savedState[KEY_EVERYONE] = next.everyone
     }
 
-    private fun saveErrorMessage(error: ApiError): String = when (error) {
-        ApiError.Network -> "Couldn't reach the server. Check your connection and try again."
-        ApiError.Unauthorized -> "Your session expired. Sign in again."
-        ApiError.AppUpdateRequired -> "Update the app to change who can see your location."
-        is ApiError.Validation -> "Check who you picked and try again."
+    private fun saveErrorMessage(error: ApiError): UiText = when (error) {
+        ApiError.Network -> UiText(R.string.share_error_network)
+        ApiError.Unauthorized -> UiText(R.string.share_error_unauthorized)
+        ApiError.AppUpdateRequired -> UiText(R.string.recipients_error_update)
+        is ApiError.Validation -> UiText(R.string.recipients_error_validation)
         is ApiError.Unexpected -> if (error.status == 404) {
-            "Someone you picked is no longer in your family. Reload and try again."
+            UiText(R.string.recipients_error_member_gone)
         } else {
             DEFAULT_SAVE_ERROR
         }
@@ -271,10 +279,5 @@ internal class ShareRecipientsViewModel @Inject constructor(
     private companion object {
         const val KEY_SELECTED = "recipients_selected"
         const val KEY_EVERYONE = "recipients_everyone"
-        const val SAVED_MESSAGE = "Updated who can see your location."
-        const val ENDED_MESSAGE = "Location sharing has ended."
-        const val STOPPED_MESSAGE = "Stopped sharing your location."
-        const val STOP_ERROR_MESSAGE = "Couldn't stop sharing. Try again."
-        const val DEFAULT_SAVE_ERROR = "Couldn't update who can see you. Try again."
     }
 }

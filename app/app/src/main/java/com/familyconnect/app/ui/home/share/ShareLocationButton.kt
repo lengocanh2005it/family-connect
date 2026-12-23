@@ -16,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.familyconnect.app.R
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Navigation
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -36,15 +38,16 @@ internal fun ShareLocationButton(
         enter = fadeIn() + scaleIn(initialScale = 0.8f),
         exit = fadeOut() + scaleOut(targetScale = 0.8f),
     ) {
+        val description = stringResource(when {
+            isBusy && isSharing -> R.string.share_button_stopping
+            isBusy -> R.string.share_button_starting
+            isSharing -> R.string.share_button_stop
+            else -> R.string.share_button_start
+        })
         AppIconButton(
             onClick = onClick,
             modifier = Modifier.semantics {
-                contentDescription = when {
-                    isBusy && isSharing -> "Stopping location sharing"
-                    isBusy -> "Starting location sharing"
-                    isSharing -> "Stop sharing location"
-                    else -> "Share my location"
-                }
+                contentDescription = description
             },
             style = AppButtonStyle.Elevated,
             enabled = !isBusy,

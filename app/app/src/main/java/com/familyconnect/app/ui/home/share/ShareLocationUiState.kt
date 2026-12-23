@@ -1,12 +1,14 @@
 package com.familyconnect.app.ui.home.share
 
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Instant
 import java.time.LocalDateTime
 
-internal enum class ShareDuration(val minutes: Long, val label: String) {
-    M15(15, "15 min"),
-    M30(30, "30 min"),
-    H1(60, "1 hour");
+internal enum class ShareDuration(val minutes: Long, val labelRes: Int) {
+    M15(15, R.string.share_duration_15_minutes),
+    M30(30, R.string.share_duration_30_minutes),
+    H1(60, R.string.share_duration_1_hour);
 
     companion object {
         val Default = M30
@@ -27,7 +29,7 @@ internal data class ShareRequest(
     val everyone: Boolean,
 )
 
-internal data class ShareStarted(val toast: String?)
+internal data class ShareStarted(val toast: UiText?)
 
 internal sealed interface ShareLocationUiState {
     data object Loading : ShareLocationUiState
@@ -35,14 +37,14 @@ internal sealed interface ShareLocationUiState {
         val members: List<ShareMember>,
         val selectedIds: Set<String>,
         val expiry: ShareExpiry,
-        val expiryError: String? = null,
+        val expiryError: UiText? = null,
         val familyId: String? = null,
         val isStarting: Boolean = false,
-        val startError: String? = null,
+        val startError: UiText? = null,
         val keepInBackground: Boolean = false,
     ) : ShareLocationUiState {
         val everyone: Boolean get() = members.isNotEmpty() && members.all { it.id in selectedIds }
         val canStart: Boolean get() = familyId != null && selectedIds.isNotEmpty() && expiryError == null && !isStarting
     }
-    data class Error(val message: String) : ShareLocationUiState
+    data class Error(val message: UiText) : ShareLocationUiState
 }

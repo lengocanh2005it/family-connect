@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.core.location.ShareForegroundService
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppSegmentedControl
@@ -55,7 +57,8 @@ internal fun ShareLocationScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val started by vm.started.collectAsStateWithLifecycle()
-    LaunchedEffect(started) { started?.let { onStarted(it.toast) } }
+    val startedToast = started?.toast?.resolve()
+    LaunchedEffect(started, startedToast) { started?.let { onStarted(startedToast) } }
     val context = LocalContext.current
     fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -110,7 +113,7 @@ internal fun ShareLocationContent(
             .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding(),
     ) {
-        AppHeader(title = "Share location", onBack = onBack)
+        AppHeader(title = stringResource(R.string.share_location_title), onBack = onBack)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -119,7 +122,7 @@ internal fun ShareLocationContent(
         ) {
             when (state) {
                 ShareLocationUiState.Loading -> LoadingBody()
-                is ShareLocationUiState.Error -> ErrorBody(state.message, onRetry)
+                is ShareLocationUiState.Error -> ErrorBody(state.message.resolve(), onRetry)
                 is ShareLocationUiState.Editing -> {
                     SectionLabel(stringResource(R.string.sharing_ends))
                     StopCard(state, onSelectDuration, onSelectExact, onExactDate, onExactTime)
@@ -127,8 +130,9 @@ internal fun ShareLocationContent(
                         BackgroundCard(state.keepInBackground, onKeepInBackground, Modifier.padding(top = AppSpacing.medium))
                     }
                     Text(
-                        "Only the people you pick below can see where you are. You can stop sharing at any time. " +
-                            if (state.keepInBackground) BACKGROUND_SHARING_NOTICE else FOREGROUND_ONLY_NOTICE,
+                        stringResource(R.string.share_privacy_statement) + " " + stringResource(
+                            if (state.keepInBackground) R.string.share_background_notice else R.string.share_foreground_notice,
+                        ),
                         modifier = Modifier.padding(start = AppSpacing.tiny, top = AppSpacing.medium, end = AppSpacing.tiny),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -139,7 +143,7 @@ internal fun ShareLocationContent(
         }
         editing?.startError?.let {
             Text(
-                it,
+                it.resolve(),
                 modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.regular, top = AppSpacing.small, end = AppSpacing.regular),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
@@ -147,20 +151,20 @@ internal fun ShareLocationContent(
             )
         }
         PrimaryActionBar(
-            label = if (editing?.isStarting == true) "Starting…" else startLabel(editing),
+            label = if (editing?.isStarting == true) stringResource(R.string.share_starting) else startLabel(editing),
             enabled = editing?.canStart == true,
             onStart = onStart,
         )
     }
 }
 
+@Composable
 private fun startLabel(state: ShareLocationUiState.Editing?): String {
     val count = state?.selectedIds?.size ?: 0
     return when {
-        state == null || count == 0 -> "Choose who can see"
-        state.everyone -> "Share with everyone"
-        count == 1 -> "Share with 1 person"
-        else -> "Share with $count people"
+        state == null || count == 0 -> stringResource(R.string.share_choose_who)
+        state.everyone -> stringResource(R.string.share_with_everyone)
+        else -> pluralStringResource(R.plurals.share_with_people, count, count)
     }
 }
 
@@ -175,7 +179,7 @@ private fun BackgroundCard(checked: Boolean, onChange: (Boolean) -> Unit, modifi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Keep sharing when I leave the app",
+                stringResource(R.string.share_keep_in_background),
                 modifier = Modifier.weight(1f).padding(end = AppSpacing.medium),
                 style = MaterialTheme.typography.bodyLarge,
             )
@@ -193,7 +197,7 @@ private fun StopCard(
     onExactTime: (LocalTime) -> Unit,
 ) {
     val expiry = state.expiry
-    val options = ShareDuration.entries.map { it.label } + "Custom"
+    val options = ShareDuration.entries.map { stringResource(it.labelRes) } + stringResource(R.string.share_custom)
     val selected = when (expiry) {
         is ShareExpiry.After -> ShareDuration.entries.indexOf(expiry.duration)
         is ShareExpiry.At -> options.lastIndex
@@ -225,15 +229,15 @@ private fun StopCard(
                         .padding(start = AppSpacing.regular, end = AppSpacing.regular, top = AppSpacing.tiny, bottom = AppSpacing.medium),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Ends", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("around $endsAt", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.share_ends), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.share_around_time, endsAt), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 }
             }
             is ShareExpiry.At -> {
                 ExactTimeRows(dateTime = expiry.dateTime, onDate = onExactDate, onTime = onExactTime)
                 state.expiryError?.let { error ->
                     Text(
-                        error,
+                        error.resolve(),
                         modifier = Modifier.padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.medium),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,

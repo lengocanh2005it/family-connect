@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.home.share
 
 import androidx.lifecycle.SavedStateHandle
+import com.familyconnect.app.R
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.core.location.BackgroundSharing
@@ -16,6 +17,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
 import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.ui.common.model.UiText
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -179,7 +181,7 @@ class ShareLocationViewModelTest {
         var fail = true
         val repository = FakeRepository { if (fail) throw IOException("offline") else members }
         val vm = loadedVm(repository)
-        assertTrue((vm.state.value as ShareLocationUiState.Error).message.isNotBlank())
+        assertEquals(UiText(R.string.share_error_load_family), (vm.state.value as ShareLocationUiState.Error).message)
         fail = false
         vm.retry()
         advanceUntilIdle()
@@ -241,7 +243,7 @@ class ShareLocationViewModelTest {
         val vm = loadedVm()
         vm.selectExactTime()
         vm.setExactTime(LocalTime.of(9, 0, 0))
-        assertNotNull(vm.editing.expiryError)
+        assertEquals(UiText(R.string.share_error_pick_time), vm.editing.expiryError)
         assertFalse(vm.editing.canStart)
         assertNull(vm.confirm())
     }
@@ -250,7 +252,7 @@ class ShareLocationViewModelTest {
         val vm = loadedVm()
         vm.selectExactTime()
         vm.setExactTime(LocalTime.of(10, 0, 59))
-        assertNotNull(vm.editing.expiryError)
+        assertEquals(UiText(R.string.share_error_pick_time), vm.editing.expiryError)
         vm.setExactTime(LocalTime.of(10, 1, 0))
         assertNull(vm.editing.expiryError)
         assertTrue(vm.editing.canStart)
@@ -278,7 +280,7 @@ class ShareLocationViewModelTest {
         assertTrue(vm.editing.canStart)
         current = Instant.parse("2026-11-28T10:06:00Z")
         assertNull(vm.confirm())
-        assertNotNull(vm.editing.expiryError)
+        assertEquals(UiText(R.string.share_error_pick_time), vm.editing.expiryError)
     }
 
 
@@ -333,7 +335,7 @@ class ShareLocationViewModelTest {
     @Test fun withoutFamilyExplainsWhySharingIsUnavailable() = runTest(dispatcher) {
         val vm = loadedVm(FakeRepository(familyId = null) { members })
         assertEquals(
-            ShareLocationUiState.Error("Join or create a family to share your location."),
+            ShareLocationUiState.Error(UiText(R.string.share_no_family)),
             vm.state.value,
         )
         vm.start(hasPermission = true, precise = true)
@@ -349,7 +351,7 @@ class ShareLocationViewModelTest {
         assertEquals("family-1", shares.creates.single().familyId)
         assertNull(shares.creates.single().recipients)
         assertEquals(1, shares.publishes.size)
-        assertEquals("Sharing your location.", vm.started.value?.toast)
+        assertEquals(UiText(R.string.share_started_toast), vm.started.value?.toast)
         assertFalse(vm.editing.isStarting)
         assertNull(vm.editing.startError)
     }
@@ -378,7 +380,7 @@ class ShareLocationViewModelTest {
         val vm = loadedVm()
         vm.start(hasPermission = true, precise = true)
         advanceUntilIdle()
-        assertNotNull(vm.editing.startError)
+        assertEquals(UiText(R.string.share_error_network), vm.editing.startError)
         assertFalse(vm.editing.isStarting)
         assertNull(vm.started.value)
 
@@ -410,7 +412,7 @@ class ShareLocationViewModelTest {
         vm.start(hasPermission = true, precise = true)
         advanceUntilIdle()
 
-        assertEquals("Check the share settings and try again.", vm.editing.startError)
+        assertEquals(UiText(R.string.share_error_validation), vm.editing.startError)
     }
 
     @Test fun editingAfterUncertainNetworkFailureReconcilesOldCommandBeforeNewOne() = runTest(dispatcher) {
@@ -440,7 +442,7 @@ class ShareLocationViewModelTest {
         val vm = loadedVm()
         vm.start(hasPermission = false, precise = false)
         advanceUntilIdle()
-        assertNotNull(vm.editing.startError)
+        assertEquals(UiText(R.string.share_error_location_permission), vm.editing.startError)
         assertEquals(0, fixes.calls)
         assertTrue(shares.creates.isEmpty())
     }
@@ -450,7 +452,7 @@ class ShareLocationViewModelTest {
         val vm = loadedVm()
         vm.start(hasPermission = true, precise = true)
         advanceUntilIdle()
-        assertEquals("Couldn't get your location in time. Try again outdoors.", vm.editing.startError)
+        assertEquals(UiText(R.string.share_error_location_timeout), vm.editing.startError)
         assertTrue(shares.creates.isEmpty())
         assertNull(vm.started.value)
     }
@@ -460,7 +462,7 @@ class ShareLocationViewModelTest {
         assertFalse(vm.editing.keepInBackground)
         vm.start(hasPermission = true, precise = true)
         advanceUntilIdle()
-        assertEquals("Sharing your location.", vm.started.value?.toast)
+        assertEquals(UiText(R.string.share_started_toast), vm.started.value?.toast)
         assertNull(background.requestedShareId.value)
     }
 
@@ -500,7 +502,7 @@ class ShareLocationViewModelTest {
         vm.notificationsUnavailable()
         advanceUntilIdle()
         assertFalse(vm.editing.keepInBackground)
-        assertTrue(vm.editing.startError!!.startsWith("Background sharing needs notifications."))
+        assertEquals(UiText(R.string.share_notifications_needed), vm.editing.startError)
         assertTrue(shares.creates.isEmpty())
     }
 
