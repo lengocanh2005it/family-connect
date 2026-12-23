@@ -1,5 +1,6 @@
 package com.familyconnect.app.api.location
 
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
 import com.familyconnect.app.di.AuthenticatedApi
@@ -73,7 +74,8 @@ internal interface PlacesRepository {
     suspend fun create(familyId: String, input: PlaceInput): ApiResult<SavedPlace>
     suspend fun delete(familyId: String, placeId: String): ApiResult<Unit>
     suspend fun timeline(familyId: String, cursor: String?): ApiResult<CheckInPage>
-    suspend fun checkIn(familyId: String, input: CheckInInput): ApiResult<CheckInEvent>
+    /** [session] pins a queued check-in to the account that made it. */
+    suspend fun checkIn(familyId: String, input: CheckInInput, session: AccessToken? = null): ApiResult<CheckInEvent>
 }
 
 internal interface PlacesService {
@@ -90,7 +92,9 @@ internal interface PlacesService {
     suspend fun timeline(@Path("id") familyId: String, @Query("cursor") cursor: String?): Response<CheckInPage>
 
     @POST("v1/families/{id}/checkins")
-    suspend fun checkIn(@Path("id") familyId: String, @Body input: CheckInInput): Response<CheckInEvent>
+    suspend fun checkIn(
+        @Path("id") familyId: String, @Body input: CheckInInput, @Tag session: AccessToken?,
+    ): Response<CheckInEvent>
 }
 
 internal class RetrofitPlacesRepository @Inject constructor(
@@ -107,5 +111,6 @@ internal class RetrofitPlacesRepository @Inject constructor(
     override suspend fun timeline(familyId: String, cursor: String?) = json.apiCall {
         service.timeline(familyId, cursor)
     }
-    override suspend fun checkIn(familyId: String, input: CheckInInput) = json.apiCall { service.checkIn(familyId, input) }
+    override suspend fun checkIn(familyId: String, input: CheckInInput, session: AccessToken?) =
+        json.apiCall { service.checkIn(familyId, input, session) }
 }

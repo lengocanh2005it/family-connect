@@ -36,7 +36,7 @@ internal sealed interface ArrivedMessageOutcome {
     data object NeedsConfirmation : ArrivedMessageOutcome
 }
 
-/** The group-chat half of Arrived (F26). The check-in half is a separate call with [ArrivedCommand.checkInRequestId]. */
+/** The group-chat half of Arrived (F26). [Arrivals] stores it together with the check-in half. */
 internal interface ArrivedMessages {
     /**
      * Posts "Arrived at [place]" to the Family's group chat through its own outbox entry.
@@ -48,10 +48,12 @@ internal interface ArrivedMessages {
     fun delivery(commandId: String): Flow<OutboxMessage?>
 }
 
+internal fun arrivedText(placeName: String) = "Arrived at $placeName"
+
 internal class OutboxArrivedMessages @Inject constructor(private val outbox: RoomMessageOutbox) : ArrivedMessages {
     override suspend fun send(commandId: String, place: SavedPlace, privateNameConfirmed: Boolean): ArrivedMessageOutcome {
         if (place.visibility == PlaceVisibility.PRIVATE && !privateNameConfirmed) return ArrivedMessageOutcome.NeedsConfirmation
-        val outcome = outbox.sendToGroup(place.familyId, ArrivedCommand.messageId(commandId), "Arrived at ${place.name}")
+        val outcome = outbox.sendArrivedToGroup(place.familyId, ArrivedCommand.messageId(commandId), arrivedText(place.name))
         return ArrivedMessageOutcome.Delivery(outcome)
     }
 
