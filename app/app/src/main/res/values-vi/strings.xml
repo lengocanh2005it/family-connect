@@ -10,30 +10,8 @@
     <string name="app_language_tag" translatable="false">vi</string>
 
     <!-- Common actions -->
-    <string name="action_back">Quay lại</string>
     <string name="action_cancel">Hủy</string>
     <string name="action_confirm">Xác nhận</string>
-    <string name="action_delete">Xóa</string>
-    <string name="action_edit">Sửa</string>
-    <string name="action_save">Lưu</string>
-    <string name="action_retry">Thử lại</string>
-    <string name="action_sign_out">Đăng xuất</string>
-    <string name="action_sign_in">Đăng nhập</string>
-    <string name="action_sign_up">Đăng ký</string>
-    <string name="action_send">Gửi</string>
-    <string name="action_close">Đóng</string>
-    <string name="action_copy">Sao chép</string>
-    <string name="action_share">Chia sẻ</string>
-    <string name="action_remove">Gỡ</string>
-    <string name="action_add">Thêm</string>
-    <string name="action_search">Tìm kiếm</string>
-    <string name="action_refresh">Làm mới</string>
-    <string name="action_done">Xong</string>
-    <string name="action_next">Tiếp</string>
-    <string name="action_view">Xem</string>
-    <string name="action_ok">OK</string>
-    <string name="action_yes">Có</string>
-    <string name="action_no">Không</string>
 
     <!-- Sign in -->
     <string name="signin_title">Người thân của bạn,\nluôn bên cạnh.</string>
@@ -261,7 +239,6 @@
     <string name="time_days_ago">%1$d ngày trước</string>
 
     <!-- Location snapshot -->
-    <string name="accuracy_label">±%1$.0f m</string>
     <string name="low_accuracy">Độ chính xác thấp</string>
     <string name="captured_at">Đã ghi nhận %1$s</string>
 
