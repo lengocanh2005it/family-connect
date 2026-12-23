@@ -91,6 +91,7 @@ internal fun AlbumsScreen(
                 content = current,
                 gridState = gridState,
                 vm = vm,
+                locale = locale,
                 onOpenMoment = onOpenMoment,
             )
         }
@@ -103,10 +104,11 @@ private fun AlbumGrid(
     content: AlbumsUiState.Content,
     gridState: LazyGridState,
     vm: AlbumsViewModel,
+    locale: Locale,
     onOpenMoment: (Moment) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-                AlbumFilters(content, vm, locale)
+        AlbumFilters(content, vm, locale)
         LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 state = gridState,

@@ -276,6 +276,9 @@ private fun CommentRow(
 ) {
     val context = LocalContext.current
     val authorName = if (comment.id.startsWith("local-")) stringResource(R.string.moments_you) else comment.authorName
+    val commentOptionsLabel = stringResource(R.string.moments_comment_options)
+    val editCommentAction = stringResource(R.string.moments_edit_comment_action)
+    val deleteCommentAction = stringResource(R.string.moments_delete_comment_action)
     var menuOpen by remember { mutableStateOf(false) }
     val canChange = isMine && !comment.pending
     Row(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular, vertical = 6.dp).alpha(if (comment.pending) .6f else 1f)) {
@@ -290,11 +293,11 @@ private fun CommentRow(
                         .then(
                             if (canChange) {
                                 Modifier
-                                    .combinedClickable(onClickLabel = null, onLongClickLabel = stringResource(R.string.moments_comment_options), onClick = {}, onLongClick = { menuOpen = true })
+                                    .combinedClickable(onClickLabel = null, onLongClickLabel = commentOptionsLabel, onClick = {}, onLongClick = { menuOpen = true })
                                     .semantics {
                                         customActions = listOf(
-                                            CustomAccessibilityAction(stringResource(R.string.moments_edit_comment_action)) { onEdit(); true },
-                                            CustomAccessibilityAction(stringResource(R.string.moments_delete_comment_action)) { onDelete(); true },
+                                            CustomAccessibilityAction(editCommentAction) { onEdit(); true },
+                                            CustomAccessibilityAction(deleteCommentAction) { onDelete(); true },
                                         )
                                     }
                             } else Modifier,
