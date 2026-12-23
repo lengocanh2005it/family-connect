@@ -39,7 +39,7 @@ The Definition of Done (SRS Section 16) requires that any feature without a work
 | F15 albums and filters | Built in the app (#350), issue #255 open | Filters by month, poster and place work on the Moments loaded so far; the API has no album query. |
 | F18 photo messages in chat | Built (#354, #355) | Device check open. |
 | F18 location messages in chat | Built (#275, #331) | The location is sent as soon as a fix is found; the map preview before sending that the spec asks for is not built. Tapping the card opens a map at the sent point. |
-| F20 SOS | Not built | The Help message (#320, #362) is a chat message to the family, not an emergency service. |
+| F20 Help message to the family | Built (#320, #328, #362) | Checked end to end on an emulator (#256); device check open. It does not replace emergency services, and the app says that instant delivery is not guaranteed. |
 | F23 geofencing | Not built | Proof of concept planned in #258. |
 | F24 background sharing | Proof of concept, debug builds only (#359) | The release build has no such service. Doze, battery saver, force-stop, reboot and permission revocation are not verified (#259). |
 | F28 Context screen, F29 adaptive sharing | Built (#299, #298, #387, #393, #394) | The comparison on real devices (#102). See L11. |
