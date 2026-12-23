@@ -137,6 +137,20 @@ internal class CheckInViewModel(
         if (_state.value is CheckInState.Error) retryAction()
     }
 
+    /** Adds check-ins sent outside this screen's own requests (Arrived) to the timeline, without a reload. */
+    fun include(events: List<CheckInEvent>) {
+        val current = data ?: return
+        val added = events.filter { event -> current.events.none { it.id == event.id } }
+        if (added.isEmpty()) return
+        val updated = current.copy(events = (added + current.events).sortedByDescending { it.createdAt })
+        data = updated
+        _state.value = when (val state = _state.value) {
+            is CheckInState.Loading -> state.copy(data = updated)
+            is CheckInState.Error -> state.copy(data = updated)
+            else -> CheckInState.Content(updated)
+        }
+    }
+
     private suspend fun send(input: CheckInInput) {
         when (val result = repository.checkIn(familyId, input)) {
             is ApiResult.Success -> {
