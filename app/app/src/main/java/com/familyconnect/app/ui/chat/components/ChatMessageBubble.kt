@@ -20,9 +20,6 @@ import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
-import com.familyconnect.app.ui.chat.LEGACY_PHOTO_BODY
-import com.familyconnect.app.ui.chat.LOCATION_MESSAGE_TEXT
-import com.familyconnect.app.ui.chat.UNSUPPORTED_MESSAGE_TEXT
 import com.familyconnect.app.ui.chat.Sender
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.LocationSnapshotRow
@@ -81,7 +78,6 @@ private fun MessageBody(
     Column(modifier, horizontalAlignment = alignment) {
         val snapshot = message.location
         val mediaId = message.mediaId
-        val sharedLocation = stringResource(R.string.chat_shared_location)
         val openMap = stringResource(R.string.chat_open_map)
         if (message.isHelp) {
             HelpCard(message.text, snapshot, placeName, onOpenSnapshot)
@@ -100,11 +96,11 @@ private fun MessageBody(
                     )
                     snapshot != null -> LocationSnapshotRow(
                         snapshot,
-                        placeName ?: sharedLocation,
+                        placeName,
                         Modifier.clickable(onClickLabel = openMap, role = Role.Button, onClick = onOpenSnapshot).padding(AppSpacing.medium),
                         opensMap = true,
                     )
-                    else -> Text(message.text.localizedChatBody(sharedLocation), Modifier.padding(AppSpacing.medium))
+                    else -> Text(message.placeholder?.resolve() ?: message.text, Modifier.padding(AppSpacing.medium))
                 }
             }
         }
@@ -124,7 +120,6 @@ private fun MessageBody(
 @Composable
 private fun HelpCard(text: String, snapshot: LocationSnapshotDto?, placeName: String?, onOpenSnapshot: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val sharedLocation = stringResource(R.string.chat_shared_location)
     val openMap = stringResource(R.string.chat_open_map)
     Surface(
         Modifier.width(BubbleMaxWidth),
@@ -163,19 +158,11 @@ private fun HelpCard(text: String, snapshot: LocationSnapshotDto?, placeName: St
                     shape = AppShapes.small,
                     color = colors.surfaceContainerLow,
                 ) {
-                    LocationSnapshotRow(snapshot, placeName ?: sharedLocation, Modifier.padding(AppSpacing.small), opensMap = true)
+                    LocationSnapshotRow(snapshot, placeName, Modifier.padding(AppSpacing.small), opensMap = true)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun String.localizedChatBody(sharedLocation: String): String = when (this) {
-    LEGACY_PHOTO_BODY -> stringResource(R.string.chat_photo_message)
-    LOCATION_MESSAGE_TEXT, "Shared a location" -> sharedLocation
-    UNSUPPORTED_MESSAGE_TEXT -> stringResource(R.string.chat_unsupported_message)
-    else -> this
 }
 
 @Preview(showBackground = true)

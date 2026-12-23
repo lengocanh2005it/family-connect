@@ -11,6 +11,7 @@
     <string name="chat_say_hello">Say hello…</string>
     <string name="chat_send_message">Send message</string>
     <string name="chat_shared_location">Shared location</string>
+    <string name="chat_location_message">📍 Shared a location</string>
     <string name="chat_close">Close</string>
     <string name="chat_load_older_messages">Load older messages</string>
     <string name="chat_empty_direct">No messages yet. Say hello.</string>

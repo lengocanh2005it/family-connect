@@ -84,7 +84,7 @@ internal class MessagesViewModel @Inject constructor(
         }
         // The group chat is listed at once. The member list is asked from the server, not the
         // offline cache, so nobody who has left the Family stays listed while it can be reached.
-        val group = Conversation(familyId = family.id, name = family.name, detail = "")
+        val group = Conversation(familyId = family.id, name = family.name)
         chats.value = listOf(group)
         val me = chat.myUserId().valueOr { return it.toLoadError() }
         val members = families.members(family.id, refresh = true).valueOr { return it.toLoadError() }
@@ -93,7 +93,7 @@ internal class MessagesViewModel @Inject constructor(
         chats.value = listOf(group) + members
             .filter { it.userId != me }
             .sortedWith(compareBy(byName) { it.displayName })
-            .map { Conversation(familyId = family.id, name = it.displayName, detail = "", peerUserId = it.userId) }
+            .map { Conversation(familyId = family.id, name = it.displayName, peerUserId = it.userId) }
         return MessagesLoad.Loaded
     }
 

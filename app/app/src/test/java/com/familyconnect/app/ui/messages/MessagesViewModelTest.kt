@@ -114,9 +114,9 @@ class MessagesViewModelTest {
         assertEquals(MessagesLoad.Loaded, vm.load.value)
         assertEquals(
             listOf(
-            Conversation(familyId = "family-1", name = "Nguyễn Home", detail = ""),
-            Conversation(familyId = "family-1", name = "Ngọc Anh", detail = "", peerUserId = "user-ngoc"),
-            Conversation(familyId = "family-1", name = "Tuấn Anh", detail = "", peerUserId = "user-tuan"),
+            Conversation(familyId = "family-1", name = "Nguyễn Home"),
+            Conversation(familyId = "family-1", name = "Ngọc Anh", peerUserId = "user-ngoc"),
+            Conversation(familyId = "family-1", name = "Tuấn Anh", peerUserId = "user-tuan"),
             ),
             vm.conversations.value,
         )

@@ -129,6 +129,8 @@
     <string name="error_network">Không thể kết nối máy chủ. Kiểm tra kết nối và thử lại.</string>
 
     <!-- Family -->
+    <string name="home_inbox">Thông báo</string>
+    <string name="home_inbox_unread">Thông báo, %1$d chưa đọc</string>
 
     <!-- Location sharing -->
 

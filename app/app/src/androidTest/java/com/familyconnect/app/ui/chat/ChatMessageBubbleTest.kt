@@ -12,6 +12,7 @@ import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
+import com.familyconnect.app.ui.common.model.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -56,13 +57,24 @@ class ChatMessageBubbleTest {
     }
 
     @Test fun anExistingPhotoBodyUsesTheReaderLanguage() {
-        val photo = help.copy(isHelp = false, location = null, text = LEGACY_PHOTO_BODY)
+        val photo = help.copy(
+            isHelp = false,
+            location = null,
+            text = LEGACY_PHOTO_BODY,
+            placeholder = UiText(R.string.chat_photo_message),
+        )
         render(photo)
         compose.onNodeWithText(context.getString(R.string.chat_photo_message)).assertIsDisplayed()
     }
 
     @Test fun anUnknownMessageTypeUsesItsAppMessage() {
-        render(help.copy(isHelp = false, location = null, text = UNSUPPORTED_MESSAGE_TEXT))
+        render(help.copy(isHelp = false, location = null, text = "", placeholder = UiText(R.string.chat_unsupported_message)))
         compose.onNodeWithText(context.getString(R.string.chat_unsupported_message)).assertIsDisplayed()
+    }
+
+    @Test fun aTextMessageThatLooksLikeALocationLabelKeepsTheSendersWords() {
+        val typedText = "Shared a location"
+        render(help.copy(isHelp = false, location = null, text = typedText))
+        compose.onNodeWithText(typedText).assertIsDisplayed()
     }
 }

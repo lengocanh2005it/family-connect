@@ -252,6 +252,7 @@ class ChatViewModelTest {
             assertEquals(UUID.fromString(id).toString(), id)
             assertEquals(location, payload)
             assertEquals(MessageStatus.FAILED, vm.content().messages.single().status)
+            assertEquals(UiText(R.string.chat_location_message), vm.content().messages.single().placeholder)
 
             repo.snapshotResult = ApiResult.Success(
                 message("1", ME, "2026-12-01T09:01:00Z", id)
@@ -282,6 +283,8 @@ class ChatViewModelTest {
             uploads.uploaded.map { it.first to it.second.toList() },
         )
         assertEquals("media-1", outbox.lastPhotoMediaId)
+        assertEquals("📷 Photo", outbox.items.value.single().body)
+        assertEquals(UiText(R.string.chat_photo_message), vm.content().messages.single().placeholder)
     }
 
     @Test
@@ -1191,13 +1194,26 @@ class ChatViewModelTest {
 
         assertEquals(
             listOf(
-                LOCATION_MESSAGE_TEXT,
-                "📷 Photo",
-                "still readable",
-                UNSUPPORTED_MESSAGE_TEXT,
+                UiText(R.string.chat_location_message),
+                UiText(R.string.chat_photo_message),
+                null,
+                UiText(R.string.chat_unsupported_message),
             ),
-            vm.content().messages.map { it.text },
+            vm.content().messages.map { it.placeholder },
         )
+        assertEquals(listOf("", "", "still readable", ""), vm.content().messages.map { it.text })
+    }
+
+    @Test
+    fun aTextMessageThatMatchesTheOldLocationPhraseKeepsItsBody() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(MessageDto("1", "conv-1", OTHER, "c-1", "TEXT", "Shared a location", "2026-12-01T10:00:00Z")), null),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals("Shared a location", vm.content().messages.single().text)
+        assertEquals(null, vm.content().messages.single().placeholder)
     }
 
     @Test

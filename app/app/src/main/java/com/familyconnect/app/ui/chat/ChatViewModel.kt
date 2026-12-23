@@ -342,7 +342,7 @@ internal class ChatViewModel @Inject constructor(
                         mergeIntoContent(
                             listOf(
                                 unsent(id, LEGACY_PHOTO_BODY, MessageStatus.PENDING, conversation.myUserId)
-                                    .copy(mediaId = uploaded.value.id)
+                                    .copy(mediaId = uploaded.value.id, placeholder = UiText(R.string.chat_photo_message))
                             )
                         )
                         when (val outcome = outbox.sendPhoto(familyId, conversation.id, id, uploaded.value.id)) {
@@ -403,7 +403,11 @@ internal class ChatViewModel @Inject constructor(
             }
             val id = UUID.randomUUID().toString()
             val snapshot = LocationSnapshotDto(fix.latitude, fix.longitude, accuracy, capturedAt.toString())
-            deliverSnapshot(conversation, unsent(id, LOCATION_MESSAGE_TEXT, MessageStatus.PENDING, conversation.myUserId).copy(location = snapshot))
+            deliverSnapshot(
+                conversation,
+                unsent(id, "", MessageStatus.PENDING, conversation.myUserId)
+                    .copy(location = snapshot, placeholder = UiText(R.string.chat_location_message)),
+            )
         }
     }
 
@@ -468,7 +472,12 @@ internal class ChatViewModel @Inject constructor(
 
     private fun deliverPhoto(clientMessageId: String, mediaId: String, body: String) {
         val conversation = openConversation ?: return
-        mergeIntoContent(listOf(unsent(clientMessageId, body, MessageStatus.PENDING, conversation.myUserId).copy(mediaId = mediaId)))
+        mergeIntoContent(
+            listOf(
+                unsent(clientMessageId, body, MessageStatus.PENDING, conversation.myUserId)
+                    .copy(mediaId = mediaId, placeholder = UiText(R.string.chat_photo_message)),
+            ),
+        )
         viewModelScope.launch {
             when (val outcome = outbox.sendPhoto(familyId, conversation.id, clientMessageId, mediaId)) {
                 is SendOutcome.Sent -> {
@@ -560,17 +569,17 @@ private fun unsent(clientMessageId: String, text: String, status: MessageStatus,
 private fun List<MessageDto>.toModels(conversation: OpenConversation) =
     mergeMessages(emptyList(), map { it.toModel(conversation.myUserId) })
 
-private fun MessageDto.displayText(): String = when (type) {
-    "TEXT", "HELP" -> body.orEmpty()
-    LOCATION -> LOCATION_MESSAGE_TEXT
-    PHOTO -> LEGACY_PHOTO_BODY
-    else -> UNSUPPORTED_MESSAGE_TEXT
+private fun MessageDto.displayText(): UiText? = when (type) {
+    "TEXT", "HELP" -> null
+    LOCATION -> UiText(R.string.chat_location_message)
+    PHOTO -> UiText(R.string.chat_photo_message)
+    else -> UiText(R.string.chat_unsupported_message)
 }
 
 private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     id = id,
     clientMessageId = clientMessageId,
-    text = displayText(),
+    text = body.orEmpty(),
     isMine = senderId == myUserId,
     createdAt = Instant.parse(createdAt),
     status = MessageStatus.SENT,
@@ -578,6 +587,7 @@ private fun MessageDto.toModel(myUserId: String) = ChatMessage(
     location = location.takeIf { type == LOCATION || type == "HELP" },
     mediaId = mediaId.takeIf { type == PHOTO },
     isHelp = type == "HELP",
+    placeholder = displayText(),
 )
 
 private fun OutboxMessage.toModel(myUserId: String) = unsent(
@@ -589,7 +599,18 @@ private fun OutboxMessage.toModel(myUserId: String) = unsent(
         else -> MessageStatus.PENDING
     },
     myUserId,
-).copy(failureReason = failureReason, mediaId = mediaId, location = location, isHelp = isHelp)
+).copy(
+    failureReason = failureReason,
+    mediaId = mediaId,
+    location = location,
+    isHelp = isHelp,
+    placeholder = when {
+        isHelp -> null
+        mediaId != null -> UiText(R.string.chat_photo_message)
+        location != null -> UiText(R.string.chat_location_message)
+        else -> null
+    },
+)
 
 private val ApiError.isNotFound: Boolean get() = (this as? ApiError.Unexpected)?.status == 404
 

@@ -46,6 +46,4 @@ internal fun MemberNames.senderOf(senderId: String): Sender = when (this) {
         ?: Sender(null, known = false, placeholder = UiText(R.string.chat_former_member))
 }
 
-internal const val UNSUPPORTED_MESSAGE_TEXT = "__unsupported_message_type__"
-internal const val LOCATION_MESSAGE_TEXT = "__location_message__"
 internal const val LEGACY_PHOTO_BODY = "📷 Photo"
