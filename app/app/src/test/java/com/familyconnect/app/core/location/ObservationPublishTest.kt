@@ -117,6 +117,28 @@ class ObservationPublishTest {
         assertEquals(now, repository.publishes.last().second.capturedAt)
     }
 
+    @Test fun everySendPathCarriesTheBatteryLevelReadForThatSample() = runTest {
+        val controller = controller()
+        controller.startEveryone()
+        assertEquals(80, repository.publishes.last().second.batteryPct)
+
+        advance(30)
+        battery = 41
+        assertEquals(PublishResult.Sent, controller.publishUpdate(hasPermission = true, precise = true))
+        assertEquals(41, repository.publishes.last().second.batteryPct)
+
+        advance(15)
+        battery = 40
+        assertEquals(PublishResult.Sent, controller.publish(observation(lat = 10.001)))
+        assertEquals(40, repository.publishes.last().second.batteryPct)
+    }
+
+    @Test fun anUnknownBatteryLevelStillSendsTheLocation() = runTest {
+        battery = null
+        controller().startEveryone()
+        assertNull(repository.publishes.single().second.batteryPct)
+    }
+
     @Test fun fixCaptureTimeIsUsedAndFutureFixTimeIsClampedToNow() = runTest {
         fixes.fix = { LocationFix(10.0, 106.0, 12.5f, capturedAt = now.minusSeconds(10)) }
         val controller = controller()

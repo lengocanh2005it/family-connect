@@ -124,7 +124,11 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     };
   }
 
-  async function publishSample(token: string, shareId: string, fix = sample()) {
+  async function publishSample(
+    token: string,
+    shareId: string,
+    fix: ReturnType<typeof sample> & { batteryPct?: number } = sample()
+  ) {
     const res = await request(token, "PUT", `/shares/${shareId}/location`, fix);
     expect(res.status).toBe(204);
     return fix;
@@ -210,6 +214,70 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
       accuracy: 101,
       accuracyLow: true,
       freshness: "FRESH",
+    });
+  });
+
+  it.each([0, 72, 100])(
+    "F25: stores battery level %i and returns it to a recipient",
+    async (batteryPct) => {
+      const share = await startShare(tokenA, [memberBId]);
+      await publishSample(tokenA, share.id, { ...sample(), batteryPct });
+      expect(await storedSamples(share.id)).toMatchObject([
+        { battery_pct: batteryPct },
+      ]);
+      expect(await a1Location(tokenB)).toMatchObject({ batteryPct });
+    }
+  );
+
+  it("F25: accepts a sample without a battery level from an older client", async () => {
+    const share = await startShare(tokenA, [memberBId]);
+    await publishSample(tokenA, share.id);
+    expect(await storedSamples(share.id)).toMatchObject([
+      { battery_pct: null },
+    ]);
+    expect(await a1Location(tokenB)).toMatchObject({
+      freshness: "FRESH",
+      batteryPct: null,
+    });
+  });
+
+  it.each([-1, 101, 50.5, "72"])(
+    "F25: rejects battery level %p with 400 and stores nothing",
+    async (batteryPct) => {
+      const share = await startShare(tokenA);
+      const response = await request(
+        tokenA,
+        "PUT",
+        `/shares/${share.id}/location`,
+        { ...sample(), batteryPct }
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION_FAILED",
+      });
+      expect(await storedSamples(share.id)).toHaveLength(0);
+    }
+  );
+
+  it("F25: shows the battery level only to current recipients of an active share", async () => {
+    const share = await startShare(tokenA, [memberBId, memberCId]);
+    await publishSample(tokenA, share.id, { ...sample(), batteryPct: 9 });
+    expect(await a1Location(tokenB)).toMatchObject({ batteryPct: 9 });
+    expect(await a1Location(tokenC)).toMatchObject({ batteryPct: 9 });
+    await expectOutsider404(await readLocations(tokenOutsider));
+
+    const removed = await patchShare(tokenA, share.id, {
+      visibilityMode: "RECIPIENTS",
+      recipients: [memberBId],
+    });
+    expect(removed.status).toBe(200);
+    expect(await a1Location(tokenC)).toBeUndefined();
+    expect(await a1Location(tokenB)).toMatchObject({ batteryPct: 9 });
+
+    expect((await stopShare(tokenA, share.id)).status).toBe(204);
+    expect(await a1Location(tokenB)).toMatchObject({
+      freshness: "SHARING_OFF",
+      batteryPct: null,
     });
   });
 

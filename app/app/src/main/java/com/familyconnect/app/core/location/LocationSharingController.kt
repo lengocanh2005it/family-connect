@@ -414,7 +414,8 @@ internal class LocationSharingController(
             val ageMs = Duration.between(sample.capturedAt, now).toMillis()
             if (ageMs < 0) eventPolicy.config.retryMaxAgeMs else ageMs
         }
-        val decision = eventPolicy.decide(observation, reading, sinceStartMs, sinceAckMs, pendingAgeMs, batteryLevel.percent())
+        val batteryPct = batteryLevel.percent()
+        val decision = eventPolicy.decide(observation, reading, sinceStartMs, sinceAckMs, pendingAgeMs, batteryPct)
         eventLatestDecision = decision
         if (decision.action == EventAction.HOLD) eventHoldsSinceSend++
         stateLock.withLock {
@@ -437,6 +438,7 @@ internal class LocationSharingController(
                 lon = observation.longitude,
                 accuracy = accuracy,
                 capturedAt = now.minusMillis(ageMs.coerceAtLeast(0)),
+                batteryPct = batteryPct,
             )
         }
         eventPolicy.attemptStarted(observation, reading, retry = retry)
@@ -819,7 +821,7 @@ internal class LocationSharingController(
         }
         val now = clock.instant()
         val capturedAt = fix.capturedAt?.takeIf { it <= now } ?: now
-        return LocationSample(newId(), seq, fix.latitude, fix.longitude, accuracy.toDouble(), capturedAt)
+        return LocationSample(newId(), seq, fix.latitude, fix.longitude, accuracy.toDouble(), capturedAt, batteryLevel.percent())
     }
 
     private suspend fun publish(userId: String, hasPermission: Boolean, precise: Boolean): PublishResult {

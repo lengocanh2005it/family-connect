@@ -52,7 +52,7 @@ import com.familyconnect.app.ui.status.QuickStatusPill
 import kotlin.math.roundToInt
 
 internal val MemberCardMaxWidth = 420.dp
-private const val LOW_BATTERY_PCT = 20
+private const val LOW_BATTERY_PCT = 15
 private const val MEDIUM_BATTERY_PCT = 50
 private const val HIGH_BATTERY_PCT = 80
 
@@ -205,20 +205,24 @@ private fun MemberPin.accuracyMeta(modifier: Modifier = Modifier) {
     )
 }
 
+internal fun MemberPin.batteryLabel(): String? = batteryPct?.let {
+    if (it < LOW_BATTERY_PCT) "$it% at last update · Battery was low" else "$it% at last update"
+}
+
 @Composable
 private fun MemberPin.batteryMeta(modifier: Modifier = Modifier) {
     val level = batteryPct ?: return
-    val low = level <= LOW_BATTERY_PCT
+    val label = batteryLabel() ?: return
     MetaItem(
         modifier = modifier,
         icon = when {
-            low -> Lucide.BatteryLow
+            level < LOW_BATTERY_PCT -> Lucide.BatteryLow
             level <= MEDIUM_BATTERY_PCT -> Lucide.BatteryMedium
             level <= HIGH_BATTERY_PCT -> Lucide.Battery
             else -> Lucide.BatteryFull
         },
-        text = "$level%",
-        tint = if (low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        text = label,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
