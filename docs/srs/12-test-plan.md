@@ -18,7 +18,7 @@
 | T12 | A client calls the API with a guessed different `family_id` | The API rejects the read/write (403/404) |
 | T13 | Send the same `client_message_id` twice | Exactly one message on the server |
 | T14 | Obtain a fix with very low accuracy | The UI shows it as approximate and does not conclude that the user arrived |
-| T15 | Pass | A's app was force-stopped during a 30-minute share. B showed "Updated 4 min ago · Last seen". At the share's `expiresAt` the server reported `EXPIRED` / `SHARING_OFF` with no coordinates, and B showed "Sharing off". The uninstall variant was not run. | |
+| T15 | App A is force-stopped / uninstalled during a share | No signal is promised; the session expires server-side, and B has clear freshness data |
 | T16 | A Profile with an active Family tries to create another Family | `409 ALREADY_IN_FAMILY`; no Family, membership or request record is added |
 | T17 | Two create requests with different request IDs race for one Profile | One succeeds; the other returns `409 ALREADY_IN_FAMILY`; exactly one active membership remains |
 | T18 | A Profile with an active Family claims an invite from another Family | `409 ALREADY_IN_FAMILY`; the invite remains unused and all memberships remain unchanged |
