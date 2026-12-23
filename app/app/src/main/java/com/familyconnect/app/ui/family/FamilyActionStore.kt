@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.familyconnect.app.R
 import com.familyconnect.app.core.network.userId
 import com.familyconnect.app.core.session.AuthSession
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -28,11 +30,11 @@ internal data class PendingFamilyAction(
     val transferToUserId: String? = null,
     val targetUserId: String? = null,
 ) {
-    val label: String
+    val label: UiText
         get() = when (kind) {
-            PendingFamilyActionKind.LEAVE -> "Leaving"
-            PendingFamilyActionKind.DISSOLVE -> "Dissolving"
-            PendingFamilyActionKind.REMOVE -> "Removing a member"
+            PendingFamilyActionKind.LEAVE -> UiText(R.string.family_pending_leave_label)
+            PendingFamilyActionKind.DISSOLVE -> UiText(R.string.family_pending_dissolve_label)
+            PendingFamilyActionKind.REMOVE -> UiText(R.string.family_pending_remove_label)
         }
 }
 

@@ -3,10 +3,12 @@ package com.familyconnect.app.ui.family.invite
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyInvite
 import com.familyconnect.app.api.family.FamilyInviteRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.format.DateTimeParseException
@@ -21,7 +23,7 @@ internal sealed interface InviteState {
     data object Idle : InviteState
     data class Creating(val previous: Ready?) : InviteState
     class Ready(val invite: FamilyInvite, val expiresAt: Instant) : InviteState
-    data class Error(val message: String, val previous: Ready?) : InviteState
+    data class Error(val message: UiText, val previous: Ready?) : InviteState
     data object Unavailable : InviteState
 }
 
@@ -52,7 +54,7 @@ internal class InviteViewModel @Inject constructor(
                 is ApiResult.Success -> validateInvite(result.value, previous)
                 is ApiResult.Failure -> when ((result.error as? ApiError.Unexpected)?.status) {
                     403, 404 -> InviteState.Unavailable
-                    else -> InviteState.Error("Couldn’t create a code. Tap to try again.", previous)
+                    else -> InviteState.Error(UiText(R.string.family_invite_create_failed), previous)
                 }
             }
         }
@@ -62,10 +64,10 @@ internal class InviteViewModel @Inject constructor(
         val expiresAt = try {
             Instant.parse(invite.expiresAt)
         } catch (_: DateTimeParseException) {
-            return InviteState.Error("The server returned an invalid invite.", previous)
+            return InviteState.Error(UiText(R.string.family_invite_invalid_server), previous)
         }
         if (!canonicalInviteToken.matches(invite.token)) {
-            return InviteState.Error("The server returned an invalid invite.", previous)
+            return InviteState.Error(UiText(R.string.family_invite_invalid_server), previous)
         }
         return InviteState.Ready(invite, expiresAt)
     }

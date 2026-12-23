@@ -2,10 +2,12 @@ package com.familyconnect.app.ui.family.invite
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyInviteRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.format.DateTimeParseException
@@ -26,7 +28,7 @@ internal sealed interface JoinFamilyState {
     ) : JoinFamilyState
     data class Joining(val ready: PreviewReady) : JoinFamilyState
     data class Error(
-        val message: String,
+        val message: UiText,
         val returnToFamily: Boolean = false,
         val previous: JoinFamilyState? = null,
     ) : JoinFamilyState
@@ -88,7 +90,7 @@ internal class JoinFamilyViewModel @Inject constructor(
         } else {
             _token.value = ""
             _state.value = JoinFamilyState.Error(
-                "This isn’t a Family invite QR code. You can enter the code instead.",
+                UiText(R.string.join_error_invalid_qr),
                 previous = JoinFamilyState.Editing,
             )
         }
@@ -96,7 +98,7 @@ internal class JoinFamilyViewModel @Inject constructor(
 
     fun scannerUnavailable() {
         if (canEdit()) _state.value = JoinFamilyState.Error(
-            "The scanner is unavailable. Enter the code instead.",
+            UiText(R.string.join_error_scanner_unavailable),
             previous = JoinFamilyState.Editing,
         )
     }
@@ -106,7 +108,7 @@ internal class JoinFamilyViewModel @Inject constructor(
         val canonical = parseInviteToken(token.value)
         if (canonical == null) {
             _state.value = JoinFamilyState.Error(
-                "Enter a valid 16-character invite code.",
+                UiText(R.string.join_error_invalid_code),
                 previous = JoinFamilyState.Editing,
             )
             return
@@ -150,7 +152,7 @@ internal class JoinFamilyViewModel @Inject constructor(
                         null
                     }
                     if (expiresAt == null) {
-                        JoinFamilyState.Error("The server returned an invalid invite.", previous = previous)
+                        JoinFamilyState.Error(UiText(R.string.family_invite_invalid_server), previous = previous)
                     } else {
                         JoinFamilyState.PreviewReady(
                             token = canonical,
@@ -165,7 +167,7 @@ internal class JoinFamilyViewModel @Inject constructor(
                         _token.value = ""
                     }
                     JoinFamilyState.Error(
-                        result.error.inviteMessage("Couldn’t check this invite code. Try again."),
+                        result.error.inviteMessage(UiText(R.string.join_error_couldnt_check)),
                         previous = previous,
                     )
                 }
@@ -184,21 +186,21 @@ internal class JoinFamilyViewModel @Inject constructor(
     }
 
     private fun ApiError.inviteMessage(
-        fallback: String = "Couldn’t confirm the join. Try the same code again or check your Families.",
-    ): String {
+        fallback: UiText = UiText(R.string.join_error_confirm_failed),
+    ): UiText {
         val unexpected = this as? ApiError.Unexpected
         return when {
             unexpected?.code == "INVITE_ALREADY_USED" ->
-                "This invite code was already used. Ask the Family Owner for a new one."
+                UiText(R.string.join_error_already_used)
             unexpected?.code == "ALREADY_IN_FAMILY" ->
-                "You already belong to a Family. Open it from your Family list."
+                UiText(R.string.join_error_already_in_family)
             unexpected?.code == "ALREADY_FAMILY_MEMBER" ->
-                "You already belong to this Family. Open it from your Family list."
+                UiText(R.string.join_error_already_member)
             unexpected?.code == "INVITE_UNAVAILABLE" || unexpected?.status == 410 ->
-                "This invite code is no longer available. Ask the Family Owner for a new one."
+                UiText(R.string.join_error_unavailable)
             unexpected?.code == "NOT_FOUND" || unexpected?.status == 404 ->
-                "This invite code was not found. Check it and try again."
-            this is ApiError.Validation -> "Enter a valid 16-character invite code."
+                UiText(R.string.join_error_not_found)
+            this is ApiError.Validation -> UiText(R.string.join_error_invalid_code)
             else -> fallback
         }
     }

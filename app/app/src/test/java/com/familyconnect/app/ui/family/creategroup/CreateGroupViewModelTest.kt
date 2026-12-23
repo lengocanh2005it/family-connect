@@ -2,10 +2,12 @@ package com.familyconnect.app.ui.family.creategroup
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -81,11 +83,35 @@ class CreateGroupViewModelTest {
             assertEquals(CreateFamilyState.Submitting, awaitItem())
             assertEquals(
                 CreateFamilyState.Rejected(
-                    "You already belong to a Family. Open it from your Family list.",
+                    UiText(R.string.create_family_already_in_family),
                     returnToFamily = true,
                 ),
                 awaitItem(),
             )
+        }
+    }
+
+    @Test fun invalidNameUsesTheAppMessage() = runTest {
+        val repository = FakeFamilyRepository().apply {
+            result = ApiResult.Failure(ApiError.Validation("server detail"))
+        }
+        val vm = CreateGroupViewModel(SavedStateHandle(), repository)
+        vm.updateName("Home")
+        vm.state.test {
+            assertEquals(CreateFamilyState.Editing, awaitItem())
+            vm.submit()
+            assertEquals(CreateFamilyState.Submitting, awaitItem())
+            assertEquals(CreateFamilyState.Rejected(UiText(R.string.create_family_invalid_name)), awaitItem())
+        }
+    }
+
+    @Test fun invalidLocalNameUsesTheLengthMessage() = runTest {
+        val vm = CreateGroupViewModel(SavedStateHandle(), FakeFamilyRepository())
+        vm.updateName(" ")
+        vm.state.test {
+            assertEquals(CreateFamilyState.Editing, awaitItem())
+            vm.submit()
+            assertEquals(CreateFamilyState.Rejected(UiText(R.string.create_family_name_length)), awaitItem())
         }
     }
 

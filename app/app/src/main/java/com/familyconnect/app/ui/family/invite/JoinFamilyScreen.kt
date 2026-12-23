@@ -10,13 +10,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.resolve
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -33,6 +37,7 @@ internal fun JoinFamilyScreen(
     onJoined: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     val state by vm.state.collectAsStateWithLifecycle()
     val token by vm.token.collectAsStateWithLifecycle()
     var scanning by remember { mutableStateOf(false) }
@@ -45,11 +50,11 @@ internal fun JoinFamilyScreen(
     val ready = state.previewReady
     val busy = state is JoinFamilyState.Previewing || state is JoinFamilyState.Joining
     val canEdit = !busy && !scanning && joined == null
-    AppScreenLayout("Join a Family", onBack) {
-        item { Text("Scan a QR code or type the code shared by the Family Owner.") }
+    AppScreenLayout(stringResource(R.string.join_family_title), onBack) {
+        item { Text(stringResource(R.string.join_family_instructions)) }
         item {
             AppButton(
-                text = "Scan QR code",
+                text = stringResource(R.string.join_family_scan_qr),
                 onClick = {
                     scanning = true
                     val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
@@ -69,21 +74,21 @@ internal fun JoinFamilyScreen(
             AppTextField(
                 value = token,
                 onValueChange = vm::updateToken,
-                placeholder = "Family invite code",
+                placeholder = stringResource(R.string.join_family_code_placeholder),
                 modifier = Modifier.fillMaxWidth(),
-                error = (state as? JoinFamilyState.Error)?.message,
+                error = (state as? JoinFamilyState.Error)?.message?.resolve(),
                 enabled = canEdit,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
             )
         }
         if (ready != null) {
-            item { Text("Family: ${ready.familyName}") }
-            item { Text("Invited by ${ready.inviterName}") }
-            item { Text("Expires ${formatInviteExpiry(ready.expiresAt)}") }
+            item { Text(stringResource(R.string.join_family_preview_family, ready.familyName)) }
+            item { Text(stringResource(R.string.join_family_preview_inviter, ready.inviterName)) }
+            item { Text(stringResource(R.string.join_family_expiration, formatInviteExpiry(ready.expiresAt, locale))) }
         }
         item {
             AppButton(
-                text = if (ready != null) "Join family" else "Check code",
+                text = stringResource(if (ready != null) R.string.join_family_join else R.string.join_family_check_code),
                 onClick = { if (ready != null) vm.join() else vm.preview() },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = canEdit && (ready != null || token.isNotBlank()),
@@ -93,8 +98,8 @@ internal fun JoinFamilyScreen(
     }
 }
 
-private fun formatInviteExpiry(expiresAt: Instant): String =
+private fun formatInviteExpiry(expiresAt: Instant, locale: Locale): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-        .withLocale(Locale.getDefault())
+        .withLocale(locale)
         .withZone(ZoneId.systemDefault())
         .format(expiresAt)

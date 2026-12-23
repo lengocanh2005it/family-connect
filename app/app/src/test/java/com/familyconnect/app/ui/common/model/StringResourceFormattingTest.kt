@@ -15,8 +15,8 @@ class StringResourceFormattingTest {
     }
 
     @Test fun stringAndPluralResourcesHaveSafeMatchingFormatPlaceholders() {
-        val english = readResources("src/main/res/values/strings.xml")
-        val vietnamese = readResources("src/main/res/values-vi/strings.xml")
+        val english = readResources("src/main/res/values")
+        val vietnamese = readResources("src/main/res/values-vi")
         (english + vietnamese).forEach { resource ->
             if (resource.placeholders.isEmpty()) {
                 assertFalse("${resource.name} contains escaped percent signs", resource.text.contains("%%"))
@@ -56,8 +56,14 @@ class StringResourceFormattingTest {
         }
     }
 
-    private fun readResources(path: String): List<TextResource> {
-        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(path))
+    private fun readResources(directoryPath: String): List<TextResource> =
+        File(directoryPath).listFiles { file -> file.isFile && file.name.startsWith("strings") && file.extension == "xml" }
+            ?.sortedBy(File::getName)
+            ?.flatMap(::readResourceFile)
+            ?: throw AssertionError("No string resources found in $directoryPath")
+
+    private fun readResourceFile(file: File): List<TextResource> {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
         val resources = document.documentElement
         val result = mutableListOf<TextResource>()
         for (index in 0 until resources.childNodes.length) {

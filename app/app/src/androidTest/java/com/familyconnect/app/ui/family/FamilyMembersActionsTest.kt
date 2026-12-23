@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
@@ -16,6 +18,7 @@ import org.junit.Test
 
 class FamilyMembersActionsTest {
     @get:Rule val compose = createComposeRule()
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     private val owner = FamilyMember("owner", "Owner", FamilyRole.OWNER)
     private val member = FamilyMember("member", "Member", FamilyRole.MEMBER)
@@ -47,13 +50,13 @@ class FamilyMembersActionsTest {
             ),
             onLeave = { leaves++ },
         )
-        compose.onNodeWithText("Leave Family").assertIsDisplayed()
-        compose.onNodeWithText("Dissolve Family").assertDoesNotExist()
-        compose.onNodeWithText("Remove Member").assertDoesNotExist()
-        compose.onNodeWithText("Leave Family").performClick()
+        compose.onNodeWithText(context.getString(R.string.family_leave_action)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_dissolve_action)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_action, "Member")).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.family_leave_action)).performClick()
         assertEquals(0, leaves)
-        compose.onNodeWithText("Leave Family?").assertIsDisplayed()
-        compose.onNodeWithText("Leave").performClick()
+        compose.onNodeWithText(context.getString(R.string.family_leave_title)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_leave_confirm)).performClick()
         assertEquals(1, leaves)
     }
 
@@ -70,30 +73,30 @@ class FamilyMembersActionsTest {
             onTransferLeave = { transferredTo = it },
             onRemove = { removed = it },
         )
-        compose.onNodeWithText("Transfer ownership to Member and leave").assertIsDisplayed()
-        compose.onNodeWithText("Transfer ownership to Member Two and leave").assertIsDisplayed()
-        compose.onNodeWithText("Remove Member").assertIsDisplayed()
-        compose.onNodeWithText("Remove Member Two").assertIsDisplayed()
-        compose.onNodeWithText("Remove Owner").assertDoesNotExist()
-        compose.onNodeWithText("Leave Family").assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.family_transfer_action, "Member")).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_transfer_action, "Member Two")).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_action, "Member")).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_action, "Member Two")).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_action, "Owner")).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.family_leave_action)).assertDoesNotExist()
 
-        compose.onNodeWithText("Transfer ownership to Member Two and leave").performClick()
+        compose.onNodeWithText(context.getString(R.string.family_transfer_action, "Member Two")).performClick()
         assertEquals(null, transferredTo)
-        compose.onNodeWithText("Transfer ownership and leave?").assertIsDisplayed()
-        compose.onNodeWithText("Transfer and leave").performClick()
+        compose.onNodeWithText(context.getString(R.string.family_transfer_title)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_transfer_confirm)).performClick()
         assertEquals("member2", transferredTo)
 
-        compose.onNodeWithText("Remove Member").performClick()
-        compose.onNodeWithText("Remove member?").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_action, "Member")).performClick()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_title)).assertIsDisplayed()
         // Exact text: the confirmation button is the only node labeled just
         // "Remove" (the per-member buttons read "Remove Member"/"Remove Member Two").
-        compose.onNodeWithText("Remove").assertIsDisplayed()
-        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_confirm)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_remove_member_confirm)).performClick()
         assertEquals("member", removed)
 
-        compose.onNodeWithText("Dissolve Family").performClick()
-        compose.onNodeWithText("Dissolve Family?").assertIsDisplayed()
-        compose.onNodeWithText("Dissolve").performClick()
+        compose.onNodeWithText(context.getString(R.string.family_dissolve_action)).performClick()
+        compose.onNodeWithText(context.getString(R.string.family_dissolve_title)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_dissolve_confirm)).performClick()
         assertEquals(1, dissolved)
     }
 
@@ -104,8 +107,8 @@ class FamilyMembersActionsTest {
                 listOf(owner),
             ),
         )
-        compose.onNodeWithText("Transfer ownership to Member and leave").assertDoesNotExist()
-        compose.onNodeWithText("Dissolve Family").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.family_transfer_action, "Member")).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.family_dissolve_action)).assertIsDisplayed()
     }
 
     @Test fun unconfirmedPendingShowsRetryAndHidesOtherActions() {
@@ -121,9 +124,14 @@ class FamilyMembersActionsTest {
             ),
             onRetry = { retries++ },
         )
-        compose.onNodeWithText("Leaving is unconfirmed. You are still in this Family until the server confirms.")
+        compose.onNodeWithText(
+            context.getString(
+                R.string.family_pending_unconfirmed_notice,
+                context.getString(R.string.family_pending_leave_label),
+            ),
+        )
             .assertIsDisplayed()
-        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText(context.getString(R.string.family_retry)).performClick()
         assertTrue(retries == 1)
     }
 }

@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.family
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
@@ -9,6 +10,7 @@ import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.common.model.UiText
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
@@ -189,7 +191,7 @@ class FamilyDirectoryViewModelTest {
         advanceUntilIdle()
 
         assertTrue(repo.leaves.isEmpty())
-        assertNotNull(vm.members.message)
+        assertEquals(UiText(R.string.family_action_only_owner_transfer), vm.members.message)
     }
 
     @Test fun offlineLeaveStaysUnconfirmedAndRetryReusesTheSameRequestId() = runTest(dispatcher) {
@@ -254,7 +256,7 @@ class FamilyDirectoryViewModelTest {
         advanceUntilIdle()
 
         assertNull(vm.members.pending)
-        assertNotNull(vm.members.message)
+        assertEquals(UiText(R.string.family_action_conflict), vm.members.message)
         vm.retryPending()
         advanceUntilIdle()
         assertEquals(1, repo.leaves.size)
@@ -269,10 +271,12 @@ class FamilyDirectoryViewModelTest {
         vm.leave()
         advanceUntilIdle()
         assertTrue(repo.leaves.isEmpty())
+        assertEquals(UiText(R.string.family_action_choose_transfer_member), vm.members.message)
 
         vm.leave("owner")
         advanceUntilIdle()
         assertTrue(repo.leaves.isEmpty())
+        assertEquals(UiText(R.string.family_action_choose_transfer_member), vm.members.message)
     }
 
     @Test fun ownerTransferLeaveSendsTheTargetAndRefetches() = runTest(dispatcher) {
@@ -308,7 +312,7 @@ class FamilyDirectoryViewModelTest {
         memberVm.dissolve()
         advanceUntilIdle()
         assertTrue(memberRepo.dissolves.isEmpty())
-        assertNotNull(memberVm.members.message)
+        assertEquals(UiText(R.string.family_action_only_owner_dissolve), memberVm.members.message)
     }
 
     @Test fun ownerRemoveRefetchesAndInvalidRemovalsAreRejectedLocally() = runTest(dispatcher) {
@@ -321,7 +325,7 @@ class FamilyDirectoryViewModelTest {
         vm.removeMember("owner")
         advanceUntilIdle()
         assertTrue(repo.removes.isEmpty())
-        assertNotNull(vm.members.message)
+        assertEquals(UiText(R.string.family_action_invalid_removal), vm.members.message)
 
         vm.removeMember("member")
         advanceUntilIdle()
@@ -341,7 +345,7 @@ class FamilyDirectoryViewModelTest {
         memberVm.removeMember("member")
         advanceUntilIdle()
         assertTrue(memberRepo.removes.isEmpty())
-        assertNotNull(memberVm.members.message)
+        assertEquals(UiText(R.string.family_action_only_owner_remove), memberVm.members.message)
     }
 
     @Test fun offlineRemoveStaysUnconfirmedAndRetryReusesTheSameRequestId() = runTest(dispatcher) {
@@ -358,6 +362,10 @@ class FamilyDirectoryViewModelTest {
 
         assertEquals(PendingFamilyActionKind.REMOVE, vm.members.pending?.kind)
         assertEquals("member", vm.members.pending?.targetUserId)
+        assertEquals(
+            UiText(R.string.family_pending_retry_notice, UiText(R.string.family_pending_remove_label)),
+            vm.members.message,
+        )
         assertEquals(listOf(ownerRow, memberRow, member2Row), vm.members.members)
         val requestId = vm.members.pending?.requestId
         assertNotNull(requestId)
@@ -407,10 +415,24 @@ class FamilyDirectoryViewModelTest {
         advanceUntilIdle()
 
         assertNull(vm.members.pending)
-        assertNotNull(vm.members.message)
+        assertEquals(UiText(R.string.family_action_forbidden), vm.members.message)
         vm.retryPending()
         advanceUntilIdle()
         assertEquals(1, repo.removes.size)
+    }
+
+    @Test fun validationDoesNotExposeServerText() = runTest(dispatcher) {
+        val family = MyFamily("family", "Home", FamilyRole.OWNER)
+        val repo = FakeRepository(listOf(family), listOf(ownerRow, memberRow))
+        repo.removeResult = ApiResult.Failure(ApiError.Validation("server detail"))
+        val vm = membersVm(savedState(family.id), repo)
+        advanceUntilIdle()
+
+        vm.removeMember("member")
+        advanceUntilIdle()
+
+        assertNull(vm.members.pending)
+        assertEquals(UiText(R.string.family_action_failed), vm.members.message)
     }
 
     @Test fun savedRequestIdIsReusedOnlyForTheExactSamePendingCommand() = runTest(dispatcher) {
@@ -517,7 +539,7 @@ class FamilyDirectoryViewModelTest {
         advanceUntilIdle()
 
         assertNull(vm.members.pending)
-        assertNotNull(vm.members.message)
+        assertEquals(UiText(R.string.family_action_conflict), vm.members.message)
         vm.retryPending()
         advanceUntilIdle()
         assertEquals(1, repo.removes.size)
@@ -613,7 +635,7 @@ class FamilyDirectoryViewModelTest {
         assertEquals(family, vm.members.family)
         assertNull(vm.members.pending)
         assertTrue(!vm.members.busy)
-        assertNotNull(vm.members.message)
+        assertEquals(UiText(R.string.family_action_storage_unavailable), vm.members.message)
     }
 
     @Test fun failedPendingClearRetainsTheOriginalRequestForRetryAfterRestart() = runTest(dispatcher) {

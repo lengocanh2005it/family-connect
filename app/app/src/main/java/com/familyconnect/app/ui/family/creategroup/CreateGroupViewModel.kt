@@ -3,9 +3,11 @@ package com.familyconnect.app.ui.family.creategroup
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
@@ -17,7 +19,7 @@ internal sealed interface CreateFamilyState {
     data object Editing : CreateFamilyState
     data object Submitting : CreateFamilyState
     data object Uncertain : CreateFamilyState
-    data class Rejected(val message: String, val returnToFamily: Boolean = false) : CreateFamilyState
+    data class Rejected(val message: UiText, val returnToFamily: Boolean = false) : CreateFamilyState
     data class Created(val familyId: String) : CreateFamilyState
 }
 
@@ -55,7 +57,7 @@ internal class CreateGroupViewModel @Inject constructor(
         if (submittedName.isEmpty() || submittedName.codePointCount(0, submittedName.length) > 60 ||
             '\u0000' in submittedName
         ) {
-            _state.value = CreateFamilyState.Rejected("Enter a Family name of 1 to 60 characters.")
+            _state.value = CreateFamilyState.Rejected(UiText(R.string.create_family_name_length))
             return
         }
 
@@ -67,14 +69,14 @@ internal class CreateGroupViewModel @Inject constructor(
             _state.value = when (val result = repository.create(submittedName, requestId)) {
                 is ApiResult.Success -> CreateFamilyState.Created(result.value.id)
                 is ApiResult.Failure -> when (val error = result.error) {
-                    is ApiError.Validation -> reject("Enter a valid Family name.")
+                    is ApiError.Validation -> reject(UiText(R.string.create_family_invalid_name))
                     is ApiError.Unexpected -> when (error.code) {
-                        "REQUEST_ID_CONFLICT" -> reject("This request was used already. Check your Families and try again.")
+                        "REQUEST_ID_CONFLICT" -> reject(UiText(R.string.create_family_request_conflict))
                         "ALREADY_IN_FAMILY" -> reject(
-                            "You already belong to a Family. Open it from your Family list.",
+                            UiText(R.string.create_family_already_in_family),
                             returnToFamily = true,
                         )
-                        "NOT_FOUND" -> reject("This Family is no longer available.")
+                        "NOT_FOUND" -> reject(UiText(R.string.create_family_unavailable))
                         else -> CreateFamilyState.Uncertain
                     }
                     else -> CreateFamilyState.Uncertain
@@ -83,7 +85,7 @@ internal class CreateGroupViewModel @Inject constructor(
         }
     }
 
-    private fun reject(message: String, returnToFamily: Boolean = false): CreateFamilyState.Rejected {
+    private fun reject(message: UiText, returnToFamily: Boolean = false): CreateFamilyState.Rejected {
         savedState["requestId"] = null
         return CreateFamilyState.Rejected(message, returnToFamily)
     }
