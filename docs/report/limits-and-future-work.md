@@ -15,7 +15,7 @@ The numbers are the ones of the first draft. L2 and L9 were fixed since then and
 |---|---|---|---|---|
 | L1 | **Single API instance.** WebSocket rooms and rate-limit counters live in the memory of one process. | The API cannot scale out without losing hints, and each instance would count attempts on its own. | The MVP runs one instance; REST stays the source of truth. | A shared bus (Redis pub/sub or PostgreSQL `LISTEN/NOTIFY`) behind the same `HintPublisher` port, sticky sessions, sign-out and eviction broadcast to every instance, and shared rate-limit counters. |
 | L3 | **Rate limiting is not complete.** Token refresh and chat send have no limit. The API checks that `JWT_SECRET` is set, not that it is strong. | A signed-in client can flood a chat; a weak secret would go unnoticed. | Register, login, and invite creation, preview and claim are limited (#247, #309). Passwords use Argon2. | Limits on refresh and chat send, and a minimum secret length checked at start. |
-| L4 | **No delivery guarantee for hints.** No FCM push. `location.updated` and `moment.created` are in the contract, but no module sends them yet. | A killed or offline app learns of changes only when it next opens. A new location or Moment reaches an open map or feed only at its next refetch. | Refetch on start, on resume and after every `ready`. | Send the two missing hints; optional FCM push (F19). |
+| L4 | **No delivery guarantee for hints.** No FCM push. `location.updated` and `moment.created` are in the contract, but no module sends them yet. | A killed or offline app learns of changes only when it next opens. A new Moment reaches an open feed only when the user pulls to refresh or opens it again. | The open chat, inbox and map fetch again after every `ready`, and the app reconnects on every resume. The open map also refreshes every 15 s and the inbox badge every 30 s. | Send the two missing hints; optional FCM push (F19). |
 | L5 | **Family rooms fixed at connect.** | A family joined later is heard only after a reconnect. | A conversation room is joined at its first hint, after an access check. The app closes the socket in the background, and reconnects and refetches on every resume. | Join rooms on the membership event. |
 | L6 | **Background location is limited by the operating system.** | No promise of updates while the app is in the background or in Doze. | The release build shares in the foreground only, with time-limited sessions that expire on the server. | See F24 in Section 3, the OS-limits report and the pervasive computing chapter. <!-- PENDING: OS-limits report (Tuấn Anh, #63) --> |
 | L7 | **Revocation while the receiver is offline.** | The receiving device keeps its old cache until it reconnects. | The API blocks access at once. When a family read answers `404`, the app deletes that family's cached data. | — |
@@ -48,7 +48,8 @@ The Definition of Done (SRS Section 16) requires that any feature without a work
 | F27 quick status (stretch) | Built (#323, #349) | — |
 | `audit_events`, avatar upload, refresh-token reuse detection | Not built | Listed in W5-N3 (#65). |
 | Push notifications (FCM) | Not built | See L4. |
-| Polling fallback when WebSocket is blocked | Not built | Needs no server code: the same REST refetch on a timer. |
+| Polling fallback when WebSocket is blocked | Partly built | The open map and the inbox badge refresh on a timer. The chat, the inbox list and the feed do not; this needs no server code. |
+| F21 cursor sync in the app | API built (#285, #317, #327) | The app does not call the `.../changes` routes yet; it fetches the newest page again (see the chat chapter, Section 4.5). |
 
 ## 4. Future work
 
