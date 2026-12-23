@@ -36,7 +36,7 @@ internal val PreviewMembers: List<MemberPin> = listOf(
         accuracyMeters = 30f,
         receivedAt = Instant.parse("2026-11-30T09:12:00Z"),
         freshness = Freshness.STALE,
-        batteryPct = 15,
+        batteryPct = 9,
     ),
     MemberPin(userId = "preview-7", displayName = "Mia", freshness = Freshness.UNKNOWN),
     MemberPin(userId = "preview-8", displayName = "Grandma Rose", freshness = Freshness.SHARING_OFF),

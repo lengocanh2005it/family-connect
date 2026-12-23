@@ -66,6 +66,17 @@ class MemberFreshnessTest {
         assertNull(fresh.copy(receivedAt = null).markerAgeLabel(received))
     }
 
+    @Test fun batteryIsLabelledAsOfTheLastUpdate() {
+        assertEquals("72% at last update", fresh.copy(batteryPct = 72).batteryLabel())
+        assertNull(fresh.batteryLabel())
+    }
+
+    @Test fun onlyABatteryBelowFifteenPercentShowsTheHint() {
+        assertEquals("15% at last update", fresh.copy(batteryPct = 15).batteryLabel())
+        assertEquals("14% at last update · Battery was low", fresh.copy(batteryPct = 14).batteryLabel())
+        assertEquals("0% at last update · Battery was low", fresh.copy(batteryPct = 0).batteryLabel())
+    }
+
     @Test fun statusLineUsesTheAgeForEveryState() {
         val now = received.plus(Duration.ofMinutes(10))
         assertEquals("Updated 10 min ago", fresh.statusLine(now))
