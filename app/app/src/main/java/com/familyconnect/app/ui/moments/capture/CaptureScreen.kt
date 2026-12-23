@@ -40,9 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.familyconnect.app.ui.common.model.resolve
+import com.familyconnect.app.R
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.ui.common.components.AppButton
@@ -109,7 +111,7 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
     BackHandler(onBack = ::leave)
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-        AppHeader(title = "New moment", onBack = ::leave)
+        AppHeader(title = stringResource(R.string.moments_new), onBack = ::leave)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = AppSpacing.medium).padding(top = AppSpacing.small, bottom = AppSpacing.regular),
@@ -146,7 +148,7 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
             AppTextField(
                 value = state.caption,
                 onValueChange = vm::updateCaption,
-                placeholder = "Write a caption…",
+                placeholder = stringResource(R.string.moments_caption_placeholder),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = state.canEdit,
                 singleLine = false,
@@ -185,17 +187,17 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
 private fun PostStatus(post: PostState) {
     when (post) {
         is PostState.Uploading -> Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            Text("Uploading photo… ${(post.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.moments_uploading_photo, (post.progress * 100).toInt()), style = MaterialTheme.typography.bodySmall)
             LinearProgressIndicator(progress = { post.progress }, modifier = Modifier.fillMaxWidth())
         }
         PostState.Creating -> Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            Text("Posting moment…", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.moments_posting), style = MaterialTheme.typography.bodySmall)
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         is PostState.Failed ->
             Text(post.message.resolve(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         PostState.Queued -> Text(
-            "No connection. The moment will be posted when you are back online.",
+            stringResource(R.string.moments_queued_offline),
             style = MaterialTheme.typography.bodySmall,
         )
         PostState.Idle, PostState.Posted -> Unit
@@ -216,9 +218,9 @@ private fun CaptureControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f))
-        ShutterButton(label = if (hasPhoto) "Add photo" else "Take photo", onClick = onTakePhoto)
+        ShutterButton(label = stringResource(if (hasPhoto) R.string.moments_add_photo else R.string.moments_take_photo), onClick = onTakePhoto)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            AppButton(text = "Post", onClick = onPost, enabled = hasPhoto || canConfirm, isLoading = posting, size = AppButtonSize.Medium)
+            AppButton(text = stringResource(R.string.moments_post), onClick = onPost, enabled = hasPhoto || canConfirm, isLoading = posting, size = AppButtonSize.Medium)
         }
     }
 }

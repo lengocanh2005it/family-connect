@@ -9,6 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.ui.common.formatting.isLowAccuracy
@@ -24,12 +25,14 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun rememberPlaceName(fix: LocationFix?, withStreet: Boolean = false): State<String?> {
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     return key(fix?.latitude, fix?.longitude) {
         val name = rememberSaveable { mutableStateOf<String?>(null) }
-        LaunchedEffect(Unit) {
-            if (fix == null || name.value != null || !Geocoder.isPresent()) return@LaunchedEffect
+        LaunchedEffect(locale) {
+            name.value = null
+            if (fix == null || !Geocoder.isPresent()) return@LaunchedEffect
             name.value = try {
-                withContext(Dispatchers.IO) { lookup(context, fix, withStreet) }
+                withContext(Dispatchers.IO) { lookup(context, fix, withStreet, locale) }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -48,8 +51,8 @@ internal fun rememberPlaceName(snapshot: LocationSnapshotDto): State<String?> =
 internal fun LocationSnapshotDto.toFix() = LocationFix(lat, lon, accuracy.toFloat())
 
 @Suppress("DEPRECATION") // The async overload is API 33+; this runs on IO and works on every level.
-private fun lookup(context: Context, fix: LocationFix, withStreet: Boolean): String? {
-    val address = Geocoder(context, Locale.getDefault()).getFromLocation(fix.latitude, fix.longitude, 1)
+private fun lookup(context: Context, fix: LocationFix, withStreet: Boolean, locale: Locale): String? {
+    val address = Geocoder(context, locale).getFromLocation(fix.latitude, fix.longitude, 1)
         ?.firstOrNull() ?: return null
     val street = address.thoroughfare?.takeUnless { it.equals("Unnamed Road", ignoreCase = true) }
     return listOfNotNull(street.takeIf { withStreet }, address.subLocality ?: street, address.subAdminArea ?: address.locality)

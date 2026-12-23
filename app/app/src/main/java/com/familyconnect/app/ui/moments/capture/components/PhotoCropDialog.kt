@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +54,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import com.familyconnect.app.core.media.PhotoCrop
+import com.familyconnect.app.R
 import com.familyconnect.app.core.media.decodeOrientedPhoto
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -86,16 +88,16 @@ internal fun PhotoCropDialog(photo: CapturedPhoto, onDone: (PhotoCrop) -> Unit, 
                 Modifier.fillMaxWidth().padding(horizontal = AppSpacing.small, vertical = AppSpacing.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppIconButton(onClick = onDismiss) { Icon(Lucide.X, contentDescription = "Cancel crop", tint = Color.White) }
+                AppIconButton(onClick = onDismiss) { Icon(Lucide.X, contentDescription = stringResource(R.string.moments_cancel_crop), tint = Color.White) }
                 Text(
-                    "Crop photo",
+                    stringResource(R.string.moments_crop_photo),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                 )
                 AppButton(
-                    text = "Done",
+                    text = stringResource(R.string.moments_done),
                     onClick = { framing.crop()?.let(onDone) ?: onDismiss() },
                     style = AppButtonStyle.Secondary,
                     size = AppButtonSize.Small,
@@ -123,12 +125,12 @@ internal fun PhotoCropDialog(photo: CapturedPhoto, onDone: (PhotoCrop) -> Unit, 
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    "Drag and pinch to frame. This is how it shows in the feed.",
+                    stringResource(R.string.moments_crop_help),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = .7f),
                 )
-                TextButton(onClick = framing::reset) { Text("Reset", color = Color.White) }
+                TextButton(onClick = framing::reset) { Text(stringResource(R.string.moments_reset), color = Color.White) }
             }
         }
     }
@@ -136,12 +138,13 @@ internal fun PhotoCropDialog(photo: CapturedPhoto, onDone: (PhotoCrop) -> Unit, 
 
 @Composable
 private fun CropCanvas(image: ImageBitmap, framing: CropFraming, onSize: (Size) -> Unit) {
+    val cropDescription = stringResource(R.string.moments_crop_area_description)
     Canvas(
         // The frame is laid out from the canvas's real size, measured here.
         Modifier.fillMaxSize()
             .clipToBounds()
             .onSizeChanged { onSize(it.toSize()) }
-            .semantics { contentDescription = "Crop area. Drag to move the photo, pinch to zoom." }
+            .semantics { contentDescription = cropDescription }
             .pointerInput(framing) {
                 detectTransformGestures { centroid, pan, zoom, _ -> framing.transform(centroid, pan, zoom) }
             },
