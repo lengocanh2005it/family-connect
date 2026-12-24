@@ -2,11 +2,11 @@
 
 - **Task:** W4-N1 (issue #59). Owner: Ngọc Anh. Input to the report chapters and the defense Q&A.
 - **Specs:** F01–F03 and F22 in [`04-specs-account-family.md`](../srs/04-specs-account-family.md); architecture in [`06-technical-architecture.md`](../srs/06-technical-architecture.md); tests in [`12-test-plan.md`](../srs/12-test-plan.md) (T01, T10, T12, 12.2).
-- **Scope:** `api/src/modules/auth/` and the membership, invite and lifecycle part of `api/src/modules/family/`. Paths are under `api/`.
+- **Scope:** `api/src/modules/auth/` and the membership, invite and lifecycle part of `api/src/modules/family/`. The profile picture code is in `api/src/modules/moments/`, because it reuses that module's image cleaning and private storage. Paths are under `api/`.
 
 ## 1. Purpose and scope
 
-- **Account (F01).** Register, log in, rotate a refresh token, log out, and read or edit your own Profile.
+- **Account (F01).** Register, log in, rotate a refresh token, log out, and read or edit your own Profile, including an optional profile picture (#415).
 - **Family (F02).** Create a Family (idempotent by `requestId`), list your Families and members, edit your member status, and sync member changes.
 - **Invite (F03).** The Owner creates a time-limited invite (a member gets `403`); anyone previews it and claims it to join; it can be listed and revoked.
 - **Revocation and privacy (F22).** Leave, transfer ownership, dissolve, remove a member. Every removal revokes shares and closes conversations in the same transaction, and stops realtime delivery.
@@ -48,6 +48,13 @@ flowchart LR
 - **Every request checks the session, not only the JWT signature:** `VerifyAccessToken` calls `isActive(sessionId, userId, now)` (`ended_at IS NULL` and `expires_at > now`). Logout takes the same lock and sets `ended_at`, so a still-valid JWT stops working at once, over HTTP and on the WebSocket handshake.
 - **Passwords:** Argon2id (19 MiB, 2 iterations, parallelism 1). Login verifies against a dummy hash for an unknown email, so it does not leak which emails exist.
 
+### 3.1. Profile picture (#415)
+
+- **Who can read it:** the Profile itself, and anyone who is an `ACTIVE` member of the same Family now. The rule is inside the query (`findPathVisibleTo`). A stranger, a former member, an unknown Profile and a Profile without a picture all give the same `404`. It works both ways after someone leaves.
+- **Who can change it:** only the caller. `PUT` and `DELETE /me/avatar` take the Profile from the token, so there is no id to forge.
+- **What is stored:** the upload must be JPEG, PNG or WebP. It is decoded and saved again as a 512 px square JPEG without EXIF or GPS, in private storage. Clients get an opaque `avatarVersion`, never the storage path, and the image is sent with `Cache-Control: private, no-store`.
+- **Replace and remove:** the Profile row is locked, the path changes and the deletion of the old file is queued in one transaction. Two uploads at once therefore cannot leave a file behind.
+
 ## 4. Family, membership and invite
 
 - **Access rule:** `FamilyAccessPolicy.requireAccessible(scopedQuery)` turns `null` into `NotFoundError`. The membership predicate (`user_id = caller`, `status = 'ACTIVE'`) must be inside the query. Outsiders and missing Families get the identical `404`.
@@ -69,6 +76,7 @@ flowchart LR
 - `test/auth.e2e-spec.ts`: refresh rotation race (`[200, 401]`), logout that races a refresh, minimum version only on register and login, own Profile isolation, forged profile id in `PATCH /me`.
 - `test/family.e2e-spec.ts`: invite claim replay, concurrent claim, rejoin reactivation, concurrent Family creation, outsider vs missing Family `404`, deactivated membership refused with the same JWT.
 - `test/family-lifecycle.e2e-spec.ts`: leave/remove revokes shares, recipients and conversations; concurrent removes; replay after dissolution.
+- `test/avatar.e2e-spec.ts`: clean square picture, `404` for an outsider and in both directions after leaving, old file queued for deletion, non-image refused.
 - `test/security-checklist.e2e-spec.ts` and `test/route-security.e2e-spec.ts`: Section 12.2 mapping and the outsider/leaver boundary of every route.
 - Unit: `src/modules/auth/application/*.spec.ts`, `src/modules/family/application/*.spec.ts` (access policy, lifecycle, invite claim, membership conflict).
 
@@ -79,6 +87,7 @@ flowchart LR
 - Register reveals that an email already exists (`409 EMAIL_ALREADY_EXISTS`), by product choice; login does not.
 - Ended sessions and rotated tokens are never deleted yet (retention job gap).
 - `JWT_SECRET` strength is the deploy's responsibility.
+- Uploading a profile picture has no rate limit. A second person has not yet read the picture access rule line by line (open on 24 Dec 2026).
 
 ## 8. Open questions from the walkthrough
 
