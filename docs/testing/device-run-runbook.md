@@ -2,11 +2,11 @@
 
 Step-by-step script for running the end-to-end flows ([05-e2e-flows.md](../srs/05-e2e-flows.md)) and the mandatory tests T01–T15 ([12-test-plan.md §12.1](../srs/12-test-plan.md#121-mandatory-end-to-end-demos)) on two real phones.
 
-- W4-B2 (#61): first run, on the `v1.0.0-rc5` release APK against the production server.
+- W4-B2 (#61): first run, on the `v1.0.0-rc7` release APK against the production server.
 - W5-B1 (#64): second run, on the `v1.0.0` release APK. The final tag is #62.
 - The demo recording (#68) can reuse the same preparation and accounts.
 
-The quoted UI labels were compared with the text of `v1.0.0-rc5` on 24 Dec 2026. The UI labels in quotes are the labels on screen.
+The quoted UI labels were compared with the text of `v1.0.0-rc7` on 24 Dec 2026. The UI labels in quotes are the labels on screen.
 
 ### Status
 
@@ -30,7 +30,7 @@ Every test and flow runs on `main`. The open issues below do not block a test; t
 | Role in §12.1 | "A": shares, posts, goes offline | "B": views, comments, gets removed |
 | Needs | Location on, can toggle Wi-Fi and mobile data | A camera for the QR scan |
 
-1. Install the same build on both phones: the release APK of [`v1.0.0-rc5`](https://github.com/lengocanh2005it/family-connect/releases/tag/v1.0.0-rc5) for #61, of `v1.0.0` for #64. A debug build is signed with another key: uninstall it first. Write down its `versionName` and the commit or tag.
+1. Install the same build on both phones: the release APK of [`v1.0.0-rc7`](https://github.com/lengocanh2005it/family-connect/releases/tag/v1.0.0-rc7) for #61, of `v1.0.0` for #64. A debug build is signed with another key: uninstall it first. Write down its `versionName` and the commit or tag.
 2. Check that the build points at the server you test (`API_BASE_URL` of the build).
 3. Check that the API answers: open `<api>/health` in the phone browser. You should see `{"status":"ok"}`.
 4. Turn off battery optimisation for the app on phone A, so the OS does not stop it in the middle of a test. Undo this for T15.
@@ -81,7 +81,7 @@ FAMILY_B=$(call $OUTSIDER $API/v1/families | head -1 | jq -r '.[0].id')
 
 ### 1.4 Evidence
 
-- Folder: one per run, for example `w5-rc5/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
+- Folder: one per run, for example `w5-rc7/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
 - Screenshot name: `<run>_<ID>_s<step>_<phone>.png`, for example `w4_T03_s2_B.png`. Use the step number from this runbook and the phone letter, or `api` for terminal output.
 - Screen recording: `<run>_<ID>_<phone>.mp4`. Record only where a step says so (T05, T06, T15).
 - API output: paste the `call ...` output into `<run>_<ID>_api.txt`. Delete the `Bearer` token first.
@@ -251,7 +251,7 @@ Phone A is the "other device" for Member A.
 1. Phone B: share for 15 min, then "Stop sharing location".
 2. Phone A: Settings → "Stop All Sharing and Sign Out" → "Confirm", then sign in as Member A. → No sharing bar; nothing starts sharing by itself. Screenshot `s2_A`.
 3. Laptop: `call $MEMBER $API/v1/me/privacy` → `sessions` is empty. `call $OWNER $API/v1/families/$FAMILY_A/locations` → Member A is `SHARING_OFF`. Save as `T11_api.txt`.
-4. Stop from the other device: phone B (Member A) shares for 15 min. Phone A (still Member A): Settings → "Stop All Sharing and Sign Out" → "Confirm" ("Stopping revokes every active share on all your devices"). Phone B: swipe the app away and reopen it. → The bar is gone ("Location sharing had already ended, so it stays off.") and no new share starts. Screenshot `s4_B`. A phone shows a sharing bar only for a share it started itself; a share started on phone B is not shown on phone A.
+4. Stop from the other device: phone B (Member A) shares for 15 min. Phone A (still Member A): Settings → "Stop All Sharing and Sign Out" → "Confirm" ("Stops location sharing on all your devices."). Phone B: swipe the app away and reopen it. → The bar is gone ("Location sharing had already ended, so it stays off.") and no new share starts. Screenshot `s4_B`. A phone shows a sharing bar only for a share it started itself; a share started on phone B is not shown on phone A.
 5. Phone A: sign back in as Owner A.
 
 | Result | Evidence | Issue |
@@ -384,15 +384,19 @@ Each flow reuses test steps above, so run it right after those tests and list on
 |---|---|---|
 | | | |
 
-### Extra: new in `v1.0.0-rc5`
+### Extra: new in `v1.0.0-rc5` to `v1.0.0-rc7`
 
 Not part of T01–T15. Run it while both phones are still in Family A, before T10.
 
-1. Update: on a phone that has an earlier release APK installed and signed in, install `v1.0.0-rc5` over it. → Still signed in, and the chats and posts are still there. Screenshot `X_s1`.
+1. Update: on a phone that has an earlier release APK installed and signed in, install `v1.0.0-rc7` over it. → Still signed in, and the chats and posts are still there. Screenshot `X_s1`.
 2. Profile picture: phone A: Settings (gear) → "Add photo" → choose a test image, never a real face. → "Photo saved. Your Family can see it." Phone B: open "Messages". → Owner A's picture instead of the initial. Screenshots `X_s2_A`, `X_s2_B`.
 3. Phone A: "Remove photo". → "Photo removed." Phone B: reopen "Messages". → The initial again. Screenshot `X_s3_B`.
 4. Language: phone A: Settings → Language → "Tiếng Việt". → The whole app is in Vietnamese at once and stays so after a restart. Switch back to English. Screenshot `X_s4_A`.
 5. Map: zoom in on a city. → Roads, parks, water and place icons in colour, with street names. Screenshot `X_s5_A`.
+6. Picture on the map: phone A adds a photo again (step 2) and shares its location. Phone B: open the map. → Owner A's pin shows the picture, and still does when it is selected or marked "Last seen". Remove the photo afterwards. Screenshot `X_s6_B`.
+7. Loading: open the Feed and "Messages" on a slow connection. → Grey placeholder rows, then the content. Sending a message, a reaction and a check-in give a short vibration (if the phone has touch vibration on).
+8. Start offline: phone A: swipe the app away, wait at least 16 minutes, turn on airplane mode, then open the app. → **Not** the sign-in screen: the saved chats and posts are shown. Turn the network back on. → New messages load without signing in. Screenshot `X_s8_A`.
+9. Chat right after joining (do this in T02, on accounts without a Family): open the app on both phones, then create the Family on phone A and join it on phone B, without leaving the app on phone B. Open the family chat on both and send a message from each. → Each message appears on the other phone within a few seconds, without leaving the chat. Recording `X_s9.mp4`.
 
 | Result | Evidence | Issue |
 |---|---|---|

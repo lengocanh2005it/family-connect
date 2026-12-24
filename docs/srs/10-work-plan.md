@@ -10,8 +10,8 @@ Every task has an ID, a priority, an estimate in days and its dependencies, so e
 
 | Date | Work |
 |---|---|
-| Thu 24/12 | Merge the English/Vietnamese switch (#402), the UI pass (#410) and profile pictures (#414). Tag `v1.0.0-rc4`, then `v1.0.0-rc5` |
-| Thu 24/12 – Sat 26/12 | Test `rc5` on real phones: T01–T15, the 10 demo steps, install over the previous version. A second person reads the picture access rule of #415 |
+| Thu 24/12 | Merge the English/Vietnamese switch (#402), the UI pass (#410) and profile pictures (#414). Tag `v1.0.0-rc4`, `v1.0.0-rc5` and `v1.0.0-rc6`, check the code for hidden bugs, then tag `v1.0.0-rc7` with the fixes |
+| Thu 24/12 – Sat 26/12 | Test `rc7` on real phones: T01–T15, the 10 demo steps, install over the previous version. A second person reads the picture access rule of #415 |
 | Sun 27/12 | Fix what the tests found. **UI freeze**. Tag `v1.0.0-rc6` if anything changed |
 | Mon 28/12 | Test the last release candidate again, record the demo video, take the screenshots for the report and slides |
 | Tue 29/12 | Tag `v1.0.0`, final read of the report |

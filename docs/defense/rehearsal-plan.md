@@ -9,7 +9,7 @@ Status on 22 Dec 2026: every demo step's feature is on `main`. All ten steps pas
 
 ## 1. Before the rehearsal (owner: Văn Bảo, the day before)
 
-- [ ] Two phones with the build that will be demoed (`v1.0.0` once #62 tags it, `v1.0.0-rc5` until then), signed in with synthetic demo accounts as in `docs/testing/device-run-runbook.md`. Synthetic data only.
+- [ ] Two phones with the build that will be demoed (`v1.0.0` once #62 tags it, `v1.0.0-rc7` until then), signed in with synthetic demo accounts as in `docs/testing/device-run-runbook.md`. Synthetic data only.
 - [ ] A shared Saved Place prepared at public coordinates, so step 5 does not need typing on stage.
 - [ ] Phone C or a laptop terminal signed in as the outsider for demo step 10.
 - [ ] The deck as it stands, on the presentation laptop.
