@@ -1,9 +1,12 @@
 package com.familyconnect.app.ui.moments.feed
 
+import androidx.compose.foundation.layout.Box
+import com.composables.icons.lucide.Camera
+import com.composables.icons.lucide.Lucide
+import com.familyconnect.app.ui.common.components.AppEmptyState
 import com.familyconnect.app.ui.common.components.OfflineBanner
 import com.familyconnect.app.ui.common.components.SyncStatusChip
 import com.familyconnect.app.ui.common.components.syncStatus
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,6 +32,7 @@ import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
 import com.familyconnect.app.ui.common.model.outboxFailureText
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import com.familyconnect.app.ui.moments.feed.components.MomentCard
 import com.familyconnect.app.ui.moments.feed.components.MomentOwnerActions
 import com.familyconnect.app.ui.moments.show
@@ -57,7 +61,7 @@ internal fun FeedScreen(
     var confirmDiscardId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(vm, context) { vm.messages.collect { toast.show(context, it) } }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().appBackground().safeDrawingPadding()) {
         AppHeader(stringResource(R.string.moments_feed), onBack, actions = {
             AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, stringResource(R.string.moments_create_post)) }
         })
@@ -183,11 +187,7 @@ private fun PendingPostCard(post: OutboxMoment, actionsEnabled: Boolean, onRetry
 
 @Composable
 private fun FeedNotice(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
-    Surface(Modifier.fillMaxWidth().padding(AppSpacing.regular), shape = AppShapes.card, color = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body)
-            if (action != null) TextButton(onClick = onAction) { Text(action) }
-        }
+    Box(Modifier.padding(AppSpacing.regular)) {
+        AppEmptyState(Lucide.Camera, title, body, action = action, onAction = onAction)
     }
 }

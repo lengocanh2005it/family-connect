@@ -1,6 +1,5 @@
 package com.familyconnect.app.ui.common.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -12,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -25,6 +25,7 @@ import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.Lucide
 import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 
 @Composable
 fun AppScreenLayout(
@@ -36,7 +37,7 @@ fun AppScreenLayout(
     itemSpacing: Dp = AppSpacing.regular,
     content: LazyListScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().appBackground().safeDrawingPadding()) {
         AppHeader(title = title, onBack = onBack, actions = actions)
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth().imePadding().testTag("page-list"),
@@ -80,7 +81,7 @@ fun AppHeader(
         expandedHeight = 48.dp,
         windowInsets = WindowInsets(0, 0, 0, 0),
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
             titleContentColor = MaterialTheme.colorScheme.onBackground,
             navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
             actionIconContentColor = MaterialTheme.colorScheme.onBackground,

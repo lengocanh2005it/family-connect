@@ -48,11 +48,13 @@ import com.familyconnect.app.model.Moment
 import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppChoiceChip
+import com.familyconnect.app.ui.common.components.AppEmptyState
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import com.familyconnect.app.ui.moments.feed.components.MediaImage
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -69,7 +71,7 @@ internal fun AlbumsScreen(
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().appBackground().safeDrawingPadding()) {
         AppHeader(stringResource(R.string.moments_albums), onBack)
         when (val current = state) {
             AlbumsUiState.Loading -> Unit
@@ -210,7 +212,11 @@ private fun FilterMenu(
     var open by remember { mutableStateOf(false) }
     Box {
         AppChoiceChip(text = label, selected = selected, onClick = { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        ) {
             content { open = false }
         }
     }
@@ -285,21 +291,5 @@ private fun AlbumsNotice(
     action: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(AppSpacing.screen),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Lucide.Images, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, Modifier.padding(top = AppSpacing.regular), style = MaterialTheme.typography.titleMedium)
-        Text(
-            text,
-            Modifier.padding(top = AppSpacing.small),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (action != null && onAction != null) {
-            AppButton(action, onAction, modifier = Modifier.padding(top = AppSpacing.regular), style = AppButtonStyle.TextOnly)
-        }
-    }
+    AppEmptyState(Lucide.Images, title, text, action = action, onAction = onAction ?: {}, framed = false)
 }

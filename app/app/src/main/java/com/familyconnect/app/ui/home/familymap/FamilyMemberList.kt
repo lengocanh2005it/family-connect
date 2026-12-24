@@ -95,7 +95,7 @@ private fun MemberRow(
                 modifier = dimmed,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             QuickStatusPill(pin.quickStatus, Modifier.padding(vertical = 2.dp), ownerName = pin.displayName)

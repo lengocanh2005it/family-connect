@@ -178,18 +178,18 @@ private fun LazyListScope.inboxGroup(key: String, label: UiText, rows: List<Inbo
     if (rows.isEmpty()) return
     item(key = "group-$key") { SectionLabel(label.resolve(), Modifier.padding(start = AppSpacing.medium, top = AppSpacing.regular, end = AppSpacing.medium)) }
     items(rows, key = { it.id }) { item ->
-        InboxRow(item, time = now?.let { formatAge(item.latestAt, it).resolve() } ?: item.latestAt.toDisplayDateTime(locale = locale), onClick = { onOpen(item.id) })
+        InboxRow(item, time = now?.let { formatAge(item.latestAt, it).resolve() } ?: item.latestAt.toDisplayDateTime(locale = locale), onClick = { onOpen(item.id) }, modifier = Modifier.animateItem())
     }
 }
 
 @Composable
-private fun InboxRow(item: InboxItem, time: String, onClick: () -> Unit) {
+private fun InboxRow(item: InboxItem, time: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val title = item.title.resolve()
     val detail = item.detail?.resolve()
     val unreadLabel = stringResource(R.string.inbox_unread)
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {

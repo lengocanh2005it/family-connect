@@ -54,6 +54,7 @@ import com.familyconnect.app.ui.common.components.AppTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import com.familyconnect.app.ui.moments.capture.components.CaptureLocationSection
 import com.familyconnect.app.ui.moments.capture.components.CapturePhotoStrip
 import com.familyconnect.app.ui.moments.capture.components.CapturePreview
@@ -110,7 +111,7 @@ internal fun CaptureScreen(vm: CaptureViewModel, onBack: () -> Unit, onPosted: (
     }
     BackHandler(onBack = ::leave)
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().appBackground().safeDrawingPadding()) {
         AppHeader(title = stringResource(R.string.moments_new), onBack = ::leave)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())

@@ -134,7 +134,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 ### 5. Check-in (3:15–3:45, 30 s)
 
 - **Shot:** `A` opens Settings → Check-in & Timeline, picks the shared place "Trường học" and taps
-  Check-in (IN); the result shows `MANUAL` and `VERIFIED` or `UNVERIFIED`. `B` opens the timeline (or
+  Check in; the result shows "Manual" and "Verified" or "Not verified". `B` opens the timeline (or
   the inbox notification) and sees the new event.
 - **EN:** "Without sharing a live location, Alice can still say where she is. She checks in at
   school, and Bình sees it in the timeline."

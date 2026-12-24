@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home.places
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +18,7 @@ internal fun PlacesScreenLayout(
     busy: Boolean,
     error: String?,
     onRetry: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val toast = rememberAppToastState()
@@ -31,7 +33,7 @@ internal fun PlacesScreenLayout(
         )
     }
     AppToastContainer(state = toast) {
-        AppScreenLayout(title, onBack, content = content)
+        AppScreenLayout(title, onBack, actions = actions, content = content)
         AppLoadingOverlay(busy)
     }
 }

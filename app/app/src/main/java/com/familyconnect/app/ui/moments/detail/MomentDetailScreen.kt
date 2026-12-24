@@ -1,8 +1,6 @@
 package com.familyconnect.app.ui.moments.detail
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +25,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
@@ -43,6 +40,7 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import com.familyconnect.app.ui.moments.COMMENT_MAX_LENGTH
 import com.familyconnect.app.ui.moments.show
 import com.familyconnect.app.ui.moments.feed.components.MomentActions
@@ -86,7 +84,7 @@ internal fun MomentDetailScreen(
     }
 
     val current = moment
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().appBackground().safeDrawingPadding().imePadding()) {
         AppHeader(current?.let { stringResource(R.string.moments_someones_post, it.authorName) } ?: "", onBack)
         if (current == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

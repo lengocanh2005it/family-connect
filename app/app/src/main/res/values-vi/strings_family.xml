@@ -4,7 +4,8 @@
     <string name="family_directory_load_failed">Không thể tải danh sách gia đình của bạn.</string>
     <string name="family_directory_create">Tạo gia đình</string>
     <string name="family_directory_join">Tham gia gia đình</string>
-    <string name="family_directory_empty">Bạn chưa thuộc gia đình nào.</string>
+    <string name="family_directory_empty">Bạn chưa thuộc gia đình nào</string>
+    <string name="family_directory_empty_body">Tạo gia đình mới, hoặc tham gia bằng mã của Trưởng nhóm.</string>
     <string name="family_members_title">Thành viên gia đình</string>
     <string name="family_members_load_failed">Không thể tải thành viên gia đình.</string>
     <string name="family_members_unavailable">Gia đình này không còn tồn tại.</string>
@@ -49,7 +50,9 @@
     <string name="family_action_failed">Không thể hoàn tất thao tác này.</string>
     <string name="family_invite_title">Mời vào gia đình</string>
     <string name="family_invite_owner_only">Chỉ Trưởng nhóm hiện tại mới có thể tạo lời mời.</string>
-    <string name="family_invite_expired">Mã này đã hết hạn.</string>
+    <string name="family_invite_empty_title">Chưa có mã mời</string>
+    <string name="family_invite_empty_body">Tạo mã, rồi cho người thân quét hoặc nhập mã đó.</string>
+    <string name="family_invite_expired">Mã này đã hết hạn</string>
     <string name="family_invite_share_button">Chia sẻ lời mời</string>
     <string name="family_invite_share_chooser">Chia sẻ lời mời</string>
     <string name="family_invite_share_text">Tham gia gia đình của tôi trên Family Connect: https://%1$s/join#%2$s\nMã lời mời: %3$s</string>
@@ -81,6 +84,7 @@
     <string name="join_error_not_found">Không tìm thấy mã lời mời này. Hãy kiểm tra mã rồi thử lại.</string>
     <string name="create_family_title">Tạo gia đình</string>
     <string name="create_family_name_placeholder">Tên gia đình</string>
+    <string name="create_family_name_example">Ví dụ: Gia đình Nguyễn</string>
     <string name="create_family_name_length">Hãy nhập tên gia đình từ 1 đến 60 ký tự.</string>
     <string name="create_family_invalid_name">Tên gia đình không hợp lệ.</string>
     <string name="create_family_uncertain_message">Gia đình có thể đã được tạo. Hãy thử lại yêu cầu này hoặc quay lại kiểm tra danh sách gia đình trước khi bắt đầu lại.</string>

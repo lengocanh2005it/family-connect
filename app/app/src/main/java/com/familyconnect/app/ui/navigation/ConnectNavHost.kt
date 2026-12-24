@@ -1,11 +1,13 @@
 package com.familyconnect.app.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,6 +74,9 @@ import com.familyconnect.app.ui.context.ContextViewModel
 import com.familyconnect.app.ui.settings.SettingsScreen
 import com.familyconnect.app.ui.settings.SettingsViewModel
 
+/** Starts fast and settles gently. */
+private val ScreenMotion = tween<IntOffset>(350, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+
 @Composable
 internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
     val nav = rememberNavController()
@@ -99,10 +104,11 @@ internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
     NavHost(
         navController = nav,
         startDestination = "map",
-        enterTransition = { slideInHorizontally(animationSpec = tween(300)) { it } },
-        exitTransition = { slideOutHorizontally(animationSpec = tween(300)) { -it } },
-        popEnterTransition = { slideInHorizontally(animationSpec = tween(300)) { -it } },
-        popExitTransition = { slideOutHorizontally(animationSpec = tween(300)) { it } },
+        // The new screen slides over the old one, which moves only a little, so the change reads as depth.
+        enterTransition = { slideInHorizontally(ScreenMotion) { it } },
+        exitTransition = { slideOutHorizontally(ScreenMotion) { -it / 4 } },
+        popEnterTransition = { slideInHorizontally(ScreenMotion) { -it / 4 } },
+        popExitTransition = { slideOutHorizontally(ScreenMotion) { it } },
     ) {
         composable("map") { entry ->
             var showMessages by rememberSaveable { mutableStateOf(false) }
