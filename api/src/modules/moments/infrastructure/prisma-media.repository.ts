@@ -73,7 +73,7 @@ export class PrismaMediaRepository extends MediaRepository {
 
   async isAttachedToMoment(mediaId: string): Promise<boolean> {
     const count = await this.prisma.momentMedia.count({
-      where: { media_id: mediaId },
+      where: { media_id: mediaId, moment: { deleted_at: null } },
     });
     return count > 0;
   }

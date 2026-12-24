@@ -737,6 +737,53 @@ describe("Moments, Comments & Media E2E and Security (W2-T6)", () => {
     expect(updatedMediaMoment.caption).toBeNull();
   });
 
+  it("hides the photo of a deleted Moment from the family, but not from its uploader", async () => {
+    const { familyA, a1Token, a2Token } = await setupTwoFamilies();
+    const uploadRes = await uploadMedia(
+      familyA.id,
+      a1Token,
+      await createTestJpeg()
+    );
+    const { id: mediaId } = (await uploadRes.json()) as { id: string };
+    const post = async () => {
+      const res = await fetch(`${api.url}/v1/families/${familyA.id}/moments`, {
+        method: "POST",
+        headers: {
+          ...authHeaders(a1Token),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          requestId: crypto.randomUUID(),
+          mediaIds: [mediaId],
+        }),
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { id: string }).id;
+    };
+    const remove = async (momentId: string) => {
+      const res = await fetch(`${api.url}/v1/moments/${momentId}`, {
+        method: "DELETE",
+        headers: authHeaders(a1Token),
+      });
+      expect(res.status).toBe(204);
+    };
+    const download = async (token: string) =>
+      (
+        await fetch(`${api.url}/v1/media/${mediaId}`, {
+          headers: authHeaders(token),
+        })
+      ).status;
+
+    const [first, second] = [await post(), await post()];
+    await remove(first);
+    // The other Moment still shows the same photo.
+    expect(await download(a2Token)).toBe(200);
+
+    await remove(second);
+    expect(await download(a2Token)).toBe(404);
+    expect(await download(a1Token)).toBe(200);
+  });
+
   it("returns 400 VALIDATION_FAILED when listing with a non-UUID cursor ID", async () => {
     const { familyA, a1Token } = await setupTwoFamilies();
     const createRes = await fetch(
