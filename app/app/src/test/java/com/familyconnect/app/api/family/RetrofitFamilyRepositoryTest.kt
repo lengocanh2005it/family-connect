@@ -5,12 +5,14 @@ import com.familyconnect.app.core.cache.CacheKeys
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.CachedMessageEntity
 import com.familyconnect.app.core.cache.FakeCacheDao
+import com.familyconnect.app.core.cache.MemberAvatar
 import com.familyconnect.app.core.cache.FakeCachePurger
 import com.familyconnect.app.core.cache.MutableClock
 import com.familyconnect.app.core.cache.successValue
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import java.io.IOException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -232,6 +234,18 @@ class RetrofitFamilyRepositoryTest {
         status = 200
         settings.removeAvatar(MEMBER_B.userId)
         assertEquals(listOf(null, null), versions())
+    }
+
+    @Test fun aRefreshedPictureReplacesTheOldVersionInEveryCachedFamily() = runTest {
+        service.members = listOf(OWNER_A, MEMBER_B.copy(avatarVersion = "version-1"))
+        repository.members("other-family")
+        repository.members(FAMILY)
+        assertEquals(listOf(MemberAvatar(MEMBER_B.userId, "version-1")), dao.memberAvatars().first())
+
+        service.members = listOf(OWNER_A, MEMBER_B)
+        repository.members(FAMILY, refresh = true)
+
+        assertEquals(emptyList<MemberAvatar>(), dao.memberAvatars().first())
     }
 
     @Test fun confirmedLeaveAndDissolvePurgeTheFamiliesOfflineData() = runTest {

@@ -54,6 +54,8 @@ internal abstract class CacheDao {
     open suspend fun replaceMembers(familyId: String, items: List<CachedFamilyMemberEntity>, metadata: SyncMetadataEntity) {
         deleteMembers(familyId)
         insertMembers(items)
+        // The picture belongs to the person: another cached Family must not keep an older version.
+        items.forEach { setAvatarVersion(it.userId, it.avatarVersion) }
         upsertMetadata(metadata)
     }
 
