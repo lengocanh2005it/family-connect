@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -220,15 +221,27 @@ private fun CheckInCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Row(Modifier.padding(top = AppSpacing.tiny), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            val checkIn = @Composable { modifier: Modifier ->
                 AppButton(
-                    stringResource(R.string.checkin_action_in), { place?.let { onSubmit(it, CheckInType.IN) } }, Modifier.weight(1f),
+                    stringResource(R.string.checkin_action_in), { place?.let { onSubmit(it, CheckInType.IN) } }, modifier,
                     style = AppButtonStyle.Outlined, enabled = canSubmit && place != null,
                 )
+            }
+            val checkOut = @Composable { modifier: Modifier ->
                 AppButton(
-                    stringResource(R.string.checkin_action_out), { place?.let { onSubmit(it, CheckInType.OUT) } }, Modifier.weight(1f),
+                    stringResource(R.string.checkin_action_out), { place?.let { onSubmit(it, CheckInType.OUT) } }, modifier,
                     style = AppButtonStyle.Outlined, enabled = canSubmit && place != null,
                 )
+            }
+            // Side by side the labels break inside a word at the largest text sizes.
+            if (LocalDensity.current.fontScale > 1.3f) {
+                checkIn(Modifier.fillMaxWidth())
+                checkOut(Modifier.fillMaxWidth())
+            } else {
+                Row(Modifier.padding(top = AppSpacing.tiny), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                    checkIn(Modifier.weight(1f))
+                    checkOut(Modifier.weight(1f))
+                }
             }
         }
     }
