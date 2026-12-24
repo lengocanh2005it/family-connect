@@ -9,6 +9,7 @@ import com.familyconnect.app.ui.home.familymap.BUBBLE_MARGIN_DP
 import com.familyconnect.app.ui.status.DEFAULT_STATUS_EMOJI
 import com.familyconnect.app.model.activeAt
 import android.content.Context
+import android.graphics.Bitmap
 import android.location.Location
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -30,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.ui.common.formatting.LocalNow
@@ -37,6 +39,10 @@ import com.familyconnect.app.ui.home.familymap.markerAgeLabel
 import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.components.LocalMemberAvatars
+import com.familyconnect.app.ui.common.components.LocalMyUserId
+import com.familyconnect.app.ui.common.components.loadAvatar
+import com.familyconnect.app.ui.home.familymap.photoPinImage
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.home.familymap.PIN_CENTER_TO_TIP
 import com.familyconnect.app.ui.home.familymap.PIN_HOLE_TO_TIP
@@ -47,6 +53,7 @@ import com.familyconnect.app.ui.home.familymap.SELECT_ANIMATION_MS
 import com.familyconnect.app.ui.home.familymap.firstLetter
 import com.familyconnect.app.ui.home.familymap.pinImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -175,6 +182,23 @@ internal fun OpenStreetMap(
     val selectedTarget = members.firstOrNull { it.userId == selectedUserId && it.showsOnMap }?.position()
     val latestSelectedTarget = rememberUpdatedState(selectedTarget)
     val hasSelectedTarget = selectedTarget != null
+    val avatars = LocalMemberAvatars.current
+    val myUserId = LocalMyUserId.current
+    val wantedPhotos = (members.filter { it.showsOnMap }.map { it.userId } + listOfNotNull(myUserId))
+        .mapNotNull { id -> avatars[id]?.let { id to it } }.toMap()
+    val photos = remember { mutableStateMapOf<Pair<String, String>, Bitmap>() }
+    val appContext = LocalContext.current.applicationContext
+    val photoLifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(wantedPhotos, photoLifecycle) {
+        // Coming back to the app tries again what could not be loaded.
+        photoLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            wantedPhotos.forEach { (userId, version) ->
+                val key = userId to version
+                if (key !in photos) launch { loadAvatar(appContext, userId, version)?.let { photos[key] = it } }
+            }
+        }
+    }
+    val shownPhotos = photos.toMap()
     var attempt by remember { mutableIntStateOf(0) }
     key(attempt) {
         val context = LocalContext.current
@@ -244,14 +268,22 @@ internal fun OpenStreetMap(
             }
         }
         val now = LocalNow.current
-        LaunchedEffect(map, location, members, selectedKey, displayedMyName, accuracyColor, now) {
+        LaunchedEffect(map, location, members, selectedKey, displayedMyName, accuracyColor, now, avatars, myUserId, shownPhotos) {
             val currentMap = map ?: return@LaunchedEffect
             val style = currentMap.style ?: return@LaunchedEffect
+            fun photoIcon(userId: String?, isMe: Boolean): String? {
+                val version = avatars[userId ?: return null] ?: return null
+                val photo = shownPhotos[userId to version] ?: return null
+                val id = "$PIN_IMAGE:$isMe:$userId:$version"
+                if (style.getImage(id) == null) style.addImage(id, photoPinImage(context, isMe, photo))
+                return id
+            }
             val pins = buildList {
                 location?.let { fix ->
+                    val photo = photoIcon(myUserId, isMe = true)
                     add(MapPin(
                         ME_KEY, Point.fromLngLat(fix.longitude, fix.latitude),
-                        PIN_IMAGE_ME, firstLetter(displayedMyName), 1f,
+                        photo ?: PIN_IMAGE_ME, if (photo == null) firstLetter(displayedMyName) else "", 1f,
                     ))
                 }
                 for (pin in members) {
@@ -264,9 +296,10 @@ internal fun OpenStreetMap(
                         if (style.getImage(id) == null) style.addImage(id, statusBubbleImage(context, emoji, it.text))
                         id
                     }
+                    val photo = photoIcon(pin.userId, isMe = false)
                     add(MapPin(
                         pin.userId, Point.fromLngLat(target.longitude, target.latitude),
-                        PIN_IMAGE, firstLetter(pin.displayName),
+                        photo ?: PIN_IMAGE, if (photo == null) firstLetter(pin.displayName) else "",
                         if (pin.freshness == Freshness.STALE) STALE_ALPHA else 1f,
                         pin.markerAgeLabel(now)?.resolve(context),
                         bubble,

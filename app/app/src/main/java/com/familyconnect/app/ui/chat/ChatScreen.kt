@@ -33,6 +33,7 @@ import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.components.OfflineBanner
+import com.familyconnect.app.ui.common.components.rememberTapHaptic
 import com.familyconnect.app.ui.common.formatting.accuracyLabel
 import com.familyconnect.app.ui.common.formatting.capturedLabel
 import com.familyconnect.app.ui.common.model.resolve
@@ -134,7 +135,8 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
                     } else Icon(Lucide.MapPin, stringResource(R.string.chat_share_current_location))
                 }
             }
-            AppIconButton(onClick = vm::send, enabled = draft.isNotBlank() && state is ChatUiState.Content) {
+            val haptic = rememberTapHaptic()
+            AppIconButton(onClick = { haptic(); vm.send() }, enabled = draft.isNotBlank() && state is ChatUiState.Content) {
                 Icon(Lucide.Send, stringResource(R.string.chat_send_message))
             }
         }

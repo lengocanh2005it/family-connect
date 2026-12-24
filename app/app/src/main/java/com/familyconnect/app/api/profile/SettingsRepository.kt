@@ -71,6 +71,7 @@ internal class RetrofitSettingsRepository @Inject constructor(
     private val json: Json,
     private val families: FamilyRepository,
     private val dao: CacheDao,
+    private val ownAvatar: OwnAvatar,
 ) : SettingsRepository {
     private val profileService = retrofit.create(ProfileService::class.java)
     private val service = retrofit.create(SettingsService::class.java)
@@ -81,13 +82,19 @@ internal class RetrofitSettingsRepository @Inject constructor(
     override suspend fun setAvatar(profileId: String, jpeg: ByteArray): ApiResult<AvatarVersionDto> {
         val file = MultipartBody.Part.createFormData("file", "avatar.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
         val result = json.apiCall { service.setAvatar(file) }
-        if (result is ApiResult.Success) dao.setAvatarVersion(profileId, result.value.avatarVersion)
+        if (result is ApiResult.Success) {
+            ownAvatar.set(profileId, result.value.avatarVersion)
+            dao.setAvatarVersion(profileId, result.value.avatarVersion)
+        }
         return result
     }
 
     override suspend fun removeAvatar(profileId: String): ApiResult<Unit> {
         val result = json.apiCall(Unit) { service.removeAvatar() }
-        if (result is ApiResult.Success) dao.setAvatarVersion(profileId, null)
+        if (result is ApiResult.Success) {
+            ownAvatar.set(profileId, null)
+            dao.setAvatarVersion(profileId, null)
+        }
         return result
     }
 

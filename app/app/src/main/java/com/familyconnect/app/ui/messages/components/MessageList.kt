@@ -17,6 +17,10 @@ import com.familyconnect.app.ui.common.components.AppActionCard
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppSearchField
+import com.familyconnect.app.ui.common.components.AppSkeleton
+import com.familyconnect.app.ui.common.components.loadingSemantics
+import androidx.compose.foundation.background
+import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.model.Conversation
@@ -29,6 +33,7 @@ import com.familyconnect.app.model.Conversation
 internal fun MessageList(
     conversations: List<Conversation>,
     noFamily: Boolean,
+    loading: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
     onCreateOrJoin: () -> Unit,
@@ -57,8 +62,8 @@ internal fun MessageList(
         // A fixed height: rows arrive while the sheet is still sliding in, and a sheet whose content
         // changes height during that animation can stay hidden (seen on about half the openings).
         LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").height(360.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            // While loading or after an error the list is just empty; the overlay or toast says why.
-            if (conversations.isEmpty() && query.isNotBlank()) item {
+            // After an error the list is just empty; the toast says why.
+            if (conversations.isEmpty() && query.isNotBlank() && !loading) item {
                 Text(stringResource(R.string.messages_no_results, query))
             }
             items(conversations, key = { it.key }) { conversation ->
@@ -79,6 +84,29 @@ internal fun MessageList(
                     }
                 }
             }
+            val missing = LOADING_ROWS - conversations.size
+            if (loading && missing > 0) item(key = "loading") {
+                Column(Modifier.loadingSemantics(), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                    repeat(missing) { ConversationSkeleton() }
+                }
+            }
+        }
+    }
+}
+
+private const val LOADING_ROWS = 3
+
+@Composable
+private fun ConversationSkeleton() {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest, AppShapes.card).padding(AppSpacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+    ) {
+        AppSkeleton(Modifier.size(50.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            AppSkeleton(Modifier.size(150.dp, 14.dp))
+            AppSkeleton(Modifier.size(90.dp, 12.dp))
         }
     }
 }
