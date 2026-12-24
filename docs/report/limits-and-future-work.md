@@ -32,21 +32,21 @@ The numbers are the ones of the first draft. L2 and L9 were fixed since then and
 
 ## 3. Features not finished or not claimed as done
 
-The Definition of Done (SRS Section 16) requires that any feature without a working, tested proof of concept is recorded as future work and never claimed as done. This table lists those features, and the ones that are built but still have an open part. <!-- PENDING: Ngọc Anh's W5-N3 (#65) updates the Definition of Done; re-read this list against it -->
+The Definition of Done (SRS Section 16) requires that any feature without a working, tested proof of concept is recorded as future work and never claimed as done. This table lists those features, and the ones that are built but still have an open part.
 
 | Feature | Status | What is open |
 |---|---|---|
-| F15 albums and filters | Built in the app (#350), issue #255 open | Filters by month, poster and place work on the Moments loaded so far; the API has no album query. |
+| F15 albums and filters | Built in the app (#350) | Filters by month, poster and place work on the Moments loaded so far; the API has no album query. |
 | F18 photo messages in chat | Built (#354, #355) | Device check open. |
 | F18 location messages in chat | Built (#275, #331) | The location is sent as soon as a fix is found; the map preview before sending that the spec asks for is not built. Tapping the card opens a map at the sent point. |
 | F20 Help message to the family | Built (#320, #328, #362) | Checked end to end on an emulator (#256); device check open. It does not replace emergency services, and the app says that instant delivery is not guaranteed. |
-| F23 geofencing | Not built | Proof of concept planned in #258. |
+| F23 geofencing | Not built | #258 was closed as not planned; manual check-in covers the need. |
 | F24 background sharing | Proof of concept, debug builds only (#359) | The release build has no such service. Doze, battery saver, force-stop, reboot and permission revocation are not verified (#259). |
 | F28 Context screen, F29 adaptive sharing | Built (#299, #298, #387, #393, #394) | The comparison on real devices (#102). See L11. |
 | F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level (device run, #61). |
-| F26 "Arrived" (stretch) | Partly built (#254) | The group message and its outbox entry are on `main` (#315); no screen uses them yet. |
+| F26 "Arrived" (stretch) | Built (#315, #405) | Covered by unit tests; no device run is recorded yet (#61). |
 | F27 quick status (stretch) | Built (#323, #349) | — |
-| `audit_events`, avatar upload, refresh-token reuse detection | Not built | Listed in W5-N3 (#65). |
+| `audit_events`, avatar upload, refresh-token reuse detection | Not built | Recorded as future work in the Definition of Done (SRS Section 16). |
 | Push notifications (FCM) | Not built | See L4. |
 | Polling fallback when WebSocket is blocked | Partly built | The open map and the inbox badge refresh on a timer. The chat, the inbox list and the feed do not; this needs no server code. |
 | F21 cursor sync in the app | API built (#285, #317, #327) | The app does not call the `.../changes` routes yet; it fetches the newest page again (see the chat chapter, Section 4.5). |
@@ -59,6 +59,6 @@ In order of value for a real deployment:
 2. **Real-device evidence** for adaptive sharing (L11) and for the features above whose device check is open.
 3. **Horizontal scaling** (L1) through a shared bus behind the existing port.
 4. **Push notifications** (L4) so that a family member learns of a message without opening the app.
-5. **Close the gaps in built features:** the map preview before a location is sent in chat (F18), an album query in the API (F15) and the "Arrived" button (F26).
+5. **Close the gaps in built features:** the map preview before a location is sent in chat (F18) and an album query in the API (F15).
 6. **Background sharing** (F24), after real-device evidence and a study of foreground-service rules per Android version and Google Play policy.
 7. **Legal and consent review** before any use with children (SRS Section 13.1).

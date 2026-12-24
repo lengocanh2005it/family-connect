@@ -34,4 +34,12 @@
 
 The roles M1–M4 are defined in [10. Team and Roadmap](10-team-and-roadmap.md).
 
-**Scope decision:** F20, F23, F24, F25, F26 and F27 are extensions only. F25–F27 are cheap (about a day each) because they reuse existing endpoints and tables; they are built only when no P0/P1 blocker remains, and before F20/F23/F24. F15 (albums) moved from P1 to P2 and is not scheduled: its time pays for F28 and F29, which show context-aware behaviour, the core theme of the course. They must not be presented as core features until they exist and have been tested on real devices. The system still delivers full value through the map, manual/session sharing, check-in, moments, chat, notifications and offline support.
+**Final state (24 December 2026):** 27 of the 29 features are in the release build.
+
+- **Not built:** F23. It is future work.
+- **Proof of concept, debug builds only:** F24. It is future work for the release build.
+- **Built although first planned as extensions:** F15, F20, F25, F26 and F27.
+
+Open parts and missing device checks are listed in [limits and future work](../report/limits-and-future-work.md).
+
+**Scope decision (from planning):** F20, F23, F24, F25, F26 and F27 are extensions only. F25–F27 are cheap (about a day each) because they reuse existing endpoints and tables; they are built only when no P0/P1 blocker remains, and before F20/F23/F24. F15 (albums) moved from P1 to P2 and is not scheduled: its time pays for F28 and F29, which show context-aware behaviour, the core theme of the course. They must not be presented as core features until they exist and have been tested on real devices. The system still delivers full value through the map, manual/session sharing, check-in, moments, chat, notifications and offline support.

@@ -2,10 +2,10 @@
 
 > **SRS / Technical Scope proposal v1.0 · 2026-11-04**
 > **Course:** Mobile & Pervasive Computing · **Team:** 4 members
-> **Platform:** Android (Kotlin, Jetpack Compose, Room), NestJS (Fastify) + PostgreSQL + Prisma backend, Google Maps SDK / Fused Location Provider
+> **Platform:** Android (Kotlin, Jetpack Compose, Room), NestJS (Fastify) + PostgreSQL + Prisma backend, MapLibre + OpenFreeMap maps, Fused Location Provider
 > **Goal:** A product that can be demoed on 2–4 phones, with realistic business flows and clearly handled exceptions.
 
-**Document status:** Technical proposal. It has not been implemented or verified on devices. Timelines, GPS thresholds and feature counts are the **planned scope**, not Android guarantees and not measured results.
+**Document status:** This began as a proposal. The system is now built: the state of each feature is in [Section 2](02-feature-catalog.md), and what was tested is in [Section 12.4](12-test-plan.md). GPS thresholds are the project's own choices, not Android guarantees.
 
 ## 1.1. Background and problem
 
@@ -49,9 +49,10 @@ Family members want to stay in touch, see each other's **voluntarily shared** lo
 flowchart LR
     A["Android A · Kotlin / Compose / Room"] <-->|"Auth, families, locations, moments, chat"| S["NestJS API (Fastify) · JWT Auth / REST / WebSocket / Storage · PostgreSQL (Prisma)"]
     B["Android B · Kotlin / Compose / Room"] <-->|"Data sync and updates"| S
-    G["Google Play services · Location / Maps"] -->|"Location when permission is granted"| A
+    G["Google Play services · Location"] -->|"Location when permission is granted"| A
     G -->|"Location when permission is granted"| B
-    S --> N["Push integration · FCM (if implemented)"]
+    M["OpenFreeMap · map tiles"] --> A
+    M --> B
 ```
 
 **A single APK** serves every member. The group roles `OWNER`/`MEMBER` exist for group management and **do not grant any secret-monitoring power**.

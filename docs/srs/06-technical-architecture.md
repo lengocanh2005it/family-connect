@@ -6,12 +6,12 @@
 |---|---|---|
 | UI | Kotlin, Jetpack Compose, ViewModel, StateFlow | Auth, Home, Map, Feed, Chat and Settings screens |
 | Location | FusedLocationProviderClient | Request a fix when permission is granted and the user acts on purpose |
-| Maps | Google Maps SDK for Android | Markers, accuracy, saved places, shared-location preview |
+| Maps | MapLibre with OpenFreeMap tiles (OpenStreetMap data, no API key) | Markers, accuracy, saved places, shared-location preview |
 | Media | Android Photo Picker, image loading library | Pick/display photos without scanning the whole gallery |
 | Local | Room, DataStore | Bounded cache, outbox, drafts, UI settings |
 | Background work | WorkManager | Retry suitable data; never used to promise continuous GPS streaming |
 | Remote | Retrofit + OkHttp + kotlinx.serialization; OkHttp WebSocket | REST API, JWT (interceptor refreshes on 401), photo upload, real-time hints |
-| Notifications | In-app inbox; FCM optional | Chat/comment/check-in events; push if integrated |
+| Notifications | In-app inbox | Chat, comment, check-in, help and new-member events. Push (FCM) is not built |
 
 ## 6.2. Backend modules (NestJS + Fastify)
 
@@ -22,9 +22,8 @@
 | Authorization | Scope data by family, participant and recipient: `FamilyAccessPolicy` is called inside use cases; `JwtAuthGuard` in the presentation layer only authenticates identity (see 6.6) | No cross-family reads, even with a guessed ID; every sensitive endpoint has an "outsider calls it" test |
 | REST endpoints | Join invite, revoke share, send message, membership changes (see 7.4) | Permission check + idempotency (`Idempotency-Key` / `clientMessageId` + unique constraint) |
 | WebSocket gateway | Hints about message/location/post changes while connected | Best-effort; no delivery guarantee when the app is offline/killed; clients refetch over REST |
-| Storage | Photos stored on a local volume (upgrade to S3/MinIO when needed), served through an endpoint that checks membership | No public URLs |
+| Storage | Photos stored in private Azure Blob containers on the server, and on a local folder in development; served through an endpoint that checks access | No public URLs |
 | Swagger | `@nestjs/swagger` generates OpenAPI as the API contract | Kotlin DTOs must match the OpenAPI document, reviewed on merge |
-| Push (optional) | Firebase Admin SDK sends FCM | Only when FCM is integrated; no push promise when the app is killed |
 
 ## 6.3. Android permission decisions
 
@@ -35,21 +34,21 @@
 | Pick photos | Android Photo Picker, preferably without asking for broad photo-read access | Yes |
 | In-app inbox | No OS notification permission needed | Yes |
 | Open an invite link | Verified Android App Link (`/.well-known/assetlinks.json`) plus a `familyconnect://join` fallback; no permission | Yes |
-| Push notifications | `POST_NOTIFICATIONS` on Android 13+ when using runtime notifications | Optional |
-| Background geofencing | Geofencing + may need `ACCESS_BACKGROUND_LOCATION` | P2 |
-| Location Foreground Service | FGS type `location` + manifest/runtime constraints depending on API level | P2 |
+| Push notifications | `POST_NOTIFICATIONS` on Android 13+ | No (not built) |
+| Background geofencing (F23) | Geofencing + may need `ACCESS_BACKGROUND_LOCATION` | No (not built) |
+| Location Foreground Service (F24) | FGS type `location` + manifest/runtime constraints depending on API level | Debug builds only (proof of concept) |
 
 **Not used:** Device Owner, Accessibility to monitor other apps, mandatory overlays, rooted devices, NFC, BLE or Wi-Fi Direct.
 
 ## 6.4. Freshness and accuracy contract
 
-**Proposed for testing (not an Android standard):**
+**The project's own rules (not an Android standard):**
 
 - `FRESH`: a valid location sample was received at most 2 minutes ago.
 - `STALE`: a valid location sample was received more than 2 minutes ago, but the sharing session is still active.
 - `UNKNOWN`: no valid sample yet, or the data is implausible.
 - `SHARING_OFF`: there is no valid sharing session, or it has been revoked/expired.
-- `ACCURACY_LOW`: accuracy is worse than the designed UI threshold, for example 100 m; it is shown alongside the freshness state and never overrides it.
+- `ACCURACY_LOW`: accuracy is worse than 100 m; it is shown alongside the freshness state and never overrides it.
 
 Treat the client's `captured_at` as reference data only; `received_at` must use the server clock. A sample with an older `sample_sequence` or a duplicate `sampleId` must not overwrite a newer sample. `Live` should only be shown as "sharing, location updated X minutes ago", and never implies an uninterrupted GPS stream.
 
@@ -59,7 +58,7 @@ Treat the client's `captured_at` as reference data only; `received_at` must use 
 - Kotlin, Jetpack Compose + Material 3, Navigation Compose, ViewModel + StateFlow.
 - Hilt (DI, KSP), Room, DataStore, WorkManager.
 - Retrofit + OkHttp + `kotlinx.serialization`; OkHttp `WebSocket` for real-time hints.
-- Coil (images), `maps-compose` (map), `play-services-code-scanner` (QR scanning, no camera permission needed), ZXing core (QR generation).
+- Coil (images), MapLibre (map), `play-services-code-scanner` (QR scanning, no camera permission needed), ZXing core (QR generation).
 - minSdk 26. A single `:app` module with packages by feature (`auth/`, `family/`, `map/`, `moments/`, `chat/`, `core/`). Gradle version catalog (`libs.versions.toml`).
 - Base URL per build type through `BuildConfig`. The debug build allows cleartext HTTP/WS through `network_security_config`; the release build is HTTPS/WSS only.
 
@@ -67,7 +66,7 @@ Treat the client's `captured_at` as reference data only; `received_at` must use 
 - NestJS 12 with the Fastify adapter, strict TypeScript 5. NestJS 12 is ESM-only, so the API runs as native ESM (`"type": "module"`, `module: nodenext`) and relative imports end in `.js`. TypeScript stays on 5.x until the toolchain (ts-jest, Nest CLI, decorators) is verified on TypeScript 7. Organized by Clean Architecture (Section 6.6).
 - Dependency policy: a new dependency starts on the current stable major. Staying on an older major needs a written reason (for example, a toolchain that does not support the new one yet).
 - Package manager: **bun** (`bun install`, `bun run`; the `bun.lock` lockfile is committed). The runtime is **Node 22** (the Dockerfile uses an `oven/bun` build stage and a `node:22-alpine` run stage), because Nest WebSocket/Prisma on the Bun runtime still carries risk.
-- PostgreSQL + Prisma (schema + migrations). The tables in Section 7 are a logical schema; the Prisma schema will implement it.
+- PostgreSQL + Prisma (schema + migrations). Section 7 documents the tables.
 - Auth: short-lived JWT access token + refresh token, argon2.
 - Real-time: `@nestjs/websockets` (`ws`), hints only.
 - Tests: Jest in ESM mode (`ts-jest` ESM preset, run with `node --experimental-vm-modules`). Unit-test use cases with in-memory fake repositories; test repositories and run e2e tests against a real PostgreSQL. Includes the mandatory cross-family tests from Section 12.2.
@@ -83,7 +82,7 @@ family-connect/
 ├─ docker-compose.yml
 ├─ README.md
 ├─ AGENTS.md
-└─ .github/workflows/  # planned: app build+lint+test, api lint+test
+└─ .github/workflows/  # app and API checks, API image and deploy, release APK, uptime check
 ```
 No pnpm/Turborepo/Nx: there is only one JS package. The contract between Kotlin and NestJS is OpenAPI plus Section 7.4.
 
@@ -96,8 +95,8 @@ No pnpm/Turborepo/Nx: there is only one JS package. The contract between Kotlin 
 | Layer | Contains | May import | Must not import |
 |---|---|---|---|
 | `domain` | Entities, value objects, pure business rules (for example `ShareSession.isActive(now)`, `LocationFreshness`), domain errors | Plain TypeScript | NestJS, Prisma, Fastify |
-| `application` | Use cases (one class per action: `ClaimInviteUseCase`, `PublishLocationUseCase`, `SendMessageUseCase`), ports (`FamilyRepository`, `ShareRepository`, `FileStorage`, `PushSender`, `Clock`, `IdGenerator`, `TransactionRunner`), `FamilyAccessPolicy`, commands/results | `domain` | Prisma, Fastify. NestJS only for `@Injectable()` / `@Inject()` |
-| `infrastructure` | Prisma repositories (implement ports), Prisma model ↔ entity mappers, local-disk `FileStorage`, Firebase `PushSender`, argon2 hasher, JWT signer | `application`, `domain` | `presentation` |
+| `application` | Use cases (one class per action: `ClaimInviteUseCase`, `PublishLocationUseCase`, `SendMessageUseCase`), ports (`FamilyRepository`, `ShareRepository`, `MediaStoragePort`, `Clock`, `IdGenerator`, `TransactionRunner`), `FamilyAccessPolicy`, commands/results | `domain` | Prisma, Fastify. NestJS only for `@Injectable()` / `@Inject()` |
+| `infrastructure` | Prisma repositories (implement ports), Prisma model ↔ entity mappers, media storage (Azure Blob or local folder), argon2 hasher, JWT signer | `application`, `domain` | `presentation` |
 | `presentation` | Controllers, WebSocket gateways, request/response DTOs (class-validator + Swagger), `JwtAuthGuard`, an exception filter that maps domain errors to HTTP status | `application` | `infrastructure` |
 
 **Folder structure**
@@ -109,7 +108,8 @@ api/src/
 │  ├─ location/       #   infrastructure/  presentation/
 │  ├─ moments/        #   <name>.module.ts (composition root)
 │  ├─ chat/
-│  └─ notifications/
+│  ├─ notifications/
+│  └─ realtime/       #   WebSocket gateway and hints
 ├─ shared/            # Clock, IdGenerator, base DomainError, pagination
 ├─ app.module.ts
 └─ main.ts            # Fastify bootstrap, Swagger, ValidationPipe
@@ -127,7 +127,7 @@ api/src/
 - Thin CRUD modules (profile, notification list) keep the four layers, but a use case may simply call the repository directly; no extra abstraction is added.
 
 **Enforcement**
-- CI runs `eslint-plugin-boundaries` (or `dependency-cruiser`) to block imports that point the wrong way.
+- CI runs `eslint-plugin-boundaries` to block imports that point the wrong way.
 - Domain and use cases: unit tests with in-memory fakes, no database needed.
 - Prisma repositories: tested against a real PostgreSQL. Every sensitive endpoint has a cross-family e2e test (Section 12.2).
 
