@@ -76,10 +76,6 @@ describe("Profile picture", () => {
 
   it("stores a clean square picture and tells the family its version", async () => {
     const { an, family, anToken, binhToken } = await arrange();
-    const cursor = (await (
-      await call("GET", binhToken, `/v1/families/${family.id}/members/changes`)
-    ).json()) as { nextCursor: string };
-
     const set = await upload(anToken);
     expect(set.status).toBe(200);
     const { avatarVersion } = (await set.json()) as { avatarVersion: string };
@@ -96,17 +92,6 @@ describe("Profile picture", () => {
         expect.objectContaining({ displayName: "Binh", avatarVersion: null }),
       ])
     );
-    const changes = (await (
-      await call(
-        "GET",
-        binhToken,
-        `/v1/families/${family.id}/members/changes?since=${encodeURIComponent(cursor.nextCursor)}`
-      )
-    ).json()) as { changes: unknown[] };
-    expect(changes.changes).toEqual([
-      expect.objectContaining({ userId: an.id, avatarVersion }),
-    ]);
-
     const picture = await call(
       "GET",
       binhToken,

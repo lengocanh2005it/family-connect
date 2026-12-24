@@ -2,6 +2,7 @@
   {
     "userId": "00000000-0000-4000-8000-000000000001",
     "displayName": "Alice",
+    "avatarVersion": null,
     "role": "OWNER",
     "statusText": null,
     "statusEmoji": null,
@@ -10,6 +11,7 @@
   {
     "userId": "00000000-0000-4000-8000-000000000002",
     "displayName": "Bob",
+    "avatarVersion": null,
     "role": "MEMBER",
     "statusText": null,
     "statusEmoji": null,

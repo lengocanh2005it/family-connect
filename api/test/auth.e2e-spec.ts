@@ -121,7 +121,12 @@ describe("Auth API with PostgreSQL", () => {
       const registration = await register(profileEmail);
       expect(registration.status).toBe(201);
       const { id } = (await registration.json()) as { id: string };
-      return { id, email: profileEmail, displayName: "Test Profile" };
+      return {
+        id,
+        email: profileEmail,
+        displayName: "Test Profile",
+        avatarVersion: null,
+      };
     }
 
     it("reads and updates only the caller even if PATCH names another Profile", async () => {
@@ -242,7 +247,7 @@ describe("Auth API with PostgreSQL", () => {
         required: ["displayName"],
       });
       expect(document.components?.schemas?.OwnProfileDto).toMatchObject({
-        required: ["id", "email", "displayName"],
+        required: ["id", "email", "displayName", "avatarVersion"],
       });
     });
   });

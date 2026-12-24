@@ -1409,6 +1409,7 @@ describe("Family API with PostgreSQL", () => {
       {
         userId: fixture.ownerId,
         displayName: "E2E profile",
+        avatarVersion: null,
         role: "OWNER",
         statusText: null,
         statusEmoji: null,
@@ -1417,6 +1418,7 @@ describe("Family API with PostgreSQL", () => {
       {
         userId: fixture.outsiderId,
         displayName: "E2E profile",
+        avatarVersion: null,
         role: "MEMBER",
         statusText: null,
         statusEmoji: null,
@@ -1425,6 +1427,7 @@ describe("Family API with PostgreSQL", () => {
       {
         userId: fixture.memberId,
         displayName: "E2E profile",
+        avatarVersion: null,
         role: "MEMBER",
         statusText: null,
         statusEmoji: null,
