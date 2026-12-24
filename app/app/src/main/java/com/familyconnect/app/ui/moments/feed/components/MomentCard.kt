@@ -40,6 +40,9 @@ import com.familyconnect.app.model.ReactionType
 import com.familyconnect.app.repository.momentsrepository.FakeMomentsRepository
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppSkeleton
+import com.familyconnect.app.ui.common.components.rememberTapHaptic
+import androidx.compose.ui.graphics.RectangleShape
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -79,6 +82,22 @@ internal fun MomentCard(
                 )
             }
         }
+    }
+}
+
+/** The shape of a [MomentCard] while the Feed loads. */
+@Composable
+internal fun MomentCardSkeleton(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Row(Modifier.padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
+            AppSkeleton(Modifier.size(36.dp), CircleShape)
+            Column(Modifier.padding(start = AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppSkeleton(Modifier.size(140.dp, 14.dp))
+                AppSkeleton(Modifier.size(80.dp, 12.dp))
+            }
+        }
+        AppSkeleton(Modifier.padding(horizontal = PHOTO_MARGIN).fillMaxWidth().aspectRatio(PHOTO_ASPECT_RATIO), RectangleShape)
+        AppSkeleton(Modifier.padding(AppSpacing.regular).size(220.dp, 14.dp))
     }
 }
 
@@ -247,6 +266,7 @@ internal fun MomentActions(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val haptic = rememberTapHaptic()
         ReactionType.entries.forEach { type ->
             val selected = moment.reactions.myReaction == type
             val count = moment.reactions.counts[type] ?: 0
@@ -255,7 +275,7 @@ internal fun MomentActions(
                     .background(
                         if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                     )
-                    .clickable(onClickLabel = reactionLabel(type, count), onClick = { onReaction(type) })
+                    .clickable(onClickLabel = reactionLabel(type, count), onClick = { haptic(); onReaction(type) })
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

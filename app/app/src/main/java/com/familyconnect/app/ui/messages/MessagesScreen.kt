@@ -12,7 +12,6 @@ import com.composables.icons.lucide.*
 import com.familyconnect.app.R
 import com.familyconnect.app.ui.messages.components.MessageList
 import com.familyconnect.app.model.Conversation
-import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppToastHost
 import com.familyconnect.app.ui.common.components.rememberAppToastState
 import com.familyconnect.app.ui.common.model.AppToastAction
@@ -63,6 +62,7 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onCrea
             MessageList(
                 conversations = conversations,
                 noFamily = load == MessagesLoad.NoFamily,
+                loading = load == MessagesLoad.Loading,
                 query = query,
                 onQueryChange = vm::updateQuery,
                 onCreateOrJoin = { closeAndContinue(onCreateOrJoin) },
@@ -70,7 +70,5 @@ internal fun MessagesScreen(vm: MessagesViewModel, onDismiss: () -> Unit, onCrea
             )
             AppToastHost(toast, Modifier.align(Alignment.TopCenter))
         }
-        // Composed inside the sheet so the overlay's window opens above it.
-        AppLoadingOverlay(isLoading = load is MessagesLoad.Loading)
     }
 }

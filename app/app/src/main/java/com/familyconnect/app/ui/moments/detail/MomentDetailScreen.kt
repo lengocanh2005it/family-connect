@@ -37,6 +37,7 @@ import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.components.rememberTapHaptic
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -245,8 +246,9 @@ private fun CommentInput(
                 singleLine = false,
                 maxLines = 4,
             )
+            val haptic = rememberTapHaptic()
             AppIconButton(
-                onClick = onSubmit,
+                onClick = { haptic(); onSubmit() },
                 enabled = draft.isNotBlank() && !sending,
             ) {
                 if (editing) Icon(Lucide.Check, stringResource(R.string.moments_save_comment)) else Icon(Lucide.Send, stringResource(R.string.moments_send_comment))

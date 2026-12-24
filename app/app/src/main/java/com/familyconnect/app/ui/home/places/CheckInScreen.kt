@@ -51,6 +51,7 @@ import com.familyconnect.app.ui.common.components.AppIconBadge
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppRowDivider
 import com.familyconnect.app.ui.common.components.STACK_FONT_SCALE
+import com.familyconnect.app.ui.common.components.rememberTapHaptic
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.resolve
@@ -213,8 +214,9 @@ private fun CheckInCard(
             Modifier.padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.regular),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
         ) {
+            val haptic = rememberTapHaptic()
             AppButton(
-                stringResource(R.string.arrived_action), { place?.let(onArrive) }, Modifier.fillMaxWidth(),
+                stringResource(R.string.arrived_action), { haptic(); place?.let(onArrive) }, Modifier.fillMaxWidth(),
                 size = AppButtonSize.Large, enabled = place != null,
             )
             Text(
@@ -226,13 +228,13 @@ private fun CheckInCard(
             )
             val checkIn = @Composable { modifier: Modifier ->
                 AppButton(
-                    stringResource(R.string.checkin_action_in), { place?.let { onSubmit(it, CheckInType.IN) } }, modifier,
+                    stringResource(R.string.checkin_action_in), { haptic(); place?.let { onSubmit(it, CheckInType.IN) } }, modifier,
                     style = AppButtonStyle.Outlined, enabled = canSubmit && place != null,
                 )
             }
             val checkOut = @Composable { modifier: Modifier ->
                 AppButton(
-                    stringResource(R.string.checkin_action_out), { place?.let { onSubmit(it, CheckInType.OUT) } }, modifier,
+                    stringResource(R.string.checkin_action_out), { haptic(); place?.let { onSubmit(it, CheckInType.OUT) } }, modifier,
                     style = AppButtonStyle.Outlined, enabled = canSubmit && place != null,
                 )
             }

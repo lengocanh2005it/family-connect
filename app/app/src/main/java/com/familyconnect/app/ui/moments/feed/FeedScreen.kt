@@ -23,17 +23,18 @@ import com.familyconnect.app.model.MomentPlace
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.core.outbox.OutboxMoment
 import com.familyconnect.app.core.outbox.OutboxState
-import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.components.loadingSemantics
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
 import com.familyconnect.app.ui.common.model.outboxFailureText
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.appBackground
 import com.familyconnect.app.ui.moments.feed.components.MomentCard
+import com.familyconnect.app.ui.moments.feed.components.MomentCardSkeleton
 import com.familyconnect.app.ui.moments.feed.components.MomentOwnerActions
 import com.familyconnect.app.ui.moments.show
 import androidx.compose.ui.res.stringResource
@@ -86,7 +87,11 @@ internal fun FeedScreen(
                         onDiscard = { confirmDiscardId = post.requestId })
                 }
                 when (val current = state) {
-                    is FeedUiState.Loading -> Unit
+                    is FeedUiState.Loading -> item(key = "loading") {
+                        Column(Modifier.loadingSemantics(), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                            repeat(2) { MomentCardSkeleton() }
+                        }
+                    }
                     is FeedUiState.Empty -> item {
                         if (current.noFamily) {
                             FeedNotice(stringResource(R.string.moments_no_family), stringResource(R.string.moments_join_family))
@@ -132,8 +137,6 @@ internal fun FeedScreen(
             }
         }
     }
-
-    AppLoadingOverlay(isLoading = state is FeedUiState.Loading && pendingPosts.isEmpty())
 
     confirmDiscardId?.let { id ->
         AppDialog(
