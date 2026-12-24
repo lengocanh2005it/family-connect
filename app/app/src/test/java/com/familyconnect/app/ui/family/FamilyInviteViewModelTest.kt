@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.family
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyInvite
 import com.familyconnect.app.api.family.FamilyInviteRepository
 import com.familyconnect.app.api.family.FamilyRole
@@ -11,6 +12,7 @@ import com.familyconnect.app.api.family.RetrofitFamilyInviteRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.family.invite.InviteState
 import com.familyconnect.app.ui.family.invite.InviteViewModel
 import com.familyconnect.app.ui.family.invite.JoinFamilyState
@@ -59,7 +61,25 @@ class FamilyInviteViewModelTest {
             repository.createResult = ApiResult.Failure(ApiError.Network)
             vm.create()
             assertEquals(InviteState.Creating(ready), awaitItem())
-            assertEquals(ready, (awaitItem() as InviteState.Error).previous)
+            val error = awaitItem() as InviteState.Error
+            assertEquals(UiText(R.string.family_invite_create_failed), error.message)
+            assertEquals(ready, error.previous)
+        }
+    }
+
+    @Test fun invalidServerInviteUsesAnAppMessage() = runTest {
+        val repository = FakeInvites().apply {
+            createResult = ApiResult.Success(FamilyInvite("server detail", "2099-01-01T00:00:00.000Z"))
+        }
+        val vm = InviteViewModel(SavedStateHandle(mapOf("familyId" to "family-b")), repository)
+        vm.state.test {
+            assertEquals(InviteState.Idle, awaitItem())
+            vm.create()
+            assertEquals(InviteState.Creating(null), awaitItem())
+            assertEquals(
+                InviteState.Error(UiText(R.string.family_invite_invalid_server), previous = null),
+                awaitItem(),
+            )
         }
     }
 
@@ -81,6 +101,7 @@ class FamilyInviteViewModelTest {
             vm.join()
             assertEquals(JoinFamilyState.Joining(ready), awaitItem())
             val error = awaitItem() as JoinFamilyState.Error
+            assertEquals(UiText(R.string.join_error_confirm_failed), error.message)
             assertEquals(ready, error.previous)
             repository.claimResult = ApiResult.Success(MyFamily("family-b", "Family B", FamilyRole.MEMBER))
             vm.join()
@@ -105,6 +126,22 @@ class FamilyInviteViewModelTest {
         assertTrue(repository.claimed.isEmpty())
     }
 
+    @Test fun validationPreviewUsesAnAppMessage() = runTest {
+        val repository = FakeInvites().apply {
+            previewResult = ApiResult.Failure(ApiError.Validation("server detail"))
+        }
+        val vm = JoinFamilyViewModel(repository, FakePendingInvites())
+        vm.state.test {
+            assertEquals(JoinFamilyState.Editing, awaitItem())
+            vm.scanned(TOKEN)
+            assertEquals(JoinFamilyState.Previewing(JoinFamilyState.Editing), awaitItem())
+            assertEquals(
+                JoinFamilyState.Error(UiText(R.string.join_error_invalid_code), previous = JoinFamilyState.Editing),
+                awaitItem(),
+            )
+        }
+    }
+
     @Test fun typedCodePreviewsBeforeClaimingAndRejectsForeignQr() = runTest {
         val repository = FakeInvites()
         repository.claimResult = ApiResult.Success(MyFamily("family-c", "Family C", FamilyRole.MEMBER))
@@ -113,7 +150,10 @@ class FamilyInviteViewModelTest {
             assertEquals(JoinFamilyState.Editing, awaitItem())
             vm.updateToken(TOKEN)
             vm.scanned("https://example.test")
-            assertTrue(awaitItem() is JoinFamilyState.Error)
+            assertEquals(
+                JoinFamilyState.Error(UiText(R.string.join_error_invalid_qr), previous = JoinFamilyState.Editing),
+                awaitItem(),
+            )
             assertEquals("", vm.token.value)
             assertTrue(repository.claimed.isEmpty() && repository.previewed.isEmpty())
             vm.updateToken(" o123-4567-89ab-cdef ")
@@ -172,11 +212,11 @@ class FamilyInviteViewModelTest {
     @Test fun terminalPreviewErrorsClearPendingAndNeverClaim() = runTest {
         val cases = listOf(
             ApiError.Unexpected(410, "INVITE_UNAVAILABLE") to
-                "This invite code is no longer available. Ask the Family Owner for a new one.",
+                UiText(R.string.join_error_unavailable),
             ApiError.Unexpected(404, "NOT_FOUND") to
-                "This invite code was not found. Check it and try again.",
+                UiText(R.string.join_error_not_found),
             ApiError.Unexpected(409, "INVITE_ALREADY_USED") to
-                "This invite code was already used. Ask the Family Owner for a new one.",
+                UiText(R.string.join_error_already_used),
         )
         for ((error, message) in cases) {
             val repository = FakeInvites().apply { previewResult = ApiResult.Failure(error) }
@@ -230,7 +270,7 @@ class FamilyInviteViewModelTest {
             assertEquals(JoinFamilyState.Joining(ready), awaitItem())
             assertEquals(
                 JoinFamilyState.Error(
-                    "You already belong to a Family. Open it from your Family list.",
+                    UiText(R.string.join_error_already_in_family),
                     returnToFamily = true,
                     previous = ready,
                 ),

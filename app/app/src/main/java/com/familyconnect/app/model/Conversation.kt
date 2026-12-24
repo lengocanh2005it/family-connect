@@ -8,7 +8,6 @@ package com.familyconnect.app.model
 internal data class Conversation(
     val familyId: String,
     val name: String,
-    val detail: String,
     val peerUserId: String? = null,
 ) {
     val isGroup: Boolean get() = peerUserId == null

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.composables.icons.lucide.Battery
 import com.composables.icons.lucide.BatteryFull
 import com.composables.icons.lucide.BatteryLow
@@ -38,12 +39,15 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MessageCircle
 import com.composables.icons.lucide.RulerDimensionLine
 import com.composables.icons.lucide.X
+import com.familyconnect.app.R
 import com.familyconnect.app.model.MemberPin
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
@@ -93,7 +97,7 @@ internal fun MemberCard(
                     )
                     QuickStatusPill(pin.quickStatus, Modifier.padding(vertical = 2.dp), showUntil = true, ownerName = pin.displayName)
                     Text(
-                        text = pin.statusLine(now),
+                        text = pin.statusLine(now).resolve(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -102,7 +106,7 @@ internal fun MemberCard(
                 }
                 if (onClose != null) {
                     AppIconButton(onClick = onClose, size = AppButtonSize.Small) {
-                        Icon(Lucide.X, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                        Icon(Lucide.X, contentDescription = stringResource(R.string.close), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -122,7 +126,7 @@ internal fun MemberCard(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
             ) {
                 AppButton(
-                    text = "Chat now",
+                    text = stringResource(R.string.chat_now),
                     onClick = {},
                     modifier = Modifier.weight(1f),
                     leadingIcon = { Icon(Lucide.MessageCircle, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -135,7 +139,7 @@ internal fun MemberCard(
                 ) {
                     Icon(
                         Lucide.RulerDimensionLine,
-                        contentDescription = if (measuring) "Hide distance" else "Measure distance from me",
+                        contentDescription = stringResource(if (measuring) R.string.hide_distance else R.string.measure_distance_from_me),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -153,16 +157,16 @@ private fun DistanceInfo(route: MemberRouteUiState) {
     when (route) {
         MemberRouteUiState.Idle -> return
         is MemberRouteUiState.Loading -> {
-            title = "Finding route…"
-            subtitle = "${formatDistance(route.straightMeters)} in a straight line"
+            title = stringResource(R.string.finding_route)
+            subtitle = stringResource(R.string.distance_straight_line, formatDistance(route.straightMeters).resolve())
         }
         is MemberRouteUiState.Ready -> {
-            title = "${formatDistance(route.route.distanceMeters)} · ${formatDuration(route.route.durationSeconds)}"
-            subtitle = "by car from you"
+            title = "${formatDistance(route.route.distanceMeters).resolve()} · ${formatDuration(route.route.durationSeconds).resolve()}"
+            subtitle = stringResource(R.string.by_car_from_you)
         }
         is MemberRouteUiState.Unavailable -> {
-            title = formatDistance(route.straightMeters)
-            subtitle = "in a straight line · Route unavailable"
+            title = formatDistance(route.straightMeters).resolve()
+            subtitle = stringResource(R.string.straight_line_route_unavailable)
         }
     }
     Row(
@@ -200,19 +204,20 @@ private fun MemberPin.accuracyMeta(modifier: Modifier = Modifier) {
     MetaItem(
         modifier = modifier,
         icon = Lucide.Crosshair,
-        text = if (isLowAccuracy) "±${meters.roundToInt()} m · Low accuracy" else "±${meters.roundToInt()} m",
+        text = stringResource(if (isLowAccuracy) R.string.accuracy_label_low else R.string.accuracy_label, meters.roundToInt().toDouble()),
         tint = if (isLowAccuracy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
-internal fun MemberPin.batteryLabel(): String? = batteryPct?.let {
-    if (it < LOW_BATTERY_PCT) "$it% at last update · Battery was low" else "$it% at last update"
+internal fun MemberPin.batteryLabel(): UiText? = batteryPct?.let {
+    if (it < LOW_BATTERY_PCT) UiText(R.string.battery_low_at_update, it)
+    else UiText(R.string.battery_at_update, it)
 }
 
 @Composable
 private fun MemberPin.batteryMeta(modifier: Modifier = Modifier) {
     val level = batteryPct ?: return
-    val label = batteryLabel() ?: return
+    val label = batteryLabel()?.resolve() ?: return
     MetaItem(
         modifier = modifier,
         icon = when {

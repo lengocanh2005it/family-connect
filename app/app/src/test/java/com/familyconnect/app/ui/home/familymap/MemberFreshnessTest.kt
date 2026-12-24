@@ -1,13 +1,14 @@
 package com.familyconnect.app.ui.home.familymap
 
+import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.MemberPin
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemberFreshnessTest {
@@ -35,7 +36,10 @@ class MemberFreshnessTest {
         val pin = fresh.at(received.plus(Duration.ofMinutes(5)))
         assertEquals(Freshness.STALE, pin.freshness)
         val now = received.plus(Duration.ofMinutes(5))
-        assertTrue(pin.statusLine(now).startsWith("Updated 5 min ago"))
+        assertEquals(
+            UiText(R.string.updated_with_age, UiText(R.string.time_minutes_ago, 5L)),
+            pin.statusLine(now),
+        )
     }
 
     @Test fun aPhoneClockBehindTheServerNeverUpgradesAStalePin() {
@@ -60,32 +64,41 @@ class MemberFreshnessTest {
     }
 
     @Test fun markerAgeLabelCountsFromTheLastUpdate() {
-        assertEquals("just now", fresh.markerAgeLabel(received.plusSeconds(20)))
-        assertEquals("3 min ago", fresh.markerAgeLabel(received.plus(Duration.ofMinutes(3))))
-        assertEquals("2 h ago", fresh.markerAgeLabel(received.plus(Duration.ofMinutes(150))))
+        assertEquals(UiText(R.string.time_just_now), fresh.markerAgeLabel(received.plusSeconds(20)))
+        assertEquals(UiText(R.string.time_minutes_ago, 3L), fresh.markerAgeLabel(received.plus(Duration.ofMinutes(3))))
+        assertEquals(UiText(R.string.time_hours_ago, 2L), fresh.markerAgeLabel(received.plus(Duration.ofMinutes(150))))
         assertNull(fresh.copy(receivedAt = null).markerAgeLabel(received))
     }
 
     @Test fun batteryIsLabelledAsOfTheLastUpdate() {
-        assertEquals("72% at last update", fresh.copy(batteryPct = 72).batteryLabel())
+        assertEquals(UiText(R.string.battery_at_update, 72), fresh.copy(batteryPct = 72).batteryLabel())
         assertNull(fresh.batteryLabel())
     }
 
     @Test fun onlyABatteryBelowFifteenPercentShowsTheHint() {
-        assertEquals("15% at last update", fresh.copy(batteryPct = 15).batteryLabel())
-        assertEquals("14% at last update · Battery was low", fresh.copy(batteryPct = 14).batteryLabel())
-        assertEquals("0% at last update · Battery was low", fresh.copy(batteryPct = 0).batteryLabel())
+        assertEquals(UiText(R.string.battery_at_update, 15), fresh.copy(batteryPct = 15).batteryLabel())
+        assertEquals(
+            UiText(R.string.battery_low_at_update, 14),
+            fresh.copy(batteryPct = 14).batteryLabel(),
+        )
+        assertEquals(
+            UiText(R.string.battery_low_at_update, 0),
+            fresh.copy(batteryPct = 0).batteryLabel(),
+        )
     }
 
     @Test fun statusLineUsesTheAgeForEveryState() {
         val now = received.plus(Duration.ofMinutes(10))
-        assertEquals("Updated 10 min ago", fresh.statusLine(now))
         assertEquals(
-            "Stopped sharing · last update 10 min ago",
+            UiText(R.string.updated_with_age, UiText(R.string.time_minutes_ago, 10L)),
+            fresh.statusLine(now),
+        )
+        assertEquals(
+            UiText(R.string.stopped_sharing_with_update, UiText(R.string.time_minutes_ago, 10L)),
             fresh.copy(freshness = Freshness.SHARING_OFF).statusLine(now),
         )
         assertEquals(
-            "Not sharing their location with you",
+            UiText(R.string.not_sharing_location),
             MemberPin("u2", "Lan", freshness = Freshness.NOT_SHARING).statusLine(now),
         )
     }

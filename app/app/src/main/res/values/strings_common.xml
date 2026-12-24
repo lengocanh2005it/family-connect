@@ -1,0 +1,33 @@
+<resources>
+    <string name="navigation_session_delete_failed">Cannot delete the saved session. Free up storage and tap Try again to finish signing out. Keep the app open until it completes.</string>
+    <string name="navigation_account_created">Account created. Sign in to continue.</string>
+    <string name="navigation_moment_posted">Moment posted.</string>
+    <string name="navigation_moment_queued">Moment queued. View pending posts in Feed.</string>
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_hide_password">Hide password</string>
+    <string name="common_loading">Loading</string>
+    <string name="common_ok">OK</string>
+    <string name="common_offline_title">You\'re offline</string>
+    <string name="common_offline_detail">Some info may be out of date. Messages and posts send when you\'re back online.</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_show_password">Show password</string>
+    <string name="common_sync_sending">Sending…</string>
+    <string name="common_sync_waiting">Waiting to send</string>
+    <string name="common_sync_failed">Not sent</string>
+    <string name="common_toast_success">Success</string>
+    <string name="common_toast_error">Error</string>
+    <string name="common_toast_warning">Warning</string>
+    <string name="common_toast_information">Information</string>
+    <string name="auth_try_again">Try again</string>
+    <string name="auth_session_unavailable">Cannot restore your session right now. Check your connection and available storage, then try again.</string>
+    <string name="auth_update_title">Update Family Connect</string>
+    <string name="auth_update_body">This version of the app is no longer supported. Update to the latest version to keep using Family Connect. Your saved data stays on this device.</string>
+    <string name="auth_update_version">You\'re using version %1$s</string>
+    <string name="auth_update_app">Update app</string>
+    <string name="auth_view_cached">View cached data</string>
+    <string name="auth_stop_sharing">Stop sharing</string>
+    <string name="auth_sharing_stopped">Sharing stopped.</string>
+    <string name="auth_stop_sharing_failed">Couldn\'t stop sharing. Try again.</string>
+    <string name="auth_log_out">Log out</string>
+</resources>

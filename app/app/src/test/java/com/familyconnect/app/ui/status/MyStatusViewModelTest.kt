@@ -1,11 +1,13 @@
 package com.familyconnect.app.ui.status
 
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.MemberStatusRepository
 import com.familyconnect.app.api.family.MyFamilyStatus
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.QuickStatus
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDateTime
@@ -136,7 +138,7 @@ class MyStatusViewModelTest {
         response.complete(ApiResult.Success(MyFamilyStatus("family", atSchool)))
         advanceUntilIdle()
         assertEquals(
-            MyStatusUiState.Ready("family", atSchool, editing = true, message = "Write a status or pick one."),
+            MyStatusUiState.Ready("family", atSchool, editing = true, message = UiText(R.string.status_error_blank)),
             vm.state.value,
         )
     }
@@ -191,9 +193,12 @@ class MyStatusViewModelTest {
         advanceUntilIdle()
         vm.edit()
         vm.set("   ", "", StatusDuration.ONE_HOUR)
-        assertEquals("Write a status or pick one.", (vm.state.value as MyStatusUiState.Ready).message)
+        assertEquals(UiText(R.string.status_error_blank), (vm.state.value as MyStatusUiState.Ready).message)
         vm.set("x".repeat(QuickStatus.MAX_TEXT_LENGTH + 1), "", StatusDuration.ONE_HOUR)
-        assertEquals("Keep your status to 40 characters.", (vm.state.value as MyStatusUiState.Ready).message)
+        assertEquals(
+            UiText(R.string.status_error_text_length, QuickStatus.MAX_TEXT_LENGTH),
+            (vm.state.value as MyStatusUiState.Ready).message,
+        )
         advanceUntilIdle()
         assertTrue(repository.setCalls.isEmpty())
         assertTrue((vm.state.value as MyStatusUiState.Ready).editing)
@@ -219,7 +224,7 @@ class MyStatusViewModelTest {
         assertEquals(atSchool, failed.status)
         assertTrue(failed.editing)
         assertFalse(failed.saving)
-        assertEquals("You're offline. Your status wasn't changed; try again when connected.", failed.message)
+        assertEquals(UiText(R.string.status_error_offline), failed.message)
 
         repository.setResult = null
         vm.set("On my way home", "🏠", StatusDuration.ONE_HOUR)
@@ -268,7 +273,7 @@ class MyStatusViewModelTest {
         advanceUntilIdle()
         val ready = vm.state.value as MyStatusUiState.Ready
         assertTrue(ready.editing)
-        assertEquals("That status can't be saved. Keep it short and try again.", ready.message)
+        assertEquals(UiText(R.string.status_error_server_validation), ready.message)
     }
 
     @Test fun endOfDayRunsToLocalMidnight() {
@@ -307,11 +312,11 @@ class MyStatusViewModelTest {
         advanceUntilIdle()
         vm.edit()
         vm.set("Back soon", "", StatusExpiry.At(LocalDateTime.of(2026, 12, 12, 16, 0)))
-        assertEquals(CUSTOM_EXPIRY_ERROR, (vm.state.value as MyStatusUiState.Ready).message)
+        assertEquals(UiText(R.string.status_custom_expiry_error), (vm.state.value as MyStatusUiState.Ready).message)
         vm.set("Back soon", "", StatusExpiry.At(LocalDateTime.of(2026, 12, 13, 17, 1)))
         advanceUntilIdle()
         val ready = vm.state.value as MyStatusUiState.Ready
-        assertEquals(CUSTOM_EXPIRY_ERROR, ready.message)
+        assertEquals(UiText(R.string.status_custom_expiry_error), ready.message)
         assertTrue(ready.editing)
         assertTrue(repository.setCalls.isEmpty())
     }
@@ -320,5 +325,17 @@ class MyStatusViewModelTest {
         val evening = ZonedDateTime.of(2026, 12, 12, 17, 0, 0, 0, zone)
         assertEquals(86_400, StatusExpiry.At(LocalDateTime.of(2026, 12, 13, 17, 0)).ttlSeconds(evening))
         assertNull(StatusExpiry.At(LocalDateTime.of(2026, 12, 12, 17, 0, 30)).ttlSeconds(evening))
+    }
+
+    @Test fun presetsUseLocaleResourceIdsAndKeepTheirEmoji() {
+        assertEquals(
+            listOf(
+                StatusPreset(UiText(R.string.status_preset_at_school), "🏫"),
+                StatusPreset(UiText(R.string.status_preset_on_my_way_home), "🏠"),
+                StatusPreset(UiText(R.string.status_preset_in_a_meeting), "💼"),
+                StatusPreset(UiText(R.string.status_preset_busy_call_later), "⏳"),
+            ),
+            StatusPresets,
+        )
     }
 }

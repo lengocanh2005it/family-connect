@@ -1,0 +1,603 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">FamilyConnect</string>
+
+    <!-- Language picker -->
+    <string name="language">Ngôn ngữ</string>
+    <string name="language_english">English</string>
+    <string name="language_vietnamese">Tiếng Việt</string>
+    <string name="app_language_tag" translatable="false">vi</string>
+
+    <!-- Common actions -->
+    <string name="action_cancel">Hủy</string>
+    <string name="action_confirm">Xác nhận</string>
+
+    <!-- Sign in -->
+    <string name="signin_title">Người thân của bạn,\nluôn bên cạnh.</string>
+    <string name="signin_subtitle">Chia sẻ khoảnh khắc, trò chuyện và xem gia đình bạn đang ở đâu.</string>
+    <string name="signin_email">Email</string>
+    <string name="signin_password">Mật khẩu</string>
+    <string name="signin_button">Đăng nhập</string>
+    <string name="signin_no_account">Chưa có tài khoản?</string>
+    <string name="signin_sign_up">Đăng ký</string>
+    <string name="signin_error_unauthorized">Email hoặc mật khẩu không đúng.</string>
+    <string name="signin_error_update">Vui lòng cập nhật ứng dụng để tiếp tục.</string>
+    <string name="signin_error_storage">Không thể lưu phiên đăng nhập trên điện thoại này. Giải phóng bộ nhớ và thử lại.</string>
+    <string name="signin_error_validation">Vui lòng kiểm tra email và mật khẩu.</string>
+    <string name="signin_error_general">Không thể đăng nhập. Vui lòng thử lại.</string>
+
+    <!-- Register -->
+    <string name="register_title">Tạo tài khoản</string>
+    <string name="register_name">Tên của bạn</string>
+    <string name="register_email">Email</string>
+    <string name="register_password">Mật khẩu</string>
+    <string name="register_passphrase_hint">Dùng ít nhất %1$d ký tự. Cụm mật khẩu dài dễ nhớ hơn, có thể dùng khoảng trắng.</string>
+    <string name="register_button">Tạo tài khoản</string>
+    <string name="register_have_account">Đã có tài khoản?</string>
+    <string name="register_sign_in">Đăng nhập</string>
+    <string name="register_error_email_required">Nhập email của bạn.</string>
+    <string name="register_error_email_invalid">Nhập địa chỉ email hợp lệ.</string>
+    <string name="register_error_email_taken">Email này đã được đăng ký. Hãy đăng nhập.</string>
+    <string name="register_error_name_required">Nhập tên của bạn.</string>
+    <string name="register_error_name_too_long">Dùng tối đa %1$d ký tự.</string>
+    <string name="register_error_name_invalid">Tên của bạn chứa ký tự không được hỗ trợ.</string>
+    <string name="register_error_password_too_short">Dùng ít nhất %1$d ký tự.</string>
+    <string name="register_error_password_too_long">Dùng tối đa %1$d ký tự.</string>
+    <string name="register_error_password_invalid">Mật khẩu của bạn chứa ký tự không được hỗ trợ.</string>
+    <string name="register_error_validation">Vui lòng kiểm tra thông tin và thử lại.</string>
+    <string name="register_error_update">Vui lòng cập nhật ứng dụng để tiếp tục.</string>
+    <string name="register_error_general">Không thể tạo tài khoản. Vui lòng thử lại.</string>
+
+    <!-- Settings -->
+    <string name="settings_language">Ngôn ngữ</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title_full">Cài đặt và quyền riêng tư</string>
+    <string name="settings_refresh">Làm mới</string>
+    <string name="settings_your_profile">Hồ sơ của bạn</string>
+    <string name="settings_your_profile_lower">hồ sơ của bạn</string>
+    <string name="settings_display_name_hint">Tên hiển thị</string>
+    <string name="settings_display_name_shown">Hiển thị với Gia đình của bạn trên bản đồ và trong Khoảnh khắc.</string>
+    <string name="settings_save_display_name">Lưu tên hiển thị</string>
+    <string name="settings_diagnostics">Chẩn đoán</string>
+    <string name="settings_context">Ngữ cảnh</string>
+    <string name="settings_context_supporting">Khoảng thời gian cập nhật, đồng bộ và quyền</string>
+    <string name="settings_sign_out_section">Đăng xuất</string>
+    <string name="settings_stop_all_and_sign_out">Dừng tất cả chia sẻ và đăng xuất</string>
+    <string name="settings_sign_out_only">Chỉ đăng xuất</string>
+    <string name="settings_sign_out_only_footnote">Chỉ đăng xuất sẽ kết thúc phiên đăng nhập này. Chia sẻ vị trí trên máy chủ hoặc các thiết bị khác có thể vẫn hoạt động.</string>
+    <string name="settings_confirm_delete_title">Yêu cầu xóa thủ công?</string>
+    <string name="settings_confirm_delete_text">Yêu cầu xóa thủ công %1$s và dữ liệu cá nhân liên quan? Dữ liệu đã xem, tải xuống hoặc chụp có thể vẫn còn. Bạn có thể tiếp tục sử dụng ứng dụng trong khi đang xử lý.</string>
+    <string name="settings_confirm_signout_title">Chỉ đăng xuất?</string>
+    <string name="settings_confirm_signout_text">Điều này chỉ kết thúc phiên đăng nhập này. Các chia sẻ phía máy chủ có thể vẫn hoạt động, bao gồm yêu cầu dừng chưa được xác nhận.</string>
+    <string name="settings_confirm_stop_title">Dừng tất cả chia sẻ?</string>
+    <string name="settings_confirm_stop_text_combined">Điện thoại này ngừng ghi và gửi vị trí ngay. Đăng xuất chờ xác nhận từ máy chủ; thử lại nếu dừng chưa được xác nhận.</string>
+    <string name="settings_confirm_stop_text">Dừng ghi và tải lên cục bộ ngay bây giờ và thu hồi tất cả phiên chia sẻ đang hoạt động trên mọi thiết bị?</string>
+    <string name="settings_stopping_unconfirmed">Chưa xác nhận được việc dừng chia sẻ. Điện thoại đã ngừng ghi và gửi vị trí. Các chia sẻ phía máy chủ có thể vẫn hoạt động cho đến khi được xác nhận.</string>
+    <string name="settings_retry_stop_all">Thử lại dừng tất cả chia sẻ</string>
+    <string name="settings_location_sharing">Chia sẻ vị trí</string>
+    <string name="settings_verified">Đã xác minh</string>
+    <string name="settings_unverified">Chưa xác minh</string>
+    <string name="settings_who_can_see_you">Ai có thể thấy bạn</string>
+    <string name="settings_connect_to_check">Kết nối và làm mới để kiểm tra</string>
+    <string name="settings_no_one_at_last_refresh">Không ai khi làm mới lần trước</string>
+    <string name="settings_last_checked">Kiểm tra lần cuối</string>
+    <string name="settings_verified_at_last_refresh">Đã xác minh khi làm mới lần trước</string>
+    <string name="settings_unverified_connect">Chưa xác minh — kết nối và làm mới để kiểm tra quyền hiện tại.</string>
+    <string name="settings_never">Chưa bao giờ</string>
+    <string name="settings_refresh_privacy">Làm mới quyền riêng tư</string>
+    <string name="settings_stop_all_sharing">Dừng tất cả chia sẻ</string>
+    <string name="settings_no_cached_overview">Không có tổng quan đã lưu. Cần kết nối để kiểm tra quyền truy cập.</string>
+    <string name="settings_stopping_revokes">Dừng sẽ thu hồi mọi chia sẻ đang hoạt động trên tất cả thiết bị của bạn.</string>
+    <string name="settings_family_wide_audience">Đối tượng toàn gia đình</string>
+    <string name="settings_selected_recipients">Người nhận đã chọn</string>
+    <string name="settings_no_viewers">Không có người xem</string>
+    <string name="settings_family">Gia đình</string>
+    <string name="settings_saved_places">Địa điểm đã lưu</string>
+    <string name="settings_checkin_timeline">Check-in và lịch sử</string>
+    <string name="settings_family_management">Quản lý gia đình</string>
+    <string name="settings_family_unverified">Chưa xác minh được bạn thuộc gia đình nào. Làm mới trước khi quản lý thành viên.</string>
+    <string name="settings_not_in_family">Bạn chưa ở trong Gia đình nào.</string>
+    <string name="settings_owner_transfer">Bạn là Trưởng nhóm. Hãy chuyển quyền Trưởng nhóm hoặc giải thể gia đình trước khi rời đi.</string>
+    <string name="settings_member_leave">Với vai trò Thành viên, xác nhận rời đi trong quản lý gia đình.</string>
+    <string name="settings_owner">Trưởng nhóm</string>
+    <string name="settings_member">Thành viên</string>
+    <string name="settings_your_data">Dữ liệu của bạn</string>
+    <string name="settings_deletion_request">Yêu cầu xóa</string>
+    <string name="settings_received">Đã nhận %1$s</string>
+    <string name="settings_resolved">Đã giải quyết %1$s</string>
+    <string name="settings_submission_unconfirmed">Chưa xác nhận đã gửi yêu cầu</string>
+    <string name="settings_retry_with_id">Thử lại với ID yêu cầu đã lưu.</string>
+    <string name="settings_request_deletion">Yêu cầu xóa dữ liệu thủ công</string>
+    <string name="settings_deletion_footnote">Xóa Hồ sơ và dữ liệu cá nhân liên quan của bạn được xử lý thủ công. Dữ liệu đã xem, tải xuống hoặc chụp có thể vẫn còn với người nhận. Gửi yêu cầu không xóa dữ liệu ngay, không đăng xuất bạn hoặc vô hiệu hóa Hồ sơ của bạn.</string>
+    <string name="settings_access_unverified_message">Quyền truy cập chưa được xác minh. Kết nối và làm mới để kiểm tra quyền hiện tại.</string>
+    <string name="settings_storage_unavailable">Không truy cập được bộ nhớ cài đặt. Các thao tác quyền riêng tư chưa được xác nhận.</string>
+    <string name="settings_storage_unavailable_action">Không truy cập được bộ nhớ cài đặt. Thao tác chưa được xác nhận; hãy thử lại trước khi đăng xuất.</string>
+    <string name="settings_display_name_saved">Đã lưu tên hiển thị.</string>
+    <string name="settings_couldnt_save_name">Không thể lưu tên hiển thị. Thử lại.</string>
+    <string name="settings_all_sharing_stopped">Đã dừng tất cả chia sẻ. Làm mới để kiểm tra quyền hiện tại.</string>
+    <string name="settings_stopping_unconfirmed_long">Chưa xác nhận được việc dừng chia sẻ. Điện thoại đã ngừng ghi và gửi vị trí; các chia sẻ phía máy chủ có thể vẫn hoạt động. Thử lại hoặc chọn Chỉ đăng xuất.</string>
+    <string name="settings_deletion_received">Đã nhận yêu cầu để xử lý thủ công. Bạn có thể tiếp tục sử dụng ứng dụng.</string>
+    <string name="settings_deletion_unconfirmed">Yêu cầu xóa chưa được xác nhận. Thử lại khi có kết nối.</string>
+
+    <!-- Sign out toast -->
+    <string name="signout_completed">Bạn đã đăng xuất.</string>
+    <string name="signout_server_unconfirmed">Đã đăng xuất trên điện thoại này. Chưa kết nối được máy chủ để kết thúc phiên.</string>
+    <string name="signout_local_clear_failed">Không thể xóa phiên đã lưu. Nhấn Thử lại để hoàn tất đăng xuất.</string>
+
+    <string name="error_network">Không thể kết nối máy chủ. Kiểm tra kết nối và thử lại.</string>
+
+    <!-- Family -->
+
+    <!-- Location sharing -->
+
+    <!-- Location sharing warnings -->
+    <string name="warning_permission_lost">Quyền truy cập vị trí đã tắt, nên chia sẻ đã dừng.</string>
+    <string name="warning_uncertain_publish">Không thể xác nhận đã gửi vị trí.</string>
+    <string name="warning_update_required">Cập nhật ứng dụng để tiếp tục chia sẻ vị trí.</string>
+    <string name="warning_unauthorized">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.</string>
+    <string name="warning_validation">Cập nhật vị trí đã bị từ chối.</string>
+    <string name="warning_stop_sharing">Không thể dừng chia sẻ. Chạm Dừng để thử lại.</string>
+    <string name="arrived_at">Đã đến %1$s</string>
+    <string name="sharing_ends">Chia sẻ kết thúc</string>
+    <string name="share_location_title">Chia sẻ vị trí</string>
+    <string name="share_duration_15_minutes">15 phút</string>
+    <string name="share_duration_30_minutes">30 phút</string>
+    <string name="share_duration_1_hour">1 giờ</string>
+    <string name="share_privacy_statement">Chỉ những người bạn chọn bên dưới mới biết vị trí của bạn. Bạn có thể dừng chia sẻ bất cứ lúc nào.</string>
+    <string name="share_foreground_notice">Vị trí chỉ được gửi khi Family Connect đang mở. Việc gửi có thể dừng khi ứng dụng chạy nền.</string>
+    <string name="share_background_notice">Thông báo có nút Dừng sẽ luôn hiển thị khi bạn chia sẻ. Android vẫn có thể tạm dừng cập nhật để tiết kiệm pin.</string>
+    <string name="share_starting">Đang bắt đầu…</string>
+    <string name="share_choose_who">Chọn người có thể xem</string>
+    <string name="share_with_everyone">Chia sẻ với mọi người</string>
+    <plurals name="share_with_people">
+        <item quantity="one">Chia sẻ với %1$d người</item>
+        <item quantity="other">Chia sẻ với %1$d người</item>
+    </plurals>
+    <string name="share_keep_in_background">Tiếp tục chia sẻ khi tôi rời ứng dụng</string>
+    <string name="share_custom">Tùy chỉnh</string>
+    <string name="share_ends">Kết thúc</string>
+    <string name="share_around_time">khoảng %1$s</string>
+    <string name="share_error_location_permission">Cho phép truy cập vị trí để chia sẻ vị trí của bạn.</string>
+    <string name="share_error_location_timeout">Không lấy được vị trí kịp lúc. Hãy thử lại ở ngoài trời.</string>
+    <string name="share_error_ended">Lượt chia sẻ này đã kết thúc. Hãy thử lại.</string>
+    <string name="share_error_already_active">Đang bắt đầu chia sẻ hoặc vị trí đã được chia sẻ.</string>
+    <string name="share_error_network">Không thể kết nối máy chủ. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="share_error_validation">Hãy kiểm tra cài đặt chia sẻ rồi thử lại.</string>
+    <string name="share_error_unauthorized">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.</string>
+    <string name="share_error_update">Hãy cập nhật ứng dụng để chia sẻ vị trí.</string>
+    <string name="share_error_family_or_member_gone">Gia đình hoặc người bạn chọn không còn nữa. Hãy tải lại rồi thử lại.</string>
+    <string name="share_error_start">Không thể bắt đầu chia sẻ. Hãy thử lại.</string>
+    <string name="share_error_pick_time">Chọn thời điểm cách bây giờ ít nhất 1 phút.</string>
+    <string name="share_no_family">Tham gia hoặc tạo gia đình để chia sẻ vị trí.</string>
+    <string name="share_notifications_needed">Cần bật thông báo để chia sẻ khi chạy nền. Hãy bật trong phần cài đặt hệ thống hoặc chỉ chia sẻ khi ứng dụng đang mở.</string>
+    <string name="share_error_load_family">Không thể tải gia đình bạn. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="share_started_toast">Đang chia sẻ vị trí.</string>
+    <string name="share_visible_to">Người có thể xem</string>
+    <string name="share_selected_count">%1$d/%2$d</string>
+    <string name="share_everyone">Mọi người</string>
+    <plurals name="share_people_in_family">
+        <item quantity="one">%1$d người trong gia đình bạn</item>
+        <item quantity="other">%1$d người trong gia đình bạn</item>
+    </plurals>
+    <string name="share_will_lose_access">Sẽ mất quyền xem</string>
+    <string name="share_no_connected_members">Chưa có thành viên nào kết nối</string>
+    <string name="share_connect_first">Trước tiên, hãy kết nối với gia đình để chia sẻ vị trí với mọi người.</string>
+    <string name="share_who_can_see">Ai có thể xem vị trí của bạn</string>
+    <string name="share_until_time">đến %1$s</string>
+    <string name="recipients_changes_apply">Thay đổi có hiệu lực ngay sau khi bạn lưu.</string>
+    <string name="recipients_removed_apply">Người bạn xóa sẽ không còn xem được vị trí của bạn sau khi bạn lưu.</string>
+    <string name="recipients_save_changes">Lưu thay đổi</string>
+    <string name="recipients_saving">Đang lưu…</string>
+    <string name="recipients_no_changes">Không có thay đổi</string>
+    <string name="recipients_ending_now">sắp kết thúc</string>
+    <plurals name="share_minutes_left">
+        <item quantity="one">Còn 1 phút</item>
+        <item quantity="other">Còn %1$d phút</item>
+    </plurals>
+    <plurals name="share_hours_left">
+        <item quantity="one">Còn 1 giờ</item>
+        <item quantity="other">Còn %1$d giờ</item>
+    </plurals>
+    <plurals name="share_hours_minutes_left">
+        <item quantity="one">Còn 1 giờ %2$d phút</item>
+        <item quantity="other">Còn %1$d giờ %2$d phút</item>
+    </plurals>
+    <string name="recipients_stopping">Đang dừng…</string>
+    <string name="recipients_stop_sharing">Dừng chia sẻ</string>
+    <string name="recipients_updated">Đã cập nhật người có thể xem vị trí của bạn.</string>
+    <string name="recipients_share_ended">Lượt chia sẻ vị trí đã kết thúc.</string>
+    <string name="recipients_share_stopped">Đã dừng chia sẻ vị trí của bạn.</string>
+    <string name="recipients_stop_error">Không thể dừng chia sẻ. Hãy thử lại.</string>
+    <string name="recipients_save_error">Không thể cập nhật người xem vị trí. Hãy thử lại.</string>
+    <string name="recipients_check_status_error">Không thể kiểm tra trạng thái chia sẻ. Hãy thử lại.</string>
+    <string name="recipients_error_update">Hãy cập nhật ứng dụng để đổi người có thể xem vị trí.</string>
+    <string name="recipients_error_validation">Hãy kiểm tra những người bạn đã chọn rồi thử lại.</string>
+    <string name="recipients_error_member_gone">Người bạn chọn không còn trong gia đình. Hãy tải lại rồi thử lại.</string>
+    <string name="share_date">Ngày</string>
+    <string name="share_time">Giờ</string>
+    <string name="share_value_change_accessibility">%1$s: %2$s. Chạm để thay đổi</string>
+    <string name="share_location_unknown_audience">Đang chia sẻ vị trí của bạn</string>
+    <string name="share_location_family_audience">Gia đình bạn có thể xem vị trí của bạn</string>
+    <string name="share_named_person_can_see_you">%1$s có thể xem vị trí của bạn</string>
+    <string name="share_two_named_people_can_see_you">%1$s và %2$s có thể xem vị trí của bạn</string>
+    <string name="share_three_named_people_can_see_you">%1$s, %2$s và %3$s có thể xem vị trí của bạn</string>
+    <string name="share_named_people_and_others_can_see_you">%1$s, %2$s và %3$d người khác có thể xem vị trí của bạn</string>
+    <string name="share_named_person_and_others_can_see_you">%1$s và %2$d người khác có thể xem vị trí của bạn</string>
+    <plurals name="share_people_can_see_you">
+        <item quantity="one">%1$d người có thể xem vị trí của bạn</item>
+        <item quantity="other">%1$d người có thể xem vị trí của bạn</item>
+    </plurals>
+    <string name="share_accuracy_short">±%1$d m</string>
+    <string name="share_accuracy_accessibility">Độ chính xác vị trí: sai số khoảng %1$d mét.</string>
+    <string name="share_now_accessibility">%1$s đến %2$s. %3$s. Thay đổi người có thể xem vị trí của bạn.</string>
+    <string name="share_now_accuracy_accessibility">%1$s đến %2$s. %3$s %4$s. Thay đổi người có thể xem vị trí của bạn.</string>
+    <string name="share_pill_foreground_hint">Bản cập nhật tạm dừng khi bạn đóng ứng dụng</string>
+    <string name="share_pill_background_hint">Vị trí cũng được cập nhật trong nền</string>
+    <string name="share_background_gap_notice">Vị trí đã ngừng cập nhật khi Family Connect chạy nền. Việc cập nhật sẽ tiếp tục khi ứng dụng mở.</string>
+    <string name="share_dismiss">Đóng</string>
+    <string name="share_location_ended">Chia sẻ vị trí đã kết thúc.</string>
+    <string name="share_background_start_failed">Không thể tiếp tục chia sẻ trong nền. Vị trí chỉ được gửi khi Family Connect đang mở.</string>
+    <string name="share_notifications_off">Thông báo đã tắt, nên vị trí chỉ được gửi khi Family Connect đang mở.</string>
+    <string name="share_ended_elsewhere">Lượt chia sẻ vị trí đã kết thúc, nên vẫn được tắt.</string>
+    <string name="location_getting">Đang lấy vị trí…</string>
+    <string name="location_request_timed_out">Yêu cầu vị trí quá thời gian chờ. Hãy thử lại ở ngoài trời.</string>
+    <string name="location_off_optional">Vị trí đang tắt. Bạn vẫn có thể dùng Trò chuyện và Khoảnh khắc.</string>
+    <string name="share_stopped_toast">Đã dừng chia sẻ vị trí.</string>
+    <string name="share_stop_update_required">Cập nhật ứng dụng để dừng chia sẻ vị trí.</string>
+    <string name="share_stop_unauthorized">Phiên đăng nhập đã hết hạn. Đăng nhập lại để dừng chia sẻ.</string>
+    <string name="share_stop_failed">Không thể dừng chia sẻ. Chạm Dừng để thử lại.</string>
+    <string name="share_location_sent">Đã gửi vị trí.</string>
+    <string name="share_status_unavailable">Không thể kiểm tra trạng thái chia sẻ.</string>
+    <string name="share_accuracy_home_accessibility">Độ chính xác vị trí: sai số khoảng %1$d mét</string>
+    <string name="share_button_stopping">Đang dừng chia sẻ vị trí</string>
+    <string name="share_button_starting">Đang bắt đầu chia sẻ vị trí</string>
+    <string name="share_button_stop">Dừng chia sẻ vị trí</string>
+    <string name="share_button_start">Chia sẻ vị trí của tôi</string>
+    <string name="places_title">Địa điểm đã lưu</string>
+    <string name="places_empty">Gia đình bạn chưa lưu địa điểm nào.</string>
+    <string name="places_close_form">Đóng biểu mẫu</string>
+    <string name="places_add">Thêm địa điểm</string>
+    <string name="places_name">Tên</string>
+    <string name="places_arrival_radius">Bán kính đến nơi (m)</string>
+    <string name="places_pick_on_map">Chọn trên bản đồ</string>
+    <string name="places_validation">Nhập tên từ 1–100 ký tự, bán kính từ 1–10.000 m và chọn một điểm.</string>
+    <string name="places_save">Lưu địa điểm</string>
+    <string name="places_delete_named">Xóa %1$s</string>
+    <string name="places_delete_title">Xóa địa điểm đã lưu?</string>
+    <string name="places_delete_confirmation">Xóa %1$s?</string>
+    <string name="places_delete">Xóa</string>
+    <string name="places_private">RIÊNG TƯ · Chỉ mình tôi</string>
+    <string name="places_shared">CHIA SẺ · Cả gia đình</string>
+    <string name="places_retry">Thử lại</string>
+    <string name="places_error_load">Không thể tải địa điểm đã lưu.</string>
+    <string name="places_error_save">Không thể xác nhận địa điểm đã lưu.</string>
+    <string name="places_error_delete">Không thể xóa địa điểm đã lưu.</string>
+    <string name="places_error_conflict">Đã có địa điểm đã lưu trùng khớp.</string>
+    <string name="places_map_instruction">Di chuyển bản đồ hoặc chạm để đặt ghim.</string>
+    <string name="places_selected_point">Điểm đã chọn</string>
+    <string name="places_map_attribution">© OpenStreetMap · © OpenMapTiles</string>
+    <string name="places_map_unavailable">Không thể tải bản đồ. Đóng rồi mở lại để thử lại.</string>
+    <string name="places_use_point">Dùng điểm này</string>
+    <string name="checkin_title">Check-in và lịch sử</string>
+    <string name="checkin_add_saved_place_first">Hãy thêm địa điểm đã lưu trước khi check-in hoặc check-out.</string>
+    <string name="checkin_choose_place">Chọn địa điểm đã lưu</string>
+    <string name="checkin_action_in">Check-in (IN)</string>
+    <string name="checkin_action_out">Check-out (OUT)</string>
+    <string name="checkin_refresh_timeline">Làm mới lịch sử</string>
+    <string name="checkin_no_events">Chưa có lượt check-in nào.</string>
+    <string name="checkin_unknown_member">Thành viên không xác định</string>
+    <string name="checkin_place_unavailable">Địa điểm không còn nữa</string>
+    <string name="checkin_timeline_place_line">%1$s · %2$s</string>
+    <string name="checkin_timeline_metadata">%1$s · %2$s · %3$s</string>
+    <string name="checkin_timeline_datetime">%1$s lúc %2$s</string>
+    <string name="checkin_load_more">Tải thêm</string>
+    <string name="checkin_type_in">ĐẾN</string>
+    <string name="checkin_type_out">RỜI ĐI</string>
+    <string name="checkin_source_manual">THỦ CÔNG</string>
+    <string name="checkin_verification_verified">ĐÃ XÁC MINH</string>
+    <string name="checkin_verification_unverified">CHƯA XÁC MINH</string>
+    <string name="checkin_load_error">Không thể tải check-in và địa điểm đã lưu.</string>
+    <string name="checkin_load_more_error">Không thể tải thêm check-in.</string>
+    <string name="checkin_retry_same_action">Không thể xác nhận check-in. Hãy thử lại thao tác đó.</string>
+    <string name="checkin_rejected">Check-in bị từ chối. Hãy làm mới để kiểm tra các địa điểm có thể chọn.</string>
+    <string name="home_more">Tùy chọn khác</string>
+    <string name="home_more_albums">Album</string>
+    <string name="home_more_albums_description">Ảnh gia đình theo bộ sưu tập</string>
+    <string name="home_more_help">Nhờ giúp đỡ</string>
+    <string name="home_more_help_description">Nhắn tin cho gia đình bạn</string>
+    <string name="home_settings">Cài đặt</string>
+    <string name="home_go_to_location">Đưa bản đồ đến vị trí của tôi</string>
+    <string name="home_feed">Bảng tin</string>
+    <string name="home_messages">Tin nhắn</string>
+    <string name="home_create_post">Tạo bài đăng</string>
+    <string name="home_inbox">Thông báo</string>
+    <plurals name="home_inbox_unread">
+        <item quantity="one">Thông báo, %1$d chưa đọc</item>
+        <item quantity="other">Thông báo, %1$d chưa đọc</item>
+    </plurals>
+    <string name="home_retry">Thử lại</string>
+    <string name="home_map_mode_accessibility">Chế độ xem bản đồ %1$s. Chuyển sang %2$s</string>
+    <string name="location_precise">Vị trí chính xác</string>
+    <string name="location_approximate">Vị trí gần đúng</string>
+    <string name="location_get">Lấy vị trí</string>
+    <string name="location_turn_off">Tắt vị trí</string>
+    <string name="location_turn_on">Bật vị trí</string>
+    <string name="location_settings_permission_unavailable">Mở quyền Vị trí của ứng dụng trong cài đặt hệ thống.</string>
+    <string name="location_turn_off_title">Tắt vị trí?</string>
+    <string name="location_turn_off_explanation">Vị trí của bạn sẽ không còn hiển thị trên bản đồ, khoảng cách đến thành viên gia đình sẽ ngừng cập nhật và chia sẻ vị trí sẽ dừng. Bạn có thể bật lại bất cứ lúc nào.</string>
+    <string name="location_use_title">Dùng vị trí của bạn?</string>
+    <string name="location_use_explanation">FamilyConnect dùng vị trí của bạn để hiển thị vị trí trên bản đồ khi bạn sử dụng ứng dụng. Cả vị trí chính xác và gần đúng đều dùng được. Cấp quyền không tự bắt đầu chia sẻ. Bạn có thể bỏ qua và vẫn dùng Trò chuyện và Khoảnh khắc. Ứng dụng không yêu cầu quyền vị trí trong nền.</string>
+    <string name="location_access_off_title">Quyền truy cập vị trí đã tắt</string>
+    <string name="location_settings_explanation">Để dùng vị trí, hãy bật quyền Vị trí trong cài đặt hệ thống của ứng dụng. Bạn vẫn có thể dùng Trò chuyện và Khoảnh khắc khi chưa cấp quyền.</string>
+    <string name="location_open_settings">Mở Cài đặt</string>
+    <string name="home_me">Tôi</string>
+    <string name="home_map_attribution">© OpenMapTiles · © OpenStreetMap contributors</string>
+    <string name="action_not_now">Để sau</string>
+    <string name="action_continue">Tiếp tục</string>
+    <string name="context_title">Ngữ cảnh</string>
+    <string name="context_refresh">Làm mới</string>
+    <string name="context_retry">Thử lại</string>
+    <string name="context_read_error">Không thể đọc trạng thái hiện tại.</string>
+    <string name="context_copy_log">Sao chép nhật ký</string>
+    <string name="context_log_copied">Đã sao chép nhật ký</string>
+    <string name="context_no_status">Chưa có trạng thái</string>
+    <string name="context_empty_explanation">Đăng nhập và mở bản đồ để thu thập trạng thái thiết bị và chia sẻ.</string>
+    <string name="context_sharing">Đang chia sẻ</string>
+    <string name="context_sharing_id">Đang chia sẻ · %1$s</string>
+    <string name="context_stopping">Đang dừng</string>
+    <string name="context_expired">Đã hết hạn</string>
+    <string name="context_not_sharing">Không chia sẻ</string>
+    <string name="context_remaining_left">Còn %1$s</string>
+    <plurals name="context_remaining_minutes">
+        <item quantity="one">1 phút</item>
+        <item quantity="other">%1$d phút</item>
+    </plurals>
+    <string name="context_remaining_seconds">%1$d giây</string>
+    <string name="context_seconds_value">%1$d giây</string>
+    <string name="context_when_you_move">Khi bạn di chuyển</string>
+    <string name="context_or_at_least_every">hoặc ít nhất mỗi %1$d s</string>
+    <string name="context_latest_check">Lần kiểm tra gần nhất: %1$s</string>
+    <string name="context_every_seconds">Mỗi %1$d s</string>
+    <string name="context_sharing_off_title">Chia sẻ vị trí đang tắt</string>
+    <string name="context_sharing_off_explanation">Bắt đầu chia sẻ trên bản đồ để xem vị trí được gửi thường xuyên thế nào.</string>
+    <string name="context_no_updates_scheduled">Chưa lên lịch cập nhật</string>
+    <string name="context_session_ending">Cập nhật dừng khi phiên đang kết thúc.</string>
+    <plurals name="context_updates_sent">
+        <item quantity="one">lần cập nhật đã gửi</item>
+        <item quantity="other">lần cập nhật đã gửi</item>
+    </plurals>
+    <string name="context_fixed_30_seconds">với chu kỳ cố định 30 s</string>
+    <string name="context_comparison_same">Tạm thời bằng chu kỳ cố định 30 s</string>
+    <plurals name="context_comparison_fewer_updates">
+        <item quantity="one">Giảm %1$d%% số lượt cập nhật so với chu kỳ cố định 30 s</item>
+        <item quantity="other">Giảm %1$d%% số lượt cập nhật so với chu kỳ cố định 30 s</item>
+    </plurals>
+    <plurals name="context_comparison_more_updates">
+        <item quantity="one">Nhiều hơn %1$d lượt so với chu kỳ cố định 30 s vì bạn đang di chuyển</item>
+        <item quantity="other">Nhiều hơn %1$d lượt so với chu kỳ cố định 30 s vì bạn đang di chuyển</item>
+    </plurals>
+    <string name="context_device">Thiết bị</string>
+    <string name="context_gps_accuracy">Độ chính xác GPS</string>
+    <string name="context_accuracy_value">%1$d m</string>
+    <string name="context_low_accuracy">Độ chính xác thấp, cập nhật không nhanh hơn</string>
+    <string name="context_speed">Tốc độ</string>
+    <string name="context_speed_value">%1$s m/s</string>
+    <string name="context_movement_estimated">Chuyển động (ước tính)</string>
+    <string name="context_reason_with_age">%1$s · %2$s</string>
+    <string name="context_location_checks">Lần kiểm tra vị trí</string>
+    <string name="context_this_share">Lượt chia sẻ này</string>
+    <string name="context_observation_counts">Đã nhận %1$d · dùng được %2$d</string>
+    <plurals name="context_sends_tried">
+        <item quantity="one">Đã thử gửi 1 lần</item>
+        <item quantity="other">Đã thử gửi %1$d lần</item>
+    </plurals>
+    <plurals name="context_sends_confirmed">
+        <item quantity="one">1 lượt được xác nhận</item>
+        <item quantity="other">%1$d lượt được xác nhận</item>
+    </plurals>
+    <string name="context_send_counts">%1$s · %2$s</string>
+    <string name="context_last_fix">Vị trí gần nhất</string>
+    <string name="context_no_fix">Chưa có vị trí</string>
+    <string name="context_battery">Pin</string>
+    <string name="context_battery_value">%1$d%%</string>
+    <string name="context_device_suggests">Thiết bị đề xuất</string>
+    <string name="context_server">Máy chủ</string>
+    <string name="context_freshness">Độ mới của vị trí</string>
+    <string name="context_last_update_sent">Lần gửi vị trí gần nhất</string>
+    <string name="context_not_yet">Chưa có</string>
+    <string name="context_latency">Độ trễ</string>
+    <string name="context_no_samples">Chưa có mẫu</string>
+    <string name="context_gps_to_server">GPS đến máy chủ</string>
+    <string name="context_latency_value">%1$d ms</string>
+    <string name="context_received_at">Đã nhận lúc %1$s</string>
+    <string name="context_received_on_screen">Đã nhận lúc %1$s · hiển thị sau %2$d ms</string>
+    <string name="context_latency_footnote">Độ trễ dùng đồng hồ của thiết bị và máy chủ, nên có thể lệch một chút.</string>
+    <string name="context_sync">Đồng bộ</string>
+    <string name="context_connection">Kết nối</string>
+    <string name="context_online">Trực tuyến</string>
+    <string name="context_offline">Ngoại tuyến</string>
+    <string name="context_waiting_to_sync">Đang chờ đồng bộ</string>
+    <string name="context_sync_counts">%1$s · %2$s · %3$s · %4$s</string>
+    <plurals name="context_queued_count">
+        <item quantity="one">%1$d đang chờ</item>
+        <item quantity="other">%1$d đang chờ</item>
+    </plurals>
+    <plurals name="context_sending_count">
+        <item quantity="one">%1$d đang gửi</item>
+        <item quantity="other">%1$d đang gửi</item>
+    </plurals>
+    <plurals name="context_sent_count">
+        <item quantity="one">%1$d đã gửi</item>
+        <item quantity="other">%1$d đã gửi</item>
+    </plurals>
+    <plurals name="context_failed_count">
+        <item quantity="one">%1$d thất bại</item>
+        <item quantity="other">%1$d thất bại</item>
+    </plurals>
+    <string name="context_last_sync">Lần đồng bộ gần nhất</string>
+    <string name="context_sync_failed">Thất bại</string>
+    <string name="context_sync_sent">Đã gửi</string>
+    <string name="context_last_sync_value">%1$s · %2$s</string>
+    <string name="context_permissions">Quyền</string>
+    <string name="context_location_while_in_use">Vị trí khi dùng ứng dụng</string>
+    <string name="context_precise">Chính xác</string>
+    <string name="context_approximate">Gần đúng</string>
+    <string name="context_allowed">Đã cho phép</string>
+    <string name="context_not_allowed">Chưa cho phép</string>
+    <string name="context_background_location">Vị trí trong nền</string>
+    <string name="context_notifications">Thông báo</string>
+    <string name="context_open_app_settings">Mở cài đặt ứng dụng</string>
+    <string name="context_allow_location_footnote">Cho phép vị trí khi dùng ứng dụng để gửi cập nhật.</string>
+    <string name="context_background_updates_footnote">Vị trí chỉ được gửi khi Family Connect đang mở, trừ khi bạn tiếp tục chia sẻ trong nền.</string>
+    <string name="context_foreground_updates_footnote">Vị trí chỉ được gửi khi Family Connect đang mở.</string>
+    <string name="context_just_now">Vừa xong</string>
+    <plurals name="context_seconds_ago">
+        <item quantity="one">%1$d giây trước</item>
+        <item quantity="other">%1$d giây trước</item>
+    </plurals>
+    <plurals name="context_minutes_ago">
+        <item quantity="one">%1$d phút trước</item>
+        <item quantity="other">%1$d phút trước</item>
+    </plurals>
+    <string name="context_movement_moving">Đang di chuyển</string>
+    <string name="context_movement_stationary">Đang đứng yên</string>
+    <string name="context_unknown">Chưa rõ</string>
+    <string name="context_needs_precise">Cần vị trí chính xác</string>
+    <string name="context_not_enough_data">Chưa đủ dữ liệu</string>
+    <string name="context_gps_speed_moving">Tốc độ GPS cho thấy bạn đang di chuyển</string>
+    <string name="context_gps_speed_still">Tốc độ GPS cho thấy bạn đang đứng yên</string>
+    <string name="context_no_recent_fix">Chưa có vị trí GPS gần đây</string>
+    <string name="context_gps_positions_jumped">Vị trí GPS bị nhảy</string>
+    <string name="context_reason_moving_high">Tốc độ GPS gần nhất cao</string>
+    <string name="context_reason_moving_low">Tốc độ GPS gần nhất thấp</string>
+    <string name="context_reason_low_battery">Pin dưới 15%</string>
+    <string name="context_reason_poor_accuracy">Độ chính xác GPS thấp</string>
+    <string name="context_reason_default_interval">Chu kỳ mặc định</string>
+    <string name="context_check_waiting_retry">Đợi một chút trước lần thử tiếp theo</string>
+    <string name="context_check_sent_waiting">Vừa gửi, đang chờ</string>
+    <string name="context_check_no_change">Không có thay đổi đáng kể</string>
+    <string name="context_check_accuracy_low">Độ chính xác GPS quá thấp</string>
+    <string name="context_check_outlier">Bỏ qua vì vị trí GPS bị nhảy</string>
+    <string name="context_check_battery_slow" formatted="false">Pin dưới 15%, giảm tần suất gửi</string>
+    <string name="context_check_invalid_fix">GPS không trả về vị trí dùng được</string>
+    <string name="context_check_retry">Đang gửi lại vị trí gần nhất</string>
+    <string name="context_check_first_fix">Vị trí đầu tiên</string>
+    <string name="context_check_max_wait">Đã đến thời gian chờ tối đa</string>
+    <string name="context_check_started_moving">Bạn bắt đầu di chuyển</string>
+    <string name="context_check_stopped_moving">Bạn đã dừng lại</string>
+    <string name="context_check_turned">Bạn đã đổi hướng</string>
+    <string name="context_check_moved">Bạn đã rời xa vị trí gửi lần trước</string>
+    <string name="context_check_retried">Đã gửi lại vị trí gần nhất</string>
+    <string name="context_paused">Đang tạm dừng</string>
+    <string name="context_paused_next">Đang tạm dừng, lần tới sau %1$d s</string>
+    <string name="context_acquisition_started">Đang kiểm tra bạn có di chuyển không</string>
+    <string name="context_acquisition_state_lost">Chưa có vị trí GPS gần đây, đang kiểm tra lại</string>
+    <string name="context_acquisition_possible_start">Có thể bạn đã bắt đầu di chuyển</string>
+    <string name="context_acquisition_possible_stop">Có thể bạn đã dừng lại</string>
+    <string name="context_acquisition_probe_missed">Lần kiểm tra trước không tìm thấy vị trí</string>
+    <string name="context_acquisition_unsettled">Chưa xác định được bạn có di chuyển không</string>
+    <string name="context_acquisition_send_pending">Đang chờ xác nhận cập nhật</string>
+    <string name="context_acquisition_moving">Bạn đang di chuyển</string>
+    <string name="context_acquisition_stationary">Bạn đang đứng yên</string>
+    <string name="context_acquisition_probe_due">Đang kiểm tra bạn còn ở đây không</string>
+    <string name="context_acquisition_low_battery">Pin dưới 15%</string>
+    <string name="warning_location_unavailable">Không thể lấy vị trí của bạn.</string>
+
+    <!-- Location sharing notification -->
+    <string name="notification_channel_location_sharing">Chia sẻ vị trí</string>
+    <string name="notification_location_sharing_title">Đang chia sẻ vị trí</string>
+    <string name="notification_stopping_title">Đang dừng chia sẻ vị trí</string>
+    <string name="notification_until">Đến %1$s</string>
+    <string name="notification_last_sent">Gửi lần cuối %1$s</string>
+    <string name="notification_cant_get_location">Không thể lấy vị trí. Vẫn đang thử.</string>
+    <string name="notification_cant_reach_server">Không thể kết nối máy chủ. Vẫn đang thử.</string>
+    <string name="notification_sharing_stopped_phone">Đã dừng chia sẻ trên điện thoại này</string>
+    <string name="notification_sharing_stopped_phone_text">Chưa được máy chủ xác nhận. Mở Family Connect để thử lại.</string>
+    <string name="notification_location_sharing_stopped">Đã dừng chia sẻ vị trí</string>
+    <string name="notification_action_stop">Dừng</string>
+
+    <!-- Context Panel -->
+
+    <!-- Quick Status -->
+
+    <!-- Saved Places -->
+
+    <!-- Moments -->
+
+    <!-- Chat -->
+
+    <!-- Help -->
+
+    <!-- Notifications -->
+
+    <!-- Relative time -->
+
+    <!-- Relative time -->
+    <string name="time_just_now">vừa xong</string>
+    <string name="time_minutes_ago">%1$d phút trước</string>
+    <string name="time_hours_ago">%1$d giờ trước</string>
+    <string name="time_days_ago">%1$d ngày trước</string>
+
+    <!-- Location snapshot -->
+    <string name="accuracy_label">±%1$.0f m</string>
+    <string name="accuracy_label_low">±%1$.0f m · Độ chính xác thấp</string>
+    <string name="captured_at">Đã ghi nhận %1$s</string>
+
+    <!-- Freshness -->
+    <string name="freshness_live">Trực tiếp</string>
+    <string name="freshness_last_seen">Vị trí cũ</string>
+    <string name="freshness_locating">Đang định vị</string>
+    <string name="freshness_sharing_off">Đã tắt chia sẻ</string>
+    <string name="freshness_not_sharing">Chưa chia sẻ</string>
+    <string name="location_received">Đã nhận vị trí</string>
+    <string name="sharing_on_waiting">Đang chia sẻ · đang chờ vị trí đầu tiên</string>
+    <string name="stopped_sharing">Đã dừng chia sẻ</string>
+    <string name="not_sharing_location">Không chia sẻ vị trí của họ với bạn</string>
+    <string name="updated_with_age">Cập nhật %1$s</string>
+    <string name="stopped_sharing_with_update">Đã dừng chia sẻ · cập nhật lần cuối %1$s</string>
+
+    <!-- Distance -->
+    <string name="distance_meters">%1$d m</string>
+    <string name="distance_kilometers">%1$.1f km</string>
+    <string name="distance_kilometers_whole">%1$d km</string>
+
+    <!-- Duration -->
+    <string name="duration_minutes">%1$d phút</string>
+    <string name="duration_hours">%1$d giờ</string>
+    <string name="duration_hours_minutes">%1$d giờ %2$d phút</string>
+
+    <!-- Battery -->
+    <string name="battery_at_update">%1$d%% khi cập nhật lần cuối</string>
+    <string name="battery_low_at_update">%1$d%% khi cập nhật lần cuối · Pin đã yếu</string>
+
+    <!-- Family map -->
+    <string name="close">Đóng</string>
+    <string name="chat_now">Nhắn tin</string>
+    <string name="hide_distance">Ẩn khoảng cách</string>
+    <string name="measure_distance_from_me">Đo khoảng cách từ tôi</string>
+    <string name="finding_route">Đang tìm đường…</string>
+    <string name="distance_straight_line">%1$s theo đường thẳng</string>
+    <string name="by_car_from_you">đi ô tô từ chỗ bạn</string>
+    <string name="straight_line_route_unavailable">theo đường thẳng · Không có lộ trình</string>
+    <string name="map_unavailable">Không thể tải bản đồ</string>
+    <string name="showing_family_as_list">Đang hiển thị gia đình bạn dưới dạng danh sách.</string>
+    <string name="retry_map">Thử tải lại bản đồ</string>
+    <string name="family_locations_load_failed">Không thể tải vị trí của gia đình bạn.</string>
+    <string name="try_again">Thử lại</string>
+    <string name="no_family_members_locations">Gia đình bạn chưa có thành viên nào. Hãy mời ai đó để xem vị trí ở đây.</string>
+    <string name="family_locations_accessibility">Vị trí gia đình, %1$d người đang chia sẻ</string>
+    <string name="manage_families">Quản lý gia đình</string>
+    <string name="family">Gia đình</string>
+    <string name="tap_someone_to_find_them">Chạm vào một người để tìm họ trên bản đồ</string>
+    <string name="map_not_loaded">Bản đồ chưa tải xong. Hãy kiểm tra kết nối rồi thử lại.</string>
+    <string name="map_load_failed">Không thể tải bản đồ. Hãy kiểm tra kết nối rồi thử lại.</string>
+    <string name="loading_map">Đang tải bản đồ…</string>
+    <plurals name="members_sharing">
+        <item quantity="one">%1$d/%2$d người đang chia sẻ</item>
+        <item quantity="other">%1$d/%2$d người đang chia sẻ</item>
+    </plurals>
+
+    <!-- Plurals -->
+</resources>

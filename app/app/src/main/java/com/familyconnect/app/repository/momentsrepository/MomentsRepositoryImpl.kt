@@ -352,7 +352,7 @@ internal class MomentsRepositoryImpl @Inject constructor(
 internal fun MomentDto.toMoment(): Moment {
     val place = when {
         placeName != null -> MomentPlace(placeName, lat, lon)
-        lat != null && lon != null -> MomentPlace("Pinned place", lat, lon)
+        lat != null && lon != null -> MomentPlace("", lat, lon)
         else -> null
     }
     val counts = reactionCounts.toReactionCounts()

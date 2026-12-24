@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -39,10 +40,16 @@ import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.model.GeoPoint
 import com.familyconnect.app.core.location.LocationSharingState
 import com.familyconnect.app.core.location.PublishErrorKind
+import com.familyconnect.app.core.location.warningTextResId
+import com.familyconnect.app.core.location.stopErrorTextResId
+import com.familyconnect.app.R
+import androidx.compose.ui.res.stringResource
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.formatting.rememberTickingNow
 import com.familyconnect.app.ui.common.theme.AppShapes
@@ -93,15 +100,16 @@ internal fun HomeScreen(
     val location by vm.location.collectAsStateWithLifecycle()
     val locationStatus by vm.locationStatus.collectAsStateWithLifecycle()
     val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
-    val isLocating = locationStatus == "Getting location…"
+    val isLocating = locationStatus == UiText(R.string.location_getting)
     val canShare = isLocationEnabled && location != null
     val sharingState by vm.sharingState.collectAsStateWithLifecycle()
     val isSharing = sharingState is LocationSharingState.Active || sharingState is LocationSharingState.Stopping
     val isShareBusy = sharingState is LocationSharingState.Starting || sharingState is LocationSharingState.Stopping
     val shareMessage by vm.shareMessage.collectAsStateWithLifecycle()
+    val shareMessageText = shareMessage?.resolve()
     val toast = LocalAppToastState.current
-    LaunchedEffect(shareMessage) {
-        shareMessage?.let {
+    LaunchedEffect(shareMessageText) {
+        shareMessageText?.let {
             toast.show(it)
             vm.clearShareMessage()
         }
@@ -210,7 +218,7 @@ internal fun HomeScreen(
                         )
                     }
                     AppIconButton(onClick = onSettings, modifier = Modifier.padding(start = AppSpacing.medium), style = AppButtonStyle.Elevated) {
-                        Icon(Lucide.Settings, "Settings", modifier = Modifier.size(24.dp))
+                        Icon(Lucide.Settings, stringResource(R.string.home_settings), modifier = Modifier.size(24.dp))
                     }
                 }
                 OfflineBanner(Modifier.padding(top = AppSpacing.small))
@@ -234,15 +242,15 @@ internal fun HomeScreen(
                 }
                 when {
                     sharingState is LocationSharingState.RestoreFailed -> SharingStatusNotice(
-                        message = "Couldn't check your sharing status.",
+                        message = stringResource(R.string.share_status_unavailable),
                         onRetry = vm::retryRestoreShare,
                     )
                     activeShare?.stopPending == true -> SharingStatusNotice(
-                        message = activeShare.warningMessage ?: "Couldn't stop sharing. Tap Stop again to retry.",
+                        message = stringResource(activeShare.stopErrorTextResId() ?: R.string.warning_stop_sharing),
                         onRetry = null,
                     )
-                    activeShare?.publishError != null && activeShare.warningMessage != null -> SharingStatusNotice(
-                        message = activeShare.warningMessage,
+                    activeShare?.publishError != null -> SharingStatusNotice(
+                        message = stringResource(activeShare.warningTextResId() ?: R.string.warning_validation),
                         onRetry = if (activeShare.publishError == PublishErrorKind.Uncertain && activeShare.pendingSample != null) {
                             {
                                 fun granted(permission: String) =
@@ -262,6 +270,7 @@ internal fun HomeScreen(
                     exit = fadeOut() + shrinkVertically(),
                 ) {
                     val meters = accuracyMeters ?: 0
+                    val accuracyDescription = stringResource(R.string.share_accuracy_home_accessibility, meters)
                     Surface(
                         modifier = Modifier.padding(top = AppSpacing.small),
                         shape = AppShapes.pill,
@@ -272,7 +281,7 @@ internal fun HomeScreen(
                             text = "±$meters m",
                             modifier = Modifier
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .clearAndSetSemantics { contentDescription = "Location accuracy: plus or minus $meters meters" },
+                                .clearAndSetSemantics { contentDescription = accuracyDescription },
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -290,7 +299,7 @@ internal fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(Lucide.LocateOff, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Text(text = it, style = MaterialTheme.typography.labelSmall)
+                            Text(text = it.resolve(), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -411,7 +420,7 @@ internal fun SharingStatusNotice(message: String, onRetry: (() -> Unit)?) {
         ) {
             Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             if (onRetry != null) {
-                TextButton(onClick = onRetry) { Text("Retry") }
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.home_retry)) }
             }
         }
     }
@@ -440,7 +449,7 @@ private fun MapActions(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
         ) {
             AppIconButton(onClick = onRecenter, style = AppButtonStyle.Elevated, enabled = canRecenter) {
-                Icon(Lucide.LocateFixed, "Go to my location", Modifier.size(22.dp))
+                Icon(Lucide.LocateFixed, stringResource(R.string.home_go_to_location), Modifier.size(22.dp))
             }
             MapModeToggle(is3D = is3D, onToggle = onToggle3D)
         }
@@ -456,17 +465,21 @@ private fun MapActions(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
             InboxButton(unread = inboxUnread, onClick = onInbox)
             FamilyButton(liveCount = liveCount, onClick = onFamily)
-            AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, "Feed", Modifier.size(22.dp)) }
-            AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, "Messages", Modifier.size(22.dp)) }
+            AppIconButton(onClick = onFeed, style = AppButtonStyle.Elevated) { Icon(Lucide.Newspaper, stringResource(R.string.home_feed), Modifier.size(22.dp)) }
+            AppIconButton(onClick = onMessages, style = AppButtonStyle.Elevated) { Icon(Lucide.MessageCircle, stringResource(R.string.home_messages), Modifier.size(22.dp)) }
             HomeMoreButton(onAlbums = onAlbums, onHelp = onHelp)
-            AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, "Create post", Modifier.size(28.dp)) }
+            AppIconButton(onClick = onCamera, modifier = Modifier.size(64.dp), style = AppButtonStyle.Primary, size = AppButtonSize.Large) { Icon(Lucide.Camera, stringResource(R.string.home_create_post), Modifier.size(28.dp)) }
         }
     }
 }
 
 @Composable
 private fun InboxButton(unread: Int, onClick: () -> Unit) {
-    val label = if (unread > 0) "Inbox, $unread unread" else "Inbox"
+    val label = if (unread > 0) {
+        pluralStringResource(R.plurals.home_inbox_unread, unread, unread)
+    } else {
+        stringResource(R.string.home_inbox)
+    }
     AppIconButton(onClick = onClick, style = AppButtonStyle.Elevated) {
         BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
             Icon(Lucide.Bell, label, modifier = Modifier.size(22.dp))
@@ -482,11 +495,12 @@ private fun LocationChip(vm: HomeViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun MapModeToggle(is3D: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val mode = if (is3D) "3D" else "2D"
+    val description = stringResource(R.string.home_map_mode_accessibility, mode, if (is3D) "2D" else "3D")
     AppIconButton(
         onClick = onToggle,
         modifier = modifier.semantics {
             selected = is3D
-            contentDescription = "Map view $mode. Switch to ${if (is3D) "2D" else "3D"}"
+            contentDescription = description
         },
         style = AppButtonStyle.Elevated,
     ) {

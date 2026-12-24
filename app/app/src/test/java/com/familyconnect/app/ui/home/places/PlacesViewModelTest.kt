@@ -1,11 +1,13 @@
 package com.familyconnect.app.ui.home.places
 
+import com.familyconnect.app.R
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.*
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
@@ -66,7 +68,7 @@ class PlacesViewModelTest {
             val vm = SavedPlacesViewModel(repository, SavedStateHandle(mapOf("familyId" to "family"))) { "me" }
             vm.state.test {
                 assertEquals(PlacesState.Loading, awaitItem())
-                assertTrue(awaitItem() is PlacesState.Error)
+                assertEquals(UiText(R.string.places_error_load), (awaitItem() as PlacesState.Error).message)
                 repository.loadError = null
                 vm.retry()
                 assertEquals(PlacesState.Loading, awaitItem())

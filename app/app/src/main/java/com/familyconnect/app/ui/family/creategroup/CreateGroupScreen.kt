@@ -6,11 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.resolve
 
 @Composable
 internal fun CreateGroupScreen(
@@ -28,23 +31,23 @@ internal fun CreateGroupScreen(
 
     val pending = state == CreateFamilyState.Uncertain
     val submitting = state == CreateFamilyState.Submitting
-    AppScreenLayout("Create Family", onBack) {
+    AppScreenLayout(stringResource(R.string.create_family_title), onBack) {
         item {
             AppTextField(
                 value = name,
                 onValueChange = vm::updateName,
-                placeholder = "Family name",
+                placeholder = stringResource(R.string.create_family_name_placeholder),
                 modifier = Modifier.fillMaxWidth(),
-                error = (state as? CreateFamilyState.Rejected)?.message,
+                error = (state as? CreateFamilyState.Rejected)?.message?.resolve(),
                 enabled = !pending && !submitting && created == null,
             )
         }
         if (pending) {
-            item { Text("The Family may already exist. Retry this request or go back to check your Families before starting again.") }
+            item { Text(stringResource(R.string.create_family_uncertain_message)) }
         }
         item {
             AppButton(
-                text = if (pending) "Retry" else "Create Family",
+                text = stringResource(if (pending) R.string.create_family_retry else R.string.create_family_action),
                 onClick = vm::submit,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = name.isNotBlank() && created == null && !submitting,
@@ -52,7 +55,7 @@ internal fun CreateGroupScreen(
             )
         }
         if (pending) {
-            item { AppButton("Start again", vm::startAgain, style = AppButtonStyle.TextOnly) }
+            item { AppButton(stringResource(R.string.create_family_start_again), vm::startAgain, style = AppButtonStyle.TextOnly) }
         }
     }
 }

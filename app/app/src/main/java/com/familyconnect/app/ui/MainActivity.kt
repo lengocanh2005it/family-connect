@@ -3,7 +3,7 @@ package com.familyconnect.app.ui
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,7 +32,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     @Inject lateinit var authSession: AuthSession
     @Inject internal lateinit var updateRequiredState: AppUpdateRequiredState
     @Inject internal lateinit var sharingControls: ProfileSharingControls
@@ -104,16 +104,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SignOutResultToast(result: SignOutResult?, onShown: () -> Unit) {
     val toast = LocalAppToastState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(result) {
         when (result) {
             null -> return@LaunchedEffect
-            SignOutResult.Completed -> toast.show("You have signed out.", type = AppToastType.Success)
+            SignOutResult.Completed -> toast.show(
+                context.getString(com.familyconnect.app.R.string.signout_completed),
+                type = AppToastType.Success,
+            )
             SignOutResult.ServerUnconfirmed -> toast.show(
-                "Signed out on this phone. The server could not be reached to end the session yet.",
+                context.getString(com.familyconnect.app.R.string.signout_server_unconfirmed),
                 type = AppToastType.Warning,
             )
             SignOutResult.LocalClearFailed -> toast.show(
-                "Cannot delete the saved session. Tap Try again to finish signing out.",
+                context.getString(com.familyconnect.app.R.string.signout_local_clear_failed),
                 type = AppToastType.Error,
             )
         }

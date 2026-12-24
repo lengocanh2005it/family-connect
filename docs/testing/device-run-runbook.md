@@ -38,7 +38,8 @@ Every test and flow runs on `main`. The open issues below do not block a test; t
 3. Check that the API answers: open `<api>/health` in the phone browser. You should see `{"status":"ok"}`.
 4. Turn off battery optimisation for the app on phone A, so the OS does not stop it in the middle of a test. Undo this for T15.
 5. Set both phones to automatic time. Freshness is computed against the server clock.
-6. Optional, never on production: set `MIN_SUPPORTED_APP_VERSION=9.0.0` on a test API and restart it. Open the app on phone B. → A blocking "Update Family Connect" screen with "You're using version …", "Update app" and "View cached data". Tap "View cached data". → The app is back and screens keep what they showed. Screenshot `<run>_SEC15_B.png`. Reset the variable and restart before any other step.
+6. Switch both phones' Family Connect app to English first: on the sign-in screen, open the language picker and choose **English**. This ensures the UI labels in quotes below match what you see. (F30 App Language, #402)
+7. Optional, never on production: set `MIN_SUPPORTED_APP_VERSION=9.0.0` on a test API and restart it. Open the app on phone B. → A blocking "Update Family Connect" screen with "You're using version …", "Update app" and "View cached data". Tap "View cached data". → The app is back and screens keep what they showed. Screenshot `<run>_SEC15_B.png`. Reset the variable and restart before any other step.
 
 ### 1.2 Accounts and data
 

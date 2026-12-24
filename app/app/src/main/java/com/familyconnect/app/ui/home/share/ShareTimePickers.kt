@@ -19,9 +19,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,9 +37,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal val ExactDateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
-private val ShortDateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM")
-
 @Composable
 internal fun ExactTimeRows(
     dateTime: LocalDateTime,
@@ -46,15 +45,17 @@ internal fun ExactTimeRows(
 ) {
     val context = LocalContext.current
     val is24Hour = DateFormat.is24HourFormat(context)
-    val dateText = dateTime.format(if (dateTime.year == LocalDate.now().year) ShortDateFormat else ExactDateFormat)
-    val timeText = dateTime.format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a"))
+    val locale = LocalConfiguration.current.locales[0]
+    val dateFormat = DateTimeFormatter.ofPattern(if (dateTime.year == LocalDate.now().year) "EEE, d MMM" else "EEE, d MMM yyyy", locale)
+    val dateText = dateTime.format(dateFormat)
+    val timeText = dateTime.format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", locale))
     Column(Modifier.padding(bottom = AppSpacing.small)) {
-        ValueRow(label = "Date", value = dateText, onClick = { showDatePicker(context, dateTime.toLocalDate(), onDate) })
+        ValueRow(label = stringResource(R.string.share_date), value = dateText, onClick = { showDatePicker(context, dateTime.toLocalDate(), onDate) })
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = AppSpacing.regular),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
         )
-        ValueRow(label = "Time", value = timeText, onClick = { showTimePicker(context, dateTime.toLocalTime(), is24Hour, onTime) })
+        ValueRow(label = stringResource(R.string.share_time), value = timeText, onClick = { showTimePicker(context, dateTime.toLocalTime(), is24Hour, onTime) })
     }
 }
 
@@ -87,11 +88,12 @@ private fun LocalDate.toEpochMillis(): Long = atStartOfDay(ZoneId.systemDefault(
 
 @Composable
 private fun ValueRow(label: String, value: String, onClick: () -> Unit) {
+    val description = stringResource(R.string.share_value_change_accessibility, label, value)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "$label: $value. Change" }
+            .semantics(mergeDescendants = true) { contentDescription = description }
             .heightIn(min = 52.dp)
             .padding(horizontal = AppSpacing.regular),
         verticalAlignment = Alignment.CenterVertically,
@@ -118,3 +120,4 @@ private fun ValueRow(label: String, value: String, onClick: () -> Unit) {
         )
     }
 }
+

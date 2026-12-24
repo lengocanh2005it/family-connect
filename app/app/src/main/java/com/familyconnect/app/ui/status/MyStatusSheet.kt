@@ -17,12 +17,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPinOff
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
@@ -70,18 +72,18 @@ internal fun MyStatusSheet(
                 ),
             ) {
                 Text(
-                    "Your status",
+                    stringResource(R.string.status_sheet_title),
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (state != MyStatusUiState.NoFamily) {
-                    MetaLabel(Lucide.MapPinOff, "Your family sees it. It never shows where you are.")
+                    MetaLabel(Lucide.MapPinOff, stringResource(R.string.status_privacy_note))
                 }
             }
             if (state == MyStatusUiState.NoFamily) {
                 Text(
-                    "Join a family to share a status.",
+                    stringResource(R.string.status_no_family),
                     modifier = Modifier.padding(horizontal = AppSpacing.tiny),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

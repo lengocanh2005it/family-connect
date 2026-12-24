@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.familyconnect.app.R
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -38,12 +39,18 @@ import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.model.UiText
 
 @Composable
 internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Modifier) {
     val isLocationEnabled by vm.isLocationEnabled.collectAsStateWithLifecycle()
-    val isLocating = vm.locationStatus.collectAsStateWithLifecycle().value == "Getting location…"
+    val isLocating = vm.locationStatus.collectAsStateWithLifecycle().value == UiText(R.string.location_getting)
     val context = LocalContext.current
+    val preciseLabel = stringResource(R.string.location_precise)
+    val approximateLabel = stringResource(R.string.location_approximate)
+    val getLocationLabel = stringResource(R.string.location_get)
+    val buttonDescription = stringResource(if (isLocationEnabled) R.string.location_turn_off else R.string.location_turn_on)
+    val settingsFallbackToast = stringResource(R.string.location_settings_permission_unavailable)
     val activity = remember(context) { context.findActivity() }
     val preferences = remember(context) {
         context.getSharedPreferences("location-permission", Context.MODE_PRIVATE)
@@ -62,8 +69,8 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
         val precise = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         val approximate = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
         accuracy = when {
-            precise -> "Precise location"
-            approximate -> "Approximate location"
+            precise -> preciseLabel
+            approximate -> approximateLabel
             else -> null
         }
         vm.updateLocationPermission(precise, approximate)
@@ -98,15 +105,15 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
                 !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
             preferences.edit().putBoolean("blocked", blocked).apply()
             showSettings = blocked
-            vm.setLocationStatus("Location is off. Chat and Moments are still available.")
+            vm.setLocationStatus(UiText(R.string.location_off_optional))
         }
     }
 
     AppButton(
-        text = if (isLocationEnabled) accuracy ?: "Get location" else "Get location",
+        text = if (isLocationEnabled) accuracy ?: getLocationLabel else getLocationLabel,
         modifier = modifier.semantics {
             selected = isLocationEnabled
-            contentDescription = if (isLocationEnabled) "Turn off location" else "Turn on location"
+            contentDescription = buttonDescription
         },
         style = AppButtonStyle.Elevated,
         size = AppButtonSize.Medium,
@@ -136,11 +143,9 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
 
     if (showTurnOff) {
         AppConfirmationDialog(
-            title = "Turn off location?",
-            text = "Your position will no longer show on the map, distances to family members will stop updating " +
-                "and location sharing will stop. " +
-                "You can turn it back on anytime.",
-            confirmText = "Turn off",
+            title = stringResource(R.string.location_turn_off_title),
+            text = stringResource(R.string.location_turn_off_explanation),
+            confirmText = stringResource(R.string.location_turn_off),
             destructive = true,
             onConfirm = {
                 showTurnOff = false
@@ -152,12 +157,10 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
     }
     if (showDisclosure) {
         AppConfirmationDialog(
-            title = "Use your location?",
-            text = "FamilyConnect uses your location to show where you are on the map while you use the app. " +
-                "Precise and approximate location both work. Granting access does not start sharing. " +
-                "You can skip this and still use Chat and Moments. Background location is not requested.",
-            confirmText = "Continue",
-            dismissText = "Not now",
+            title = stringResource(R.string.location_use_title),
+            text = stringResource(R.string.location_use_explanation),
+            confirmText = stringResource(R.string.action_continue),
+            dismissText = stringResource(R.string.action_not_now),
             illustration = painterResource(R.drawable.img_location),
             onConfirm = {
                 showDisclosure = false
@@ -169,18 +172,17 @@ internal fun LocationPermissionButton(vm: HomeViewModel, modifier: Modifier = Mo
     }
     if (showSettings) {
         AppConfirmationDialog(
-            title = "Location access is off",
-            text = "To use your location, enable Location in the app's system settings. " +
-                "Chat and Moments are still available without it.",
-            confirmText = "Open Settings",
-            dismissText = "Not now",
+            title = stringResource(R.string.location_access_off_title),
+            text = stringResource(R.string.location_settings_explanation),
+            confirmText = stringResource(R.string.location_open_settings),
+            dismissText = stringResource(R.string.action_not_now),
             illustration = painterResource(R.drawable.img_location),
             onConfirm = {
                 showSettings = false
                 try {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
                 } catch (_: ActivityNotFoundException) {
-                    toast.show("Open the app's Location permission in system settings.", type = AppToastType.Warning)
+                    toast.show(settingsFallbackToast, type = AppToastType.Warning)
                 }
             },
             onDismissRequest = { showSettings = false },

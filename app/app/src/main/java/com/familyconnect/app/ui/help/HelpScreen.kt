@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -57,6 +59,7 @@ import com.composables.icons.lucide.WifiOff
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.R
 import com.familyconnect.app.core.help.HelpDelivery
 import com.familyconnect.app.core.help.HelpRequest
 import com.familyconnect.app.ui.chat.MESSAGE_MAX_LENGTH
@@ -73,9 +76,11 @@ import com.familyconnect.app.ui.common.components.LocationSnapshotRow
 import com.familyconnect.app.ui.common.components.OfflineBanner
 import com.familyconnect.app.ui.common.formatting.accuracyLabel
 import com.familyconnect.app.ui.common.formatting.capturedLabel
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.coordinatesLabel
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -85,7 +90,7 @@ import com.familyconnect.app.ui.moments.capture.components.CaptureMiniMap
 import com.familyconnect.app.ui.moments.capture.components.rememberPlaceName
 import com.familyconnect.app.ui.moments.capture.components.toFix
 
-internal const val HELP_DISCLAIMER = "Instant delivery is not guaranteed. Help sends a message to your family and does not replace emergency services."
+internal val HELP_DISCLAIMER = UiText(R.string.help_disclaimer)
 
 @Composable
 internal fun HelpScreen(vm: HelpViewModel, onBack: () -> Unit, onFamilies: () -> Unit, onChat: (String) -> Unit) {
@@ -155,7 +160,7 @@ internal fun HelpContent(
     val ready = state as? HelpUiState.Ready
     val locationName = ready?.location?.let { placeName(it) }
     AppScreenLayout(
-        title = "Ask for help",
+        title = stringResource(R.string.help_title),
         onBack = onBack,
         bottomBar = { ready?.let { HelpActionBar(it, onReview, onRetry) } },
     ) {
@@ -170,18 +175,18 @@ internal fun HelpContent(
             HelpUiState.NoFamily -> item {
                 AppEmptyState(
                     icon = Lucide.UserPlus,
-                    title = "You're not in a family yet",
-                    body = "Create or join a family before asking for help.",
-                    action = "Family management",
+                    title = stringResource(R.string.help_no_family_title),
+                    body = stringResource(R.string.help_no_family_body),
+                    action = stringResource(R.string.help_family_management),
                     onAction = onFamilies,
                 )
             }
             HelpUiState.LoadError -> item {
                 AppEmptyState(
                     icon = Lucide.WifiOff,
-                    title = "Couldn't load your family",
-                    body = "Connect once to load it, then Help can queue messages offline.",
-                    action = "Retry loading family",
+                    title = stringResource(R.string.help_load_error_title),
+                    body = stringResource(R.string.help_load_error_body),
+                    action = stringResource(R.string.help_retry_loading_family),
                     onAction = onLoad,
                 )
             }
@@ -190,7 +195,7 @@ internal fun HelpContent(
                 state.retryRequest?.let { request ->
                     item {
                         Column {
-                            SectionLabel("Unconfirmed request")
+                            SectionLabel(stringResource(R.string.help_unconfirmed_request))
                             HelpRequestCard(request, placeName, unconfirmed = true)
                         }
                     }
@@ -198,24 +203,24 @@ internal fun HelpContent(
                 item { HelpMessageSection(state.text, editable, onText) }
                 item {
                     Column {
-                        SectionLabel("Location", trailing = "Optional")
+                        SectionLabel(stringResource(R.string.help_location), trailing = stringResource(R.string.help_optional))
                         HelpLocationCard(state, editable, onLocation, onRemoveLocation, locationName, locationMap)
                     }
                 }
                 item {
                     AppActionCard(
                         icon = Lucide.MessageCircle,
-                        title = "Open family chat",
-                        subtitle = "Help requests and replies appear there",
+                        title = stringResource(R.string.help_open_family_chat),
+                        subtitle = stringResource(R.string.help_chat_subtitle),
                         onClick = { onChat(state.family.id) },
                     )
                 }
                 if (state.requests.isNotEmpty()) {
                     item {
                         Column(Modifier.padding(top = AppSpacing.small)) {
-                            SectionLabel("Requests on this phone")
+                            SectionLabel(stringResource(R.string.help_requests_on_phone))
                             Text(
-                                "Stored requests stay here for up to 24 hours. Chat keeps the message history.",
+                                stringResource(R.string.help_requests_retention),
                                 modifier = Modifier.padding(horizontal = AppSpacing.tiny),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -238,10 +243,15 @@ internal fun HelpContent(
     if (ready?.confirming == true) {
         AppConfirmationDialog(
             onDismissRequest = onCancel,
-            title = "Send help request?",
-            text = "To active members of ${ready.family.name}\n\n“${ready.text.trim()}”\n\n" +
-                (ready.location?.let { locationDescription(it, locationName) } ?: "No location attached.") + "\n\n$HELP_DISCLAIMER",
-            confirmText = "Confirm and send",
+            title = stringResource(R.string.help_confirmation_title),
+            text = stringResource(
+                R.string.help_confirmation_body,
+                ready.family.name,
+                ready.text.trim(),
+                ready.location?.let { locationDescription(it, locationName).resolve() } ?: stringResource(R.string.help_no_location_attached),
+                HELP_DISCLAIMER.resolve(),
+            ),
+            confirmText = stringResource(R.string.help_confirm_send),
             onConfirm = onConfirm,
             illustration = rememberVectorPainter(Lucide.HandHelping),
         )
@@ -259,7 +269,7 @@ private fun HelpActionBar(state: HelpUiState.Ready, onReview: () -> Unit, onRetr
     ) {
         state.notice?.let { HelpNotice(it, state.noticeFailed) }
         AppButton(
-            text = if (retry == null) "Review help request" else "Retry help request",
+            text = stringResource(if (retry == null) R.string.help_review_request else R.string.help_retry_request),
             onClick = { if (retry == null) onReview() else onRetry(retry.clientMessageId) },
             modifier = Modifier.fillMaxWidth(),
             size = AppButtonSize.Large,
@@ -270,7 +280,7 @@ private fun HelpActionBar(state: HelpUiState.Ready, onReview: () -> Unit, onRetr
 }
 
 @Composable
-private fun HelpNotice(text: String, failed: Boolean) {
+private fun HelpNotice(text: UiText, failed: Boolean) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -278,7 +288,7 @@ private fun HelpNotice(text: String, failed: Boolean) {
         color = if (failed) colors.errorContainer else colors.surfaceContainerHigh,
         contentColor = if (failed) colors.onErrorContainer else colors.onSurface,
     ) {
-        IconText(if (failed) Lucide.CircleAlert else Lucide.Info, text)
+        IconText(if (failed) Lucide.CircleAlert else Lucide.Info, text.resolve())
     }
 }
 
@@ -294,12 +304,12 @@ private fun HelpIntroCard(familyName: String?) {
             AppIconBadge(Lucide.HandHelping, size = 48.dp, highlighted = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "Ask ${familyName ?: "your family"} for help",
+                    stringResource(R.string.help_ask_family, familyName ?: stringResource(R.string.help_your_family)),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Sent as a message in your family chat",
+                    stringResource(R.string.help_sent_as_message),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -313,7 +323,7 @@ private fun HelpIntroCard(familyName: String?) {
             color = colors.tertiaryContainer,
             contentColor = colors.onTertiaryContainer,
         ) {
-            IconText(Lucide.ShieldAlert, HELP_DISCLAIMER)
+            IconText(Lucide.ShieldAlert, HELP_DISCLAIMER.resolve())
         }
     }
 }
@@ -322,17 +332,20 @@ private fun HelpIntroCard(familyName: String?) {
 private fun HelpMessageSection(text: String, editable: Boolean, onText: (String) -> Unit) {
     val length = text.trim().length
     Column {
-        SectionLabel("Message", trailing = "$length/$MESSAGE_MAX_LENGTH")
+        SectionLabel(
+            stringResource(R.string.help_message),
+            trailing = stringResource(R.string.help_character_count, length, MESSAGE_MAX_LENGTH),
+        )
         ShareCard {
             AppTextField(
                 value = text,
                 onValueChange = onText,
-                placeholder = "What do you need help with?",
+                placeholder = stringResource(R.string.help_message_placeholder),
                 enabled = editable,
                 minLines = 4,
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth().padding(AppSpacing.medium).testTag("help-message"),
-                error = if (length > MESSAGE_MAX_LENGTH) "Keep the message to $MESSAGE_MAX_LENGTH characters." else null,
+                error = if (length > MESSAGE_MAX_LENGTH) pluralStringResource(R.plurals.help_message_too_long, MESSAGE_MAX_LENGTH, MESSAGE_MAX_LENGTH) else null,
             )
         }
     }
@@ -363,12 +376,12 @@ private fun HelpLocationCard(
             AppIconBadge(Lucide.MapPin, highlighted = location != null)
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (location == null) "Attach current location" else locationName ?: "Location attached",
+                    if (location == null) stringResource(R.string.help_attach_current_location) else locationName ?: stringResource(R.string.help_location_attached),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (state.locating) "Getting current location…" else "One-time snapshot, not live sharing",
+                    if (state.locating) stringResource(R.string.help_getting_location) else stringResource(R.string.help_snapshot_not_live),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -380,13 +393,13 @@ private fun HelpLocationCard(
                 locationMap(location)
                 Row(Modifier.padding(start = AppSpacing.tiny, top = AppSpacing.tiny), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${location.capturedLabel()}\n${location.accuracyLabel()}",
+                        "${location.capturedLabel().resolve()}\n${location.accuracyLabel().resolve()}",
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
                     AppIconButton(onClick = onLocation, size = AppButtonSize.Small, enabled = editable) {
-                        Icon(Lucide.RefreshCw, contentDescription = "Update location")
+                        Icon(Lucide.RefreshCw, contentDescription = stringResource(R.string.help_update_location))
                     }
                 }
             }
@@ -397,21 +410,21 @@ private fun HelpLocationCard(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
             ) {
                 Text(
-                    error,
+                    error.resolve(),
                     modifier = Modifier.padding(horizontal = AppSpacing.tiny).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.error,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                     AppButton(
-                        "Retry location",
+                        stringResource(R.string.help_retry_location),
                         onLocation,
                         style = AppButtonStyle.Secondary,
                         size = AppButtonSize.Small,
                         enabled = editable && !state.locating,
                     )
                     AppButton(
-                        "Send without location",
+                        stringResource(R.string.help_send_without_location),
                         onRemoveLocation,
                         style = AppButtonStyle.Outlined,
                         size = AppButtonSize.Small,
@@ -434,10 +447,10 @@ private fun HelpRequestCard(
     val colors = MaterialTheme.colorScheme
     val failed = request.delivery == HelpDelivery.FAILED
     val (icon, label, detail) = when {
-        unconfirmed -> Triple(Lucide.CircleAlert, "Not confirmed", "Retry sends this same request, so it is not duplicated.")
-        request.delivery == HelpDelivery.WAITING -> Triple(Lucide.Clock, "Waiting to send", "Kept on this phone. Retries when connected.")
-        request.delivery == HelpDelivery.STORED -> Triple(Lucide.Check, "Stored on server", "Receipt and reading are not confirmed.")
-        else -> Triple(Lucide.CircleAlert, "Not sent", "Retry sends the original message and location.")
+        unconfirmed -> Triple(Lucide.CircleAlert, UiText(R.string.help_not_confirmed), UiText(R.string.help_unconfirmed_detail))
+        request.delivery == HelpDelivery.WAITING -> Triple(Lucide.Clock, UiText(R.string.help_waiting_to_send), UiText(R.string.help_waiting_detail))
+        request.delivery == HelpDelivery.STORED -> Triple(Lucide.Check, UiText(R.string.help_stored_on_server), UiText(R.string.help_stored_detail))
+        else -> Triple(Lucide.CircleAlert, UiText(R.string.help_not_sent), UiText(R.string.help_not_sent_detail))
     }
     ShareCard {
         Column(Modifier.fillMaxWidth().padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
@@ -452,7 +465,7 @@ private fun HelpRequestCard(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
                 ) {
                     Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Text(label, style = MaterialTheme.typography.labelMedium)
+                    Text(label.resolve(), style = MaterialTheme.typography.labelMedium)
                 }
             }
             Text(request.text, style = MaterialTheme.typography.bodyLarge)
@@ -460,14 +473,14 @@ private fun HelpRequestCard(
                 LocationSnapshotRow(location, placeName(location))
             }
             Text(
-                detail,
+                detail.resolve(),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
             if (failed && onRetry != null) {
                 AppButton(
-                    "Retry help request",
+                    stringResource(R.string.help_retry_request),
                     { onRetry(request.clientMessageId) },
                     style = AppButtonStyle.Secondary,
                     size = AppButtonSize.Small,
@@ -488,8 +501,9 @@ private fun IconText(icon: ImageVector, text: String) {
 }
 
 /** Falls back to coordinates: what is about to be sent must never be left unsaid. */
-private fun locationDescription(location: LocationSnapshotDto, placeName: String?): String =
-    "Location: ${placeName ?: location.coordinatesLabel()} · ${location.accuracyLabel()}\n${location.capturedLabel()}"
+@Composable
+private fun locationDescription(location: LocationSnapshotDto, placeName: String?): UiText =
+    UiText(R.string.help_location_description, placeName ?: location.coordinatesLabel(), location.accuracyLabel(), location.capturedLabel())
 
 private val previewReady = HelpUiState.Ready(MyFamily("family", "Family", FamilyRole.MEMBER))
 private val previewLocation = LocationSnapshotDto(10.5, 106.5, 12.0, "2026-12-18T09:00:00Z")
@@ -511,7 +525,7 @@ private fun HelpFilledPreview() = HelpPreview(
     previewReady.copy(
         text = "Please call me",
         location = previewLocation,
-        notice = "Not sent. Automatic retries stopped. Retry the same request from the list.",
+        notice = UiText(R.string.help_failed_notice),
         noticeFailed = true,
         requests = listOf(
             HelpRequest("1", "Please pick me up", previewLocation, HelpDelivery.FAILED),
@@ -523,7 +537,7 @@ private fun HelpFilledPreview() = HelpPreview(
 
 @Preview(showBackground = true)
 @Composable
-private fun HelpLocationErrorPreview() = HelpPreview(previewReady.copy(locationError = "Couldn't get a current location."))
+private fun HelpLocationErrorPreview() = HelpPreview(previewReady.copy(locationError = UiText(R.string.help_location_unavailable)))
 
 @Preview(showBackground = true)
 @Composable

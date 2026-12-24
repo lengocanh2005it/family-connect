@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.familyconnect.app.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,7 +34,8 @@ class AppLoadingOverlayTest {
             Box(Modifier.fillMaxSize().background(Color.White))
             AppLoadingOverlay(loading.value)
         }
-        val overlay = compose.onNodeWithContentDescription("Loading")
+        val loadingDescription = compose.activity.getString(R.string.common_loading)
+        val overlay = compose.onNodeWithContentDescription(loadingDescription)
         overlay.assertIsDisplayed()
         val actual = overlay.fetchSemanticsNode().boundsInWindow
         val expected = compose.activity.windowManager.currentWindowMetrics.bounds
@@ -59,6 +61,6 @@ class AppLoadingOverlayTest {
             screenshot.recycle()
         }
         compose.runOnUiThread { loading.value = false }
-        compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+        compose.onNodeWithContentDescription(loadingDescription).assertDoesNotExist()
     }
 }

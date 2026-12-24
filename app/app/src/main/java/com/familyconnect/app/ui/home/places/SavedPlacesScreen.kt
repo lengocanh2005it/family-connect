@@ -6,10 +6,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.R
 import com.familyconnect.app.api.location.PlaceVisibility
 import com.familyconnect.app.ui.common.components.*
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.resolve
+import java.util.Locale
 import org.maplibre.android.geometry.LatLng
 
 @Composable
@@ -47,17 +51,18 @@ internal fun SavedPlacesScreen(vm: SavedPlacesViewModel, onBack: () -> Unit) {
         }
     }
 
-    PlacesScreenLayout("Saved Places", onBack, busy, (state as? PlacesState.Error)?.message, vm::retry) {
-        if (state == PlacesState.Empty) item { Text("Your family has no saved places yet.") }
+    val errorMessage = (state as? PlacesState.Error)?.message?.resolve()
+    PlacesScreenLayout(stringResource(R.string.places_title), onBack, busy, errorMessage, vm::retry) {
+        if (state == PlacesState.Empty) item { Text(stringResource(R.string.places_empty)) }
         item {
-            AppButton(if (editing) "Close form" else "Add a place", enabled = !busy, onClick = {
+            AppButton(stringResource(if (editing) R.string.places_close_form else R.string.places_add), enabled = !busy, onClick = {
                 editing = !editing
                 validation = false
             })
         }
         if (editing) {
-            item { AppTextField(name, { name = it }, "Name", enabled = !busy) }
-            item { AppTextField(radius, { radius = it }, "Arrival radius (m)", enabled = !busy) }
+            item { AppTextField(name, { name = it }, stringResource(R.string.places_name), enabled = !busy) }
+            item { AppTextField(radius, { radius = it }, stringResource(R.string.places_arrival_radius), enabled = !busy) }
             item {
                 Column {
                     PlaceVisibility.entries.forEach { option ->
@@ -65,18 +70,18 @@ internal fun SavedPlacesScreen(vm: SavedPlacesViewModel, onBack: () -> Unit) {
                             selected = visibility == option,
                             onClick = { visibility = option },
                             enabled = !busy,
-                            label = { Text(option.label()) },
+                            label = { Text(stringResource(option.labelRes)) },
                         )
                     }
                 }
             }
             item {
-                AppButton("Pick on map", enabled = !busy, onClick = { picking = true })
-                point?.let { Text("%.5f, %.5f".format(it.latitude, it.longitude)) }
+                AppButton(stringResource(R.string.places_pick_on_map), enabled = !busy, onClick = { picking = true })
+                point?.let { Text(String.format(Locale.ROOT, "%.5f, %.5f", it.latitude, it.longitude)) }
             }
-            if (validation) item { Text("Enter a name of 1–100 characters, a radius of 1–10,000 m and pick a point.") }
+            if (validation) item { Text(stringResource(R.string.places_validation)) }
             item {
-                AppButton("Save place", enabled = !busy, onClick = {
+                AppButton(stringResource(R.string.places_save), enabled = !busy, onClick = {
                     submitted = point?.let {
                         vm.save(name, it.latitude, it.longitude, visibility, radius.toIntOrNull() ?: 0)
                     } == true
@@ -87,10 +92,10 @@ internal fun SavedPlacesScreen(vm: SavedPlacesViewModel, onBack: () -> Unit) {
         items(places, key = { it.id }) { place ->
             Column {
                 Text(place.name)
-                Text(place.visibility.label())
+                Text(stringResource(place.visibility.labelRes))
                 if (vm.canDelete(place)) {
                     AppButton(
-                        "Delete ${place.name}",
+                        stringResource(R.string.places_delete_named, place.name),
                         onClick = { deleting = place.id },
                         enabled = !busy,
                         style = AppButtonStyle.Destructive,
@@ -108,21 +113,22 @@ internal fun SavedPlacesScreen(vm: SavedPlacesViewModel, onBack: () -> Unit) {
 
     places.firstOrNull { it.id == deleting }?.let { place ->
         AppDialog(
-            title = "Delete saved place?",
-            text = "Delete ${place.name}?",
-            confirmText = "Delete",
+            title = stringResource(R.string.places_delete_title),
+            text = stringResource(R.string.places_delete_confirmation, place.name),
+            confirmText = stringResource(R.string.places_delete),
             onConfirm = {
                 deleting = null
                 vm.delete(place)
             },
             onDismissRequest = { deleting = null },
-            dismissText = "Cancel",
+            dismissText = stringResource(R.string.action_cancel),
             onDismiss = { deleting = null },
         )
     }
 }
 
-private fun PlaceVisibility.label() = when (this) {
-    PlaceVisibility.PRIVATE -> "PRIVATE · Only me"
-    PlaceVisibility.SHARED -> "SHARED · Entire family"
-}
+private val PlaceVisibility.labelRes: Int
+    get() = when (this) {
+        PlaceVisibility.PRIVATE -> R.string.places_private
+        PlaceVisibility.SHARED -> R.string.places_shared
+    }

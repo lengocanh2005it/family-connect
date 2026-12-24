@@ -3,12 +3,14 @@ package com.familyconnect.app.ui.family
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.UUID
@@ -29,7 +31,7 @@ internal sealed interface FamilyDirectoryState {
         val members: List<FamilyMember>,
         val pending: PendingFamilyAction? = null,
         val busy: Boolean = false,
-        val message: String? = null,
+        val message: UiText? = null,
     ) : Content
 }
 
@@ -95,7 +97,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         val current = _state.value.content as? FamilyDirectoryState.Members ?: return
         when (current.family.role) {
             FamilyRole.MEMBER -> if (transferToUserId != null) {
-                reject(current, "Only the Family Owner can transfer ownership.")
+                reject(current, UiText(R.string.family_action_only_owner_transfer))
                 return
             }
             FamilyRole.OWNER -> {
@@ -103,7 +105,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                     it.userId == transferToUserId && it.role == FamilyRole.MEMBER
                 }
                 if (!eligible) {
-                    reject(current, "Choose another active Member to receive ownership before leaving.")
+                    reject(current, UiText(R.string.family_action_choose_transfer_member))
                     return
                 }
             }
@@ -125,7 +127,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     fun dissolve() {
         val current = _state.value.content as? FamilyDirectoryState.Members ?: return
         if (current.family.role != FamilyRole.OWNER) {
-            reject(current, "Only the Family Owner can dissolve the Family.")
+            reject(current, UiText(R.string.family_action_only_owner_dissolve))
             return
         }
         mutate(
@@ -139,12 +141,12 @@ internal class FamilyDirectoryViewModel @Inject constructor(
     fun removeMember(userId: String) {
         val current = _state.value.content as? FamilyDirectoryState.Members ?: return
         if (current.family.role != FamilyRole.OWNER) {
-            reject(current, "Only the Family Owner can remove a member.")
+            reject(current, UiText(R.string.family_action_only_owner_remove))
             return
         }
         val target = current.members.firstOrNull { it.userId == userId }
         if (target == null || target.role != FamilyRole.MEMBER) {
-            reject(current, "That member cannot be removed.")
+            reject(current, UiText(R.string.family_action_invalid_removal))
             return
         }
         mutate(
@@ -202,7 +204,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
         return UUID.randomUUID().toString()
     }
 
-    private fun reject(current: FamilyDirectoryState.Members, message: String) {
+    private fun reject(current: FamilyDirectoryState.Members, message: UiText) {
         _state.value = current.copy(message = message)
     }
 
@@ -241,7 +243,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                                 _state.value = current.copy(
                                     pending = null,
                                     busy = false,
-                                    message = "This request was already used. Refresh your Families and try again.",
+                                    message = UiText(R.string.family_action_conflict),
                                 )
                             }
                             code == "NOT_FOUND" -> {
@@ -256,7 +258,7 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                             else -> _state.value = current.copy(
                                 pending = pending,
                                 busy = false,
-                                message = "${pending.label} is unconfirmed. You are still in this Family; retry when connected.",
+                                message = UiText(R.string.family_pending_retry_notice, pending.label),
                             )
                         }
                     }
@@ -265,18 +267,18 @@ internal class FamilyDirectoryViewModel @Inject constructor(
                 _state.value = current.copy(
                     pending = pendingAction,
                     busy = false,
-                    message = "Family action storage is unavailable. Refresh and retry.",
+                    message = UiText(R.string.family_action_storage_unavailable),
                 )
             }
         }
     }
 
-    private fun messageFor(code: String?): String = when (code) {
-        "INVALID_OWNER_TRANSFER" -> "Only the Family Owner can transfer ownership."
-        "OWNER_MUST_TRANSFER_OR_DISSOLVE" -> "Choose another active Member to receive ownership, or dissolve the Family."
-        "INVALID_MEMBER_REMOVAL" -> "The Family Owner cannot be removed."
-        "FORBIDDEN" -> "Only the Family Owner can do this."
-        else -> "The action could not be completed."
+    private fun messageFor(code: String?): UiText = when (code) {
+        "INVALID_OWNER_TRANSFER" -> UiText(R.string.family_action_only_owner_transfer)
+        "OWNER_MUST_TRANSFER_OR_DISSOLVE" -> UiText(R.string.family_action_choose_transfer_or_dissolve)
+        "INVALID_MEMBER_REMOVAL" -> UiText(R.string.family_action_owner_cannot_be_removed)
+        "FORBIDDEN" -> UiText(R.string.family_action_forbidden)
+        else -> UiText(R.string.family_action_failed)
     }
 
     private fun requireProfileId(): String =

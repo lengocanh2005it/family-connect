@@ -2,12 +2,14 @@ package com.familyconnect.app.ui.inbox
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.familyconnect.app.R
 import com.familyconnect.app.api.notifications.NotificationDto
 import com.familyconnect.app.api.notifications.NotificationsRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.core.realtime.refetchSignals
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -131,7 +133,7 @@ internal class InboxViewModel @Inject constructor(
         val row = rows.firstOrNull { it.id == id } ?: return
         if (opening?.isActive == true) return
         if (row.kind == NotificationType.Unknown) {
-            noticeEvents.trySend(InboxNotice("Update the app to open this."))
+            noticeEvents.trySend(InboxNotice(UiText(R.string.inbox_update_to_open)))
             return
         }
         val target = row.target()
@@ -191,14 +193,14 @@ internal class InboxViewModel @Inject constructor(
     }
 }
 
-internal fun inboxErrorMessage(error: ApiError): String = when (error) {
-    ApiError.Network -> "Couldn't reach the server. Check your connection and try again."
-    ApiError.Unauthorized -> "Your session has expired. Sign in again."
-    ApiError.AppUpdateRequired -> "Update the app to keep using it."
-    else -> "Something went wrong. Please try again."
+internal fun inboxErrorMessage(error: ApiError): UiText = when (error) {
+    ApiError.Network -> UiText(R.string.chat_error_network)
+    ApiError.Unauthorized -> UiText(R.string.chat_error_session)
+    ApiError.AppUpdateRequired -> UiText(R.string.inbox_update_required)
+    else -> UiText(R.string.chat_error_general)
 }
 
-private const val NO_LONGER_AVAILABLE = "This is no longer available. It may have been deleted."
+private val NO_LONGER_AVAILABLE = UiText(R.string.inbox_no_longer_available)
 
 /** Oldest first; rows are listed in the reverse order. */
 private val byLatest: Comparator<NotificationDto> =
@@ -217,18 +219,18 @@ private fun NotificationDto.target(): InboxTarget? = when (kind) {
 }
 
 private fun NotificationDto.toItem(): InboxItem {
-    val actor = actorDisplayName ?: "A former member"
+    val actor: Any = actorDisplayName ?: UiText(R.string.inbox_former_member)
     val (title, detail) = when (kind) {
         NotificationType.GROUP_MESSAGES ->
-            (if (count == 1) "1 new message in the family chat" else "$count new messages in the family chat") to
-                actorDisplayName?.let { "Latest from $it" }
-        NotificationType.COMMENT_ADDED -> "$actor commented on a moment" to null
-        NotificationType.MEMBER_JOINED -> "$actor joined the family" to null
-        NotificationType.CHECKIN_CREATED -> "$actor checked in" to null
-        NotificationType.DM_RECEIVED -> "$actor sent you a message" to null
+            UiText.plural(R.plurals.inbox_new_family_messages, count, count) to
+                actorDisplayName?.let { UiText(R.string.inbox_latest_from, it) }
+        NotificationType.COMMENT_ADDED -> UiText(R.string.inbox_commented_on_moment, actor) to null
+        NotificationType.MEMBER_JOINED -> UiText(R.string.inbox_joined_family, actor) to null
+        NotificationType.CHECKIN_CREATED -> UiText(R.string.inbox_checked_in, actor) to null
+        NotificationType.DM_RECEIVED -> UiText(R.string.inbox_sent_message, actor) to null
         // One row per help message, never part of the "new messages" row.
-        NotificationType.HELP_REQUESTED -> "$actor asked for help" to "In the family chat"
-        NotificationType.Unknown -> "New activity" to null
+        NotificationType.HELP_REQUESTED -> UiText(R.string.inbox_asked_for_help, actor) to UiText(R.string.inbox_in_family_chat)
+        NotificationType.Unknown -> UiText(R.string.inbox_new_activity) to null
     }
     return InboxItem(id, title, detail, Instant.parse(latestAt), readAt == null, kind)
 }

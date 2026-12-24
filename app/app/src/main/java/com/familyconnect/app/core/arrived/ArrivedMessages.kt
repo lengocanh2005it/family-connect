@@ -1,10 +1,14 @@
 package com.familyconnect.app.core.arrived
 
+import android.content.Context
+import androidx.core.content.ContextCompat
+import com.familyconnect.app.R
 import com.familyconnect.app.api.location.PlaceVisibility
 import com.familyconnect.app.api.location.SavedPlace
 import com.familyconnect.app.core.outbox.OutboxMessage
 import com.familyconnect.app.core.outbox.RoomMessageOutbox
 import com.familyconnect.app.core.outbox.SendOutcome
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -48,12 +52,22 @@ internal interface ArrivedMessages {
     fun delivery(commandId: String): Flow<OutboxMessage?>
 }
 
-internal fun arrivedText(placeName: String) = "Arrived at $placeName"
+internal fun arrivedText(context: Context, placeName: String) =
+    context.getString(R.string.arrived_at, placeName)
 
-internal class OutboxArrivedMessages @Inject constructor(private val outbox: RoomMessageOutbox) : ArrivedMessages {
+internal class OutboxArrivedMessages(
+    private val outbox: RoomMessageOutbox,
+    private val messageForPlace: (String) -> String,
+) : ArrivedMessages {
+    @Inject
+    constructor(@ApplicationContext context: Context, outbox: RoomMessageOutbox) : this(
+        outbox,
+        { placeName -> arrivedText(ContextCompat.getContextForLanguage(context), placeName) },
+    )
+
     override suspend fun send(commandId: String, place: SavedPlace, privateNameConfirmed: Boolean): ArrivedMessageOutcome {
         if (place.visibility == PlaceVisibility.PRIVATE && !privateNameConfirmed) return ArrivedMessageOutcome.NeedsConfirmation
-        val outcome = outbox.sendArrivedToGroup(place.familyId, ArrivedCommand.messageId(commandId), arrivedText(place.name))
+        val outcome = outbox.sendArrivedToGroup(place.familyId, ArrivedCommand.messageId(commandId), messageForPlace(place.name))
         return ArrivedMessageOutcome.Delivery(outcome)
     }
 

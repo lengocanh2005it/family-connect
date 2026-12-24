@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -125,7 +126,7 @@ internal fun CaptureMiniMap(fix: LocationFix, modifier: Modifier = Modifier, sho
                     .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = .48f), CircleShape),
             )
         }
-        if (showStaticPin) Icon(Lucide.MapPin, "Snapshot location", Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.primary)
+        if (showStaticPin) Icon(Lucide.MapPin, stringResource(R.string.moments_snapshot_location), Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.primary)
         else LocationDot(Modifier.align(Alignment.Center))
         Text(
             "© OpenStreetMap",
@@ -136,7 +137,7 @@ internal fun CaptureMiniMap(fix: LocationFix, modifier: Modifier = Modifier, sho
         AnimatedVisibility(visible = !loaded, exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
                 Text(
-                    if (failed) "Map unavailable offline" else "Loading map…",
+                    stringResource(if (failed) R.string.moments_map_unavailable else R.string.moments_map_loading),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

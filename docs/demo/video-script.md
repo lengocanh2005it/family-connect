@@ -26,6 +26,9 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 - The release APK has no background sharing (`BACKGROUND_SHARING` is `false` in release builds), so
   the "Keep sharing when I leave the app" switch does not appear and A's app must stay on screen
   whenever a share is running.
+- Before recording, switch both phones' Family Connect app to **English** first: on the sign-in
+  screen, open the language picker and choose **English**. All UI labels quoted below are the
+  English ones. (F30 App Language, #402)
 
 ## Status of the features the video needs (22 Dec 2026)
 

@@ -2,10 +2,12 @@ package com.familyconnect.app.ui.auth
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.dto.RegisteredProfile
 import com.familyconnect.app.testing.FakeAuthRepository
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -124,10 +126,45 @@ class RegisterViewModelTest {
         assertFalse(state.contains("password"))
     }
 
-    @Test fun errorMessagesCoverEveryFailureTheServerDocuments() {
-        assertEquals("This email is already registered. Sign in instead.", ApiError.EmailAlreadyExists.registerMessage())
-        assertEquals("Email or password is incorrect.", ApiError.Unauthorized.loginMessage())
-        assertEquals(ApiError.Network.loginMessage(), ApiError.Network.registerMessage())
-        assertEquals("Please check your details and try again.", ApiError.Validation(null).registerMessage())
+    @Test fun loginMessageCoversEveryApiError() {
+        assertEquals(UiText(R.string.signin_error_unauthorized), ApiError.Unauthorized.loginMessage())
+        assertEquals(UiText(R.string.error_network), ApiError.Network.loginMessage())
+        assertEquals(UiText(R.string.signin_error_update), ApiError.AppUpdateRequired.loginMessage())
+        assertEquals(UiText(R.string.signin_error_storage), ApiError.Storage.loginMessage())
+        assertEquals(UiText(R.string.signin_error_validation), ApiError.Validation(null).loginMessage())
+        assertEquals(UiText(R.string.signin_error_validation), ApiError.Validation("server text").loginMessage())
+        assertEquals(UiText(R.string.signin_error_general), ApiError.EmailAlreadyExists.loginMessage())
+        assertEquals(UiText(R.string.signin_error_general), ApiError.Unexpected(500, null).loginMessage())
+    }
+
+    @Test fun registerMessageCoversEveryApiError() {
+        assertEquals(UiText(R.string.register_error_email_taken), ApiError.EmailAlreadyExists.registerMessage())
+        assertEquals(UiText(R.string.error_network), ApiError.Network.registerMessage())
+        assertEquals(UiText(R.string.register_error_update), ApiError.AppUpdateRequired.registerMessage())
+        assertEquals(UiText(R.string.register_error_validation), ApiError.Validation(null).registerMessage())
+        assertEquals(UiText(R.string.register_error_validation), ApiError.Validation("server text").registerMessage())
+        assertEquals(UiText(R.string.register_error_general), ApiError.Unauthorized.registerMessage())
+        assertEquals(UiText(R.string.register_error_general), ApiError.Unexpected(500, null).registerMessage())
+    }
+
+    @Test fun authFieldErrorMessagesCoverEveryCase() {
+        assertEquals(UiText(R.string.register_error_email_required), AuthFieldError.EmailRequired.message())
+        assertEquals(UiText(R.string.register_error_email_invalid), AuthFieldError.EmailInvalid.message())
+        assertEquals(UiText(R.string.register_error_email_taken), AuthFieldError.EmailTaken.message())
+        assertEquals(UiText(R.string.register_error_name_required), AuthFieldError.DisplayNameRequired.message())
+        assertEquals(
+            UiText(R.string.register_error_name_too_long, AuthFieldRules.DISPLAY_NAME_MAX),
+            AuthFieldError.DisplayNameTooLong.message(),
+        )
+        assertEquals(UiText(R.string.register_error_name_invalid), AuthFieldError.DisplayNameInvalid.message())
+        assertEquals(
+            UiText(R.string.register_error_password_too_short, AuthFieldRules.PASSWORD_MIN),
+            AuthFieldError.PasswordTooShort.message(),
+        )
+        assertEquals(
+            UiText(R.string.register_error_password_too_long, AuthFieldRules.PASSWORD_MAX),
+            AuthFieldError.PasswordTooLong.message(),
+        )
+        assertEquals(UiText(R.string.register_error_password_invalid), AuthFieldError.PasswordInvalid.message())
     }
 }

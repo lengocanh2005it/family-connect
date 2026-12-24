@@ -32,6 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +63,7 @@ import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.WifiOff
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.R
 import com.familyconnect.app.core.location.AcquisitionConfig
 import com.familyconnect.app.core.location.AcquisitionPlan
 import com.familyconnect.app.core.location.AcquisitionReason
@@ -81,6 +85,8 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.home.familymap.FreshnessBadge
@@ -90,7 +96,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
@@ -99,6 +104,11 @@ import org.json.JSONObject
 internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val readErrorText = stringResource(R.string.context_read_error)
+    val retryText = stringResource(R.string.context_retry)
+    val refreshText = stringResource(R.string.context_refresh)
+    val copyLogText = stringResource(R.string.context_copy_log)
+    val logCopiedText = stringResource(R.string.context_log_copied)
     val toast = rememberAppToastState()
     val error = state as? ContextUiState.Error
     val content = state as? ContextUiState.Content ?: error?.previous
@@ -111,14 +121,14 @@ internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
         withFrameNanos { }
         latency = (listOf(SampleLatency(capturedAt, receivedAt, Instant.now())) + latency).take(3)
     }
-    LaunchedEffect(error) {
+    LaunchedEffect(error, readErrorText, retryText) {
         toast.dismiss()
-        if (error != null) toast.show("Couldn't read the current status.", AppToastType.Error,
-            duration = AppToastDuration.Indefinite, action = AppToastAction("Retry", vm::refresh))
+        if (error != null) toast.show(readErrorText, AppToastType.Error,
+            duration = AppToastDuration.Indefinite, action = AppToastAction(retryText, vm::refresh))
     }
     AppToastContainer(state = toast) {
-        AppScreenLayout("Context", onBack, actions = {
-            AppIconButton(onClick = vm::refresh) { Icon(Lucide.RefreshCw, contentDescription = "Refresh", Modifier.size(20.dp)) }
+        AppScreenLayout(stringResource(R.string.context_title), onBack, actions = {
+            AppIconButton(onClick = vm::refresh) { Icon(Lucide.RefreshCw, contentDescription = refreshText, Modifier.size(20.dp)) }
         }) {
             if (state == ContextUiState.Empty) item { EmptyState() }
             content?.let { data ->
@@ -133,7 +143,7 @@ internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
                 }
                 item {
                     AppButton(
-                        "Copy log",
+                        copyLogText,
                         modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.small),
                         style = AppButtonStyle.Outlined,
                         leadingIcon = { Icon(Lucide.Copy, null) },
@@ -141,12 +151,12 @@ internal fun ContextScreen(vm: ContextViewModel, onBack: () -> Unit) {
                             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
                                 ClipData.newPlainText("Context log", data.logJson(latency)),
                             )
-                            toast.show("Log copied")
+                            toast.show(logCopiedText)
                         },
                     )
                 }
             }
-            if (error != null && content == null) item { AppButton("Refresh", onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) }
+            if (error != null && content == null) item { AppButton(stringResource(R.string.context_refresh), onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) }
         }
         AppLoadingOverlay(state is ContextUiState.Loading)
     }
@@ -157,9 +167,9 @@ private fun EmptyState() {
     ShareCard {
         Column(Modifier.fillMaxWidth().padding(AppSpacing.large), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Lucide.Radio, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("No status yet", Modifier.padding(top = AppSpacing.medium), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.context_no_status), Modifier.padding(top = AppSpacing.medium), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Sign in and open the map to collect device and sharing status.",
+                stringResource(R.string.context_empty_explanation),
                 Modifier.padding(top = AppSpacing.tiny),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -179,51 +189,54 @@ private fun SharingSummary(data: ContextUiState.Content) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(if (data.shareStatus == "ACTIVE") LiveGreen else MaterialTheme.colorScheme.outline)
                 Text(
-                    data.statusLabel(),
+                    data.statusLabel().resolve(),
                     Modifier.padding(start = AppSpacing.small).weight(1f),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 data.remainingSeconds?.takeIf { data.shareStatus == "ACTIVE" }?.let {
-                    Text("${formatRemaining(it)} left", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.context_remaining_left, formatRemaining(it).resolve()),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             if (event != null) {
                 Text(
-                    "When you move",
+                    stringResource(R.string.context_when_you_move),
                     Modifier.padding(top = AppSpacing.medium),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "or at least every ${event.config.maxWaitMs / 1000} s",
+                    stringResource(R.string.context_or_at_least_every, event.config.maxWaitMs / 1000),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Latest check: ${event.latest.reason.latestCheckText(share.publishError != null)}",
+                    stringResource(R.string.context_latest_check, event.latest.reason.latestCheckText(share.publishError != null).resolve()),
                     Modifier.padding(top = AppSpacing.small),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (applied != null) {
                 Text(
-                    "Every ${applied.interval.seconds} s",
+                    stringResource(R.string.context_every_seconds, applied.interval.seconds),
                     Modifier.padding(top = AppSpacing.medium),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(applied.reasonText(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(applied.reasonText().resolve(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Text(
-                    if (share == null) "Location sharing is off" else "No updates scheduled",
+                    stringResource(if (share == null) R.string.context_sharing_off_title else R.string.context_no_updates_scheduled),
                     Modifier.padding(top = AppSpacing.medium),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (share == null) "Start sharing from the map to see how often your location is sent."
-                    else "Updates stop while the session is ending.",
+                    stringResource(if (share == null) R.string.context_sharing_off_explanation else R.string.context_session_ending),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -240,8 +253,12 @@ private fun SharingSummary(data: ContextUiState.Content) {
 private fun SendComparison(stats: SendStats) {
     Column(Modifier.padding(AppSpacing.regular)) {
         Row {
-            Stat("${stats.sends}", if (stats.sends == 1) "update sent" else "updates sent", Modifier.weight(1f))
-            Stat("${stats.baseline}", "with a fixed 30 s", Modifier.weight(1f))
+            Stat(
+                "${stats.sends}",
+                pluralStringResource(R.plurals.context_updates_sent, stats.sends, stats.sends),
+                Modifier.weight(1f),
+            )
+            Stat("${stats.baseline}", stringResource(R.string.context_fixed_30_seconds), Modifier.weight(1f))
         }
         val fraction = if (stats.baseline == 0) 0f else (stats.sends.toFloat() / stats.baseline).coerceIn(0f, 1f)
         Box(
@@ -255,7 +272,7 @@ private fun SendComparison(stats: SendStats) {
             Box(Modifier.fillMaxWidth(fraction).height(6.dp).clip(AppShapes.pill).background(MaterialTheme.colorScheme.secondary))
         }
         Text(
-            stats.comparisonText(),
+            stats.comparisonText().resolve(),
             Modifier.padding(top = AppSpacing.small),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -274,42 +291,64 @@ private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
 @Composable
 private fun DeviceSection(data: ContextUiState.Content) {
     val device = data.snapshot.updateContext
-    Section("Device") {
+    val locale = LocalConfiguration.current.locales[0]
+    Section(stringResource(R.string.context_device)) {
         InfoRow(
-            Lucide.Crosshair, "GPS accuracy",
-            device.accuracyM?.let { "${it.roundToInt()} m" } ?: "—",
+            Lucide.Crosshair, stringResource(R.string.context_gps_accuracy),
+            device.accuracyM?.let { stringResource(R.string.context_accuracy_value, it.roundToInt()) } ?: "—",
             valueColor = if (data.accuracyLow) LowAmber else null,
-            supporting = if (data.accuracyLow) "Low accuracy, updates won't speed up" else null,
+            supporting = if (data.accuracyLow) stringResource(R.string.context_low_accuracy) else null,
         )
         RowDivider()
-        InfoRow(Lucide.Gauge, "Speed", device.speedMps?.let { "%.1f m/s".format(Locale.ROOT, it) } ?: "—")
+        InfoRow(
+            Lucide.Gauge,
+            stringResource(R.string.context_speed),
+            device.speedMps?.let { stringResource(R.string.context_speed_value, String.format(locale, "%.1f", it)) } ?: "—",
+        )
         RowDivider()
         InfoRow(
-            Lucide.Activity, "Movement (estimated)", data.snapshot.movement.valueText(),
+            Lucide.Activity, stringResource(R.string.context_movement_estimated), data.snapshot.movement.valueText()?.resolve() ?: "—",
             supporting = data.snapshot.movement.reasonText()?.let { reason ->
-                val age = data.snapshot.movementAgeSeconds?.let(::formatSecondsAgo)
-                if (age != null) "$reason · $age" else reason
+                val age = data.snapshot.movementAgeSeconds?.let { formatSecondsAgo(it).resolve() }
+                if (age != null) stringResource(R.string.context_reason_with_age, reason.resolve(), age) else reason.resolve()
             },
         )
         RowDivider()
         data.acquisition?.let { status ->
             InfoRow(
-                Lucide.Timer, "Location checks", status.plan.valueText(data.snapshot.nextProbeSeconds),
-                supporting = status.plan.reason.text(),
+                Lucide.Timer, stringResource(R.string.context_location_checks), status.plan.valueText(data.snapshot.nextProbeSeconds).resolve(),
+                supporting = status.plan.reason.text().resolve(),
             )
             RowDivider()
+            val event = data.snapshot.share?.event
+            val tried = pluralStringResource(R.plurals.context_sends_tried, event?.sendsTried ?: 0, event?.sendsTried ?: 0)
+            val confirmed = pluralStringResource(R.plurals.context_sends_confirmed, event?.sendsConfirmed ?: 0, event?.sendsConfirmed ?: 0)
             InfoRow(
-                Lucide.Radio, "This share", "${status.received} received · ${status.usable} usable",
-                supporting = data.snapshot.share?.event?.let { "${it.sendsTried} sends tried · ${it.sendsConfirmed} confirmed" },
+                Lucide.Radio, stringResource(R.string.context_this_share),
+                stringResource(R.string.context_observation_counts, status.received, status.usable),
+                supporting = event?.let { stringResource(R.string.context_send_counts, tried, confirmed) },
             )
             RowDivider()
         }
-        InfoRow(Lucide.Clock, "Last fix", data.fixAgeSeconds?.let { formatSecondsAgo(it) } ?: "No fix yet")
+        InfoRow(
+            Lucide.Clock,
+            stringResource(R.string.context_last_fix),
+            data.fixAgeSeconds?.let { formatSecondsAgo(it).resolve() } ?: stringResource(R.string.context_no_fix),
+        )
         RowDivider()
-        InfoRow(Lucide.BatteryMedium, "Battery", device.batteryPct?.let { "$it%" } ?: "—")
+        InfoRow(
+            Lucide.BatteryMedium,
+            stringResource(R.string.context_battery),
+            device.batteryPct?.let { stringResource(R.string.context_battery_value, it) } ?: "—",
+        )
         data.recommended?.takeIf { data.snapshot.share?.event == null }?.let {
             RowDivider()
-            InfoRow(Lucide.Timer, "Device suggests", "${it.interval.seconds} s", supporting = it.reasonText())
+            InfoRow(
+                Lucide.Timer,
+                stringResource(R.string.context_device_suggests),
+                stringResource(R.string.context_seconds_value, it.interval.seconds),
+                supporting = it.reasonText().resolve(),
+            )
         }
     }
 }
@@ -317,56 +356,68 @@ private fun DeviceSection(data: ContextUiState.Content) {
 @Composable
 private fun ServerSection(data: ContextUiState.Content, latency: List<SampleLatency>) {
     val freshness = data.snapshot.reading?.freshness?.let { value -> Freshness.entries.firstOrNull { it.name == value } }
-    Section("Server") {
-        InfoRow(Lucide.Activity, "Freshness") {
+    Section(stringResource(R.string.context_server)) {
+        InfoRow(Lucide.Activity, stringResource(R.string.context_freshness)) {
             if (freshness != null) FreshnessBadge(freshness) else ValueText("—")
         }
         RowDivider()
         InfoRow(
-            Lucide.Send, "Last update sent",
-            data.snapshot.share?.lastSentAt?.let(::formatClock) ?: "Not yet",
-            supporting = data.snapshot.share?.event?.lastSendReason?.sentReasonText(),
+            Lucide.Send, stringResource(R.string.context_last_update_sent),
+            data.snapshot.share?.lastSentAt?.let(::formatClock) ?: stringResource(R.string.context_not_yet),
+            supporting = data.snapshot.share?.event?.lastSendReason?.sentReasonText()?.resolve(),
         )
         if (latency.isEmpty()) {
             RowDivider()
-            InfoRow(Lucide.Hourglass, "Latency", "No samples yet")
+            InfoRow(Lucide.Hourglass, stringResource(R.string.context_latency), stringResource(R.string.context_no_samples))
         }
         latency.forEach { sample ->
             RowDivider()
             InfoRow(
                 Lucide.Hourglass,
-                "GPS to server",
-                "${sample.captureToReceiveMs} ms",
-                supporting = "Received ${formatClock(sample.receivedAt)}" +
-                    sample.receiveToRenderMs.takeIf { it > 0 }?.let { " · on screen ${it} ms later" }.orEmpty(),
+                stringResource(R.string.context_gps_to_server),
+                stringResource(R.string.context_latency_value, sample.captureToReceiveMs),
+                supporting = if (sample.receiveToRenderMs > 0) {
+                    stringResource(R.string.context_received_on_screen, formatClock(sample.receivedAt), sample.receiveToRenderMs)
+                } else {
+                    stringResource(R.string.context_received_at, formatClock(sample.receivedAt))
+                },
             )
         }
     }
-    Footnote("Latency uses both the device and the server clock, so small offsets are expected.")
+    Footnote(stringResource(R.string.context_latency_footnote))
 }
 
 @Composable
 private fun SyncSection(data: ContextUiState.Content) {
     val online = data.snapshot.online
-    Section("Sync") {
-        InfoRow(if (online) Lucide.Wifi else Lucide.WifiOff, "Connection") {
+    Section(stringResource(R.string.context_sync)) {
+        InfoRow(if (online) Lucide.Wifi else Lucide.WifiOff, stringResource(R.string.context_connection)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(if (online) LiveGreen else MaterialTheme.colorScheme.outline)
-                ValueText(if (online) "Online" else "Offline", Modifier.padding(start = AppSpacing.small))
+                ValueText(stringResource(if (online) R.string.context_online else R.string.context_offline), Modifier.padding(start = AppSpacing.small))
             }
         }
         RowDivider()
+        val queued = pluralStringResource(R.plurals.context_queued_count, data.count(OutboxState.QUEUED), data.count(OutboxState.QUEUED))
+        val sending = pluralStringResource(R.plurals.context_sending_count, data.count(OutboxState.SENDING), data.count(OutboxState.SENDING))
+        val sent = pluralStringResource(R.plurals.context_sent_count, data.count(OutboxState.SENT), data.count(OutboxState.SENT))
+        val failed = pluralStringResource(R.plurals.context_failed_count, data.count(OutboxState.FAILED), data.count(OutboxState.FAILED))
         InfoRow(
-            Lucide.CloudUpload, "Waiting to sync", "${data.pendingCount}",
-            supporting = "${data.count(OutboxState.QUEUED)} queued · ${data.count(OutboxState.SENDING)} sending · " +
-                "${data.count(OutboxState.SENT)} sent · ${data.count(OutboxState.FAILED)} failed",
+            Lucide.CloudUpload, stringResource(R.string.context_waiting_to_sync), "${data.pendingCount}",
+            supporting = stringResource(R.string.context_sync_counts, queued, sending, sent, failed),
         )
         RowDivider()
         val lastSync = data.snapshot.lastSyncAt
         InfoRow(
             if (data.snapshot.lastSyncFailed) Lucide.CircleX else Lucide.CircleCheck,
-            "Last sync",
-            lastSync?.let { "${if (data.snapshot.lastSyncFailed) "Failed" else "Sent"} · ${formatClock(it)}" } ?: "Not yet",
+            stringResource(R.string.context_last_sync),
+            lastSync?.let {
+                stringResource(
+                    R.string.context_last_sync_value,
+                    stringResource(if (data.snapshot.lastSyncFailed) R.string.context_sync_failed else R.string.context_sync_sent),
+                    formatClock(it),
+                )
+            } ?: stringResource(R.string.context_not_yet),
             valueColor = if (data.snapshot.lastSyncFailed) MaterialTheme.colorScheme.error else null,
         )
     }
@@ -374,16 +425,16 @@ private fun SyncSection(data: ContextUiState.Content) {
 
 @Composable
 private fun PermissionsSection(data: ContextUiState.Content, onOpenSettings: () -> Unit) {
-    Section("Permissions") {
-        InfoRow(Lucide.MapPin, "Location while in use", when (data.snapshot.foreground) {
-            LocationPermission.PRECISE -> "Precise"
-            LocationPermission.APPROXIMATE -> "Approximate"
-            LocationPermission.DENIED -> "Not allowed"
+    Section(stringResource(R.string.context_permissions)) {
+        InfoRow(Lucide.MapPin, stringResource(R.string.context_location_while_in_use), when (data.snapshot.foreground) {
+            LocationPermission.PRECISE -> stringResource(R.string.context_precise)
+            LocationPermission.APPROXIMATE -> stringResource(R.string.context_approximate)
+            LocationPermission.DENIED -> stringResource(R.string.context_not_allowed)
         })
         RowDivider()
-        InfoRow(Lucide.MapPinned, "Background location", grantedLabel(data.snapshot.background))
+        InfoRow(Lucide.MapPinned, stringResource(R.string.context_background_location), grantedLabel(data.snapshot.background).resolve())
         RowDivider()
-        InfoRow(Lucide.Bell, "Notifications", grantedLabel(data.snapshot.notifications))
+        InfoRow(Lucide.Bell, stringResource(R.string.context_notifications), grantedLabel(data.snapshot.notifications).resolve())
         if (data.missingPermissions) {
             RowDivider()
             Row(
@@ -395,15 +446,19 @@ private fun PermissionsSection(data: ContextUiState.Content, onOpenSettings: () 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Lucide.SettingsIcon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Open app settings", Modifier.weight(1f).padding(start = AppSpacing.medium), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.context_open_app_settings), Modifier.weight(1f).padding(start = AppSpacing.medium), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Icon(Lucide.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
     if (data.missingPermissions) Footnote(
-        if (data.snapshot.foreground == LocationPermission.DENIED) "Allow location while in use to send updates."
-        else if (BuildConfig.BACKGROUND_SHARING) "Updates are sent only while Family Connect is open, unless you keep sharing in the background."
-        else "Updates are sent only while Family Connect is open.",
+        stringResource(
+            when {
+                data.snapshot.foreground == LocationPermission.DENIED -> R.string.context_allow_location_footnote
+                BuildConfig.BACKGROUND_SHARING -> R.string.context_background_updates_footnote
+                else -> R.string.context_foreground_updates_footnote
+            },
+        ),
     )
 }
 
@@ -489,69 +544,70 @@ private val ClockFormat = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 private fun formatClock(instant: Instant): String = ClockFormat.format(instant.atZone(ZoneId.systemDefault()))
 
-private fun formatRemaining(seconds: Long): String =
-    if (seconds >= 60) "${(seconds + 59) / 60} min" else "$seconds s"
+private fun formatRemaining(seconds: Long): UiText =
+    if (seconds >= 60) UiText.plural(R.plurals.context_remaining_minutes, ((seconds + 59) / 60).toInt(), ((seconds + 59) / 60).toInt())
+    else UiText(R.string.context_remaining_seconds, seconds.toInt())
 
-private fun formatSecondsAgo(seconds: Long): String = when {
-    seconds < 5 -> "Just now"
-    seconds < 60 -> "$seconds s ago"
-    else -> "${seconds / 60} min ago"
+private fun formatSecondsAgo(seconds: Long): UiText = when {
+    seconds < 5 -> UiText(R.string.context_just_now)
+    seconds < 60 -> UiText.plural(R.plurals.context_seconds_ago, seconds.toInt(), seconds.toInt())
+    else -> UiText.plural(R.plurals.context_minutes_ago, (seconds / 60).toInt(), (seconds / 60).toInt())
 }
 
-private fun grantedLabel(granted: Boolean) = if (granted) "Allowed" else "Not allowed"
+private fun grantedLabel(granted: Boolean) = UiText(if (granted) R.string.context_allowed else R.string.context_not_allowed)
 
-private fun ContextUiState.Content.statusLabel(): String = when (shareStatus) {
-    "ACTIVE" -> snapshot.share?.shortId?.let { "Sharing · $it" } ?: "Sharing"
-    "STOPPING" -> "Stopping"
-    "EXPIRED" -> "Expired"
-    else -> "Not sharing"
+private fun ContextUiState.Content.statusLabel(): UiText = when (shareStatus) {
+    "ACTIVE" -> snapshot.share?.shortId?.let { UiText(R.string.context_sharing_id, it) } ?: UiText(R.string.context_sharing)
+    "STOPPING" -> UiText(R.string.context_stopping)
+    "EXPIRED" -> UiText(R.string.context_expired)
+    else -> UiText(R.string.context_not_sharing)
 }
 
-private fun UpdateDecision.reasonText(): String = when (reason) {
-    "MOVING" -> "Last GPS speed was high"
-    "STATIONARY" -> "Last GPS speed was low"
-    "LOW_BATTERY" -> "Battery is below 15%"
-    "POOR_ACCURACY_FALLBACK" -> "GPS accuracy is low"
-    else -> "Default interval"
+private fun UpdateDecision.reasonText(): UiText = when (reason) {
+    "MOVING" -> UiText(R.string.context_reason_moving_high)
+    "STATIONARY" -> UiText(R.string.context_reason_moving_low)
+    "LOW_BATTERY" -> UiText(R.string.context_reason_low_battery)
+    "POOR_ACCURACY_FALLBACK" -> UiText(R.string.context_reason_poor_accuracy)
+    else -> UiText(R.string.context_reason_default_interval)
 }
 
-private fun EventReason.latestCheckText(publishFailed: Boolean): String = when (this) {
-    EventReason.MIN_SPACING -> if (publishFailed) "Waiting a moment before the next try" else "Sent a moment ago, waiting"
-    EventReason.NO_CHANGE -> "Nothing significant changed"
-    EventReason.POOR_ACCURACY -> "GPS accuracy is too low"
-    EventReason.OUTLIER -> "GPS position jumped, ignored"
-    EventReason.LOW_BATTERY -> "Battery is below 15%, sending less"
-    EventReason.INVALID_FIX -> "GPS gave no usable position"
-    EventReason.RETRY -> "Sending the last position again"
-    EventReason.FIRST_FIX -> "First position"
-    EventReason.MAX_WAIT -> "Longest wait reached"
-    EventReason.STARTED_MOVING -> "You started moving"
-    EventReason.STOPPED_MOVING -> "You stopped"
-    EventReason.TURNED -> "You changed direction"
-    EventReason.MOVED -> "You moved away from the last sent position"
+private fun EventReason.latestCheckText(publishFailed: Boolean): UiText = when (this) {
+    EventReason.MIN_SPACING -> UiText(if (publishFailed) R.string.context_check_waiting_retry else R.string.context_check_sent_waiting)
+    EventReason.NO_CHANGE -> UiText(R.string.context_check_no_change)
+    EventReason.POOR_ACCURACY -> UiText(R.string.context_check_accuracy_low)
+    EventReason.OUTLIER -> UiText(R.string.context_check_outlier)
+    EventReason.LOW_BATTERY -> UiText(R.string.context_check_battery_slow)
+    EventReason.INVALID_FIX -> UiText(R.string.context_check_invalid_fix)
+    EventReason.RETRY -> UiText(R.string.context_check_retry)
+    EventReason.FIRST_FIX -> UiText(R.string.context_check_first_fix)
+    EventReason.MAX_WAIT -> UiText(R.string.context_check_max_wait)
+    EventReason.STARTED_MOVING -> UiText(R.string.context_check_started_moving)
+    EventReason.STOPPED_MOVING -> UiText(R.string.context_check_stopped_moving)
+    EventReason.TURNED -> UiText(R.string.context_check_turned)
+    EventReason.MOVED -> UiText(R.string.context_check_moved)
 }
 
-private fun EventReason.sentReasonText(): String =
-    if (this == EventReason.RETRY) "Sent the last position again" else latestCheckText(publishFailed = false)
+private fun EventReason.sentReasonText(): UiText =
+    if (this == EventReason.RETRY) UiText(R.string.context_check_retried) else latestCheckText(publishFailed = false)
 
-internal fun AcquisitionPlan.valueText(nextProbeSeconds: Long?): String = when {
-    intervalMs != null -> "Every ${intervalMs / 1000} s"
-    nextProbeSeconds != null -> "Paused, next in $nextProbeSeconds s"
-    else -> "Paused"
+internal fun AcquisitionPlan.valueText(nextProbeSeconds: Long?): UiText = when {
+    intervalMs != null -> UiText(R.string.context_every_seconds, (intervalMs / 1000).toInt())
+    nextProbeSeconds != null -> UiText(R.string.context_paused_next, nextProbeSeconds.toInt())
+    else -> UiText(R.string.context_paused)
 }
 
-private fun AcquisitionReason.text(): String = when (this) {
-    AcquisitionReason.STARTED -> "Finding out if you're moving"
-    AcquisitionReason.STATE_LOST -> "No recent GPS fix, checking again"
-    AcquisitionReason.POSSIBLE_START -> "You may have started moving"
-    AcquisitionReason.POSSIBLE_STOP -> "You may have stopped"
-    AcquisitionReason.PROBE_MISSED -> "The last check found no position"
-    AcquisitionReason.UNSETTLED -> "Can't tell yet if you're moving"
-    AcquisitionReason.SEND_PENDING -> "Waiting until an update is confirmed"
-    AcquisitionReason.MOVING -> "You're moving"
-    AcquisitionReason.STATIONARY -> "You're standing still"
-    AcquisitionReason.PROBE_DUE -> "Checking if you're still here"
-    AcquisitionReason.LOW_BATTERY -> "Battery is below 15%"
+private fun AcquisitionReason.text(): UiText = when (this) {
+    AcquisitionReason.STARTED -> UiText(R.string.context_acquisition_started)
+    AcquisitionReason.STATE_LOST -> UiText(R.string.context_acquisition_state_lost)
+    AcquisitionReason.POSSIBLE_START -> UiText(R.string.context_acquisition_possible_start)
+    AcquisitionReason.POSSIBLE_STOP -> UiText(R.string.context_acquisition_possible_stop)
+    AcquisitionReason.PROBE_MISSED -> UiText(R.string.context_acquisition_probe_missed)
+    AcquisitionReason.UNSETTLED -> UiText(R.string.context_acquisition_unsettled)
+    AcquisitionReason.SEND_PENDING -> UiText(R.string.context_acquisition_send_pending)
+    AcquisitionReason.MOVING -> UiText(R.string.context_acquisition_moving)
+    AcquisitionReason.STATIONARY -> UiText(R.string.context_acquisition_stationary)
+    AcquisitionReason.PROBE_DUE -> UiText(R.string.context_acquisition_probe_due)
+    AcquisitionReason.LOW_BATTERY -> UiText(R.string.context_acquisition_low_battery)
 }
 
 /** Requested, delivered and sent, kept apart; no coordinates. */
@@ -587,32 +643,35 @@ internal fun AcquisitionConfig.logParameters(): Map<String, Any> = mapOf(
     "lowBatteryPct" to lowBatteryPct,
 )
 
-private fun MovementStatus.valueText(): String = when (this) {
-    MovementStatus.NotSharing -> "—"
-    MovementStatus.PreciseLocationNeeded -> "Unknown"
-    is MovementStatus.Reading -> when (state) {
-        MovementState.MOVING -> "Moving"
-        MovementState.STATIONARY -> "Stationary"
-        MovementState.UNKNOWN -> "Unknown"
-    }
-}
-
-private fun MovementStatus.reasonText(): String? = when (this) {
+private fun MovementStatus.valueText(): UiText? = when (this) {
     MovementStatus.NotSharing -> null
-    MovementStatus.PreciseLocationNeeded -> "Needs precise location"
-    is MovementStatus.Reading -> when (reason) {
-        MovementReason.NOT_ENOUGH_EVIDENCE -> "Not enough data yet"
-        MovementReason.SPEED_ABOVE_ENTER -> "GPS speed shows movement"
-        MovementReason.SPEED_BELOW_EXIT -> "GPS speed shows you're still"
-        MovementReason.GAP -> "No recent GPS fix"
-        MovementReason.OUTLIERS -> "GPS positions jumped"
+    MovementStatus.PreciseLocationNeeded -> UiText(R.string.context_unknown)
+    is MovementStatus.Reading -> when (state) {
+        MovementState.MOVING -> UiText(R.string.context_movement_moving)
+        MovementState.STATIONARY -> UiText(R.string.context_movement_stationary)
+        MovementState.UNKNOWN -> UiText(R.string.context_unknown)
     }
 }
 
-private fun SendStats.comparisonText(): String = when {
-    baseline > sends -> "${((baseline - sends) * 100f / baseline).roundToInt()}% fewer updates than a fixed 30 s interval"
-    sends > baseline -> "${sends - baseline} more than a fixed 30 s interval, because you were moving"
-    else -> "Same as a fixed 30 s interval so far"
+private fun MovementStatus.reasonText(): UiText? = when (this) {
+    MovementStatus.NotSharing -> null
+    MovementStatus.PreciseLocationNeeded -> UiText(R.string.context_needs_precise)
+    is MovementStatus.Reading -> when (reason) {
+        MovementReason.NOT_ENOUGH_EVIDENCE -> UiText(R.string.context_not_enough_data)
+        MovementReason.SPEED_ABOVE_ENTER -> UiText(R.string.context_gps_speed_moving)
+        MovementReason.SPEED_BELOW_EXIT -> UiText(R.string.context_gps_speed_still)
+        MovementReason.GAP -> UiText(R.string.context_no_recent_fix)
+        MovementReason.OUTLIERS -> UiText(R.string.context_gps_positions_jumped)
+    }
+}
+
+private fun SendStats.comparisonText(): UiText = when {
+    baseline > sends -> {
+        val percent = ((baseline - sends) * 100f / baseline).roundToInt()
+        UiText.plural(R.plurals.context_comparison_fewer_updates, percent, percent)
+    }
+    sends > baseline -> UiText.plural(R.plurals.context_comparison_more_updates, sends - baseline, sends - baseline)
+    else -> UiText(R.string.context_comparison_same)
 }
 
 private data class SampleLatency(val capturedAt: Instant, val receivedAt: Instant, val renderedAt: Instant) {

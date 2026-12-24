@@ -1,0 +1,602 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">FamilyConnect</string>
+
+    <!-- Language picker -->
+    <string name="language">Language</string>
+    <string name="language_english">English</string>
+    <string name="language_vietnamese">Tiếng Việt</string>
+    <string name="app_language_tag" translatable="false">en</string>
+
+    <!-- Common actions -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+
+    <!-- Sign in -->
+    <string name="signin_title">Your people,\nalways close.</string>
+    <string name="signin_subtitle">Share moments, chat and see where your family is.</string>
+    <string name="signin_email">Email</string>
+    <string name="signin_password">Password</string>
+    <string name="signin_button">Sign in</string>
+    <string name="signin_no_account">No account yet?</string>
+    <string name="signin_sign_up">Sign up</string>
+    <string name="signin_error_unauthorized">Email or password is incorrect.</string>
+    <string name="signin_error_update">Please update the app to continue.</string>
+    <string name="signin_error_storage">Cannot save your session on this phone. Free up storage and try again.</string>
+    <string name="signin_error_validation">Please check your email and password.</string>
+    <string name="signin_error_general">Unable to sign in. Please try again.</string>
+
+    <!-- Register -->
+    <string name="register_title">Create account</string>
+    <string name="register_name">Your name</string>
+    <string name="register_email">Email</string>
+    <string name="register_password">Password</string>
+    <string name="register_passphrase_hint">Use at least %1$d characters. A long passphrase is easier to remember. Spaces are allowed.</string>
+    <string name="register_button">Create account</string>
+    <string name="register_have_account">Already have an account?</string>
+    <string name="register_sign_in">Sign in</string>
+    <string name="register_error_email_required">Enter your email.</string>
+    <string name="register_error_email_invalid">Enter a valid email address.</string>
+    <string name="register_error_email_taken">This email is already registered. Sign in instead.</string>
+    <string name="register_error_name_required">Enter your name.</string>
+    <string name="register_error_name_too_long">Use at most %1$d characters.</string>
+    <string name="register_error_name_invalid">Your name contains a character that is not supported.</string>
+    <string name="register_error_password_too_short">Use at least %1$d characters.</string>
+    <string name="register_error_password_too_long">Use at most %1$d characters.</string>
+    <string name="register_error_password_invalid">Your password contains a character that is not supported.</string>
+    <string name="register_error_validation">Please check your details and try again.</string>
+    <string name="register_error_update">Please update the app to continue.</string>
+    <string name="register_error_general">Unable to create your account. Please try again.</string>
+
+    <!-- Settings -->
+    <string name="settings_language">Language</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title_full">Settings and Privacy</string>
+    <string name="settings_refresh">Refresh</string>
+    <string name="settings_your_profile">Your Profile</string>
+    <string name="settings_your_profile_lower">your Profile</string>
+    <string name="settings_display_name_hint">Display name</string>
+    <string name="settings_display_name_shown">Shown to your Family on the map and in Moments.</string>
+    <string name="settings_save_display_name">Save display name</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_context">Context</string>
+    <string name="settings_context_supporting">Update interval, sync and permissions</string>
+    <string name="settings_sign_out_section">Sign out</string>
+    <string name="settings_stop_all_and_sign_out">Stop All Sharing and Sign Out</string>
+    <string name="settings_sign_out_only">Sign Out Only</string>
+    <string name="settings_sign_out_only_footnote">Sign Out Only ends this Auth Session. Location sharing on the server or other devices may remain active.</string>
+    <string name="settings_confirm_delete_title">Request manual deletion?</string>
+    <string name="settings_confirm_delete_text">Request manual deletion of %1$s and associated personal data? Already viewed, downloaded or captured data may remain. You can continue using the app while processing is pending.</string>
+    <string name="settings_confirm_signout_title">Sign Out Only?</string>
+    <string name="settings_confirm_signout_text">This ends only this Auth Session. Server-side shares may remain active, including an unconfirmed stop request.</string>
+    <string name="settings_confirm_stop_title">Stop All Sharing?</string>
+    <string name="settings_confirm_stop_text_combined">Local capture and uploads stop immediately. Sign-out waits for server confirmation; retry if stopping is unconfirmed.</string>
+    <string name="settings_confirm_stop_text">Stop local capture and uploads now and revoke all active ShareSessions on every device?</string>
+    <string name="settings_stopping_unconfirmed">Stopping is unconfirmed. Local capture and uploads are stopped. Server-side shares may remain active until confirmed.</string>
+    <string name="settings_retry_stop_all">Retry Stop All Sharing</string>
+    <string name="settings_location_sharing">Location sharing</string>
+    <string name="settings_verified">Verified</string>
+    <string name="settings_unverified">Unverified</string>
+    <string name="settings_who_can_see_you">Who can see you</string>
+    <string name="settings_connect_to_check">Connect and refresh to check</string>
+    <string name="settings_no_one_at_last_refresh">No one at last refresh</string>
+    <string name="settings_last_checked">Last checked</string>
+    <string name="settings_verified_at_last_refresh">Verified at last refresh</string>
+    <string name="settings_unverified_connect">Unverified — connect and refresh to check current permissions.</string>
+    <string name="settings_never">Never</string>
+    <string name="settings_refresh_privacy">Refresh privacy</string>
+    <string name="settings_stop_all_sharing">Stop All Sharing</string>
+    <string name="settings_no_cached_overview">No cached overview. A connection is required to check access.</string>
+    <string name="settings_stopping_revokes">Stopping revokes every active share on all your devices.</string>
+    <string name="settings_family_wide_audience">Family-wide Audience</string>
+    <string name="settings_selected_recipients">Selected recipients</string>
+    <string name="settings_no_viewers">No viewers</string>
+    <string name="settings_family">Family</string>
+    <string name="settings_saved_places">Saved Places</string>
+    <string name="settings_checkin_timeline">Check-in &amp; Timeline</string>
+    <string name="settings_family_management">Family management</string>
+    <string name="settings_family_unverified">Family membership is unverified. Refresh before managing membership.</string>
+    <string name="settings_not_in_family">You are not in a Family yet.</string>
+    <string name="settings_owner_transfer">As Owner, transfer ownership or dissolve the Family before leaving.</string>
+    <string name="settings_member_leave">As Member, confirm leaving in Family management.</string>
+    <string name="settings_owner">Owner</string>
+    <string name="settings_member">Member</string>
+    <string name="settings_your_data">Your data</string>
+    <string name="settings_deletion_request">Deletion request</string>
+    <string name="settings_received">Received %1$s</string>
+    <string name="settings_resolved">Resolved %1$s</string>
+    <string name="settings_submission_unconfirmed">Submission unconfirmed</string>
+    <string name="settings_retry_with_id">Retry with the saved request ID.</string>
+    <string name="settings_request_deletion">Request manual data deletion</string>
+    <string name="settings_deletion_footnote">Deletion of your Profile and associated personal data is processed manually. Data already viewed, downloaded or captured may remain with recipients. Submitting does not delete data, sign you out or disable your Profile.</string>
+    <string name="settings_access_unverified_message">Access is unverified. Connect and refresh to check current permissions.</string>
+    <string name="settings_storage_unavailable">Settings storage is unavailable. Privacy actions are unconfirmed.</string>
+    <string name="settings_storage_unavailable_action">Settings storage is unavailable. The action is unconfirmed; retry before signing out.</string>
+    <string name="settings_display_name_saved">Display name saved.</string>
+    <string name="settings_couldnt_save_name">Couldn\'t save display name. Try again.</string>
+    <string name="settings_all_sharing_stopped">All sharing stopped. Refresh to check current permissions.</string>
+    <string name="settings_stopping_unconfirmed_long">Stopping is unconfirmed. Local capture and uploads have stopped; server-side shares may remain active. Retry or choose Sign Out Only.</string>
+    <string name="settings_deletion_received">Request received for manual processing. You can continue using the app.</string>
+    <string name="settings_deletion_unconfirmed">Deletion request is unconfirmed. Retry when connected.</string>
+
+    <!-- Sign out toast -->
+    <string name="signout_completed">You have signed out.</string>
+    <string name="signout_server_unconfirmed">Signed out on this phone. The server could not be reached to end the session yet.</string>
+    <string name="signout_local_clear_failed">Cannot delete the saved session. Tap Try again to finish signing out.</string>
+
+    <!-- General error messages -->
+    <string name="error_network">Cannot reach the server. Check your connection and try again.</string>
+
+    <!-- Family -->
+
+    <!-- Location sharing -->
+
+    <!-- Location sharing warnings -->
+    <string name="warning_permission_lost">Location access is off, so sharing stopped.</string>
+    <string name="warning_uncertain_publish">Couldn\'t confirm location was sent.</string>
+    <string name="warning_update_required">Update the app to keep sharing your location.</string>
+    <string name="warning_unauthorized">Your session expired. Sign in again.</string>
+    <string name="warning_validation">Location update was rejected.</string>
+    <string name="warning_stop_sharing">Couldn\'t stop sharing. Tap Stop again to retry.</string>
+    <string name="arrived_at">Arrived at %1$s</string>
+    <string name="sharing_ends">Sharing ends</string>
+    <string name="share_location_title">Share location</string>
+    <string name="share_duration_15_minutes">15 min</string>
+    <string name="share_duration_30_minutes">30 min</string>
+    <string name="share_duration_1_hour">1 hour</string>
+    <string name="share_privacy_statement">Only the people you pick below can see where you are. You can stop sharing at any time.</string>
+    <string name="share_foreground_notice">Updates are sent only while Family Connect is open. They may stop when the app is in the background.</string>
+    <string name="share_background_notice">A notification with a Stop button stays on while you share. Android may still pause updates to save battery.</string>
+    <string name="share_starting">Starting…</string>
+    <string name="share_choose_who">Choose who can see</string>
+    <string name="share_with_everyone">Share with everyone</string>
+    <plurals name="share_with_people">
+        <item quantity="one">Share with %1$d person</item>
+        <item quantity="other">Share with %1$d people</item>
+    </plurals>
+    <string name="share_keep_in_background">Keep sharing when I leave the app</string>
+    <string name="share_custom">Custom</string>
+    <string name="share_ends">Ends</string>
+    <string name="share_around_time">around %1$s</string>
+    <string name="share_error_location_permission">Allow location access to share your location.</string>
+    <string name="share_error_location_timeout">Couldn\'t get your location in time. Try again outdoors.</string>
+    <string name="share_error_ended">That share already ended. Try again.</string>
+    <string name="share_error_already_active">Location sharing is already starting or active.</string>
+    <string name="share_error_network">Couldn\'t reach the server. Check your connection and try again.</string>
+    <string name="share_error_validation">Check the share settings and try again.</string>
+    <string name="share_error_unauthorized">Your session expired. Sign in again.</string>
+    <string name="share_error_update">Update the app to share your location.</string>
+    <string name="share_error_family_or_member_gone">This family or someone you picked is no longer available. Reload and try again.</string>
+    <string name="share_error_start">Couldn\'t start sharing. Try again.</string>
+    <string name="share_error_pick_time">Pick a time at least 1 minute from now.</string>
+    <string name="share_no_family">Join or create a family to share your location.</string>
+    <string name="share_notifications_needed">Background sharing needs notifications. Turn them on in system settings, or share only while the app is open.</string>
+    <string name="share_error_load_family">Couldn\'t load your family. Check your connection and try again.</string>
+    <string name="share_started_toast">Sharing your location.</string>
+    <string name="share_visible_to">Visible to</string>
+    <string name="share_selected_count">%1$d of %2$d</string>
+    <string name="share_everyone">Everyone</string>
+    <plurals name="share_people_in_family">
+        <item quantity="one">1 person in your family</item>
+        <item quantity="other">%1$d people in your family</item>
+    </plurals>
+    <string name="share_will_lose_access">Will lose access</string>
+    <string name="share_no_connected_members">No connected members yet</string>
+    <string name="share_connect_first">Connect with your family first, then share your location with them.</string>
+    <string name="share_who_can_see">Who can see you</string>
+    <string name="share_until_time">until %1$s</string>
+    <string name="recipients_changes_apply">Changes apply as soon as you save.</string>
+    <string name="recipients_removed_apply">People you remove stop seeing your location as soon as you save.</string>
+    <string name="recipients_save_changes">Save changes</string>
+    <string name="recipients_saving">Saving…</string>
+    <string name="recipients_no_changes">No changes</string>
+    <string name="recipients_ending_now">ending now</string>
+    <plurals name="share_minutes_left">
+        <item quantity="one">1 min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
+    <plurals name="share_hours_left">
+        <item quantity="one">1 h left</item>
+        <item quantity="other">%1$d h left</item>
+    </plurals>
+    <plurals name="share_hours_minutes_left">
+        <item quantity="one">1 h %2$d min left</item>
+        <item quantity="other">%1$d h %2$d min left</item>
+    </plurals>
+    <string name="recipients_stopping">Stopping…</string>
+    <string name="recipients_stop_sharing">Stop sharing</string>
+    <string name="recipients_updated">Updated who can see your location.</string>
+    <string name="recipients_share_ended">Location sharing has ended.</string>
+    <string name="recipients_share_stopped">Stopped sharing your location.</string>
+    <string name="recipients_stop_error">Couldn\'t stop sharing. Try again.</string>
+    <string name="recipients_save_error">Couldn\'t update who can see you. Try again.</string>
+    <string name="recipients_check_status_error">Couldn\'t check your sharing status. Try again.</string>
+    <string name="recipients_error_update">Update the app to change who can see your location.</string>
+    <string name="recipients_error_validation">Check who you picked and try again.</string>
+    <string name="recipients_error_member_gone">Someone you picked is no longer in your family. Reload and try again.</string>
+    <string name="share_date">Date</string>
+    <string name="share_time">Time</string>
+    <string name="share_value_change_accessibility">%1$s: %2$s. Change</string>
+    <string name="share_location_unknown_audience">Sharing your location</string>
+    <string name="share_location_family_audience">Your family can see you</string>
+    <string name="share_named_person_can_see_you">%1$s can see you</string>
+    <string name="share_two_named_people_can_see_you">%1$s and %2$s can see you</string>
+    <string name="share_three_named_people_can_see_you">%1$s, %2$s and %3$s can see you</string>
+    <string name="share_named_people_and_others_can_see_you">%1$s, %2$s and %3$d others can see you</string>
+    <string name="share_named_person_and_others_can_see_you">%1$s and %2$d others can see you</string>
+    <plurals name="share_people_can_see_you">
+        <item quantity="one">%1$d person can see you</item>
+        <item quantity="other">%1$d people can see you</item>
+    </plurals>
+    <string name="share_accuracy_short">±%1$d m</string>
+    <string name="share_accuracy_accessibility">Location accuracy: plus or minus %1$d meters.</string>
+    <string name="share_now_accessibility">%1$s until %2$s. %3$s. Change who can see you.</string>
+    <string name="share_now_accuracy_accessibility">%1$s until %2$s. %3$s %4$s. Change who can see you.</string>
+    <string name="share_pill_foreground_hint">Updates pause when the app is closed</string>
+    <string name="share_pill_background_hint">Also updating in the background</string>
+    <string name="share_background_gap_notice">Location updates paused while Family Connect was in the background. They resume while the app is open.</string>
+    <string name="share_dismiss">Dismiss</string>
+    <string name="share_location_ended">Location sharing has ended.</string>
+    <string name="share_background_start_failed">Couldn\'t keep sharing in the background. Updates are sent only while Family Connect is open.</string>
+    <string name="share_notifications_off">Notifications are off, so updates are sent only while Family Connect is open.</string>
+    <string name="share_ended_elsewhere">Location sharing had already ended, so it stays off.</string>
+    <string name="location_getting">Getting location…</string>
+    <string name="location_request_timed_out">Location request timed out. Try again outdoors.</string>
+    <string name="location_off_optional">Location is off. Chat and Moments are still available.</string>
+    <string name="share_stopped_toast">Stopped sharing your location.</string>
+    <string name="share_stop_update_required">Update the app to stop sharing your location.</string>
+    <string name="share_stop_unauthorized">Your session expired. Sign in again to stop sharing.</string>
+    <string name="share_stop_failed">Couldn\'t stop sharing. Tap Stop again to retry.</string>
+    <string name="share_location_sent">Location sent.</string>
+    <string name="share_status_unavailable">Couldn\'t check your sharing status.</string>
+    <string name="share_accuracy_home_accessibility">Location accuracy: plus or minus %1$d meters</string>
+    <string name="share_button_stopping">Stopping location sharing</string>
+    <string name="share_button_starting">Starting location sharing</string>
+    <string name="share_button_stop">Stop sharing location</string>
+    <string name="share_button_start">Share my location</string>
+    <string name="places_title">Saved Places</string>
+    <string name="places_empty">Your family has no saved places yet.</string>
+    <string name="places_close_form">Close form</string>
+    <string name="places_add">Add a place</string>
+    <string name="places_name">Name</string>
+    <string name="places_arrival_radius">Arrival radius (m)</string>
+    <string name="places_pick_on_map">Pick on map</string>
+    <string name="places_validation">Enter a name of 1–100 characters, a radius of 1–10,000 m and pick a point.</string>
+    <string name="places_save">Save place</string>
+    <string name="places_delete_named">Delete %1$s</string>
+    <string name="places_delete_title">Delete saved place?</string>
+    <string name="places_delete_confirmation">Delete %1$s?</string>
+    <string name="places_delete">Delete</string>
+    <string name="places_private">PRIVATE · Only me</string>
+    <string name="places_shared">SHARED · Entire family</string>
+    <string name="places_retry">Retry</string>
+    <string name="places_error_load">Could not load saved places.</string>
+    <string name="places_error_save">Could not confirm the saved place.</string>
+    <string name="places_error_delete">Could not delete the saved place.</string>
+    <string name="places_error_conflict">A matching saved place already exists.</string>
+    <string name="places_map_instruction">Move the map or tap to position the pin.</string>
+    <string name="places_selected_point">Selected point</string>
+    <string name="places_map_attribution">© OpenStreetMap · © OpenMapTiles</string>
+    <string name="places_map_unavailable">Map unavailable. Close and reopen to retry.</string>
+    <string name="places_use_point">Use this point</string>
+    <string name="checkin_title">Check-in &amp; Timeline</string>
+    <string name="checkin_add_saved_place_first">Add a Saved Place before checking in or out.</string>
+    <string name="checkin_choose_place">Choose a saved place</string>
+    <string name="checkin_action_in">Check-in (IN)</string>
+    <string name="checkin_action_out">Check-out (OUT)</string>
+    <string name="checkin_refresh_timeline">Refresh timeline</string>
+    <string name="checkin_no_events">No check-ins yet.</string>
+    <string name="checkin_unknown_member">Unknown member</string>
+    <string name="checkin_place_unavailable">Unavailable place</string>
+    <string name="checkin_timeline_place_line">%1$s · %2$s</string>
+    <string name="checkin_timeline_metadata">%1$s · %2$s · %3$s</string>
+    <string name="checkin_timeline_datetime">%1$s, %2$s</string>
+    <string name="checkin_load_more">Load more</string>
+    <string name="checkin_type_in">IN</string>
+    <string name="checkin_type_out">OUT</string>
+    <string name="checkin_source_manual">MANUAL</string>
+    <string name="checkin_verification_verified">VERIFIED</string>
+    <string name="checkin_verification_unverified">UNVERIFIED</string>
+    <string name="checkin_load_error">Could not load check-ins and saved places.</string>
+    <string name="checkin_load_more_error">Could not load more check-ins.</string>
+    <string name="checkin_retry_same_action">Could not confirm the check-in. Retry the same action.</string>
+    <string name="checkin_rejected">The check-in was rejected. Refresh to check available places.</string>
+    <string name="home_more">More</string>
+    <string name="home_more_albums">Albums</string>
+    <string name="home_more_albums_description">Family photos by collection</string>
+    <string name="home_more_help">Ask for help</string>
+    <string name="home_more_help_description">Message your family</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_go_to_location">Go to my location</string>
+    <string name="home_feed">Feed</string>
+    <string name="home_messages">Messages</string>
+    <string name="home_create_post">Create post</string>
+    <string name="home_inbox">Inbox</string>
+    <plurals name="home_inbox_unread">
+        <item quantity="one">Inbox, %1$d unread</item>
+        <item quantity="other">Inbox, %1$d unread</item>
+    </plurals>
+    <string name="home_retry">Retry</string>
+    <string name="home_map_mode_accessibility">Map view %1$s. Switch to %2$s</string>
+    <string name="location_precise">Precise location</string>
+    <string name="location_approximate">Approximate location</string>
+    <string name="location_get">Get location</string>
+    <string name="location_turn_off">Turn off location</string>
+    <string name="location_turn_on">Turn on location</string>
+    <string name="location_settings_permission_unavailable">Open the app\'s Location permission in system settings.</string>
+    <string name="location_turn_off_title">Turn off location?</string>
+    <string name="location_turn_off_explanation">Your position will no longer show on the map, distances to family members will stop updating and location sharing will stop. You can turn it back on anytime.</string>
+    <string name="location_use_title">Use your location?</string>
+    <string name="location_use_explanation">FamilyConnect uses your location to show where you are on the map while you use the app. Precise and approximate location both work. Granting access does not start sharing. You can skip this and still use Chat and Moments. Background location is not requested.</string>
+    <string name="location_access_off_title">Location access is off</string>
+    <string name="location_settings_explanation">To use your location, enable Location in the app\'s system settings. Chat and Moments are still available without it.</string>
+    <string name="location_open_settings">Open Settings</string>
+    <string name="home_me">Me</string>
+    <string name="home_map_attribution">© OpenMapTiles · © OpenStreetMap contributors</string>
+    <string name="action_not_now">Not now</string>
+    <string name="action_continue">Continue</string>
+    <string name="context_title">Context</string>
+    <string name="context_refresh">Refresh</string>
+    <string name="context_retry">Retry</string>
+    <string name="context_read_error">Couldn\'t read the current status.</string>
+    <string name="context_copy_log">Copy log</string>
+    <string name="context_log_copied">Log copied</string>
+    <string name="context_no_status">No status yet</string>
+    <string name="context_empty_explanation">Sign in and open the map to collect device and sharing status.</string>
+    <string name="context_sharing">Sharing</string>
+    <string name="context_sharing_id">Sharing · %1$s</string>
+    <string name="context_stopping">Stopping</string>
+    <string name="context_expired">Expired</string>
+    <string name="context_not_sharing">Not sharing</string>
+    <string name="context_remaining_left">%1$s left</string>
+    <plurals name="context_remaining_minutes">
+        <item quantity="one">1 min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="context_remaining_seconds">%1$d s</string>
+    <string name="context_seconds_value">%1$d s</string>
+    <string name="context_when_you_move">When you move</string>
+    <string name="context_or_at_least_every">or at least every %1$d s</string>
+    <string name="context_latest_check">Latest check: %1$s</string>
+    <string name="context_every_seconds">Every %1$d s</string>
+    <string name="context_sharing_off_title">Location sharing is off</string>
+    <string name="context_sharing_off_explanation">Start sharing from the map to see how often your location is sent.</string>
+    <string name="context_no_updates_scheduled">No updates scheduled</string>
+    <string name="context_session_ending">Updates stop while the session is ending.</string>
+    <plurals name="context_updates_sent">
+        <item quantity="one">update sent</item>
+        <item quantity="other">updates sent</item>
+    </plurals>
+    <string name="context_fixed_30_seconds">with a fixed 30 s</string>
+    <string name="context_comparison_same">Same as a fixed 30 s interval so far</string>
+    <plurals name="context_comparison_fewer_updates">
+        <item quantity="one">%1$d%% fewer updates than a fixed 30 s interval</item>
+        <item quantity="other">%1$d%% fewer updates than a fixed 30 s interval</item>
+    </plurals>
+    <plurals name="context_comparison_more_updates">
+        <item quantity="one">%1$d more than a fixed 30 s interval, because you were moving</item>
+        <item quantity="other">%1$d more than a fixed 30 s interval, because you were moving</item>
+    </plurals>
+    <string name="context_device">Device</string>
+    <string name="context_gps_accuracy">GPS accuracy</string>
+    <string name="context_accuracy_value">%1$d m</string>
+    <string name="context_low_accuracy">Low accuracy, updates won\'t speed up</string>
+    <string name="context_speed">Speed</string>
+    <string name="context_speed_value">%1$s m/s</string>
+    <string name="context_movement_estimated">Movement (estimated)</string>
+    <string name="context_reason_with_age">%1$s · %2$s</string>
+    <string name="context_location_checks">Location checks</string>
+    <string name="context_this_share">This share</string>
+    <string name="context_observation_counts">%1$d received · %2$d usable</string>
+    <plurals name="context_sends_tried">
+        <item quantity="one">1 send tried</item>
+        <item quantity="other">%1$d sends tried</item>
+    </plurals>
+    <plurals name="context_sends_confirmed">
+        <item quantity="one">1 confirmed</item>
+        <item quantity="other">%1$d confirmed</item>
+    </plurals>
+    <string name="context_send_counts">%1$s · %2$s</string>
+    <string name="context_last_fix">Last fix</string>
+    <string name="context_no_fix">No fix yet</string>
+    <string name="context_battery">Battery</string>
+    <string name="context_battery_value">%1$d%%</string>
+    <string name="context_device_suggests">Device suggests</string>
+    <string name="context_server">Server</string>
+    <string name="context_freshness">Freshness</string>
+    <string name="context_last_update_sent">Last update sent</string>
+    <string name="context_not_yet">Not yet</string>
+    <string name="context_latency">Latency</string>
+    <string name="context_no_samples">No samples yet</string>
+    <string name="context_gps_to_server">GPS to server</string>
+    <string name="context_latency_value">%1$d ms</string>
+    <string name="context_received_at">Received %1$s</string>
+    <string name="context_received_on_screen">Received %1$s · on screen %2$d ms later</string>
+    <string name="context_latency_footnote">Latency uses both the device and the server clock, so small offsets are expected.</string>
+    <string name="context_sync">Sync</string>
+    <string name="context_connection">Connection</string>
+    <string name="context_online">Online</string>
+    <string name="context_offline">Offline</string>
+    <string name="context_waiting_to_sync">Waiting to sync</string>
+    <string name="context_sync_counts">%1$s · %2$s · %3$s · %4$s</string>
+    <plurals name="context_queued_count">
+        <item quantity="one">%1$d queued</item>
+        <item quantity="other">%1$d queued</item>
+    </plurals>
+    <plurals name="context_sending_count">
+        <item quantity="one">%1$d sending</item>
+        <item quantity="other">%1$d sending</item>
+    </plurals>
+    <plurals name="context_sent_count">
+        <item quantity="one">%1$d sent</item>
+        <item quantity="other">%1$d sent</item>
+    </plurals>
+    <plurals name="context_failed_count">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <string name="context_last_sync">Last sync</string>
+    <string name="context_sync_failed">Failed</string>
+    <string name="context_sync_sent">Sent</string>
+    <string name="context_last_sync_value">%1$s · %2$s</string>
+    <string name="context_permissions">Permissions</string>
+    <string name="context_location_while_in_use">Location while in use</string>
+    <string name="context_precise">Precise</string>
+    <string name="context_approximate">Approximate</string>
+    <string name="context_allowed">Allowed</string>
+    <string name="context_not_allowed">Not allowed</string>
+    <string name="context_background_location">Background location</string>
+    <string name="context_notifications">Notifications</string>
+    <string name="context_open_app_settings">Open app settings</string>
+    <string name="context_allow_location_footnote">Allow location while in use to send updates.</string>
+    <string name="context_background_updates_footnote">Updates are sent only while Family Connect is open, unless you keep sharing in the background.</string>
+    <string name="context_foreground_updates_footnote">Updates are sent only while Family Connect is open.</string>
+    <string name="context_just_now">Just now</string>
+    <plurals name="context_seconds_ago">
+        <item quantity="one">%1$d s ago</item>
+        <item quantity="other">%1$d s ago</item>
+    </plurals>
+    <plurals name="context_minutes_ago">
+        <item quantity="one">%1$d min ago</item>
+        <item quantity="other">%1$d min ago</item>
+    </plurals>
+    <string name="context_movement_moving">Moving</string>
+    <string name="context_movement_stationary">Stationary</string>
+    <string name="context_unknown">Unknown</string>
+    <string name="context_needs_precise">Needs precise location</string>
+    <string name="context_not_enough_data">Not enough data yet</string>
+    <string name="context_gps_speed_moving">GPS speed shows movement</string>
+    <string name="context_gps_speed_still">GPS speed shows you\'re still</string>
+    <string name="context_no_recent_fix">No recent GPS fix</string>
+    <string name="context_gps_positions_jumped">GPS positions jumped</string>
+    <string name="context_reason_moving_high">Last GPS speed was high</string>
+    <string name="context_reason_moving_low">Last GPS speed was low</string>
+    <string name="context_reason_low_battery">Battery is below 15%</string>
+    <string name="context_reason_poor_accuracy">GPS accuracy is low</string>
+    <string name="context_reason_default_interval">Default interval</string>
+    <string name="context_check_waiting_retry">Waiting a moment before the next try</string>
+    <string name="context_check_sent_waiting">Sent a moment ago, waiting</string>
+    <string name="context_check_no_change">Nothing significant changed</string>
+    <string name="context_check_accuracy_low">GPS accuracy is too low</string>
+    <string name="context_check_outlier">GPS position jumped, ignored</string>
+    <string name="context_check_battery_slow" formatted="false">Battery is below 15%, sending less</string>
+    <string name="context_check_invalid_fix">GPS gave no usable position</string>
+    <string name="context_check_retry">Sending the last position again</string>
+    <string name="context_check_first_fix">First position</string>
+    <string name="context_check_max_wait">Longest wait reached</string>
+    <string name="context_check_started_moving">You started moving</string>
+    <string name="context_check_stopped_moving">You stopped</string>
+    <string name="context_check_turned">You changed direction</string>
+    <string name="context_check_moved">You moved away from the last sent position</string>
+    <string name="context_check_retried">Sent the last position again</string>
+    <string name="context_paused">Paused</string>
+    <string name="context_paused_next">Paused, next in %1$d s</string>
+    <string name="context_acquisition_started">Finding out if you\'re moving</string>
+    <string name="context_acquisition_state_lost">No recent GPS fix, checking again</string>
+    <string name="context_acquisition_possible_start">You may have started moving</string>
+    <string name="context_acquisition_possible_stop">You may have stopped</string>
+    <string name="context_acquisition_probe_missed">The last check found no position</string>
+    <string name="context_acquisition_unsettled">Can\'t tell yet if you\'re moving</string>
+    <string name="context_acquisition_send_pending">Waiting until an update is confirmed</string>
+    <string name="context_acquisition_moving">You\'re moving</string>
+    <string name="context_acquisition_stationary">You\'re standing still</string>
+    <string name="context_acquisition_probe_due">Checking if you\'re still here</string>
+    <string name="context_acquisition_low_battery">Battery is below 15%</string>
+    <string name="warning_location_unavailable">Unable to get your location.</string>
+
+    <!-- Location sharing notification -->
+    <string name="notification_channel_location_sharing">Location sharing</string>
+    <string name="notification_location_sharing_title">Sharing your location</string>
+    <string name="notification_stopping_title">Stopping location sharing</string>
+    <string name="notification_until">Until %1$s</string>
+    <string name="notification_last_sent">Last sent %1$s</string>
+    <string name="notification_cant_get_location">Can\'t get your location. Still trying.</string>
+    <string name="notification_cant_reach_server">Can\'t reach the server. Still trying.</string>
+    <string name="notification_sharing_stopped_phone">Sharing stopped on this phone</string>
+    <string name="notification_sharing_stopped_phone_text">Not confirmed by the server yet. Open Family Connect to retry.</string>
+    <string name="notification_location_sharing_stopped">Location sharing stopped</string>
+    <string name="notification_action_stop">Stop</string>
+
+    <!-- Context Panel -->
+
+    <!-- Quick Status -->
+
+    <!-- Saved Places -->
+
+    <!-- Moments -->
+
+    <!-- Chat -->
+
+    <!-- Help -->
+
+    <!-- Notifications -->
+
+    <!-- Relative time -->
+    <string name="time_just_now">just now</string>
+    <string name="time_minutes_ago">%1$d min ago</string>
+    <string name="time_hours_ago">%1$d h ago</string>
+    <string name="time_days_ago">%1$d d ago</string>
+
+    <!-- Location snapshot -->
+    <string name="accuracy_label">±%1$.0f m</string>
+    <string name="accuracy_label_low">±%1$.0f m · Low accuracy</string>
+    <string name="captured_at">Captured %1$s</string>
+
+    <!-- Freshness -->
+    <string name="freshness_live">Live</string>
+    <string name="freshness_last_seen">Last seen</string>
+    <string name="freshness_locating">Locating</string>
+    <string name="freshness_sharing_off">Sharing off</string>
+    <string name="freshness_not_sharing">Not sharing</string>
+    <string name="location_received">Location received</string>
+    <string name="sharing_on_waiting">Sharing on · waiting for the first location</string>
+    <string name="stopped_sharing">Stopped sharing</string>
+    <string name="not_sharing_location">Not sharing their location with you</string>
+    <string name="updated_with_age">Updated %1$s</string>
+    <string name="stopped_sharing_with_update">Stopped sharing · last update %1$s</string>
+
+    <!-- Distance -->
+    <string name="distance_meters">%1$d m</string>
+    <string name="distance_kilometers">%1$.1f km</string>
+    <string name="distance_kilometers_whole">%1$d km</string>
+
+    <!-- Duration -->
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+
+    <!-- Battery -->
+    <string name="battery_at_update">%1$d%% at last update</string>
+    <string name="battery_low_at_update">%1$d%% at last update · Battery was low</string>
+
+    <!-- Family map -->
+    <string name="close">Close</string>
+    <string name="chat_now">Chat now</string>
+    <string name="hide_distance">Hide distance</string>
+    <string name="measure_distance_from_me">Measure distance from me</string>
+    <string name="finding_route">Finding route…</string>
+    <string name="distance_straight_line">%1$s in a straight line</string>
+    <string name="by_car_from_you">by car from you</string>
+    <string name="straight_line_route_unavailable">in a straight line · Route unavailable</string>
+    <string name="map_unavailable">Map unavailable</string>
+    <string name="showing_family_as_list">Showing your family as a list.</string>
+    <string name="retry_map">Retry map</string>
+    <string name="family_locations_load_failed">Couldn\'t load your family\'s locations.</string>
+    <string name="try_again">Try again</string>
+    <string name="no_family_members_locations">No one in your family yet. Invite someone to see them here.</string>
+    <string name="family_locations_accessibility">Family locations, %1$d live</string>
+    <string name="manage_families">Manage Families</string>
+    <string name="family">Family</string>
+    <string name="tap_someone_to_find_them">Tap someone to find them on the map</string>
+    <string name="map_not_loaded">The map has not loaded. Check your connection and try again.</string>
+    <string name="map_load_failed">Unable to load the map. Check your connection and try again.</string>
+    <string name="loading_map">Loading map…</string>
+    <plurals name="members_sharing">
+        <item quantity="one">%1$d of %2$d sharing</item>
+        <item quantity="other">%1$d of %2$d sharing</item>
+    </plurals>
+
+    <!-- Plurals -->
+</resources>

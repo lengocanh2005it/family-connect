@@ -17,6 +17,8 @@ import com.familyconnect.app.core.location.MovementState
 import com.familyconnect.app.core.location.MovementStatus
 import com.familyconnect.app.core.location.UpdateContext
 import com.familyconnect.app.core.outbox.OutboxState
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -166,9 +168,9 @@ class ContextViewModelTest {
     @Test fun locationChecksSayHowOftenOrWhenTheNextOneIs() {
         val moving = AcquisitionPlan(AcquisitionMode.MOVING, AcquisitionReason.MOVING, 15_000L)
         val paused = AcquisitionPlan(AcquisitionMode.PAUSED, AcquisitionReason.STATIONARY, null, 90_000L)
-        assertEquals("Every 15 s", moving.valueText(null))
-        assertEquals("Paused, next in 40 s", paused.valueText(40L))
-        assertEquals("Paused", paused.valueText(null))
+        assertEquals(UiText(R.string.context_every_seconds, 15), moving.valueText(null))
+        assertEquals(UiText(R.string.context_paused_next, 40), paused.valueText(40L))
+        assertEquals(UiText(R.string.context_paused), paused.valueText(null))
     }
 
     @Test fun retryKeepsContentAndRecoversFromReadFailure() = runTest {

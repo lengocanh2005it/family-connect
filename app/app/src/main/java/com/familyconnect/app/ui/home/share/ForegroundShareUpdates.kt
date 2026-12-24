@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -43,7 +44,10 @@ import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.PublishResult
 import com.familyconnect.app.core.location.SHARE_ENDED_MESSAGE
 import com.familyconnect.app.core.location.ShareForegroundService
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.LocalAppToastState
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -94,7 +98,7 @@ internal class ForegroundShareUpdatesViewModel @Inject constructor(
         sharing.state.map { (it as? LocationSharingState.Active)?.stopPending == true }
             .stateIn(viewModelScope, SharingStarted.Eagerly, (sharing.state.value as? LocationSharingState.Active)?.stopPending == true)
 
-    private val _message = MutableStateFlow<String?>(null)
+    private val _message = MutableStateFlow<UiText?>(null)
     val message = _message.asStateFlow()
     fun clearMessage() { _message.value = null }
 
@@ -177,9 +181,10 @@ internal fun ForegroundShareUpdates(
     val toast = LocalAppToastState.current
     val liveShareId by vm.liveShareId.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageText = message?.resolve()
     val gapNotice by vm.backgroundGapNotice.collectAsStateWithLifecycle()
-    LaunchedEffect(message) {
-        message?.let {
+    LaunchedEffect(messageText) {
+        messageText?.let {
             toast.show(it)
             vm.clearMessage()
         }
@@ -232,6 +237,7 @@ internal fun ForegroundShareUpdates(
 
 @Composable
 private fun BackgroundGapBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val dismissLabel = stringResource(R.string.share_dismiss)
     Surface(
         modifier = modifier
             .statusBarsPadding()
@@ -248,26 +254,22 @@ private fun BackgroundGapBanner(onDismiss: () -> Unit, modifier: Modifier = Modi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                BACKGROUND_GAP_TEXT,
+                stringResource(R.string.share_background_gap_notice),
                 modifier = Modifier.weight(1f).padding(vertical = AppSpacing.small),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             IconButton(onClick = onDismiss) {
-                Icon(Lucide.X, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
+                Icon(Lucide.X, contentDescription = dismissLabel, modifier = Modifier.size(18.dp))
             }
         }
     }
 }
 
-internal const val FOREGROUND_ONLY_NOTICE =
-    "Updates are sent only while Family Connect is open. They may stop when the app is in the background."
-internal const val BACKGROUND_SHARING_NOTICE =
-    "A notification with a Stop button stays on while you share. Android may still pause updates to save battery."
-internal const val PILL_FOREGROUND_HINT = "Updates pause when the app is closed"
-internal const val PILL_BACKGROUND_HINT = "Also updating in the background"
-internal const val BACKGROUND_GAP_TEXT =
-    "Location updates paused while Family Connect was in the background. They resume while the app is open."
+internal val FOREGROUND_ONLY_NOTICE = UiText(R.string.share_foreground_notice)
+internal val BACKGROUND_SHARING_NOTICE = UiText(R.string.share_background_notice)
+internal val PILL_FOREGROUND_HINT = UiText(R.string.share_pill_foreground_hint)
+internal val PILL_BACKGROUND_HINT = UiText(R.string.share_pill_background_hint)
 private val RUNNING_SERVICE_SLACK: Duration = Duration.ofSeconds(30)
 private const val POLL_MS = 5_000L
 private const val GAP_NOTICE_MS = 10_000L

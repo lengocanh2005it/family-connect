@@ -35,6 +35,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
@@ -51,6 +54,8 @@ import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.capture.PLACE_NAME_MAX_LENGTH
 import com.familyconnect.app.ui.moments.capture.PlaceState
+import com.familyconnect.app.ui.common.model.resolve
+import com.familyconnect.app.R
 import kotlin.math.roundToInt
 
 @Composable
@@ -64,6 +69,7 @@ internal fun CaptureLocationSection(
     renameEnabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
+    val locationLabel = stringResource(R.string.moments_add_location)
     val attached = place is PlaceState.Attached
     var renameRequested by rememberSaveable { mutableStateOf(false) }
     val renaming = renameRequested && attached && renameEnabled
@@ -103,11 +109,15 @@ internal fun CaptureLocationSection(
                 }
                 if (attached && renameEnabled && !renaming) {
                     AppIconButton(onClick = { renameRequested = true }, size = AppButtonSize.Small) {
-                        Icon(Lucide.Pencil, contentDescription = "Rename place", Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                        Icon(Lucide.Pencil, contentDescription = stringResource(R.string.moments_rename_place), Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                     }
                 }
-                if (place is PlaceState.Failed) TextButton(onClick = onRetry) { Text("Retry") }
-                Switch(checked = place != PlaceState.Off, onCheckedChange = onToggle)
+                if (place is PlaceState.Failed) TextButton(onClick = onRetry) { Text(stringResource(R.string.moments_retry)) }
+                Switch(
+                    checked = place != PlaceState.Off,
+                    onCheckedChange = onToggle,
+                    modifier = Modifier.semantics { contentDescription = locationLabel },
+                )
             }
             AnimatedVisibility(
                 visible = renaming,
@@ -145,27 +155,29 @@ private fun PlaceNameField(initial: String, detectedName: String?, onDone: (Stri
         AppTextField(
             value = draft,
             onValueChange = { draft = it.take(PLACE_NAME_MAX_LENGTH) },
-            placeholder = detectedName ?: "Name this place",
+            placeholder = detectedName ?: stringResource(R.string.moments_name_place),
             modifier = Modifier.weight(1f).focusRequester(focus),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onDone(draft) }),
         )
-        AppIconButton(onClick = { onDone(draft) }) { Icon(Lucide.Check, contentDescription = "Save place name") }
+        AppIconButton(onClick = { onDone(draft) }) { Icon(Lucide.Check, contentDescription = stringResource(R.string.moments_save_place_name)) }
     }
 }
 
+@Composable
 private fun title(place: PlaceState, placeName: String?): String = when (place) {
-    is PlaceState.Attached -> placeName ?: "Location added"
-    else -> "Add location"
+    is PlaceState.Attached -> placeName ?: stringResource(R.string.moments_location_added)
+    else -> stringResource(R.string.moments_add_location)
 }
 
+@Composable
 private fun subtitle(place: PlaceState): String? = when (place) {
     PlaceState.Off -> null
-    PlaceState.Waiting -> "Added when you take the photo"
-    PlaceState.Locating -> "Finding where you are…"
-    is PlaceState.Failed -> place.message
+    PlaceState.Waiting -> stringResource(R.string.moments_location_after_photo)
+    PlaceState.Locating -> stringResource(R.string.moments_finding_location)
+    is PlaceState.Failed -> place.message.resolve()
     is PlaceState.Attached -> buildString {
-        append(if (place.precise) "Precise" else "Approximate")
-        place.fix.accuracyMeters?.let { append(" · ±${it.roundToInt()} m") }
+        append(stringResource(if (place.precise) R.string.moments_precise else R.string.moments_approximate))
+        place.fix.accuracyMeters?.let { append(" · "); append(stringResource(R.string.moments_accuracy_meters, it.roundToInt())) }
     }
 }

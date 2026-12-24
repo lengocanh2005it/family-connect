@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +58,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.User
 import com.composables.icons.lucide.Users
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.profile.DeletionReceiptDto
@@ -66,6 +69,7 @@ import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
+import com.familyconnect.app.ui.common.components.LanguagePicker
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
@@ -128,10 +132,12 @@ internal fun SettingsContent(
     var name by rememberSaveable(content.profile?.displayName) { mutableStateOf(content.profile?.displayName.orEmpty()) }
     var confirmation by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !content.busy
-    AppScreenLayout("Settings and Privacy", onBack, actions = {
-        AppIconButton(onClick = onRefresh, enabled = enabled) { Icon(Lucide.RefreshCw, contentDescription = "Refresh", Modifier.size(20.dp)) }
+    val message = content.messageResId?.let { stringResource(it) }
+
+    AppScreenLayout(stringResource(R.string.settings_title_full), onBack, actions = {
+        AppIconButton(onClick = onRefresh, enabled = enabled) { Icon(Lucide.RefreshCw, contentDescription = stringResource(R.string.settings_refresh), Modifier.size(20.dp)) }
     }) {
-        content.message?.let { message -> item { Notice(Lucide.ShieldAlert, message, NoticeTone.Neutral) } }
+        message?.let { item { Notice(Lucide.ShieldAlert, it, NoticeTone.Neutral) } }
         item {
             ProfileCard(
                 displayName = content.profile?.displayName,
@@ -155,20 +161,28 @@ internal fun SettingsContent(
         item { FamilySection(content, enabled, onFamilies, onSavedPlaces, onCheckIns) }
         onContext?.let { open ->
             item {
-                Section("Diagnostics") {
-                    NavRow(Lucide.Activity, "Context", open, supporting = "Update interval, sync and permissions")
+                Section(stringResource(R.string.settings_diagnostics)) {
+                    NavRow(Lucide.Activity, stringResource(R.string.settings_context), open, supporting = stringResource(R.string.settings_context_supporting))
                 }
             }
         }
         item { DataSection(content.receipt, content.pendingDeletion, enabled) { confirmation = "delete" } }
         item {
             Column {
-                Section("Sign out") {
-                    ActionRow(Lucide.MapPinOff, "Stop All Sharing and Sign Out", enabled, destructive = true) { confirmation = "combined" }
+                Section(stringResource(R.string.settings_sign_out_section)) {
+                    ActionRow(Lucide.MapPinOff, stringResource(R.string.settings_stop_all_and_sign_out), enabled, destructive = true) { confirmation = "combined" }
                     RowDivider()
-                    ActionRow(Lucide.LogOut, "Sign Out Only", enabled, destructive = true) { confirmation = "signout" }
+                    ActionRow(Lucide.LogOut, stringResource(R.string.settings_sign_out_only), enabled, destructive = true) { confirmation = "signout" }
                 }
-                Footnote("Sign Out Only ends this Auth Session. Location sharing on the server or other devices may remain active.")
+                Footnote(stringResource(R.string.settings_sign_out_only_footnote))
+            }
+        }
+        item {
+            Column {
+                SectionLabel(stringResource(R.string.settings_language))
+                ShareCard {
+                    LanguagePicker(Modifier.padding(horizontal = AppSpacing.regular, vertical = AppSpacing.small), showTitle = false)
+                }
             }
         }
     }
@@ -176,38 +190,38 @@ internal fun SettingsContent(
     confirmation?.let { action ->
         val spec = when (action) {
             "delete" -> ConfirmationSpec(
-                "Request manual deletion?",
-                "Request manual deletion of ${content.profile?.displayName ?: "your Profile"} and associated personal data? Already viewed, downloaded or captured data may remain. You can continue using the app while processing is pending.",
+                stringResource(R.string.settings_confirm_delete_title),
+                stringResource(R.string.settings_confirm_delete_text, content.profile?.displayName ?: stringResource(R.string.settings_your_profile_lower)),
                 destructive = false,
                 onDeletion,
             )
             "signout" -> ConfirmationSpec(
-                "Sign Out Only?",
-                "This ends only this Auth Session. Server-side shares may remain active, including an unconfirmed stop request.",
+                stringResource(R.string.settings_confirm_signout_title),
+                stringResource(R.string.settings_confirm_signout_text),
                 destructive = true,
                 onSignOut,
             )
             "combined" -> ConfirmationSpec(
-                "Stop All Sharing?",
-                "Local capture and uploads stop immediately. Sign-out waits for server confirmation; retry if stopping is unconfirmed.",
+                stringResource(R.string.settings_confirm_stop_title),
+                stringResource(R.string.settings_confirm_stop_text_combined),
                 destructive = true,
             ) { onStopAll(true) }
             else -> ConfirmationSpec(
-                "Stop All Sharing?",
-                "Stop local capture and uploads now and revoke all active ShareSessions on every device?",
+                stringResource(R.string.settings_confirm_stop_title),
+                stringResource(R.string.settings_confirm_stop_text),
                 destructive = true,
             ) { onStopAll(false) }
         }
         AppDialog(
             title = spec.title,
             text = spec.text,
-            confirmText = "Confirm",
+            confirmText = stringResource(R.string.action_confirm),
             onConfirm = {
                 confirmation = null
                 spec.onConfirm()
             },
             onDismissRequest = { confirmation = null },
-            dismissText = "Cancel",
+            dismissText = stringResource(R.string.action_cancel),
             onDismiss = { confirmation = null },
             confirmStyle = if (spec.destructive) AppDialogConfirmStyle.Destructive else AppDialogConfirmStyle.Primary,
         )
@@ -232,7 +246,7 @@ private fun ProfileCard(
             Avatar(displayName)
             Column(Modifier.weight(1f).padding(start = AppSpacing.medium)) {
                 Text(
-                    displayName?.takeIf { it.isNotBlank() } ?: "Your Profile",
+                    displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_your_profile),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -245,15 +259,15 @@ private fun ProfileCard(
         }
         HorizontalDivider(color = dividerColor())
         Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            Text("Display name", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AppTextField(name, onNameChange, "Display name", enabled = enabled)
+            Text(stringResource(R.string.settings_display_name_hint), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppTextField(name, onNameChange, stringResource(R.string.settings_display_name_hint), enabled = enabled)
             Text(
-                "Shown to your Family on the map and in Moments.",
+                stringResource(R.string.settings_display_name_shown),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             AppButton(
-                "Save display name",
+                stringResource(R.string.settings_save_display_name),
                 onClick = onSave,
                 modifier = Modifier.fillMaxWidth(),
                 style = AppButtonStyle.Outlined,
@@ -293,21 +307,21 @@ private fun LocationSection(
         if (content.pendingRevoke) {
             Notice(
                 Lucide.TriangleAlert,
-                "Stopping is unconfirmed. Local capture and uploads are stopped. Server-side shares may remain active until confirmed.",
+                stringResource(R.string.settings_stopping_unconfirmed),
                 NoticeTone.Warning,
             ) {
-                AppButton("Retry Stop All Sharing", onClick = onRetryStop, style = AppButtonStyle.Secondary, size = AppButtonSize.Small, enabled = enabled)
+                AppButton(stringResource(R.string.settings_retry_stop_all), onClick = onRetryStop, style = AppButtonStyle.Secondary, size = AppButtonSize.Small, enabled = enabled)
             }
         }
         Column {
-            SectionLabel("Location sharing", trailing = if (content.verified) "Verified" else "Unverified")
+            SectionLabel(stringResource(R.string.settings_location_sharing), trailing = stringResource(if (content.verified) R.string.settings_verified else R.string.settings_unverified))
             ShareCard {
                 InfoRow(
                     Lucide.Eye,
-                    "Who can see you",
+                    stringResource(R.string.settings_who_can_see_you),
                     supporting = when {
-                        privacy == null -> "Connect and refresh to check"
-                        privacy.viewers.isEmpty() -> "No one at last refresh"
+                        privacy == null -> stringResource(R.string.settings_connect_to_check)
+                        privacy.viewers.isEmpty() -> stringResource(R.string.settings_no_one_at_last_refresh)
                         else -> privacy.viewers.joinToString { it.displayName }
                     },
                 ) { ValueText(privacy?.viewers?.size?.toString() ?: "—") }
@@ -318,17 +332,17 @@ private fun LocationSection(
                 RowDivider()
                 InfoRow(
                     if (content.verified) Lucide.ShieldCheck else Lucide.ShieldAlert,
-                    "Last checked",
-                    supporting = if (content.verified) "Verified at last refresh" else "Unverified — connect and refresh to check current permissions.",
-                ) { ValueText(privacy?.let { formatStamp(it.updatedAt) } ?: "Never") }
+                    stringResource(R.string.settings_last_checked),
+                    supporting = stringResource(if (content.verified) R.string.settings_verified_at_last_refresh else R.string.settings_unverified_connect),
+                ) { ValueText(privacy?.let { formatStamp(it.updatedAt) } ?: stringResource(R.string.settings_never)) }
                 RowDivider()
-                ActionRow(Lucide.RefreshCw, "Refresh privacy", enabled, onClick = onRefresh)
+                ActionRow(Lucide.RefreshCw, stringResource(R.string.settings_refresh_privacy), enabled, onClick = onRefresh)
                 RowDivider()
-                ActionRow(Lucide.MapPinOff, "Stop All Sharing", enabled, destructive = true, onClick = onStopAll)
+                ActionRow(Lucide.MapPinOff, stringResource(R.string.settings_stop_all_sharing), enabled, destructive = true, onClick = onStopAll)
             }
             Footnote(
-                if (privacy == null) "No cached overview. A connection is required to check access."
-                else "Stopping revokes every active share on all your devices.",
+                if (privacy == null) stringResource(R.string.settings_no_cached_overview)
+                else stringResource(R.string.settings_stopping_revokes),
             )
         }
     }
@@ -336,12 +350,10 @@ private fun LocationSection(
 
 @Composable
 private fun ShareRow(share: PrivacyShareDto) {
-    val audience = if (share.visibilityMode == "FAMILY") "Family-wide Audience" else "Selected recipients"
-    val viewers = share.viewers.joinToString { it.displayName }.ifEmpty { "No viewers" }
     InfoRow(
         Lucide.MapPin,
-        audience,
-        supporting = "${formatStamp(share.startedAt)} – ${formatStamp(share.expiresAt)}\n$viewers",
+        stringResource(if (share.visibilityMode == "FAMILY") R.string.settings_family_wide_audience else R.string.settings_selected_recipients),
+        supporting = "${formatStamp(share.startedAt)} – ${formatStamp(share.expiresAt)}\n${if (share.viewers.isEmpty()) stringResource(R.string.settings_no_viewers) else share.viewers.joinToString { it.displayName }}",
     ) { StateChip(share.state) }
 }
 
@@ -354,8 +366,9 @@ private fun FamilySection(
     onCheckIns: ((String) -> Unit)?,
 ) {
     val single = content.families.singleOrNull()
+
     Column {
-        SectionLabel("Family")
+        SectionLabel(stringResource(R.string.settings_family))
         ShareCard {
             content.families.forEach { family ->
                 FamilyRow(family)
@@ -363,22 +376,22 @@ private fun FamilySection(
             }
             single?.let { family ->
                 onSavedPlaces?.let { open ->
-                    NavRow(Lucide.Bookmark, "Saved Places", { open(family.id) })
+                    NavRow(Lucide.Bookmark, stringResource(R.string.settings_saved_places), { open(family.id) })
                     RowDivider()
                 }
                 onCheckIns?.let { open ->
-                    NavRow(Lucide.History, "Check-in & Timeline", { open(family.id) })
+                    NavRow(Lucide.History, stringResource(R.string.settings_checkin_timeline), { open(family.id) })
                     RowDivider()
                 }
             }
-            NavRow(Lucide.Users, "Family management", onFamilies, enabled = enabled)
+            NavRow(Lucide.Users, stringResource(R.string.settings_family_management), onFamilies, enabled = enabled)
         }
         Footnote(
             when {
-                !content.familiesVerified -> "Family membership is unverified. Refresh before managing membership."
-                content.families.isEmpty() -> "You are not in a Family yet."
-                content.families.any { it.role == FamilyRole.OWNER } -> "As Owner, transfer ownership or dissolve the Family before leaving."
-                else -> "As Member, confirm leaving in Family management."
+                !content.familiesVerified -> stringResource(R.string.settings_family_unverified)
+                content.families.isEmpty() -> stringResource(R.string.settings_not_in_family)
+                content.families.any { it.role == FamilyRole.OWNER } -> stringResource(R.string.settings_owner_transfer)
+                else -> stringResource(R.string.settings_member_leave)
             },
         )
     }
@@ -387,32 +400,33 @@ private fun FamilySection(
 @Composable
 private fun FamilyRow(family: MyFamily) {
     val owner = family.role == FamilyRole.OWNER
+
     InfoRow(
         if (owner) Lucide.Crown else Lucide.House,
         family.name,
-    ) { ValueText(if (owner) "Owner" else "Member") }
+    ) { ValueText(stringResource(if (owner) R.string.settings_owner else R.string.settings_member)) }
 }
 
 @Composable
 private fun DataSection(receipt: DeletionReceiptDto?, pending: Boolean, enabled: Boolean, onRequest: () -> Unit) {
     Column {
-        SectionLabel("Your data")
+        SectionLabel(stringResource(R.string.settings_your_data))
         ShareCard {
             receipt?.let {
                 InfoRow(
                     Lucide.FileText,
-                    "Deletion request",
-                    supporting = "Received ${formatStamp(it.createdAt)}${it.resolvedAt?.let { at -> " · Resolved ${formatStamp(at)}" }.orEmpty()}\n${it.requestId}",
+                    stringResource(R.string.settings_deletion_request),
+                    supporting = "${stringResource(R.string.settings_received, formatStamp(it.createdAt))}${it.resolvedAt?.let { at -> " · " + stringResource(R.string.settings_resolved, formatStamp(at)) }.orEmpty()}\n${it.requestId}",
                 ) { StateChip(it.state) }
                 RowDivider()
             }
             if (pending) {
-                InfoRow(Lucide.Clock, "Submission unconfirmed", supporting = "Retry with the saved request ID.") {}
+                InfoRow(Lucide.Clock, stringResource(R.string.settings_submission_unconfirmed), supporting = stringResource(R.string.settings_retry_with_id)) {}
                 RowDivider()
             }
-            NavRow(Lucide.Trash2, "Request manual data deletion", onRequest, enabled = enabled)
+            NavRow(Lucide.Trash2, stringResource(R.string.settings_request_deletion), onRequest, enabled = enabled)
         }
-        Footnote("Deletion of your Profile and associated personal data is processed manually. Data already viewed, downloaded or captured may remain with recipients. Submitting does not delete data, sign you out or disable your Profile.")
+        Footnote(stringResource(R.string.settings_deletion_footnote))
     }
 }
 
@@ -539,7 +553,10 @@ private fun Footnote(text: String) {
 private val ActiveGreen = Color(0xFF1F7A45)
 private val ActiveContainer = Color(0xFFE3F3E8)
 
-private val StampFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
-
-private fun formatStamp(iso: String): String =
-    runCatching { StampFormat.format(Instant.parse(iso).atZone(ZoneId.systemDefault())) }.getOrDefault(iso)
+@Composable
+private fun formatStamp(iso: String): String {
+    val configuration = LocalConfiguration.current
+    val locale = configuration.locales[0]
+    val format = DateTimeFormatter.ofPattern("d MMM, HH:mm", locale)
+    return runCatching { format.format(Instant.parse(iso).atZone(ZoneId.systemDefault())) }.getOrDefault(iso)
+}

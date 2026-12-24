@@ -194,3 +194,27 @@ A named point with an arrival radius saved by a **Family Member**. A private Sav
 
 **Manual Check-in**:
 An explicit record of a **Family Member** arriving at or leaving a **Saved Place**. Verification describes whether the submitted fix establishes **Place Proximity**.
+
+## App Language
+
+The language, English or Vietnamese, that a phone shows Family Connect in. It belongs to the phone, not to a **Profile**, so signing out does not change it. It follows the phone's own language until someone chooses one.
+
+Words the app writes for a **Family Member** to send, such as "Arrived at School", are in the sender's App Language and stay that way for every reader.
+
+## Vietnamese names
+
+The Vietnamese interface addresses the reader as "bạn" and uses these names.
+
+| Term | Vietnamese | _Avoid_ |
+|---|---|---|
+| **Family** | Gia đình | |
+| **Family Member** | Thành viên | |
+| **Family Owner** | Trưởng nhóm | Chủ gia đình (reads as head of the household) |
+| **Family Invite** | Lời mời | |
+| **Moment** | Khoảnh khắc | |
+| **Album** | Album | |
+| **Saved Place** | Địa điểm đã lưu | |
+| **Manual Check-in** | Check-in | |
+| Location sharing | Chia sẻ vị trí | |
+| Quick Status | Trạng thái | |
+| Help | Nhờ giúp đỡ | SOS, Khẩn cấp (the app does not guarantee rescue) |

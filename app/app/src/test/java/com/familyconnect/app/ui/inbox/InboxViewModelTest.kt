@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.inbox
 
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.notifications.NotificationDto
 import com.familyconnect.app.api.notifications.NotificationPageDto
 import com.familyconnect.app.core.network.ApiError
@@ -8,6 +9,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.realtime.FakeRealtimeHints
 import com.familyconnect.app.core.realtime.HINT_DEBOUNCE_MS
 import com.familyconnect.app.core.realtime.RealtimeEvent
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,15 +79,15 @@ class InboxViewModelTest {
             val content = awaitItem() as InboxUiState.Content
             assertEquals(
                 listOf(
-                    "5 new messages in the family chat",
-                    "Ngọc Anh commented on a moment",
-                    "Tuấn Anh joined the family",
-                    "Huy checked in",
-                    "A former member sent you a message",
+                    UiText.plural(R.plurals.inbox_new_family_messages, 5, 5),
+                    UiText(R.string.inbox_commented_on_moment, "Ngọc Anh"),
+                    UiText(R.string.inbox_joined_family, "Tuấn Anh"),
+                    UiText(R.string.inbox_checked_in, "Huy"),
+                    UiText(R.string.inbox_sent_message, UiText(R.string.inbox_former_member)),
                 ),
                 content.items.map { it.title },
             )
-            assertEquals(listOf("Latest from Văn Bảo", null, null, null, null), content.items.map { it.detail })
+            assertEquals(listOf(UiText(R.string.inbox_latest_from, "Văn Bảo"), null, null, null, null), content.items.map { it.detail })
             assertEquals(listOf(true, false, true, true, true), content.items.map { it.unread })
             assertEquals(false, content.canLoadMore)
         }
@@ -104,7 +106,7 @@ class InboxViewModelTest {
         val vm = InboxViewModel(repo, hints)
         advanceUntilIdle()
         assertEquals(
-            InboxUiState.Error("Couldn't reach the server. Check your connection and try again."),
+            InboxUiState.Error(UiText(R.string.chat_error_network)),
             vm.state.value,
         )
 
@@ -115,6 +117,16 @@ class InboxViewModelTest {
             assertEquals(InboxUiState.Loading, awaitItem())
             assertEquals(listOf("a"), (awaitItem() as InboxUiState.Content).items.map { it.id })
         }
+    }
+
+    @Test
+    fun validationErrorsUseTheAppMessageInsteadOfServerText() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Failure(ApiError.Validation("private server detail"))
+        val vm = InboxViewModel(repo, hints)
+
+        advanceUntilIdle()
+
+        assertEquals(InboxUiState.Error(UiText(R.string.chat_error_general)), vm.state.value)
     }
 
     @Test
@@ -169,7 +181,7 @@ class InboxViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("group", "other", "old"), vm.content().items.map { it.id })
-        assertEquals("3 new messages in the family chat", vm.content().items.first().title)
+        assertEquals(UiText.plural(R.plurals.inbox_new_family_messages, 3, 3), vm.content().items.first().title)
         assertFalse("the older pages are already loaded to the end", vm.content().canLoadMore)
     }
 
@@ -199,10 +211,17 @@ class InboxViewModelTest {
 
         val items = vm.content().items
         assertEquals(
-            listOf("Huy asked for help", "4 new messages in the family chat", "A former member asked for help"),
+            listOf(
+                UiText(R.string.inbox_asked_for_help, "Huy"),
+                UiText.plural(R.plurals.inbox_new_family_messages, 4, 4),
+                UiText(R.string.inbox_asked_for_help, UiText(R.string.inbox_former_member)),
+            ),
             items.map { it.title },
         )
-        assertEquals(listOf("In the family chat", "Latest from Ngọc Anh", "In the family chat"), items.map { it.detail })
+        assertEquals(
+            listOf(UiText(R.string.inbox_in_family_chat), UiText(R.string.inbox_latest_from, "Ngọc Anh"), UiText(R.string.inbox_in_family_chat)),
+            items.map { it.detail },
+        )
         assertEquals(listOf(true, false, true), items.map { it.isHelp })
         vm.openEvents.test {
             vm.open("h2")
@@ -242,7 +261,7 @@ class InboxViewModelTest {
 
         vm.notices.test {
             vm.open("d")
-            assertEquals("This is no longer available. It may have been deleted.", awaitItem().text)
+            assertEquals(UiText(R.string.inbox_no_longer_available), awaitItem().text)
         }
         assertEquals(listOf("d"), repo.reads)
         assertFalse(vm.content().items.single().unread)
@@ -258,7 +277,7 @@ class InboxViewModelTest {
 
         vm.notices.test {
             vm.open("gone")
-            assertEquals("This is no longer available. It may have been deleted.", awaitItem().text)
+            assertEquals(UiText(R.string.inbox_no_longer_available), awaitItem().text)
         }
         vm.openEvents.test { expectNoEvents() }
         assertEquals(listOf("kept"), vm.content().items.map { it.id })
@@ -302,9 +321,9 @@ class InboxViewModelTest {
 
         vm.notices.test {
             vm.open("new")
-            assertEquals("Update the app to open this.", awaitItem().text)
+            assertEquals(UiText(R.string.inbox_update_to_open), awaitItem().text)
         }
-        assertEquals("New activity", vm.content().items.single().title)
+        assertEquals(UiText(R.string.inbox_new_activity), vm.content().items.single().title)
     }
 
     @Test
@@ -345,7 +364,7 @@ class InboxViewModelTest {
         vm.notices.test {
             vm.markAllRead()
             val notice = awaitItem()
-            assertEquals("Couldn't reach the server. Check your connection and try again.", notice.text)
+            assertEquals(UiText(R.string.chat_error_network), notice.text)
             assertEquals(listOf(true), vm.content().items.map { it.unread })
 
             repo.readAllResult = ApiResult.Success(Unit)
@@ -432,7 +451,7 @@ class InboxViewModelTest {
 
         vm.notices.test {
             vm.open("a")
-            assertEquals("Your session has expired. Sign in again.", awaitItem().text)
+            assertEquals(UiText(R.string.chat_error_session), awaitItem().text)
         }
         vm.openEvents.test { expectNoEvents() }
     }
@@ -444,11 +463,11 @@ class InboxViewModelTest {
         advanceUntilIdle()
 
         vm.state.test {
-            assertEquals("1 new message in the family chat", (awaitItem() as InboxUiState.Content).items.single().title)
+            assertEquals(UiText.plural(R.plurals.inbox_new_family_messages, 1, 1), (awaitItem() as InboxUiState.Content).items.single().title)
             repo.firstPage(notification("g", type = "GROUP_MESSAGES", count = 2))
             hints.events.emit(RealtimeEvent.NotificationCreated("a-hint-id-that-is-not-a-row"))
             advanceTimeBy(HINT_DEBOUNCE_MS + 1)
-            assertEquals("2 new messages in the family chat", (awaitItem() as InboxUiState.Content).items.single().title)
+            assertEquals(UiText.plural(R.plurals.inbox_new_family_messages, 2, 2), (awaitItem() as InboxUiState.Content).items.single().title)
 
             repo.firstPage(notification("d", type = "DM_RECEIVED"), notification("g", type = "GROUP_MESSAGES", count = 2))
             hints.events.emit(RealtimeEvent.MessageCreated("family-1", "conv-1", "m-1"))

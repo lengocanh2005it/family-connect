@@ -10,6 +10,7 @@ import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.valueOr
 import com.familyconnect.app.model.Conversation
 import com.familyconnect.app.ui.chat.chatErrorMessage
+import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.Collator
 import java.util.Locale
@@ -27,7 +28,7 @@ internal sealed interface MessagesLoad {
     data object Loaded : MessagesLoad
     /** The caller has no active Family, so there is no chat to list (ADR 0007: zero or one Family). */
     data object NoFamily : MessagesLoad
-    data class Error(val message: String) : MessagesLoad
+    data class Error(val message: UiText) : MessagesLoad
 }
 
 /**
@@ -83,7 +84,7 @@ internal class MessagesViewModel @Inject constructor(
         }
         // The group chat is listed at once. The member list is asked from the server, not the
         // offline cache, so nobody who has left the Family stays listed while it can be reached.
-        val group = Conversation(familyId = family.id, name = family.name, detail = "Family group chat")
+        val group = Conversation(familyId = family.id, name = family.name)
         chats.value = listOf(group)
         val me = chat.myUserId().valueOr { return it.toLoadError() }
         val members = families.members(family.id, refresh = true).valueOr { return it.toLoadError() }
@@ -92,7 +93,7 @@ internal class MessagesViewModel @Inject constructor(
         chats.value = listOf(group) + members
             .filter { it.userId != me }
             .sortedWith(compareBy(byName) { it.displayName })
-            .map { Conversation(familyId = family.id, name = it.displayName, detail = "Direct message", peerUserId = it.userId) }
+            .map { Conversation(familyId = family.id, name = it.displayName, peerUserId = it.userId) }
         return MessagesLoad.Loaded
     }
 

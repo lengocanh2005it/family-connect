@@ -10,12 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.*
 import com.familyconnect.app.ui.common.components.AppActionCard
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppSearchField
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.model.Conversation
 
@@ -33,22 +35,22 @@ internal fun MessageList(
     onChat: (Conversation) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
-        Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Chat with your family.", style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.messages_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.messages_subtitle), style = MaterialTheme.typography.bodyMedium)
         if (noFamily) {
             Column(
                 Modifier.fillMaxWidth().testTag("no-family").padding(vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.medium),
             ) {
-                Text("You are not in a family yet. Create one or join with an invite to start chatting.")
-                AppButton("Create or join a family", onClick = onCreateOrJoin, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.messages_no_family))
+                AppButton(stringResource(R.string.messages_create_or_join), onClick = onCreateOrJoin, modifier = Modifier.fillMaxWidth())
             }
             return@Column
         }
         AppSearchField(
             query,
             onQueryChange,
-            "Search conversations",
+            stringResource(R.string.messages_search),
             Modifier.fillMaxWidth().padding(top = 12.dp),
             leadingIcon = { Icon(Lucide.Search, null) },
         )
@@ -56,14 +58,22 @@ internal fun MessageList(
         // changes height during that animation can stay hidden (seen on about half the openings).
         LazyColumn(Modifier.fillMaxWidth().testTag("conversation-list").height(360.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
             // While loading or after an error the list is just empty; the overlay or toast says why.
-            if (conversations.isEmpty() && query.isNotBlank()) item { Text("No conversations match \"$query\".") }
+            if (conversations.isEmpty() && query.isNotBlank()) item {
+                Text(stringResource(R.string.messages_no_results, query))
+            }
             items(conversations, key = { it.key }) { conversation ->
                 AppActionCard(onClick = { onChat(conversation) }) {
                     Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
                         AppAvatar(conversation.name, Modifier.size(50.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
                             Text(conversation.name, fontWeight = FontWeight.SemiBold)
-                            Text(conversation.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(if (conversation.isGroup) R.string.messages_family_group_chat else R.string.messages_direct_message),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Icon(Lucide.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
                     }

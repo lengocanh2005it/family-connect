@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
@@ -41,6 +42,7 @@ import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.HandHelping
 import com.composables.icons.lucide.Images
 import com.composables.icons.lucide.Lucide
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppIconBadge
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -56,8 +58,9 @@ internal fun HomeMoreButton(onAlbums: () -> Unit, onHelp: () -> Unit) {
         action()
     }
     Box {
+        val more = stringResource(R.string.home_more)
         AppIconButton(onClick = { open.targetState = true }, style = AppButtonStyle.Elevated) {
-            Icon(Lucide.Ellipsis, "More", Modifier.size(22.dp))
+            Icon(Lucide.Ellipsis, more, Modifier.size(22.dp))
         }
         if (open.currentState || open.targetState) {
             Popup(
@@ -72,14 +75,23 @@ internal fun HomeMoreButton(onAlbums: () -> Unit, onHelp: () -> Unit) {
                 ) {
                     Surface(
                         // The popup window clips to its content: the padding leaves room for the shadow.
-                        modifier = Modifier.padding(AppSpacing.medium).width(248.dp).semantics { paneTitle = "More" },
+                        modifier = Modifier.padding(AppSpacing.medium).width(248.dp).semantics { paneTitle = more },
                         shape = AppShapes.card,
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         shadowElevation = 6.dp,
                     ) {
                         Column(Modifier.padding(vertical = AppSpacing.small)) {
-                            MoreRow(Lucide.Images, "Albums", "Family photos by collection") { choose(onAlbums) }
-                            MoreRow(Lucide.HandHelping, "Ask for help", "Message your family", highlighted = true) { choose(onHelp) }
+                            MoreRow(
+                                Lucide.Images,
+                                stringResource(R.string.home_more_albums),
+                                stringResource(R.string.home_more_albums_description),
+                            ) { choose(onAlbums) }
+                            MoreRow(
+                                Lucide.HandHelping,
+                                stringResource(R.string.home_more_help),
+                                stringResource(R.string.home_more_help_description),
+                                highlighted = true,
+                            ) { choose(onHelp) }
                         }
                     }
                 }

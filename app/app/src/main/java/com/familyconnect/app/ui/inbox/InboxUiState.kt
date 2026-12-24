@@ -1,11 +1,12 @@
 package com.familyconnect.app.ui.inbox
 
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Instant
 
 internal data class InboxItem(
     val id: String,
-    val title: String,
-    val detail: String?,
+    val title: UiText,
+    val detail: UiText?,
     val latestAt: Instant,
     val unread: Boolean,
     val kind: NotificationType,
@@ -30,12 +31,12 @@ internal sealed interface InboxTarget {
 }
 
 /** A one-off message for a toast; [retry] repeats the request that failed. */
-internal data class InboxNotice(val text: String, val retry: (() -> Unit)? = null)
+internal data class InboxNotice(val text: UiText, val retry: (() -> Unit)? = null)
 
 internal sealed interface InboxUiState {
     data object Loading : InboxUiState
     data object Empty : InboxUiState
-    data class Error(val message: String) : InboxUiState
+    data class Error(val message: UiText) : InboxUiState
     data class Content(val items: List<InboxItem>, val canLoadMore: Boolean, val loadingMore: Boolean = false) : InboxUiState {
         val hasUnread: Boolean get() = items.any { it.unread }
     }

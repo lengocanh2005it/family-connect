@@ -1,6 +1,8 @@
 package com.familyconnect.app.ui.chat
 
+import com.familyconnect.app.R
 import com.familyconnect.app.model.ChatMessage
+import com.familyconnect.app.ui.common.model.UiText
 
 private val serverOrder = compareBy<ChatMessage>({ it.createdAt }, { it.id })
 
@@ -35,10 +37,13 @@ internal sealed interface MemberNames {
 }
 
 /** Who sent a message. [known] is false for a placeholder label, which gets no initials. */
-internal data class Sender(val name: String, val known: Boolean)
+internal data class Sender(val name: String?, val known: Boolean, val placeholder: UiText? = null)
 
 /** A sender missing from a loaded list has left the Family. */
 internal fun MemberNames.senderOf(senderId: String): Sender = when (this) {
-    MemberNames.Unavailable -> Sender("Family member", known = false)
-    is MemberNames.Loaded -> byUserId[senderId]?.let { Sender(it, known = true) } ?: Sender("Former member", known = false)
+    MemberNames.Unavailable -> Sender(null, known = false, placeholder = UiText(R.string.chat_family_member))
+    is MemberNames.Loaded -> byUserId[senderId]?.let { Sender(it, known = true) }
+        ?: Sender(null, known = false, placeholder = UiText(R.string.chat_former_member))
 }
+
+internal const val LEGACY_PHOTO_BODY = "📷 Photo"

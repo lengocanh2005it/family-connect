@@ -4,17 +4,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
 
-internal fun formatAge(then: Instant, now: Instant): String {
+internal fun formatAge(then: Instant, now: Instant): UiText {
     val age = Duration.between(then, now)
     return when {
-        age < Duration.ofMinutes(1) -> "just now"
-        age < Duration.ofHours(1) -> "${age.toMinutes()} min ago"
-        age < Duration.ofDays(1) -> "${age.toHours()} h ago"
-        else -> "${age.toDays()} d ago"
+        age < Duration.ofMinutes(1) -> UiText(R.string.time_just_now)
+        age < Duration.ofHours(1) -> UiText(R.string.time_minutes_ago, age.toMinutes())
+        age < Duration.ofDays(1) -> UiText(R.string.time_hours_ago, age.toHours())
+        else -> UiText(R.string.time_days_ago, age.toDays())
     }
 }
 

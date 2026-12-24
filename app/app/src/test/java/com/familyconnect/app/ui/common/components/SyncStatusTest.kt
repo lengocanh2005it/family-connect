@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.common.components
 
+import com.familyconnect.app.R
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.model.MessageStatus
 import org.junit.Assert.assertEquals
@@ -22,8 +23,8 @@ class SyncStatusTest {
     }
 
     @Test fun labelsNeverClaimSuccess() {
-        assertEquals("Sending…", SyncStatus.Sending.label)
-        assertEquals("Waiting to send", SyncStatus.Waiting.label)
-        assertEquals("Not sent", SyncStatus.Failed.label)
+        assertEquals(R.string.common_sync_sending, SyncStatus.Sending.label)
+        assertEquals(R.string.common_sync_waiting, SyncStatus.Waiting.label)
+        assertEquals(R.string.common_sync_failed, SyncStatus.Failed.label)
     }
 }

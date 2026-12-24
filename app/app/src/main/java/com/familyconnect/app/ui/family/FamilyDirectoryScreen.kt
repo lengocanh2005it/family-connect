@@ -15,9 +15,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.annotation.StringRes
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.ui.common.components.AppActionCard
 import com.familyconnect.app.ui.common.components.AppButton
@@ -30,6 +33,8 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.rememberTickingNow
 import com.familyconnect.app.ui.status.QuickStatusPill
 
@@ -42,19 +47,25 @@ internal fun FamilyDirectoryScreen(
     onJoin: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    DirectoryLayout("Families", vm, state, onBack, "Couldn’t load your Families.") {
+    DirectoryLayout(
+        stringResource(R.string.family_directory_title),
+        vm,
+        state,
+        onBack,
+        UiText(R.string.family_directory_load_failed),
+    ) {
         val families = (state.content as? FamilyDirectoryState.Families)?.families
         if (families != null) {
             if (families.isEmpty()) {
-                item { AppButton("Create Family", onCreate, Modifier.fillMaxWidth()) }
-                item { AppButton("Join family", onJoin, Modifier.fillMaxWidth()) }
-                item { Text("You don’t belong to a Family yet.") }
+                item { AppButton(stringResource(R.string.family_directory_create), onCreate, Modifier.fillMaxWidth()) }
+                item { AppButton(stringResource(R.string.family_directory_join), onJoin, Modifier.fillMaxWidth()) }
+                item { Text(stringResource(R.string.family_directory_empty)) }
             }
             items(families, key = { it.id }) { family ->
                 AppActionCard(onClick = { onFamily(family.id) }, modifier = Modifier.fillMaxWidth()) {
                     ListItem(
                         headlineContent = { Text(family.name) },
-                        supportingContent = { Text(family.role.label) },
+                        supportingContent = { Text(stringResource(family.role.labelResId())) },
                     )
                 }
             }
@@ -71,17 +82,23 @@ internal fun FamilyMembersScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val current = state.content as? FamilyDirectoryState.Members
     val now = rememberTickingNow()
-    DirectoryLayout(current?.family?.name ?: "Family members", vm, state, onBack, "Couldn’t load Family members.") {
+    DirectoryLayout(
+        current?.family?.name ?: stringResource(R.string.family_members_title),
+        vm,
+        state,
+        onBack,
+        UiText(R.string.family_members_load_failed),
+    ) {
         if (state == FamilyDirectoryState.Unavailable) {
             item {
-                Text("This Family is no longer available.")
-                AppButton("Back to Families", onBack, Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.family_members_unavailable))
+                AppButton(stringResource(R.string.family_back_to_directory), onBack, Modifier.padding(top = 8.dp))
             }
         } else if (current != null) {
             if (current.family.role == FamilyRole.OWNER) {
-                item { AppButton("Invite to Family", { onInvite(current.family.id) }) }
+                item { AppButton(stringResource(R.string.family_invite_action), { onInvite(current.family.id) }) }
             }
-            item { AppButton("Refresh", onClick = { vm.load() }) }
+            item { AppButton(stringResource(R.string.family_refresh), onClick = { vm.load() }) }
             item {
                 FamilyMembersActions(
                     current,
@@ -92,13 +109,13 @@ internal fun FamilyMembersScreen(
                     onRetry = vm::retryPending,
                 )
             }
-            if (current.members.isEmpty()) item { Text("No Family members to show.") }
+            if (current.members.isEmpty()) item { Text(stringResource(R.string.family_members_empty)) }
             items(current.members, key = { it.userId }) { member ->
                 ListItem(
                     headlineContent = { Text(member.displayName) },
                     supportingContent = {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(member.role.label)
+                            Text(stringResource(member.role.labelResId()))
                             QuickStatusPill(member.quickStatus, now = now, ownerName = member.displayName)
                         }
                     },
@@ -109,9 +126,9 @@ internal fun FamilyMembersScreen(
 }
 
 private data class FamilyConfirmSpec(
-    val title: String,
-    val text: String,
-    val confirmText: String,
+    val title: UiText,
+    val text: UiText,
+    val confirmText: UiText,
     val onConfirm: () -> Unit,
 )
 
@@ -127,20 +144,20 @@ internal fun FamilyMembersActions(
     var confirmation by remember { mutableStateOf<FamilyConfirmSpec?>(null) }
     Column(Modifier.fillMaxWidth()) {
         current.pending?.let { pending ->
-            Text("${pending.label} is unconfirmed. You are still in this Family until the server confirms.")
-            AppButton("Retry", onRetry, Modifier.padding(top = 8.dp), enabled = !current.busy)
+            Text(UiText(R.string.family_pending_unconfirmed_notice, pending.label).resolve())
+            AppButton(stringResource(R.string.family_retry), onRetry, Modifier.padding(top = 8.dp), enabled = !current.busy)
         }
         current.message?.let { message ->
-            Text(message, Modifier.padding(top = 8.dp))
+            Text(message.resolve(), Modifier.padding(top = 8.dp))
         }
         when (current.family.role) {
             FamilyRole.MEMBER -> AppButton(
-                "Leave Family",
+                stringResource(R.string.family_leave_action),
                 {
                     confirmation = FamilyConfirmSpec(
-                        "Leave Family?",
-                        "You will lose access to this Family. Your membership becomes inactive.",
-                        "Leave",
+                        UiText(R.string.family_leave_title),
+                        UiText(R.string.family_leave_description),
+                        UiText(R.string.family_leave_confirm),
                         onLeave,
                     )
                 },
@@ -151,12 +168,12 @@ internal fun FamilyMembersActions(
             FamilyRole.OWNER -> {
                 current.members.filter { it.role == FamilyRole.MEMBER }.forEach { member ->
                     AppButton(
-                        "Transfer ownership to ${member.displayName} and leave",
+                        stringResource(R.string.family_transfer_action, member.displayName),
                         {
                             confirmation = FamilyConfirmSpec(
-                                "Transfer ownership and leave?",
-                                "${member.displayName} becomes the Family Owner and you leave the Family.",
-                                "Transfer and leave",
+                                UiText(R.string.family_transfer_title),
+                                UiText(R.string.family_transfer_description, member.displayName),
+                                UiText(R.string.family_transfer_confirm),
                                 { onTransferLeave(member.userId) },
                             )
                         },
@@ -164,12 +181,12 @@ internal fun FamilyMembersActions(
                         enabled = !current.busy && current.pending == null,
                     )
                     AppButton(
-                        "Remove ${member.displayName}",
+                        stringResource(R.string.family_remove_member_action, member.displayName),
                         {
                             confirmation = FamilyConfirmSpec(
-                                "Remove member?",
-                                "${member.displayName} loses access to this Family immediately.",
-                                "Remove",
+                                UiText(R.string.family_remove_member_title),
+                                UiText(R.string.family_remove_member_description, member.displayName),
+                                UiText(R.string.family_remove_member_confirm),
                                 { onRemove(member.userId) },
                             )
                         },
@@ -179,12 +196,12 @@ internal fun FamilyMembersActions(
                     )
                 }
                 AppButton(
-                    "Dissolve Family",
+                    stringResource(R.string.family_dissolve_action),
                     {
                         confirmation = FamilyConfirmSpec(
-                            "Dissolve Family?",
-                            "This Family and its active data will be closed for everyone.",
-                            "Dissolve",
+                            UiText(R.string.family_dissolve_title),
+                            UiText(R.string.family_dissolve_description),
+                            UiText(R.string.family_dissolve_confirm),
                             onDissolve,
                         )
                     },
@@ -197,9 +214,9 @@ internal fun FamilyMembersActions(
     }
     confirmation?.let { spec ->
         AppConfirmationDialog(
-            title = spec.title,
-            text = spec.text,
-            confirmText = spec.confirmText,
+            title = spec.title.resolve(),
+            text = spec.text.resolve(),
+            confirmText = spec.confirmText.resolve(),
             onConfirm = {
                 confirmation = null
                 spec.onConfirm()
@@ -216,22 +233,24 @@ private fun DirectoryLayout(
     vm: FamilyDirectoryViewModel,
     state: FamilyDirectoryState,
     onBack: () -> Unit,
-    failureMessage: String,
+    failureMessage: UiText,
     content: LazyListScope.() -> Unit,
 ) {
     val toast = rememberAppToastState()
+    val resolvedFailureMessage = failureMessage.resolve()
+    val retryText = stringResource(R.string.family_retry)
     LifecycleResumeEffect(vm) {
         vm.load(refresh = false)
         onPauseOrDispose {}
     }
-    LaunchedEffect(state) {
+    LaunchedEffect(state, resolvedFailureMessage, retryText) {
         toast.dismiss()
         if (state is FamilyDirectoryState.Error) {
             toast.show(
-                failureMessage,
+                resolvedFailureMessage,
                 type = AppToastType.Error,
                 duration = AppToastDuration.Indefinite,
-                action = AppToastAction("Retry") { vm.load() },
+                action = AppToastAction(retryText) { vm.load() },
             )
         }
     }
@@ -241,8 +260,8 @@ private fun DirectoryLayout(
     }
 }
 
-private val FamilyRole.label: String
-    get() = when (this) {
-        FamilyRole.OWNER -> "Owner"
-        FamilyRole.MEMBER -> "Member"
+@StringRes
+private fun FamilyRole.labelResId(): Int = when (this) {
+        FamilyRole.OWNER -> R.string.family_role_owner
+        FamilyRole.MEMBER -> R.string.family_role_member
     }

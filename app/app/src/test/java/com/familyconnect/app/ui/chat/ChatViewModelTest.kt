@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.chat
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.ChatRepository
 import com.familyconnect.app.api.chat.ConversationDto
 import com.familyconnect.app.api.chat.DirectConversationDto
@@ -33,6 +34,7 @@ import com.familyconnect.app.core.outbox.isRetryable
 import com.familyconnect.app.core.realtime.RealtimeEvent
 import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.model.MessageStatus
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -62,7 +64,7 @@ private const val OTHER = "user-other"
 private fun message(id: String, sender: String, at: String, clientId: String = "c-$id", body: String = "text $id") =
     MessageDto(id, "conv-1", sender, clientId, "TEXT", body, at)
 
-private const val CLOSED_DIRECT = "You and Ngọc Anh are no longer in the same family, so you can't message each other."
+private val CLOSED_DIRECT = UiText(R.string.chat_closed_direct, UiText(R.string.chat_person_title, "Ngọc Anh"))
 private val NOT_FOUND = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
 
 private class FakeChatRepository : ChatRepository {
@@ -250,6 +252,7 @@ class ChatViewModelTest {
             assertEquals(UUID.fromString(id).toString(), id)
             assertEquals(location, payload)
             assertEquals(MessageStatus.FAILED, vm.content().messages.single().status)
+            assertEquals(UiText(R.string.chat_location_message), vm.content().messages.single().placeholder)
 
             repo.snapshotResult = ApiResult.Success(
                 message("1", ME, "2026-12-01T09:01:00Z", id)
@@ -280,6 +283,8 @@ class ChatViewModelTest {
             uploads.uploaded.map { it.first to it.second.toList() },
         )
         assertEquals("media-1", outbox.lastPhotoMediaId)
+        assertEquals("📷 Photo", outbox.items.value.single().body)
+        assertEquals(UiText(R.string.chat_photo_message), vm.content().messages.single().placeholder)
     }
 
     @Test
@@ -321,7 +326,7 @@ class ChatViewModelTest {
         advanceUntilIdle()
         vm.notices.test {
             vm.sendSnapshot(precise = null)
-            assertTrue(awaitItem().text.contains("permission"))
+            assertEquals(UiText(R.string.chat_location_permission), awaitItem().text)
         }
         assertFalse(requestedFix)
         assertTrue(repo.snapshots.isEmpty())
@@ -334,7 +339,7 @@ class ChatViewModelTest {
         advanceUntilIdle()
         vm.notices.test {
             vm.sendSnapshot(precise = true)
-            assertTrue(awaitItem().text.contains("Turn on Location"))
+            assertEquals(UiText(R.string.chat_location_unavailable), awaitItem().text)
         }
         assertFalse(vm.content().capturingSnapshot)
         assertTrue(repo.snapshots.isEmpty())
@@ -348,7 +353,7 @@ class ChatViewModelTest {
             vm.sendSnapshot(precise = false)
             assertTrue(vm.content().capturingSnapshot)
             advanceUntilIdle()
-            assertTrue(awaitItem().text.contains("location"))
+            assertEquals(UiText(R.string.chat_location_unavailable), awaitItem().text)
         }
         assertFalse(vm.content().capturingSnapshot)
         assertTrue(repo.snapshots.isEmpty())
@@ -399,7 +404,7 @@ class ChatViewModelTest {
             cancelAndIgnoreRemainingEvents() // the member names follow; other tests cover them
         }
         assertEquals(listOf("family-1"), repo.requestedFamilies)
-        assertEquals("Home", vm.title)
+        assertEquals(UiText(R.string.chat_person_title, "Home"), vm.title)
     }
 
     @Test
@@ -742,9 +747,14 @@ class ChatViewModelTest {
             vm.send()
             advanceUntilIdle()
 
-            assertEquals(chatErrorMessage(ApiError.Unexpected(404, "NOT_FOUND")), awaitItem().text)
+            assertEquals(UiText(R.string.chat_error_unavailable), awaitItem().text)
         }
         assertTrue(vm.content().messages.isEmpty())
+    }
+
+    @Test
+    fun validationErrorsUseTheAppMessageInsteadOfServerText() {
+        assertEquals(UiText(R.string.chat_error_validation), chatErrorMessage(ApiError.Validation("private server detail")))
     }
 
     @Test
@@ -772,7 +782,9 @@ class ChatViewModelTest {
             vm.send()
             advanceUntilIdle()
 
-            assertEquals(null, awaitItem().retry)
+            val notice = awaitItem()
+            assertEquals(UiText(R.string.chat_message_too_long, MESSAGE_MAX_LENGTH), notice.text)
+            assertEquals(null, notice.retry)
         }
         assertTrue(repo.sends.isEmpty())
         assertEquals(tooLong, vm.draft.value)
@@ -808,7 +820,7 @@ class ChatViewModelTest {
 
         vm.state.test {
             assertEquals(ChatUiState.Loading, awaitItem())
-            assertEquals(Sender("Family member", known = false), (awaitItem() as ChatUiState.Content).senderAt(0))
+            assertEquals(Sender(null, known = false, placeholder = UiText(R.string.chat_family_member)), (awaitItem() as ChatUiState.Content).senderAt(0))
             val content = awaitItem() as ChatUiState.Content
             assertEquals(Sender("Ngọc Anh", known = true), content.senderAt(0))
             assertEquals(null, content.senderAt(1))
@@ -832,7 +844,7 @@ class ChatViewModelTest {
         repo.pages[null] = ApiResult.Success(MessagePageDto(listOf(message("1", "user-new", "2026-12-01T10:00:00Z")), null))
         val vm = viewModel()
         advanceUntilIdle()
-        assertEquals(Sender("Former member", known = false), vm.content().senderAt(0))
+        assertEquals(Sender(null, known = false, placeholder = UiText(R.string.chat_former_member)), vm.content().senderAt(0))
 
         family.members = ApiResult.Success(listOf(FamilyMember("user-new", "Tuấn Anh", FamilyRole.MEMBER)))
         vm.refresh()
@@ -874,7 +886,7 @@ class ChatViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        assertEquals(Sender("Family member", known = false), vm.content().senderAt(0))
+        assertEquals(Sender(null, known = false, placeholder = UiText(R.string.chat_family_member)), vm.content().senderAt(0))
 
         family.members = ApiResult.Success(listOf(FamilyMember(OTHER, "Ngọc Anh", FamilyRole.MEMBER)))
         vm.retry()
@@ -911,7 +923,7 @@ class ChatViewModelTest {
         assertEquals(listOf("family-1" to OTHER), repo.openedDirect)
         assertTrue(repo.requestedFamilies.isEmpty())
         assertTrue(family.requested.isEmpty())
-        assertEquals("Ngọc Anh", vm.title)
+        assertEquals(UiText(R.string.chat_person_title, "Ngọc Anh"), vm.title)
     }
 
     @Test
@@ -1182,13 +1194,26 @@ class ChatViewModelTest {
 
         assertEquals(
             listOf(
-                "📍 Shared a location",
-                "📷 Photo",
-                "still readable",
-                "This message needs a newer version of the app.",
+                UiText(R.string.chat_location_message),
+                UiText(R.string.chat_photo_message),
+                null,
+                UiText(R.string.chat_unsupported_message),
             ),
-            vm.content().messages.map { it.text },
+            vm.content().messages.map { it.placeholder },
         )
+        assertEquals(listOf("", "", "still readable", ""), vm.content().messages.map { it.text })
+    }
+
+    @Test
+    fun aTextMessageThatMatchesTheOldLocationPhraseKeepsItsBody() = runTest(dispatcher) {
+        repo.pages[null] = ApiResult.Success(
+            MessagePageDto(listOf(MessageDto("1", "conv-1", OTHER, "c-1", "TEXT", "Shared a location", "2026-12-01T10:00:00Z")), null),
+        )
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals("Shared a location", vm.content().messages.single().text)
+        assertEquals(null, vm.content().messages.single().placeholder)
     }
 
     @Test

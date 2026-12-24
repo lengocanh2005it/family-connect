@@ -19,6 +19,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Clock
 import java.time.Duration
@@ -44,6 +46,9 @@ internal class ShareForegroundService : Service() {
     private val stopRequested = MutableStateFlow(false)
     private var run: Job? = null
     private var latestStartId = 0
+
+    /** A context that follows the app's chosen language, also below Android 13. */
+    private val localizedContext: Context get() = ContextCompat.getContextForLanguage(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -152,14 +157,16 @@ internal class ShareForegroundService : Service() {
     private fun notifications() = getSystemService(NotificationManager::class.java)
 
     private fun createChannel() = notifications().createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Location sharing", NotificationManager.IMPORTANCE_LOW),
+        NotificationChannel(CHANNEL_ID, localizedContext.getString(R.string.notification_channel_location_sharing), NotificationManager.IMPORTANCE_LOW),
     )
 
     private fun notification(content: ShareNotificationText, ongoing: Boolean): Notification {
+        val title = content.title.resolve(localizedContext)
+        val text = content.textParts.joinToString(" · ") { it.resolve(localizedContext) }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_location)
-            .setContentTitle(content.title)
-            .setContentText(content.text)
+            .setContentTitle(title)
+            .setContentText(text.ifEmpty { null })
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
@@ -169,7 +176,7 @@ internal class ShareForegroundService : Service() {
         }
         if (ongoing && !stopRequested.value) {
             val stop = Intent(this, ShareForegroundService::class.java).setAction(ACTION_STOP)
-            builder.addAction(0, "Stop", PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE))
+            builder.addAction(0, localizedContext.getString(R.string.notification_action_stop), PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE))
         }
         return builder.build()
     }

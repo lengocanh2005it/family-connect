@@ -23,6 +23,8 @@ import com.composables.icons.lucide.Users
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import androidx.compose.ui.res.stringResource
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 
 private val FamilyBadgeSize = 20.dp
@@ -30,11 +32,12 @@ private val FamilyBadgeBorder = 2.dp
 
 @Composable
 internal fun FamilyButton(liveCount: Int, onClick: () -> Unit) {
+    val description = stringResource(R.string.family_locations_accessibility, liveCount)
     Box {
         AppIconButton(
             onClick = onClick,
             style = AppButtonStyle.Elevated,
-            modifier = Modifier.semantics { contentDescription = "Family locations, $liveCount live" },
+            modifier = Modifier.semantics { contentDescription = description },
         ) {
             Icon(Lucide.Users, null, Modifier.size(22.dp))
         }

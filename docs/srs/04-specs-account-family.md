@@ -2,7 +2,7 @@
 
 > Convention: every feature has a **purpose**, **main flow**, **exceptions** and **acceptance criteria**. Features that depend on Android permissions or conditions carry their own notes.
 >
-> The full set of 29 features is split across four files:
+> The full set of 30 features is split across four files:
 > [account & family](04-specs-account-family.md) · [location](04-specs-location.md) · [moments](04-specs-moments.md) · [communication & privacy](04-specs-communication.md)
 
 ## F01 — Authentication & Account Profile (P0)
@@ -62,3 +62,13 @@ The response is `201` with `{ token, expiresAt }`, with `expiresAt` in UTC ISO 8
 QR, manual entry and the link fragment use the same token. The app can display the token in four groups of four characters. When claim is implemented, it accepts lowercase input and ignores hyphens, maps `O` to `0` and maps `I` and `L` to `1` before hashing.
 
 Each successful POST creates an independent, single-use Family Invite. Retrying after a lost response creates another invite. The earlier invite can still be used until it expires or is consumed.
+
+## F30 — App Language (English / Vietnamese) (P2)
+
+**Purpose:** a person can use the whole app in English or Vietnamese and switch between them at any time.
+
+**Main flow:** (1) On first launch, the app follows the phone's language (Vietnamese on a Vietnamese phone, English otherwise). (2) The person opens the language picker on the sign-in or register screen, or in Settings → Language. (3) They choose English or Tiếng Việt; the current one is marked. (4) The change applies at once and survives a restart and sign-out. (5) On Android 13+, the app also appears in the system's per-app language settings.
+
+**Exceptions:** no choice made yet (follow the phone); switching while a screen is open (the screen re-renders in the new language); signing out (the choice is kept because it belongs to the phone, not to a Profile).
+
+**Done when:** Every user-facing text, including accessibility labels, the location sharing notification and the Context Panel, comes from string resources with English and Vietnamese translations. Error messages, stored sharing warnings, relative ages, dates and decimal numbers follow the chosen language. Words the app writes for a member to send ("Arrived at …", Quick Status presets) are in the sender's language and stay that way for every reader. The app never shows the server's English error text. CI fails when a text is missing its Vietnamese translation.

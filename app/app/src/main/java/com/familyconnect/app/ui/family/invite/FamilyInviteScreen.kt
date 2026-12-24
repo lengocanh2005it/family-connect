@@ -14,12 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.BuildConfig
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.model.AppButtonStyle
+import com.familyconnect.app.ui.common.model.resolve
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.time.Instant
@@ -31,6 +34,15 @@ internal fun FamilyInviteScreen(vm: InviteViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val current = state
     val ready = current.ready
+    val shareChooserTitle = stringResource(R.string.family_invite_share_chooser)
+    val shareText = ready?.let {
+        stringResource(
+            R.string.family_invite_share_text,
+            BuildConfig.APP_LINK_HOST,
+            it.invite.token,
+            it.invite.token.chunked(4).joinToString("-"),
+        )
+    }
     val expired by produceState(
         initialValue = ready != null && !Instant.now().isBefore(ready.expiresAt),
         key1 = ready,
@@ -41,14 +53,14 @@ internal fun FamilyInviteScreen(vm: InviteViewModel, onBack: () -> Unit) {
             value = !Instant.now().isBefore(ready.expiresAt)
         }
     }
-    AppScreenLayout("Invite to Family", onBack) {
+    AppScreenLayout(stringResource(R.string.family_invite_title), onBack) {
         if (current == InviteState.Unavailable) {
-            item { Text("Only the current Family Owner can create an invite.") }
+            item { Text(stringResource(R.string.family_invite_owner_only)) }
         }
-        if (current is InviteState.Error) item { Text(current.message) }
+        if (current is InviteState.Error) item { Text(current.message.resolve()) }
         if (ready != null) {
             if (expired) {
-                item { Text("This code has expired.") }
+                item { Text(stringResource(R.string.family_invite_expired)) }
             } else {
                 item { InviteQr(ready.invite.token) }
                 item {
@@ -56,29 +68,25 @@ internal fun FamilyInviteScreen(vm: InviteViewModel, onBack: () -> Unit) {
                 }
                 item {
                     AppButton(
-                        text = "Share invite",
+                        text = stringResource(R.string.family_invite_share_button),
                         onClick = {
-                            val chunked = ready.invite.token.chunked(4).joinToString("-")
-                            val text = "Join my family on Family Connect: " +
-                                "https://${BuildConfig.APP_LINK_HOST}/join#${ready.invite.token}\n" +
-                                "Invite code: $chunked"
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, text)
+                                putExtra(Intent.EXTRA_TEXT, shareText.orEmpty())
                             }
-                            context.startActivity(Intent.createChooser(intent, "Share invite"))
+                            context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                         },
                         style = AppButtonStyle.Secondary,
                     )
                 }
-                item { Text("Ask the recipient to scan this in FamilyConnect or enter the code by hand.") }
-                item { Text("Getting a new code leaves this one usable until it expires or is used.") }
+                item { Text(stringResource(R.string.family_invite_guidance)) }
+                item { Text(stringResource(R.string.family_invite_replacement_note)) }
             }
         }
         if (current != InviteState.Unavailable) {
             item {
                 AppButton(
-                    text = if (ready != null) "New code" else "Create code",
+                    text = stringResource(if (ready != null) R.string.family_invite_new_code else R.string.family_invite_create_code),
                     onClick = vm::create,
                     isLoading = current is InviteState.Creating,
                 )
@@ -98,7 +106,7 @@ private fun InviteQr(token: String) {
     }
     Image(
         bitmap = image,
-        contentDescription = "Family invite QR code",
+        contentDescription = stringResource(R.string.family_invite_qr_description),
         modifier = Modifier.size(240.dp),
         filterQuality = FilterQuality.None,
     )

@@ -1,37 +1,47 @@
 package com.familyconnect.app.core.location
 
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal data class ShareNotificationText(val title: String, val text: String?)
+/**
+ * Notification content as UiText values. [textParts] are joined with " · " when resolved
+ * by the service, which also picks the language via ContextCompat.getContextForLanguage.
+ */
+internal data class ShareNotificationText(val title: UiText, val textParts: List<UiText> = emptyList())
 
 internal fun shareNotificationText(
     state: LocationSharingState,
     stopRequested: Boolean,
     zone: ZoneId,
 ): ShareNotificationText {
-    if (stopRequested || state is LocationSharingState.Stopping) return ShareNotificationText("Stopping location sharing", null)
-    val active = state as? LocationSharingState.Active ?: return ShareNotificationText(SHARING_TITLE, null)
-    val time = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
-    val text = when (active.publishError) {
-        null -> listOfNotNull(
-            "Until ${time.format(active.expiresAt)}",
-            active.lastSentAt?.let { "Last sent ${time.format(it)}" },
-        ).joinToString(" · ")
-        PublishErrorKind.LocationUnavailable -> "Can't get your location. Still trying."
-        PublishErrorKind.Uncertain -> "Can't reach the server. Still trying."
-        else -> active.warningMessage
+    if (stopRequested || state is LocationSharingState.Stopping) {
+        return ShareNotificationText(UiText(R.string.notification_stopping_title))
     }
-    return ShareNotificationText(SHARING_TITLE, text)
+    val active = state as? LocationSharingState.Active
+        ?: return ShareNotificationText(UiText(R.string.notification_location_sharing_title))
+    val time = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
+    val textParts = when (active.publishError) {
+        null -> buildList {
+            add(UiText(R.string.notification_until, time.format(active.expiresAt)))
+            active.lastSentAt?.let { add(UiText(R.string.notification_last_sent, time.format(it))) }
+        }
+        PublishErrorKind.LocationUnavailable -> listOf(UiText(R.string.notification_cant_get_location))
+        PublishErrorKind.Uncertain -> listOf(UiText(R.string.notification_cant_reach_server))
+        else -> active.publishError?.let { listOf(UiText(it.warningTextResId())) } ?: emptyList()
+    }
+    return ShareNotificationText(UiText(R.string.notification_location_sharing_title), textParts)
 }
 
 internal fun endNotificationText(end: BackgroundEnd): ShareNotificationText? = when (end) {
     BackgroundEnd.StopUnconfirmed -> ShareNotificationText(
-        "Sharing stopped on this phone",
-        "Not confirmed by the server yet. Open Family Connect to retry.",
+        UiText(R.string.notification_sharing_stopped_phone),
+        listOf(UiText(R.string.notification_sharing_stopped_phone_text)),
     )
-    BackgroundEnd.PermissionLost -> ShareNotificationText("Location sharing stopped", PERMISSION_LOST_MESSAGE)
+    BackgroundEnd.PermissionLost -> ShareNotificationText(
+        UiText(R.string.notification_location_sharing_stopped),
+        listOf(UiText(R.string.warning_permission_lost)),
+    )
     else -> null
 }
-
-private const val SHARING_TITLE = "Sharing your location"

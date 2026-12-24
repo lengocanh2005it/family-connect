@@ -317,7 +317,7 @@ class MomentDetailViewModelTest {
 
         vm.eventFlow.test {
             vm.deleteMoment()
-            assertEquals(MomentDetailEvent.Close(MomentMessage("Moment deleted.", isError = false)), awaitItem())
+            assertEquals(MomentDetailEvent.Close(MomentMessage(com.familyconnect.app.ui.common.model.UiText(com.familyconnect.app.R.string.moments_deleted), isError = false)), awaitItem())
             expectNoEvents()
         }
         assertTrue(repository.moments.value.none { it.id == "m1" })

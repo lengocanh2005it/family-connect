@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -49,6 +52,7 @@ import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.RotateCw
 import com.composables.icons.lucide.Trash2
 import com.familyconnect.app.core.media.decodeOrientedPhoto
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.capture.CapturedPhoto
@@ -57,6 +61,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,12 +89,12 @@ internal fun CapturePreview(photo: CapturedPhoto?, onTakePhoto: () -> Unit, edit
     ) {
         if (photo == null) {
             Column(
-                Modifier.fillMaxSize().clickable(onClickLabel = "Take photo", role = Role.Button, onClick = onTakePhoto),
+                Modifier.fillMaxSize().clickable(onClickLabel = stringResource(R.string.moments_take_photo), role = Role.Button, onClick = onTakePhoto),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.small, Alignment.CenterVertically),
             ) {
                 Icon(Lucide.Camera, null, Modifier.size(32.dp), tint = colors.onSurfaceVariant)
-                Text("Tap to take a photo", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Text(stringResource(R.string.moments_tap_take_photo), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         } else {
             PhotoImage(photo)
@@ -98,10 +103,10 @@ internal fun CapturePreview(photo: CapturedPhoto?, onTakePhoto: () -> Unit, edit
                     Modifier.align(Alignment.TopEnd).padding(AppSpacing.medium),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
                 ) {
-                    OverlayButton(Lucide.Crop, "Crop photo", edits.onCrop)
-                    OverlayButton(Lucide.RotateCw, "Rotate photo", edits.onRotate)
-                    OverlayButton(Lucide.RefreshCw, "Retake photo", edits.onRetake)
-                    OverlayButton(Lucide.Trash2, "Delete photo", edits.onDelete)
+                    OverlayButton(Lucide.Crop, stringResource(R.string.moments_crop_photo), edits.onCrop)
+                    OverlayButton(Lucide.RotateCw, stringResource(R.string.moments_rotate_photo), edits.onRotate)
+                    OverlayButton(Lucide.RefreshCw, stringResource(R.string.moments_retake_photo), edits.onRetake)
+                    OverlayButton(Lucide.Trash2, stringResource(R.string.moments_delete_photo), edits.onDelete)
                 }
             }
         }
@@ -133,12 +138,13 @@ internal fun CapturePhotoStrip(
     LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
         itemsIndexed(photos, key = { _, photo -> photo.uri }) { index, photo ->
             val isSelected = index == selected
+            val photoDescription = stringResource(R.string.moments_photo_number, index + 1, photos.size)
             Box(
                 Modifier.size(THUMB_SIZE).clip(AppShapes.small).background(colors.surfaceContainer)
                     .then(if (isSelected) Modifier.border(2.dp, colors.secondary, AppShapes.small) else Modifier)
-                    .clickable(onClickLabel = "Show photo ${index + 1}", role = Role.Button) { onSelect(index) }
+                    .clickable(onClickLabel = stringResource(R.string.moments_show_photo, index + 1), role = Role.Button) { onSelect(index) }
                     .semantics {
-                        contentDescription = "Photo ${index + 1} of ${photos.size}"
+                        contentDescription = photoDescription
                         this.selected = isSelected
                     },
                 contentAlignment = Alignment.Center,
@@ -147,13 +153,16 @@ internal fun CapturePhotoStrip(
             }
         }
         if (canAdd) item(key = "add") {
+            val addPhotoLabel = stringResource(R.string.moments_add_photo)
+            val photoCountLabel = pluralStringResource(R.plurals.moments_photos_count, photos.size, photos.size)
             Column(
                 Modifier.size(THUMB_SIZE).clip(AppShapes.small).background(colors.surfaceContainer)
-                    .clickable(onClickLabel = "Add photo", role = Role.Button, onClick = onAdd),
+                    .clickable(onClickLabel = addPhotoLabel, role = Role.Button, onClick = onAdd)
+                    .semantics { contentDescription = "$addPhotoLabel, $photoCountLabel" },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
-                Icon(Lucide.Plus, contentDescription = "Add photo", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                Icon(Lucide.Plus, contentDescription = addPhotoLabel, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 Text("${photos.size}/$MAX_PHOTOS", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }
@@ -184,22 +193,23 @@ private fun rememberPhotoBitmap(photo: CapturedPhoto, maxEdge: Int?): State<Prev
 @Composable
 private fun PhotoImage(photo: CapturedPhoto, maxEdge: Int? = null, showTakenAt: Boolean = true) {
     val image by rememberPhotoBitmap(photo, maxEdge)
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     when (val current = image) {
         PreviewImage.Loading -> CircularProgressIndicator(Modifier.size(if (showTakenAt) 40.dp else 20.dp), strokeWidth = 2.dp)
         PreviewImage.Broken -> Text(
-            if (showTakenAt) "Unable to show this photo" else "!",
+            if (showTakenAt) stringResource(R.string.moments_unable_show_photo) else "!",
             color = MaterialTheme.colorScheme.error,
         )
         is PreviewImage.Ready -> Box(Modifier.fillMaxSize()) {
             Image(
                 current.bitmap.asImageBitmap(),
-                contentDescription = if (showTakenAt) "Captured photo" else null,
+                contentDescription = if (showTakenAt) stringResource(R.string.moments_captured_photo) else null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
             if (showTakenAt) {
                 Text(
-                    formatTakenAt(photo.takenAtMillis),
+                    formatTakenAt(photo.takenAtMillis, locale),
                     Modifier.align(Alignment.BottomStart).padding(AppSpacing.medium)
                         .background(Color.Black.copy(alpha = .4f), AppShapes.pill)
                         .padding(horizontal = AppSpacing.small + AppSpacing.tiny, vertical = AppSpacing.tiny),
@@ -214,7 +224,6 @@ private fun PhotoImage(photo: CapturedPhoto, maxEdge: Int? = null, showTakenAt: 
 private val THUMB_SIZE = 64.dp
 private const val THUMB_EDGE_PX = 256
 
-private val takenAtFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-
-private fun formatTakenAt(millis: Long): String =
-    takenAtFormat.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+private fun formatTakenAt(millis: Long, locale: Locale): String =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+        .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
