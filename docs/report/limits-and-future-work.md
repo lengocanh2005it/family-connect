@@ -46,6 +46,8 @@ The Definition of Done (SRS Section 16) requires that any feature without a work
 | F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level (device run, #61). |
 | F26 "Arrived" (stretch) | Built (#315, #405) | Covered by unit tests; no device run is recorded yet (#61). |
 | F27 quick status (stretch) | Built (#323, #349) | — |
+| F30 app language | Built (#402, #411) | The owner tried it on a real phone. Not every screen was checked in both languages, and TalkBack was not tested. |
+| Profile picture (part of F01) | Built (#414, #415) | Checked against the production server and on an emulator; device check open. The map pin shows the initial, not the picture, and pictures are not kept for offline use. |
 | `audit_events`, refresh-token reuse detection | Not built | Recorded as future work in the Definition of Done (SRS Section 16). |
 | Push notifications (FCM) | Not built | See L4. |
 | Polling fallback when WebSocket is blocked | Partly built | The open map and the inbox badge refresh on a timer. The chat, the inbox list and the feed do not; this needs no server code. |

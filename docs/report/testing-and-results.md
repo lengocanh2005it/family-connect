@@ -205,8 +205,8 @@ Problems found during the emulator run. Neither breaks a scenario.
 
 | Issue | Observed problem | Status |
 |---|---|---|
-| #365 | The Help screen keeps saying "Waiting" after a queued request is delivered (first seen in the #256 run) | Open |
-| #369 | Placeholder text on sign-in, "In 0 minutes" comment times, Vietnamese labels on the chat icons | Open |
+| #365 | The Help screen keeps saying "Waiting" after a queued request is delivered (first seen in the #256 run) | Fixed, closed |
+| #369 | Placeholder text on sign-in, "In 0 minutes" comment times, Vietnamese labels on the chat icons | Fixed (#389, #411); check on a real phone open |
 
 ## 5. Discussion
 

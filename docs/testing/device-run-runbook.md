@@ -2,11 +2,11 @@
 
 Step-by-step script for running the end-to-end flows ([05-e2e-flows.md](../srs/05-e2e-flows.md)) and the mandatory tests T01–T15 ([12-test-plan.md §12.1](../srs/12-test-plan.md#121-mandatory-end-to-end-demos)) on two real phones.
 
-- W4-B2 (#61): first run, on a debug build of `main` against the deployed server.
-- W5-B1 (#64): second run, on the `v1.0.0` release APK. Only `v1.0.0-rc1` is tagged so far; the final tag is #62.
+- W4-B2 (#61): first run, on the `v1.0.0-rc5` release APK against the production server.
+- W5-B1 (#64): second run, on the `v1.0.0` release APK. The final tag is #62.
 - The demo recording (#68) can reuse the same preparation and accounts.
 
-Every step below matches `main` as of 22 Dec 2026. The UI labels in quotes are the labels on screen.
+The quoted UI labels were compared with the text of `v1.0.0-rc5` on 24 Dec 2026. The UI labels in quotes are the labels on screen.
 
 ### Status
 
@@ -14,13 +14,10 @@ Every test and flow runs on `main`. The open issues below do not block a test; t
 
 | Test or flow | Open issue that still touches it | What it means for the run |
 |---|---|---|
-| T01–T13, T15 | — | Fully runnable |
-| T07 | #254 Arrived one-tap check-in, #332 replay with a changed body | Only the manual check-in is tested. #332 is server-side only, with no device step |
-| T14 | #254 | The app must not say "Arrived" for a low-accuracy fix |
-| Flow B | #98–#102 F29 adaptive sharing, #259 background sharing PoC | Updates every ~30 s, foreground only. Updates pausing when the app is closed is the expected behaviour, not a failure |
-| Flow C | #255 albums | Albums (More → Albums) are not part of Flow C |
-| Flow D | #365 Help keeps saying "Waiting" | Help (More → Ask for help) is not part of Flow D. Do not use it as evidence |
-| All | #369 UI polish (Lorem ipsum on sign-in, "In 0 minutes" comments, Vietnamese chat icon labels) | Cosmetic. Note it, do not fail a test for it |
+| T01–T15 | — | Fully runnable |
+| Flow B | #102 F29 on real phones, #259 background sharing PoC | Updates every 15 to 90 s, foreground only. Updates pausing when the app is closed is the expected behaviour, not a failure |
+| Flow C, Flow D | — | Albums (More → Albums) and Help (More → Ask for help) are not part of these flows |
+| All | #369 demo polish | Fixed (#389), still open until a phone confirms it: no placeholder text on sign-in, no "In 0 minutes" on a new comment, and no load error on phone B right after the removal in T10 |
 | #64 run | #62 `v1.0.0` tag and final deploy | The second run waits for the tag |
 
 ## 1. Preparation (about 20 minutes)
@@ -33,7 +30,7 @@ Every test and flow runs on `main`. The open issues below do not block a test; t
 | Role in §12.1 | "A": shares, posts, goes offline | "B": views, comments, gets removed |
 | Needs | Location on, can toggle Wi-Fi and mobile data | A camera for the QR scan |
 
-1. Install the same build on both phones: the debug APK built from `main` for #61, the release APK `v1.0.0` for #64. Write down its `versionName` and the commit or tag.
+1. Install the same build on both phones: the release APK of [`v1.0.0-rc5`](https://github.com/lengocanh2005it/family-connect/releases/tag/v1.0.0-rc5) for #61, of `v1.0.0` for #64. A debug build is signed with another key: uninstall it first. Write down its `versionName` and the commit or tag.
 2. Check that the build points at the server you test (`API_BASE_URL` of the build).
 3. Check that the API answers: open `<api>/health` in the phone browser. You should see `{"status":"ok"}`.
 4. Turn off battery optimisation for the app on phone A, so the OS does not stop it in the middle of a test. Undo this for T15.
@@ -84,7 +81,7 @@ FAMILY_B=$(call $OUTSIDER $API/v1/families | head -1 | jq -r '.[0].id')
 
 ### 1.4 Evidence
 
-- Folder: one per run, for example `w4-main/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
+- Folder: one per run, for example `w5-rc5/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
 - Screenshot name: `<run>_<ID>_s<step>_<phone>.png`, for example `w4_T03_s2_B.png`. Use the step number from this runbook and the phone letter, or `api` for terminal output.
 - Screen recording: `<run>_<ID>_<phone>.mp4`. Record only where a step says so (T05, T06, T15).
 - API output: paste the `call ...` output into `<run>_<ID>_api.txt`. Delete the `Bearer` token first.
@@ -93,7 +90,7 @@ FAMILY_B=$(call $OUTSIDER $API/v1/families | head -1 | jq -r '.[0].id')
 
 ### 1.5 Recording results
 
-Record each result in the "Real devices" column of the results table in [12-test-plan.md §12.4.2](../srs/12-test-plan.md). That section arrives in a parallel PR (branch `wi/61-test-results`); if it is not on `main` yet on the day, fill the per-test tables below and copy them over once it lands. Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or device is missing: name the issue. Put a short reason for every `fail` or `blocked`. A step run from the laptop instead of the phone counts as `pass` only for its server-side check; say so in the notes.
+Record each result in the "Real devices" column of the results table in [12-test-plan.md §12.4.2](../srs/12-test-plan.md). Result values are `pass`, `fail` or `blocked`. `blocked` means a feature or device is missing: name the issue. Put a short reason for every `fail` or `blocked`. A step run from the laptop instead of the phone counts as `pass` only for its server-side check; say so in the notes.
 
 ### 1.6 Suggested order and shared terms
 
@@ -102,7 +99,7 @@ To avoid redoing setup, run: T01/Flow A → T12 → T13 → T02 → T14 → T03 
 - **Open the family list** on a phone: Map → the bottom chip "Family locations, N live". Tapping a person opens their card: "Updated just now" (or the age), "Live" or "Last seen", "±N m", and "Chat now".
 - **Refresh the map** on phone B: open the family list, or wait up to 15 s. The map polls the server every 15 s while it is visible.
 - **Freshness**: a person is "Live" for up to 2 minutes after the server received their last sample, then "Last seen" with the age.
-- **Updates**: a share sends a fix at start, then about every 30 s **only while the app is in the foreground**. The sharing bar says "Updates pause when the app is closed". Keep phone A's app on screen when a step needs a Live marker.
+- **Updates**: a share sends a fix at start, then every 15 to 90 s depending on movement, accuracy and battery, **only while the app is in the foreground**. The sharing bar says "Updates pause when the app is closed". Keep phone A's app on screen when a step needs a Live marker.
 - **Start a share** on phone A: Map → "Share my location" → 15 min / 30 min / 1 hour / Custom → "Everyone" or individual people → "Share with everyone" (or the button for the people picked). The bar reads "Your family can see you · until HH:mm · ±N m · Updates pause when the app is closed".
 - **Stop a share**: tap "Stop sharing location" on the bar. There is no confirm.
 - **Family screen**: the family list chip → "Manage Families".
@@ -347,7 +344,7 @@ Each flow reuses test steps above, so run it right after those tests and list on
 ### Flow B: Share, view the map, stop
 
 1. T02 steps 1–3.
-2. Phone A: keep the app on screen and walk about 100 m in a public place. Phone B: watch Owner A. → The location moves about every 30 s and stays "Live". Then press Home on phone A for 3 minutes. → Phone B shows "Last seen" two minutes after the last sample (updates pause when the app is closed). Reopen the app on phone A. → "Live" again within about 30 s. Screenshot `FB_s2_B`.
+2. Phone A: keep the app on screen and walk about 100 m in a public place. Phone B: watch Owner A. → The location moves every 15 to 30 s while phone A moves, and stays "Live". Then press Home on phone A for 3 minutes. → Phone B shows "Last seen" two minutes after the last sample (updates pause when the app is closed). Reopen the app on phone A. → "Live" again within about 30 s. Screenshot `FB_s2_B`.
 3. T03 steps 1–3.
 4. Offline stop: start sharing, turn on airplane mode on phone A, tap "Stop sharing location". → Capture and uploads stop at once; the stop is confirmed with the server once the network is back (it retries by itself). Turn the network back on and wait about a minute. Phone B refreshes. → "Sharing off". Screenshot `FB_s4_B`.
 
@@ -382,6 +379,20 @@ Each flow reuses test steps above, so run it right after those tests and list on
 2. Phone A: press Home. Wait 3 minutes. Phone B refreshes. → "Last seen" with the age, and no guess such as "GPS off" or "app closed". Screenshot `FE_s2_B`.
 3. Member A2 (or any member who never shared). → Shown as not sharing, not as a stale location. Screenshot `FE_s3_B`.
 4. T15 steps 3–5 (force stop, then server-side expiry).
+
+| Result | Evidence | Issue |
+|---|---|---|
+| | | |
+
+### Extra: new in `v1.0.0-rc5`
+
+Not part of T01–T15. Run it while both phones are still in Family A, before T10.
+
+1. Update: on a phone that has an earlier release APK installed and signed in, install `v1.0.0-rc5` over it. → Still signed in, and the chats and posts are still there. Screenshot `X_s1`.
+2. Profile picture: phone A: Settings (gear) → "Add photo" → choose a test image, never a real face. → "Photo saved. Your Family can see it." Phone B: open "Messages". → Owner A's picture instead of the initial. Screenshots `X_s2_A`, `X_s2_B`.
+3. Phone A: "Remove photo". → "Photo removed." Phone B: reopen "Messages". → The initial again. Screenshot `X_s3_B`.
+4. Language: phone A: Settings → Language → "Tiếng Việt". → The whole app is in Vietnamese at once and stays so after a restart. Switch back to English. Screenshot `X_s4_A`.
+5. Map: zoom in on a city. → Roads, parks, water and place icons in colour, with street names. Screenshot `X_s5_A`.
 
 | Result | Evidence | Issue |
 |---|---|---|

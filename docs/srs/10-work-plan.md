@@ -6,15 +6,14 @@ Every task has an ID, a priority, an estimate in days and its dependencies, so e
 
 **What changed from v2.** The team must finish all features by Sunday 13/12/2026, and the report was planned for **Sunday 27/12/2026** (moved on 24/12, see below). The two weeks after the build are for understanding the code, testing, fixing and releasing (week 4), then the report, slides and video (week 5). Because the team works with AI coding agents, the build that v2 spread over five weeks is now planned in three. The scope is the same except for the cuts listed in Section 8. The cost is that every build week is planned at the limit and the cut order is now a daily tool, not an emergency one.
 
-**What changed on 24/12/2026.** The report is now submitted on **Wednesday 30/12/2026**, with Thursday 31/12 as slack. The extra days go to a new release and a small UI pass, so the "no code changes except P0 fixes" rule of week 5 is relaxed until the UI freeze on 27/12 for #402 and part of #410 only:
+**What changed on 24/12/2026.** The report is now submitted on **Wednesday 30/12/2026**, with Thursday 31/12 as slack. The extra days go to a new release and a small UI pass, so the "no code changes except P0 fixes" rule of week 5 is relaxed until the UI freeze on 27/12 for #402, #410 and #414 only. Testing moved from `rc4` to `rc5` on the same day, so that the group tests the final interface once:
 
 | Date | Work |
 |---|---|
-| Thu 24/12 | Merge the English/Vietnamese switch (#402) and tag `v1.0.0-rc4` |
-| Thu 24/12 – Sat 26/12 | Test `rc4` on real phones: T01–T15, the 10 demo steps, install over the previous version |
-| Fri 25/12 – Sat 26/12 | UI pass on Check-in, Saved Places and the invite screens (part of #410) |
-| Sun 27/12 | Fix what the tests found. **UI freeze**, tag `v1.0.0-rc5` |
-| Mon 28/12 | Test `rc5` again, record the demo video, take the screenshots for the report and slides |
+| Thu 24/12 | Merge the English/Vietnamese switch (#402), the UI pass (#410) and profile pictures (#414). Tag `v1.0.0-rc4`, then `v1.0.0-rc5` |
+| Thu 24/12 – Sat 26/12 | Test `rc5` on real phones: T01–T15, the 10 demo steps, install over the previous version. A second person reads the picture access rule of #415 |
+| Sun 27/12 | Fix what the tests found. **UI freeze**. Tag `v1.0.0-rc6` if anything changed |
+| Mon 28/12 | Test the last release candidate again, record the demo video, take the screenshots for the report and slides |
 | Tue 29/12 | Tag `v1.0.0`, final read of the report |
 | Wed 30/12 | **Submit** |
 
@@ -378,7 +377,7 @@ W2-N7 policy defaults are `POST /v1/auth/login` by IP at 20 requests per 5 minut
 - [ ] **Mon 21/12:** agree the outline of the report and the slides. Văn Bảo writes the video script from the 10 demo steps. Assemble the week 4 walkthrough notes as first drafts of the chapters.
 - [ ] **Tue 22/12 – Wed 23/12:** drafts of all sections.
 - [ ] **Thu 24/12:** slides finished, one full rehearsal with defense questions, two people who did not write a chapter read it.
-- [ ] **Mon 28/12:** video recorded on `v1.0.0-rc5` and the production server, screenshots taken again for the report and slides.
+- [ ] **Mon 28/12:** video recorded on the last release candidate and the production server, screenshots taken again for the report and slides.
 - [ ] **Tue 29/12:** `v1.0.0` tagged, final read of the whole report.
 - [ ] **Wed 30/12:** submit.
 
@@ -605,5 +604,6 @@ phone --HTTPS / WSS (443)--> Caddy (automatic TLS) --> api container (port 3000)
 | Wed 16/12 | `W4-T2`: release keystore, signed release candidate `v1.0.0-rc1`. |
 | Thu 17/12 | `W4-N4`: final deploy, release fingerprint, backup restore test. |
 | Fri 18/12 | `W4-T5`: tag `v1.0.0`, signed APK attached to the GitHub Release. Code freeze. |
-| Wed 23/12 | Demo video is recorded on the release APK and the production server. |
+| Mon 28/12 | Demo video is recorded on the last release candidate and the production server (first planned for 23/12). |
+| Tue 29/12 | `v1.0.0` is tagged (first planned for 18/12). |
 | After the defense | Final backup, then cancel the VPS and the domain. |
