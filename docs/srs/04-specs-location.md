@@ -74,6 +74,8 @@
 
 ## F23 — Geofence Arrival/Departure Detection (P2 — PoC)
 
+> **Status:** not built. It is future work; manual check-in (F09) covers the need.
+
 **Purpose:** experiment with automatically detecting entry to and exit from a declared area.
 
 **Main flow:** (1) The user explicitly enables the feature with a place and a radius; (2) the app registers a geofence; (3) it receives a transition when the OS delivers one; (4) store the event and show the source `GEOFENCE`; (5) a switch to turn it off.
@@ -83,6 +85,8 @@
 **Done when:** it only becomes core after a real-device proof of concept and an accepted latency; it never claims instant or absolutely accurate events; if it is not implemented, F09 still handles check-in.
 
 ## F24 — Background Sharing via Foreground Service (P2 — PoC)
+
+> **Status:** proof of concept in debug builds only (#359). The release build has no background sharing. The device checks are open (#259).
 
 **Purpose:** experiment with a user explicitly enabling sharing that keeps going after leaving the app screen.
 
@@ -105,6 +109,8 @@
 **Done when:** the field is optional and adding it does not break `/v1` (Section 6.7); a value outside 0–100 is rejected with 400; the level is visible only to recipients of the active share and follows the sample's retention; the UI shows it as "as of the last update", never as a live reading, and never raises an alert or notification from it.
 
 ## F26 — "Arrived" One-tap Check-in + Chat Message (P2)
+
+> **Status:** built (#315, #405) and covered by unit tests. No device run is recorded yet (#61).
 
 **Purpose:** tell the family "I arrived" with one tap, combining F09 and F16.
 

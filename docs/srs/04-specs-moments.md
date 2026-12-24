@@ -44,7 +44,7 @@
 
 ## F15 — Albums / Filters (P2)
 
-> **Status:** moved from P1 to P2 and not scheduled in the work plan (its time pays for F28 and F29). Recorded as future work unless the team is ahead.
+> **Status:** built in the app (#350) after it was moved to P2. The filters work on the Moments that are already loaded; the API has no album query.
 
 **Purpose:** look back at moments by month or by place.
 

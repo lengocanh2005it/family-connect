@@ -8,7 +8,7 @@
 | A revoke while the receiver is offline | The receiving client still holds an old cache | The API blocks access at once, the cache is purged on reconnect; the offline limit is stated openly |
 | GPS leaking through photos | Location exposed beyond the user's intent | Attaching a location is opt-in, handle EXIF, private storage |
 | Scope exceeds what the 3-week build allows | Many modules left incomplete | P0 first; F20/F23/F24 and the extras F25–F27 optional. One active Family per Profile is an MVP invariant, not an optional limit. |
-| Google Maps / service cost | Demo quota exceeded | Limit requests, cache, watch quota/billing, prepare a fallback demo |
+| The map tile service (OpenFreeMap) is down or slow | The map background is empty | Tiles are cached on the phone (64 MB); no API key or billing is involved |
 | Personal data / minors | Legal/ethical risk | Clear consent, demo with synthetic/test users, retention, no coercive tracking |
 
 ## 13.1. What is NOT promised

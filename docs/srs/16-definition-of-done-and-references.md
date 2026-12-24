@@ -1,19 +1,34 @@
 # 16. Definition of Done
 
-- [ ] A signed release APK runs on at least 2 real Android devices, and the API runs on a rented VPS over HTTPS.
-- [ ] Auth + Family + Invite + server-side authorization (use case + policy) exist.
-- [ ] Map + manual/session location sharing + Stop + freshness exist.
-- [ ] Saved Places + Manual Check-in exist.
-- [ ] Moments + photos + optional place + comments/reactions exist.
-- [ ] Group Chat + DM + photo/location snapshot exist.
-- [ ] In-app notifications and privacy controls exist.
-- [ ] Room cache/drafts/outbox exist, with one offline/reconnect demo.
-- [ ] The Context screen (F28) and the adaptive update policy (F29) exist, with a measured comparison against a fixed 30-second interval.
-- [ ] 8+ edge cases have been tested for real, including permission denied, app restart, stale, revoke and duplicate retry.
-- [ ] Basic security tests against cross-family reads/writes exist.
-- [ ] Endpoints are served under `/v1`, and the API versioning policy (Section 6.7) is applied, including the OpenAPI breaking-change check.
-- [ ] The SRS, ERD, API contracts, assignment table, demo video and an OS-limits report exist.
-- [ ] If F15/F20/F23/F24 have no proof of concept, they are recorded as *future work* and never claimed as done. The same applies to F25–F27 if they are not built and tested.
+State on 24 December 2026. A box is ticked only when the evidence is recorded in the repository or on GitHub.
+
+- [ ] A signed release APK runs on at least 2 real Android devices, and the API runs on a rented VPS over HTTPS. *The API part is done; the APK on two devices is open (#62).*
+- [x] Auth + Family + Invite + server-side authorization (use case + policy) exist.
+- [x] Map + manual/session location sharing + Stop + freshness exist.
+- [x] Saved Places + Manual Check-in exist.
+- [x] Moments + photos + optional place + comments/reactions exist.
+- [x] Group Chat + DM + photo/location snapshot exist.
+- [x] In-app notifications and privacy controls exist.
+- [ ] Room cache/drafts/outbox exist, with one offline/reconnect demo. *Built; the demo on real devices is open (#61).*
+- [ ] The Context screen (F28) and the adaptive update policy (F29) exist, with a measured comparison against a fixed 30-second interval. *Built and compared on synthetic journeys; the measurement on real devices is open (#102).*
+- [ ] 8+ edge cases have been tested for real, including permission denied, app restart, stale, revoke and duplicate retry. *Run on emulators (Section 12.4.2); the real-device run is open (#61).*
+- [x] Basic security tests against cross-family reads/writes exist.
+- [x] Endpoints are served under `/v1`, and the API versioning policy (Section 6.7) is applied, including the OpenAPI breaking-change check.
+- [ ] The SRS, ERD, API contracts, assignment table, demo video and an OS-limits report exist. *The demo video (#68) and the OS-limits report (#63) are open.*
+- [x] Features without a proof of concept are recorded as *future work* and never claimed as done (Section 16.1).
+
+## 16.1. Future work: not built
+
+| Item | State |
+|---|---|
+| F23 geofencing | Not built. Manual check-in (F09) covers the need. |
+| F24 background sharing | Proof of concept in debug builds only; not in the release build and not checked on devices (#259). |
+| `audit_events` | Not built. No table and no log of sensitive actions beyond the request records in Section 7.2. |
+| Avatar upload | Not built. The `avatar_path` column exists but nothing writes it. |
+| Refresh-token reuse detection | Not built. A used refresh token is refused, but using it again does not end the session. |
+| Push notifications (FCM) | Not built. The app fetches again when it is opened. |
+
+F15, F20, F25, F26 and F27 were planned as extensions and are built. Their open parts are in [limits and future work](../report/limits-and-future-work.md).
 
 ---
 
