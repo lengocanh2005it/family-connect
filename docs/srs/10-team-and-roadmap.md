@@ -25,7 +25,7 @@ The week-by-week task list for each named member is in [10-work-plan.md](10-work
 
 # 11. Roadmap: 3-Week Build, 1-Week Finish, 1-Week Report
 
-The team builds with AI coding agents, so the whole feature set is planned in three weeks (23/11 – 13/12/2026). The week after that is for understanding the code, testing, fixing and releasing, and the last week is for the report (due 27/12/2026). The detailed tasks per person are in [10-work-plan.md](10-work-plan.md).
+The team builds with AI coding agents, so the whole feature set is planned in three weeks (23/11 – 13/12/2026). The week after that is for understanding the code, testing, fixing and releasing, and the last week is for the report (submission on 30/12/2026). The detailed tasks per person are in [10-work-plan.md](10-work-plan.md).
 
 | Week | Android / UI | Backend | Exit criteria |
 |---|---|---|---|
@@ -33,6 +33,6 @@ The team builds with AI coding agents, so the whole feature set is planned in th
 | **W2 — Map, Moments, chat** (30/11) | Map, share + Stop, Family + QR, Create Moment, Feed, chat + DM, Room cache | Invite claim, revocation, photo storage, Moments, comments, WebSocket gateway, DM, staging deploy | Two devices in the same family; A shares a location, B views it; A posts a photo, B sees it; chat works |
 | **W3 — Offline, privacy, places** (07/12) | Outbox/drafts/stale UI, F07 session, Settings/Privacy, saved places, check-in, Inbox, invite link, Context screen (F28) | Reactions, privacy, retention, saved places, check-in, notifications, cursor sync, `426`, adaptive policy (F29) | Everything in the Definition of Done exists. **Feature freeze 13/12.** |
 | **W4 — Understand, test, fix, release** (14/12) | Device test matrix, fixes, code walkthroughs written as report chapters | Authorization review, T01–T15 run, final deploy, release APK, tag `v1.0.0` | Walkthroughs done; test results recorded; `v1.0.0` installs on 2 devices. **Code freeze 18/12** |
-| **W5 — Report** (21/12) | Report, slides, demo video, rehearsal | OS-limits report, report, slides, rehearsal | Submitted Fri 25/12; hard deadline **Sun 27/12**. Extras: F27 is built, F25 is built with its device check open, F26 is partly built |
+| **W5 — Report** (21/12) | Report, slides, demo video, rehearsal | OS-limits report, report, slides, rehearsal | Submit **Wed 30/12**; Thu 31/12 is slack. Extras: F27 is built, F25 is built with its device check open, F26 is partly built |
 
 **GO/NO-GO after W1 (Fri 27/11):** if the Maps SDK or the location fix does not run on the team's devices, reduce the advanced GPS features but keep manual check-in and place tags. Do not build F23/F24 (or the extras F25–F27) before the P0/P1 flows are stable.

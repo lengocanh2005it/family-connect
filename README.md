@@ -137,7 +137,7 @@ The requirements live in [`docs/srs/`](docs/srs/). Section numbers match the ori
 | [08-edge-cases.md](docs/srs/08-edge-cases.md) | Edge cases and how the product answers them |
 | [09-pervasive-computing.md](docs/srs/09-pervasive-computing.md) | How the app demonstrates the course themes |
 | [10-team-and-roadmap.md](docs/srs/10-team-and-roadmap.md) | Team split and the roadmap: 3-week build, 1-week finish, 1-week report (Sections 10 and 11) |
-| [10-work-plan.md](docs/srs/10-work-plan.md) | Section 10.2: week-by-week tasks per person (dates 21/11/2026 – 27/12/2026) with priority, estimate and dependencies, AI-agent rules, load per week, cut order, risks, VPS and release APK |
+| [10-work-plan.md](docs/srs/10-work-plan.md) | Section 10.2: week-by-week tasks per person (dates 21/11/2026 – 30/12/2026) with priority, estimate and dependencies, AI-agent rules, load per week, cut order, risks, VPS and release APK |
 | [12-test-plan.md](docs/srs/12-test-plan.md) | E2E demos, security tests, non-functional goals |
 | [13-risks-and-limits.md](docs/srs/13-risks-and-limits.md) | Risks and what is explicitly not promised |
 | [14-demo-and-defense.md](docs/srs/14-demo-and-defense.md) | Demo script and defense Q&A (Sections 14 and 15) |
