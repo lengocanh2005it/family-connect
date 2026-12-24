@@ -14,6 +14,7 @@ import com.familyconnect.app.core.cache.MutableClock
 import com.familyconnect.app.core.cache.successValue
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.realtime.FakeRealtimeHints
 import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -36,11 +37,20 @@ class RetrofitFamilyRepositoryTest {
     private val dao = FakeCacheDao()
     private val purger = FakeCachePurger(dao, policy)
     private val service = FakeFamilyService()
-    private val repository = RetrofitFamilyRepository(service, Json, dao, policy, purger)
+    private val hints = FakeRealtimeHints()
+    private val repository = RetrofitFamilyRepository(service, Json, dao, policy, purger, hints)
     private val ownAvatar = OwnAvatar(
         object : ProfileService { override suspend fun me() = Response.success(OwnProfileDto("me")) },
         Json,
     )
+
+    @Test fun onlyACreatedFamilyOpensANewSocket() = runTest {
+        repository.list()
+        assertEquals(0, hints.reconnects)
+
+        assertEquals(Family("family-2", "Home"), repository.create("Home", "create-id").successValue())
+        assertEquals(1, hints.reconnects)
+    }
 
     @Test fun freshMembersComeFromCacheWithoutTheServer() = runTest {
         assertEquals(listOf(OWNER_A, MEMBER_B), repository.members(FAMILY).successValue())

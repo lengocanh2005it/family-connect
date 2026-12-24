@@ -192,6 +192,7 @@ private class FakeOutbox(private val repo: FakeChatRepository) : MessageOutbox {
 
 private class FakeHints : RealtimeHints {
     override val events = MutableSharedFlow<RealtimeEvent>()
+    override fun reconnect() = Unit
 }
 
 private class FakeMembers : FamilyRepository {

@@ -5,6 +5,7 @@ import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.FakeCachePurger
 import com.familyconnect.app.core.cache.MutableClock
+import com.familyconnect.app.core.realtime.FakeRealtimeHints
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -25,7 +26,7 @@ class FamilyHttpClientTest {
                 .build()
             val dao = FakeCacheDao()
             val policy = CachePolicy(MutableClock())
-            val repository = RetrofitFamilyRepository(retrofit, Json, dao, policy, FakeCachePurger(dao, policy))
+            val repository = RetrofitFamilyRepository(retrofit, Json, dao, policy, FakeCachePurger(dao, policy), FakeRealtimeHints())
             repeat(3) { server.enqueue(MockResponse().setResponseCode(204)) }
 
             assertEquals(ApiResult.Success(Unit), repository.leave("family", "leave-id", "member"))

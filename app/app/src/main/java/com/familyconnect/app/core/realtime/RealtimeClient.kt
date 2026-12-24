@@ -19,11 +19,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Hints from the realtime socket, for any screen that shows server data. Subscribe while the screen is open. */
 interface RealtimeHints {
     val events: SharedFlow<RealtimeEvent>
+
+    /** Call after creating or joining a Family: the server puts a socket in its Family rooms only when it connects. */
+    fun reconnect()
 }
 
 /** One WebSocket to `/v1/realtime`. Callbacks may arrive on any thread. */
@@ -68,18 +72,23 @@ internal class RealtimeClient(
     override val events: SharedFlow<RealtimeEvent> = _events.asSharedFlow()
 
     private val foreground = MutableStateFlow(false)
+    private val reconnects = MutableStateFlow(0)
 
     init {
         scope.launch {
-            combine(session, foreground) { state, visible -> state == SessionState.SignedIn && visible }
+            combine(session, foreground, reconnects) { state, visible, count ->
+                (state == SessionState.SignedIn && visible) to count
+            }
                 .distinctUntilChanged()
-                .collectLatest { wanted -> if (wanted) stayConnected() }
+                .collectLatest { (wanted, _) -> if (wanted) stayConnected() }
         }
     }
 
     fun setForeground(foreground: Boolean) {
         this.foreground.value = foreground
     }
+
+    override fun reconnect() = reconnects.update { it + 1 }
 
     private suspend fun stayConnected() {
         val backoff = ReconnectBackoff(jitter)

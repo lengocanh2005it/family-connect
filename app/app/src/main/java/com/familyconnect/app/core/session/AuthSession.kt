@@ -187,8 +187,10 @@ class AuthSession @Inject constructor(
             token == null || expiresAt == null -> SessionState.SignedOut
             expiresAt - EXPIRY_MARGIN_MS > clock.millis() -> SessionState.SignedIn
             else -> when (refreshTokens(token)) {
-                is RefreshOutcome.Refreshed -> SessionState.SignedIn
-                RefreshOutcome.Transient, RefreshOutcome.SignedOut, RefreshOutcome.Stale -> SessionState.SignedOut
+                // No answer from the server (offline, 5xx) is not a refusal: the saved data stays readable, and the
+                // first request that gets through refreshes the token or ends the session.
+                is RefreshOutcome.Refreshed, RefreshOutcome.Transient -> SessionState.SignedIn
+                RefreshOutcome.SignedOut, RefreshOutcome.Stale -> SessionState.SignedOut
             }
         }
         _state.compareAndSet(SessionState.Restoring, next)
