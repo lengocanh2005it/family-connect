@@ -4,7 +4,7 @@ An Android app that keeps a family connected: voluntary location sharing, shared
 
 FamilyConnect is **not** a parental-control app. Everyone turns their own sharing on and off, nothing runs in secret, and the app works without location permission.
 
-> **Status:** 27 of the 29 features (F01–F29) are in the release build. Geofencing (F23) is not built, and background sharing (F24) is a proof of concept in debug builds only. What was tested, and on which devices, is in [testing and results](docs/report/testing-and-results.md); what the app does not promise is in [limits and future work](docs/report/limits-and-future-work.md).
+> **Status:** 28 of the 30 features (F01–F30) are in the release build. Geofencing (F23) is not built, and background sharing (F24) is a proof of concept in debug builds only. What was tested, and on which devices, is in [testing and results](docs/report/testing-and-results.md); what the app does not promise is in [limits and future work](docs/report/limits-and-future-work.md).
 
 ## What it does
 
@@ -15,6 +15,7 @@ FamilyConnect is **not** a parental-control app. Everyone turns their own sharin
 - **Moments:** 1–10 photos with an optional place and time, comments, reactions and albums. EXIF and GPS data are removed from photos.
 - **Messages:** group chat and direct messages with photos and location snapshots, help requests, quick status and an activity inbox.
 - **Offline:** cached data, drafts, and an outbox that retries without creating duplicates.
+- **Profile and language:** a profile picture that only the family can see, and the whole app in English or Vietnamese.
 - **Privacy:** someone outside the family gets `404`, and a test suite checks every route that serves family data.
 
 In the release build, location updates are sent only while the app is open. The full feature list and priorities are in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
@@ -25,7 +26,7 @@ You need two phones with Android 8.0 or later to see sharing work.
 
 1. Download `app-release.apk` from the [Releases](https://github.com/lengocanh2005it/family-connect/releases) page. It is signed and uses the production server.
 2. Open the file on the phone. If Android blocks it, allow **Install unknown apps** for the browser or file manager you opened it with, then open the file again.
-3. Register on both phones. The password needs at least 15 characters.
+3. Register on both phones. The password needs at least 15 characters. The app follows the phone's language; the sign-in screen has a picker for English or Vietnamese.
 4. On phone A, create a family and open **Invite to Family**. On phone B, choose **Join family** and scan the QR code.
 5. On phone A, allow location access from the map's location button and start sharing. Phone B shows the marker within about 15 seconds.
 
@@ -124,9 +125,9 @@ The requirements live in [`docs/srs/`](docs/srs/). Section numbers match the ori
 | File | Contents |
 |---|---|
 | [01-overview.md](docs/srs/01-overview.md) | Background, goals, principles, scope, architecture overview |
-| [02-feature-catalog.md](docs/srs/02-feature-catalog.md) | The 29 features, priorities and owners |
+| [02-feature-catalog.md](docs/srs/02-feature-catalog.md) | The 30 features, priorities and owners |
 | [03-actors-and-sharing-model.md](docs/srs/03-actors-and-sharing-model.md) | Actors, access matrix, location-sharing state machine |
-| [04-specs-account-family.md](docs/srs/04-specs-account-family.md) | F01–F03: auth, family, invites |
+| [04-specs-account-family.md](docs/srs/04-specs-account-family.md) | F01–F03, F30: auth, profile, family, invites, app language |
 | [04-specs-location.md](docs/srs/04-specs-location.md) | F04–F10, F23–F29: permissions, map, sharing, check-in, freshness, extras, context |
 | [04-specs-moments.md](docs/srs/04-specs-moments.md) | F11–F15: feed, posts, comments, albums |
 | [04-specs-communication.md](docs/srs/04-specs-communication.md) | F16–F22: chat, notifications, SOS, offline, privacy |

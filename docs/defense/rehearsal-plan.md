@@ -9,7 +9,7 @@ Status on 22 Dec 2026: every demo step's feature is on `main`. All ten steps pas
 
 ## 1. Before the rehearsal (owner: Văn Bảo, the day before)
 
-- [ ] Two phones with the build that will be demoed (`v1.0.0` once #62 tags it, `v1.0.0-rc1` until then), signed in with synthetic demo accounts as in `docs/testing/device-run-runbook.md`. Synthetic data only.
+- [ ] Two phones with the build that will be demoed (`v1.0.0` once #62 tags it, `v1.0.0-rc5` until then), signed in with synthetic demo accounts as in `docs/testing/device-run-runbook.md`. Synthetic data only.
 - [ ] A shared Saved Place prepared at public coordinates, so step 5 does not need typing on stage.
 - [ ] Phone C or a laptop terminal signed in as the outsider for demo step 10.
 - [ ] The deck as it stands, on the presentation laptop.
@@ -36,13 +36,13 @@ The target lengths are those of the video script (#115), which add up to 7:45. T
 
 | Step (Section 14) | Target | Ends at | Phones | Actual | Watch for |
 |---|---|---|---|---|---|
-| Opening | 0:20 | 0:20 | A, B | | Placeholder text on the sign-in screen until #369 is fixed: start signed in. |
+| Opening | 0:20 | 0:20 | A, B | | Start signed in, to save time. |
 | 1. Onboarding (create family, QR, join) | 0:50 | 1:10 | A, B | | The scan only previews: B still taps **Join family**. If the scanner fails, B types the code; lowercase and missing dashes are accepted. A taps **Refresh** to show B as Member. |
 | 2. Location (share 30 min, marker with time and accuracy) | 0:45 | 1:55 | A, B | | Grant location from the map first. Keep A's app on screen: updates pause when it is closed. |
 | 3. Context (moving marker, interval) | 0:50 | 2:45 | A, B | | The interval adapts in the foreground: 15 s moving, 30 s by default, 90 s when stationary (`AdaptiveUpdatePolicy`). Never say "in the background": background sharing is a debug-only PoC <!-- PENDING: background sharing PoC (Huy, Tuấn Anh, #259); F29 measurements (#98–#102) -->. |
 | 4. Control (stop sharing) | 0:30 | 3:15 | A, B | | Stop needs no confirm. B's map drops A from "live" at its next refresh (about 15 s). |
 | 5. Check-in | 0:30 | 3:45 | A, B | | `VERIFIED` only inside the place's radius with accuracy ≤ 100 m; indoors it will likely be `UNVERIFIED`, which is the honest answer. |
-| 6. Moments (photo, place, reaction, comment) | 0:45 | 4:30 | A, B | | The photo comes from the camera, the place from "Add location". A fresh comment may read "In 0 minutes" until #369 is fixed. |
+| 6. Moments (photo, place, reaction, comment) | 0:45 | 4:30 | A, B | | The photo comes from the camera, the place from "Add location". |
 | 7. Chat (group message, location snapshot) | 0:40 | 5:10 | A, B | | The location button sends a snapshot; B opens it on a map. No share is started. |
 | 8. Failure (offline, stale marker, no duplicate) | 1:00 | 6:10 | A, B | | B shows "Last seen" about 2 minutes after A's last upload, so start step 8 early or narrate the wait. The queued message shows "Waiting to send" and arrives once, a few seconds after reconnect. |
 | 9. Permission (revoke GPS, no crash) | 0:35 | 6:45 | A | | Revoking restarts the app (Android behaviour); chat and feed keep working, and "Get location" explains before asking again. |

@@ -104,6 +104,8 @@ Run locally on a fresh PostgreSQL 16 database, on `main` at `56e2649d`:
 - #365: the Help screen keeps saying "Waiting" after delivery. Found earlier in the #256 run.
 - #369: placeholder text on sign-in, "In 0 minutes" comment times, Vietnamese labels on the chat icons, and "Couldn't load…" right after removal.
 
+Both were fixed after this run (#365 is closed; #369 in #389 and #411, still to be confirmed on a real phone).
+
 ## 12.5. Replay experiment tests (F29 extension)
 
 These tests cover the F29 extension in `04-specs-location.md`. They run in the `app` module `test` source set with no phone, network service or production data.

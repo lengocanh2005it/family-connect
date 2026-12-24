@@ -5,8 +5,8 @@ Draft by Văn Bảo, 1 Dec 2026; refreshed against `main` (`56e2649d`) on 22 Dec
 Sources: the 10 demo steps in [14-demo-and-defense.md](../srs/14-demo-and-defense.md), flows A–E in
 [05-e2e-flows.md](../srs/05-e2e-flows.md), and the principles in [01-overview.md](../srs/01-overview.md).
 Recording: Huy (`W5-H2`). Context and OS-limits captures and final edit: Tuấn Anh (`W5-T5`).
-Recorded on `v1.0.0` against the production server by Wed 23/12. On 22 Dec only `v1.0.0-rc1` is
-tagged <!-- PENDING: final deploy and v1.0.0 tag (Ngọc Anh, Huy, Tuấn Anh, #62) -->.
+Recorded on Mon 28/12 on the last release candidate (`v1.0.0-rc5` or later) against the production
+server. `v1.0.0` is tagged from the same code on Tue 29/12 <!-- PENDING: final deploy and v1.0.0 tag (Ngọc Anh, Huy, Tuấn Anh, #62) -->.
 
 **Target length: 8:00 or less.** The SRS gives no length, so this is a proposal; the team must
 confirm it before recording. The step timings below add up to 7:45 and leave 15 seconds for titles.
@@ -38,11 +38,11 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 | 1 | Invite link | `GET /join` landing page (reads the code from the URL fragment, which never reaches the server, and offers "Mở trong ứng dụng") and `/.well-known/assetlinks.json` from the `APP_LINK_SHA256_FINGERPRINTS` env (#309, #329) | `https://<host>/join` App Link and `familyconnect://join#<code>` open Join a Family with the code previewed, never claimed (#309). The video keeps the in-app scanner <!-- PENDING: App Link verification with the release fingerprint on v1.0.0 (Ngọc Anh, #62) --> |
 | 2 | Share location, see marker | Shares, upload, family locations (#86, #88), recipients (#244), expiry enforced on the server (#288) | Map reads `GET /v1/families/{id}/locations` every 15 s while visible, badge from the server's `freshness` (#103, #334). Share location: Everyone or picked members, 15 min, 30 min (default), 1 hour or Custom (#266, #269). The share screen asks for no location permission: grant it from the map's location button first |
 | 3 | Context screen, adaptive interval | Not needed | Settings → Context shows connection, permissions, battery, last fix, freshness, latency, the applied interval ("Every N s") and its reason (`STATIONARY`, `MOVING`, `LOW_BATTERY`, …) (#299). `AdaptiveUpdatePolicy` picks 15 s moving, 30 s default, 90 s stationary or battery under 15% (#298, #347). Real-device measurement is still open <!-- PENDING: F29 measurement on real devices (Huy, Tuấn Anh, #102) and OS-limits evidence (Tuấn Anh, #63) --> |
-| 4 | Stop sharing | `POST /v1/shares/{id}/stop`, idempotent (#86) | Share bar "Sharing your location · until HH:mm · Updates pause when the app is closed" and "Stop sharing" (#266, #270). B's map shows "Sharing off" with no marker within about 15 s |
+| 4 | Stop sharing | `POST /v1/shares/{id}/stop`, idempotent (#86) | Share bar "Your family can see you · until HH:mm · Updates pause when the app is closed" and "Stop sharing" (#266, #270). B's map shows "Sharing off" with no marker within about 15 s |
 | 5 | Check-in | Saved places, `POST /v1/families/{id}/checkins` and the timeline, source `MANUAL`, `VERIFIED` only when the fix is inside the place's radius with accuracy of 100 m or better (#294); a check-in at a `SHARED` place notifies the other members (#353) | Settings → Saved Places (Pick on map, arrival radius, Private or Shared) and Check-in & Timeline (#297) |
 | 6 | Moments, reactions, comments | Private photo storage with EXIF and GPS stripped (#257, #277), moments and comments (#250, #264), reactions `PUT`/`DELETE /v1/moments/{id}/reaction`, five types, one per member (#339) | Feed, camera capture with Take photo (1–10 photos), optional Add location from the current fix with an editable place name, detail with comments (#263, #265, #324); reaction bar (#325) |
 | 7 | Group chat, location snapshot | Chat, history, DMs, hints, inbox and location messages (#248, #274, #275, #316) | Messages, group and DM threads, realtime refresh (#271, #273, #291, #302, #314); map-pin button in the group composer takes one fix and sends it; tapping the card opens it on a map (#331) |
-| 8 | Offline outbox, stale marker, no duplicates | Idempotency keys for shares, samples, families and messages (#238, #279); freshness `STALE` after 2 minutes | Room cache (#287), chat and moment outbox with WorkManager and the same `clientMessageId` (#293), offline banner and "Sending…" / "Not sent" chips (#334), drafts (#296) |
+| 8 | Offline outbox, stale marker, no duplicates | Idempotency keys for shares, samples, families and messages (#238, #279); freshness `STALE` after 2 minutes | Room cache (#287), chat and moment outbox with WorkManager and the same `clientMessageId` (#293), offline banner and "Waiting to send" / "Not sent" chips (#334), drafts (#296) |
 | 9 | GPS permission revoked | Not needed | The share stops with "Location access is off, so sharing stopped." (#348); the map shows "Location is off. Chat and Moments are still available." with Open Settings |
 | 10 | Outsider gets 404 | On `main`, covered by e2e tests and the route security suite (#272) | Not needed |
 
@@ -63,7 +63,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 
 - **Shot:** `A` creates the family "Gia đình Demo" (Families → Create Family) and lands on the
   members list as Owner. `A` opens Invite to Family (the QR and the code). Cut to `B`: Families →
-  Join family → Scan QR code; "Family: Gia đình Demo" appears; B taps Join. Cut to `A | B`: both see
+  Join family → Scan QR code; "Family: Gia đình Demo" appears; B taps Join family. Cut to `A | B`: both see
   two members in the Family sheet.
 - **EN:** "Alice creates a family and makes a one-time invite. The code expires in fifteen minutes,
   and the server stores only its hash. Bình scans it, checks the family name and joins."
@@ -84,8 +84,8 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 ### 2. Location (1:10–1:55, 45 s)
 
 - **Shot:** `A` taps the location button on the map, the Android permission dialog appears, Alice
-  picks "While using the app". `A` taps Share location, keeps "Everyone" and 30 min (the default),
-  taps Share with everyone; the bar "Sharing your location · until HH:mm" appears. `B` shows Alice's
+  picks "While using the app". `A` taps Share my location, keeps "Everyone" and 30 min (the default),
+  taps Share with everyone; the bar "Your family can see you · until HH:mm" appears. `B` shows Alice's
   marker (at most 15 s later); zoom on the label with time and accuracy.
 - **EN:** "Sharing is off by default. Android asks for location permission only when Alice uses
   location, and Alice turns sharing on herself, for thirty minutes. On Bình's phone, Alice's marker shows when it was captured and how
@@ -180,7 +180,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 ### 8. Failure (5:10–6:10, 60 s)
 
 - **Shot:** `A` turns on airplane mode (show the system toggle). `A` Context screen shows Offline.
-  `A` opens the chat: the banner "You're offline". `A` writes a message: it shows "Sending…". `B`
+  `A` opens the chat: the banner "You're offline". `A` writes a message: it shows "Waiting to send". `B`
   shows Alice's marker as "Last seen" with its age instead of a live position (use a jump cut for the
   wait, with an `OVL` clock). `A` turns the network back on: the message is sent once; `B` sees
   exactly one copy.
@@ -244,7 +244,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 
 **Build and server**
 
-- [ ] Both phones run the release APK of `v1.0.0` (the same build as the submission), not a debug build.
+- [ ] Both phones run the same release APK (`v1.0.0-rc5` or later; the code of the submission), not a debug build.
 - [ ] The app points at the production server over HTTPS. `/health` answers before you start.
 - [ ] `MIN_SUPPORTED_APP_VERSION` does not block `v1.0.0` (no "Update Family Connect" screen, #319).
 - [ ] Each step above has been checked on the `v1.0.0` release APK, and each `PENDING` marker

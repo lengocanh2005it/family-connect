@@ -1,6 +1,6 @@
 # 07. Database Design
 
-> **Source of truth:** `api/prisma/schema.prisma` and its 22 migrations. This page matches the schema of 24 December 2026. Location data has short retention; the app keeps no permanent tracking history.
+> **Source of truth:** `api/prisma/schema.prisma` and its 23 migrations. This page matches the schema of 24 December 2026. Location data has short retention; the app keeps no permanent tracking history.
 
 ## 7.1. ERD overview
 
@@ -114,7 +114,7 @@ The state of the running location share is not in Room. It is in a DataStore fil
 
 ## 7.4. Contracts of the important APIs
 
-The full contract is [openapi.json](../contracts/openapi.json): 61 operations with every field and status code, exported on 24 December 2026 from the running production version (commit `ffdf2fd1`). To export it again: `bun run build`, then `node dist/export-openapi.js <output.json>` in `api/`, with any value in `JWT_SECRET`.
+The full contract is [openapi.json](../contracts/openapi.json): 64 operations with every field and status code, exported on 24 December 2026 from the code of `v1.0.0-rc5` (commit `04980847`), the version that runs in production. To export it again: `bun run build`, then `node dist/export-openapi.js <output.json>` in `api/`, with any value in `JWT_SECRET`.
 
 The table below explains the most important operations. Paths are shown without the version prefix. The real path is `/v1` plus the listed path (see [Section 6.7](06-api-versioning.md)).
 
