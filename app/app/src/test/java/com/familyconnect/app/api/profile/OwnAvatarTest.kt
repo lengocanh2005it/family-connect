@@ -1,6 +1,5 @@
 package com.familyconnect.app.api.profile
 
-import com.familyconnect.app.core.cache.MemberAvatar
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -18,23 +17,40 @@ class OwnAvatarTest {
 
     @Test fun thePictureIsKnownWithoutAFamily() = runTest {
         own.refresh()
-        assertEquals(MemberAvatar("me", "v1"), own.current.value)
+        assertEquals(mapOf("me" to "v1"), emptyMap<String, String>().withOwnPicture(own.current.value, "me"))
+    }
+
+    @Test fun aRefreshReplacesTheCachedMemberPicture() = runTest {
+        val cached = mapOf("me" to "old", "other" to "v9")
+        own.refresh()
+        assertEquals(mapOf("me" to "v1", "other" to "v9"), cached.withOwnPicture(own.current.value, "me"))
 
         answer = { OwnProfileDto("me") }
         own.refresh()
-        assertNull(own.current.value)
+        assertEquals(mapOf("other" to "v9"), cached.withOwnPicture(own.current.value, "me"))
+    }
+
+    @Test fun thePictureOfAnEarlierSessionIsNotUsed() = runTest {
+        own.refresh()
+        assertEquals(emptyMap<String, String>(), emptyMap<String, String>().withOwnPicture(own.current.value, "someone-else"))
     }
 
     @Test fun aFailedRefreshKeepsThePicture() = runTest {
         own.refresh()
         answer = { throw IOException() }
         own.refresh()
-        assertEquals(MemberAvatar("me", "v1"), own.current.value)
+        assertEquals("v1", own.current.value?.version)
     }
 
     @Test fun aSlowRefreshDoesNotReplaceAPictureSavedMeanwhile() = runTest {
         answer = { own.set("me", "v2"); OwnProfileDto("me", avatarVersion = "v1") }
         own.refresh()
-        assertEquals(MemberAvatar("me", "v2"), own.current.value)
+        assertEquals("v2", own.current.value?.version)
+    }
+
+    @Test fun aSlowFirstRefreshDoesNotBringBackARemovedPicture() = runTest {
+        answer = { own.set("me", null); OwnProfileDto("me", avatarVersion = "v1") }
+        own.refresh()
+        assertNull(own.current.value?.version)
     }
 }

@@ -235,14 +235,14 @@ class RetrofitFamilyRepositoryTest {
 
         settings.setAvatar(MEMBER_B.userId, byteArrayOf(1))
         assertEquals(listOf(null, "version-1"), versions())
-        assertEquals(MemberAvatar(MEMBER_B.userId, "version-1"), ownAvatar.current.value)
+        assertEquals("version-1", ownAvatar.current.value?.version)
         status = 500
         settings.removeAvatar(MEMBER_B.userId)
         assertEquals(listOf(null, "version-1"), versions())
         status = 200
         settings.removeAvatar(MEMBER_B.userId)
         assertEquals(listOf(null, null), versions())
-        assertNull(ownAvatar.current.value)
+        assertNull(ownAvatar.current.value?.version)
     }
 
     @Test fun aRefreshedPictureReplacesTheOldVersionInEveryCachedFamily() = runTest {

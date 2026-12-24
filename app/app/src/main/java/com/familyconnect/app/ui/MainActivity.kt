@@ -35,6 +35,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 import com.familyconnect.app.api.profile.OwnAvatar
+import com.familyconnect.app.api.profile.withOwnPicture
 import com.familyconnect.app.core.cache.CacheDao
 import com.familyconnect.app.core.network.userId
 import com.familyconnect.app.ui.common.components.LocalMemberAvatars
@@ -80,9 +81,8 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(myUserId) {
                 if (myUserId != null) repeatOnLifecycle(Lifecycle.State.STARTED) { ownAvatar.refresh() }
             }
-            val myAvatar by ownAvatar.current.collectAsStateWithLifecycle()
-            val avatars = listOfNotNull(myAvatar?.takeIf { it.userId == myUserId })
-                .associate { it.userId to it.avatarVersion } + memberAvatars
+            val myPicture by ownAvatar.current.collectAsStateWithLifecycle()
+            val avatars = memberAvatars.withOwnPicture(myPicture, myUserId)
             FamilyConnectTheme {
                 AppToastContainer {
                     SignOutResultToast(signOutResult, onShown = authSession::signOutResultShown)
