@@ -5,6 +5,8 @@ export interface OwnProfile {
   id: string;
   email: string;
   displayName: string;
+  /** Opaque; changes with every new picture, null without one. */
+  avatarVersion: string | null;
 }
 
 export abstract class OwnProfileRepository {

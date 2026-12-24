@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import type { SyncPosition } from "../../../shared/sync-cursor.js";
+import { avatarVersion } from "../../../shared/avatar-version.js";
 import {
   MemberChange,
   MemberChangesRepository,
@@ -38,12 +39,13 @@ export class PrismaMemberChangesRepository extends MemberChangesRepository {
         role: true,
         status: true,
         updated_at: true,
-        profile: { select: { display_name: true } },
+        profile: { select: { display_name: true, avatar_path: true } },
       },
     });
     return rows.map((row) => ({
       id: row.user_id,
       displayName: row.profile.display_name,
+      avatarVersion: avatarVersion(row.profile.avatar_path),
       role: row.role,
       updatedAt: row.updated_at,
       deletedAt: row.status === "ACTIVE" ? null : row.updated_at,

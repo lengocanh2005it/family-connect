@@ -2445,7 +2445,7 @@
     },
     "/v1/families/{id}/members/changes": {
       "get": {
-        "description": "Offline catch-up (F21, docs/contracts/sync.md). Oldest change first. A member who left or was removed comes back only as a tombstone, without a name. A rename is a change. Without `since`: every active member and no tombstones.",
+        "description": "Offline catch-up (F21, docs/contracts/sync.md). Oldest change first. A member who left or was removed comes back only as a tombstone, without a name. A rename or a new profile picture is a change. Without `since`: every active member and no tombstones.",
         "operationId": "MemberChangesController_changes_v1",
         "parameters": [
           {
@@ -6260,6 +6260,180 @@
           "media"
         ]
       }
+    },
+    "/v1/me/avatar": {
+      "put": {
+        "operationId": "AvatarController_set_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG, PNG, or WebP image (max 10 MB)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarVersionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED – missing file or unsupported image format.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED – missing or invalid token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE – file exceeds 10 MB limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the caller's profile picture (EXIF/GPS stripped, cropped to a 512 px square)",
+        "tags": [
+          "profile"
+        ]
+      },
+      "delete": {
+        "operationId": "AvatarController_remove_v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Removed, or there was none."
+          },
+          "401": {
+            "description": "UNAUTHORIZED – missing or invalid token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove the caller's profile picture",
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/v1/profiles/{id}/avatar": {
+      "get": {
+        "operationId": "AvatarController_stream_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Profile ID",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authenticated binary image stream.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED – invalid Profile ID.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED – missing or invalid token.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND – no picture, or the caller and the Profile are not active members of the same Family.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stream the profile picture of the caller or a Family member",
+        "tags": [
+          "profile"
+        ]
+      }
     }
   },
   "info": {
@@ -6411,12 +6585,18 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "avatarVersion": {
+            "type": "string",
+            "description": "Opaque; changes with every new profile picture, null without one. The picture is at `GET /v1/profiles/{id}/avatar`.",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "email",
-          "displayName"
+          "displayName",
+          "avatarVersion"
         ]
       },
       "UpdateOwnProfileDto": {
@@ -6564,6 +6744,11 @@
           "displayName": {
             "type": "string"
           },
+          "avatarVersion": {
+            "type": "string",
+            "description": "Opaque; changes with every new profile picture, null without one. The picture is at `GET /v1/profiles/{id}/avatar`.",
+            "nullable": true
+          },
           "role": {
             "allOf": [
               {
@@ -6591,6 +6776,7 @@
         "required": [
           "userId",
           "displayName",
+          "avatarVersion",
           "role"
         ]
       },
@@ -8059,7 +8245,7 @@
           },
           "avatarPath": {
             "type": "string",
-            "description": "Optional avatar storage path.",
+            "description": "Opaque version of the author's profile picture, null without one. The picture is at `GET /v1/profiles/{id}/avatar`.",
             "nullable": true,
             "example": null
           }
@@ -8544,6 +8730,18 @@
           "width",
           "height",
           "createdAt"
+        ]
+      },
+      "AvatarVersionDto": {
+        "type": "object",
+        "properties": {
+          "avatarVersion": {
+            "type": "string",
+            "description": "Opaque; changes with every new profile picture."
+          }
+        },
+        "required": [
+          "avatarVersion"
         ]
       }
     }

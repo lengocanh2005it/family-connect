@@ -60,7 +60,7 @@ erDiagram
 
 | Table | Columns | Security / business rules |
 |---|---|---|
-| `profiles` | `id PK`, `email UNIQUE`, `password_hash`, `display_name`, `avatar_path?`, `created_at` | Only the account owner can update. The Argon2id hash is never returned by the API. Nothing writes `avatar_path` yet, so it is always empty (avatar upload is future work). |
+| `profiles` | `id PK`, `email UNIQUE`, `password_hash`, `display_name`, `avatar_path?`, `created_at` | Only the account owner can update. The Argon2id hash is never returned by the API. `avatar_path` is the private storage path of the profile picture; the API returns only an opaque version of it. |
 | `stop_all_sharing_commands` | `profile_id + command_id PK`, `executed_at` | Makes "stop all sharing" safe to retry (ADR 0008). |
 | `data_deletion_requests` | `profile_id + request_id PK`, `state (PENDING / RESOLVED)`, `created_at`, `resolved_at?` | At most one `PENDING` request per Profile (partial unique index). Requests are resolved by hand. |
 | `data_deletion_request_keys` | `profile_id + request_id PK`, `canonical_request_id` | Maps a retried request ID to the request that was actually stored. |

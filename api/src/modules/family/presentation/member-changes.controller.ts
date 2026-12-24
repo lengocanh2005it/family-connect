@@ -46,7 +46,7 @@ export class MemberChangesController {
   @ApiOperation({
     summary: "Sync family members changed since a cursor",
     description:
-      "Offline catch-up (F21, docs/contracts/sync.md). Oldest change first. A member who left or was removed comes back only as a tombstone, without a name. A rename is a change. Without `since`: every active member and no tombstones.",
+      "Offline catch-up (F21, docs/contracts/sync.md). Oldest change first. A member who left or was removed comes back only as a tombstone, without a name. A rename or a new profile picture is a change. Without `since`: every active member and no tombstones.",
   })
   @ApiParam({ name: "id", description: "Family ID", format: "uuid" })
   @ApiOkResponse({ type: MemberChangesPageDto })
@@ -61,9 +61,10 @@ export class MemberChangesController {
     @Query() query: SyncQueryDto
   ): Promise<MemberChangesPageDto> {
     const page = await this.syncMembers.execute(req.userId, familyId, query);
-    return toSyncPageDto(page, ({ id, displayName, role }) => ({
+    return toSyncPageDto(page, ({ id, displayName, avatarVersion, role }) => ({
       userId: id,
       displayName,
+      avatarVersion,
       role,
     }));
   }

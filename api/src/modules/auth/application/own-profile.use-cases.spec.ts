@@ -10,6 +10,7 @@ const profile = {
   id: "profile-1",
   email: "profile@example.test",
   displayName: "Original name",
+  avatarVersion: null,
 };
 
 function setup() {

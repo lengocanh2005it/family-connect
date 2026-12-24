@@ -9,9 +9,14 @@ export interface SanitizedImage {
 }
 
 export abstract class ImageSanitizerPort {
-  /** Always encodes to `format`, whatever valid image the buffer holds; an unreadable buffer throws ValidationError. */
+  /**
+   * Always encodes to `format`, whatever valid image the buffer holds; an
+   * unreadable buffer throws ValidationError. With `squarePx` the centre is
+   * cropped to a square of that size, on white where the image is transparent.
+   */
   abstract sanitize(
     buffer: Buffer,
-    format: AllowedMediaMimeType
+    format: AllowedMediaMimeType,
+    squarePx?: number
   ): Promise<SanitizedImage>;
 }

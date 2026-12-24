@@ -46,7 +46,7 @@ The Definition of Done (SRS Section 16) requires that any feature without a work
 | F25 battery level on the member card (stretch) | Built after the freeze (#397, 23 Dec 2026) | Covered by unit and e2e tests. Not claimed as done until one phone shares and another shows the level (device run, #61). |
 | F26 "Arrived" (stretch) | Built (#315, #405) | Covered by unit tests; no device run is recorded yet (#61). |
 | F27 quick status (stretch) | Built (#323, #349) | — |
-| `audit_events`, avatar upload, refresh-token reuse detection | Not built | Recorded as future work in the Definition of Done (SRS Section 16). |
+| `audit_events`, refresh-token reuse detection | Not built | Recorded as future work in the Definition of Done (SRS Section 16). |
 | Push notifications (FCM) | Not built | See L4. |
 | Polling fallback when WebSocket is blocked | Partly built | The open map and the inbox badge refresh on a timer. The chat, the inbox list and the feed do not; this needs no server code. |
 | F21 cursor sync in the app | API built (#285, #317, #327) | The app does not call the `.../changes` routes yet; it fetches the newest page again (see the chat chapter, Section 4.5). |

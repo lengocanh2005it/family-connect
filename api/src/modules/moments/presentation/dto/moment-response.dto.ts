@@ -12,7 +12,8 @@ export class MomentAuthorDto {
   displayName!: string;
 
   @ApiProperty({
-    description: "Optional avatar storage path.",
+    description:
+      "Opaque version of the author's profile picture, null without one. The picture is at `GET /v1/profiles/{id}/avatar`.",
     type: String,
     nullable: true,
     example: null,

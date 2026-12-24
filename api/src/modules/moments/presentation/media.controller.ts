@@ -23,17 +23,11 @@ import {
 } from "@nestjs/swagger";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { ApiErrorResponses } from "../../../shared/api-error-responses.js";
-import {
-  PayloadTooLargeError,
-  ValidationError,
-} from "../../../shared/domain-error.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { GetMediaStreamUseCase } from "../application/get-media-stream.use-case.js";
-import {
-  MAX_MEDIA_SIZE_BYTES,
-  UploadMediaUseCase,
-} from "../application/upload-media.use-case.js";
+import { UploadMediaUseCase } from "../application/upload-media.use-case.js";
 import { MediaResponseDto } from "./dto/media-response.dto.js";
+import { readImageUpload } from "./read-image-upload.js";
 
 type AuthenticatedMultipartRequest = FastifyRequest & { userId: string };
 
@@ -83,16 +77,7 @@ export class MediaController {
     @Req() req: AuthenticatedMultipartRequest,
     @Param("id", ParseUUIDPipe) familyId: string
   ): Promise<MediaResponseDto> {
-    if (!req.isMultipart()) {
-      throw new ValidationError("Multipart form-data request is required");
-    }
-
-    const part = await req.file();
-    if (!part) {
-      throw new ValidationError("Image file is required");
-    }
-
-    const buffer = await this.readBoundedFileBuffer(part);
+    const buffer = await readImageUpload(req);
     const result = await this.uploadMedia.execute({
       callerId: req.userId,
       familyId,
@@ -145,27 +130,5 @@ export class MediaController {
       type: mimeType,
       length: sizeBytes,
     });
-  }
-
-  private async readBoundedFileBuffer(part: {
-    file: AsyncIterable<Buffer> & { truncated?: boolean };
-  }): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-    let totalBytes = 0;
-
-    for await (const chunk of part.file) {
-      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      totalBytes += buf.length;
-      if (totalBytes > MAX_MEDIA_SIZE_BYTES) {
-        throw new PayloadTooLargeError("File exceeds 10 MB limit");
-      }
-      chunks.push(buf);
-    }
-
-    if (part.file.truncated) {
-      throw new PayloadTooLargeError("File exceeds 10 MB limit");
-    }
-
-    return Buffer.concat(chunks);
   }
 }

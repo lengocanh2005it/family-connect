@@ -297,4 +297,23 @@ describe("SharpImageSanitizer", () => {
       decode.mockRestore();
     }
   });
+
+  it("crops a transparent PNG to a square JPEG on white", async () => {
+    const input = await sharp({
+      create: {
+        width: 90,
+        height: 40,
+        channels: 4,
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const result = await sanitizer.sanitize(input, "image/jpeg", 32);
+
+    expect([result.width, result.height]).toEqual([32, 32]);
+    const [red] = await sharp(result.buffer).raw().toBuffer();
+    expect(red).toBeGreaterThan(250);
+  });
 });

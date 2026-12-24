@@ -21,7 +21,8 @@ const FORMAT_ENCODER: Record<AllowedMediaMimeType, (pipeline: Sharp) => Sharp> =
 export class SharpImageSanitizer extends ImageSanitizerPort {
   async sanitize(
     buffer: Buffer,
-    format: AllowedMediaMimeType
+    format: AllowedMediaMimeType,
+    squarePx?: number
   ): Promise<SanitizedImage> {
     try {
       const image = sharp(buffer, { limitInputPixels: MAX_IMAGE_PIXELS });
@@ -40,7 +41,14 @@ export class SharpImageSanitizer extends ImageSanitizerPort {
 
       // .rotate() bakes EXIF orientation into pixels before re-encoding strips all metadata.
       // Never call .withMetadata(), so EXIF, GPS, device info, and embedded thumbnails are removed.
-      const pipeline = FORMAT_ENCODER[format](image.rotate());
+      const upright = image.rotate();
+      const pipeline = FORMAT_ENCODER[format](
+        squarePx === undefined
+          ? upright
+          : upright
+              .resize(squarePx, squarePx, { fit: "cover" })
+              .flatten({ background: "#ffffff" })
+      );
       const { data, info } = await pipeline.toBuffer({
         resolveWithObject: true,
       });

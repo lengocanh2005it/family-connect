@@ -24,7 +24,6 @@ State on 24 December 2026. A box is ticked only when the evidence is recorded in
 | F23 geofencing | Not built. Manual check-in (F09) covers the need. |
 | F24 background sharing | Proof of concept in debug builds only; not in the release build and not checked on devices (#259). |
 | `audit_events` | Not built. No table and no log of sensitive actions beyond the request records in Section 7.2. |
-| Avatar upload | Not built. The `avatar_path` column exists but nothing writes it. |
 | Refresh-token reuse detection | Not built. A used refresh token is refused, but using it again does not end the session. |
 | Push notifications (FCM) | Not built. The app fetches again when it is opened. |
 

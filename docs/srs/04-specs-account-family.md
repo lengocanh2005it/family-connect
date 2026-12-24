@@ -11,7 +11,7 @@
 
 **Main flow:** (1) Register with email, password, and display name. (2) Sign in. (3) View your Profile and edit your display name. (4) Keep the Auth Session alive. (5) Log out.
 
-W1-N7 treats the Profile email as read-only. Avatar upload is future work.
+W1-N7 treats the Profile email as read-only. A user can choose, change and remove a profile picture (#414). The server strips EXIF and GPS and crops it to a 512 px square. Only the user and the active members of the same Family can load it; everyone else gets `404`.
 
 For the internal demo, a Profile can sign in as soon as registration succeeds. Email verification is required before opening registration to the public.
 
