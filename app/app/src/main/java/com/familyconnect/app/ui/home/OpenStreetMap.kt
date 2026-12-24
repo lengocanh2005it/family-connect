@@ -1,6 +1,8 @@
 package com.familyconnect.app.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Brush
 import com.familyconnect.app.ui.home.familymap.statusBubbleImage
 import com.familyconnect.app.ui.home.familymap.statusBubbleId
 import com.familyconnect.app.ui.home.familymap.BUBBLE_MARGIN_DP
@@ -416,6 +418,12 @@ internal fun OpenStreetMap(
                         }
                     }
                 },
+            )
+            // Keeps the clock and the battery readable over the map labels.
+            val strip = MaterialTheme.colorScheme.background
+            Box(
+                Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(Brush.verticalGradient(0f to strip.copy(alpha = 0.9f), 0.7f to strip.copy(alpha = 0.8f), 1f to strip.copy(alpha = 0f))),
             )
             Text(
                 stringResource(R.string.home_map_attribution),

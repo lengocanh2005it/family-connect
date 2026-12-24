@@ -1,5 +1,9 @@
 package com.familyconnect.app.ui.moments.feed
 
+import androidx.compose.foundation.layout.Box
+import com.composables.icons.lucide.Camera
+import com.composables.icons.lucide.Lucide
+import com.familyconnect.app.ui.common.components.AppEmptyState
 import com.familyconnect.app.ui.common.components.OfflineBanner
 import com.familyconnect.app.ui.common.components.SyncStatusChip
 import com.familyconnect.app.ui.common.components.syncStatus
@@ -183,11 +187,7 @@ private fun PendingPostCard(post: OutboxMoment, actionsEnabled: Boolean, onRetry
 
 @Composable
 private fun FeedNotice(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
-    Surface(Modifier.fillMaxWidth().padding(AppSpacing.regular), shape = AppShapes.card, color = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body)
-            if (action != null) TextButton(onClick = onAction) { Text(action) }
-        }
+    Box(Modifier.padding(AppSpacing.regular)) {
+        AppEmptyState(Lucide.Camera, title, body, action = action, onAction = onAction)
     }
 }

@@ -4,10 +4,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
@@ -22,14 +22,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.Lucide
 import com.familyconnect.app.BuildConfig
 import com.familyconnect.app.R
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.components.AppIconBadge
+import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import kotlinx.coroutines.launch
 
 /**
@@ -52,12 +58,13 @@ internal fun UpdateRequiredScreen(
 
     Column(
         modifier = Modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .appBackground()
             .safeDrawingPadding()
             .padding(AppSpacing.screen),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.medium, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        AppIconBadge(Lucide.Download, size = 72.dp, highlighted = true)
         Text(
             stringResource(R.string.auth_update_title),
             style = MaterialTheme.typography.titleLarge,
@@ -66,6 +73,7 @@ internal fun UpdateRequiredScreen(
         Text(
             stringResource(R.string.auth_update_body),
             style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Text(
@@ -74,7 +82,7 @@ internal fun UpdateRequiredScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        AppButton(text = stringResource(R.string.auth_update_app), onClick = onUpdate)
+        AppButton(text = stringResource(R.string.auth_update_app), onClick = onUpdate, modifier = Modifier.fillMaxWidth(), size = AppButtonSize.Large)
         if (onViewCached != null) {
             AppButton(
                 text = stringResource(R.string.auth_view_cached),

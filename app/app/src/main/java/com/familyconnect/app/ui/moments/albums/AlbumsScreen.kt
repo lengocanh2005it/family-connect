@@ -48,6 +48,7 @@ import com.familyconnect.app.model.Moment
 import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppChoiceChip
+import com.familyconnect.app.ui.common.components.AppEmptyState
 import com.familyconnect.app.ui.common.components.AppHeader
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -290,21 +291,5 @@ private fun AlbumsNotice(
     action: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(AppSpacing.screen),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Lucide.Images, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, Modifier.padding(top = AppSpacing.regular), style = MaterialTheme.typography.titleMedium)
-        Text(
-            text,
-            Modifier.padding(top = AppSpacing.small),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (action != null && onAction != null) {
-            AppButton(action, onAction, modifier = Modifier.padding(top = AppSpacing.regular), style = AppButtonStyle.TextOnly)
-        }
-    }
+    AppEmptyState(Lucide.Images, title, text, action = action, onAction = onAction ?: {}, framed = false)
 }
