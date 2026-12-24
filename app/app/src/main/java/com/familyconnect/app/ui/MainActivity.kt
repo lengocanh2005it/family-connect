@@ -33,7 +33,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 import com.familyconnect.app.core.cache.CacheDao
+import com.familyconnect.app.core.network.userId
 import com.familyconnect.app.ui.common.components.LocalMemberAvatars
+import com.familyconnect.app.ui.common.components.LocalMyUserId
 import kotlinx.coroutines.flow.map
 
 @AndroidEntryPoint
@@ -68,10 +70,13 @@ class MainActivity : AppCompatActivity() {
             val avatars by remember {
                 cache.memberAvatars().map { rows -> rows.associate { it.userId to it.avatarVersion } }
             }.collectAsStateWithLifecycle(emptyMap())
+            val myUserId = remember(sessionState) {
+                if (sessionState == SessionState.SignedIn) authSession.current()?.userId() else null
+            }
             FamilyConnectTheme {
                 AppToastContainer {
                     SignOutResultToast(signOutResult, onShown = authSession::signOutResultShown)
-                    CompositionLocalProvider(LocalMemberAvatars provides avatars) {
+                    CompositionLocalProvider(LocalMemberAvatars provides avatars, LocalMyUserId provides myUserId) {
                         AppNavHost(
                             state = sessionState,
                             onRetry = { authSession.retryRestore() },
