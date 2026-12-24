@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.status
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -23,11 +27,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.familyconnect.app.model.QuickStatus
 import com.familyconnect.app.model.activeAt
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppAlertDialog
 import com.familyconnect.app.ui.common.formatting.LocalNow
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
+import com.familyconnect.app.ui.common.model.resolve
 import java.time.Instant
 import java.time.ZoneId
 
@@ -42,14 +48,22 @@ internal fun QuickStatusPill(
     ownerName: String? = null,
 ) {
     val active = status.activeAt(now) ?: return
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val is24Hour = DateFormat.is24HourFormat(context)
     val colors = MaterialTheme.colorScheme
-    val fullUntil = untilLabel(active.expiresAt, now, ZoneId.systemDefault())
+    val fullUntil = untilLabel(active.expiresAt, now, ZoneId.systemDefault(), locale, is24Hour).resolve()
     val until = if (showUntil) fullUntil else null
+    val accessibility = if (until == null) {
+        stringResource(R.string.status_pill_accessibility, active.text)
+    } else {
+        stringResource(R.string.status_pill_accessibility_with_until, active.text, until)
+    }
     var open by rememberSaveable { mutableStateOf(false) }
     if (open) {
         AppAlertDialog(
-            title = ownerName ?: "Status",
-            text = "${active.emoji ?: DEFAULT_STATUS_EMOJI} ${active.text}\n\n$fullUntil",
+            title = ownerName ?: stringResource(R.string.status_quick_title),
+            text = stringResource(R.string.status_full_dialog_text, active.emoji ?: DEFAULT_STATUS_EMOJI, active.text, fullUntil),
             onConfirm = { open = false },
             onDismissRequest = { open = false },
         )
@@ -59,12 +73,12 @@ internal fun QuickStatusPill(
             .clickable(
                 interactionSource = null,
                 indication = null,
-                onClickLabel = "See full status",
+                onClickLabel = stringResource(R.string.status_see_full_status),
             ) { open = true }
             .background(colors.tertiaryContainer, AppShapes.pill)
             .padding(horizontal = AppSpacing.small + 2.dp, vertical = AppSpacing.tiny)
             .clearAndSetSemantics {
-                contentDescription = listOfNotNull("Status: ${active.text}", until).joinToString(", ")
+                contentDescription = accessibility
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny + 2.dp),

@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.status
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +34,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +57,7 @@ import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.X
 import com.familyconnect.app.model.QuickStatus
 import com.familyconnect.app.model.activeAt
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppIconButton
@@ -62,6 +67,8 @@ import com.familyconnect.app.ui.home.share.ExactTimeRows
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -70,8 +77,8 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 private val BadgeSize = 40.dp
 private val SmallIconSize = 14.dp
@@ -111,12 +118,12 @@ internal fun MyStatusPanel(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
                 ) {
                     Text(
-                        "Couldn't load your status.",
+                        stringResource(R.string.status_error_load),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    AppButton("Try again", onRetry, style = AppButtonStyle.Outlined, size = AppButtonSize.Small)
+                    AppButton(stringResource(R.string.status_try_again), onRetry, style = AppButtonStyle.Outlined, size = AppButtonSize.Small)
                 }
                 is MyStatusUiState.Ready ->
                     if (state.editing) StatusEditor(state, onCancel, onSave) else StatusSummary(state, onEdit, onClear)
@@ -146,6 +153,9 @@ private fun Badge(color: Color, content: @Composable () -> Unit) {
 @Composable
 private fun StatusSummary(state: MyStatusUiState.Ready, onEdit: () -> Unit, onClear: () -> Unit) {
     val now = LocalNow.current
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val is24Hour = DateFormat.is24HourFormat(context)
     val active = state.status.activeAt(now)
     val colors = MaterialTheme.colorScheme
     if (active == null) {
@@ -161,9 +171,9 @@ private fun StatusSummary(state: MyStatusUiState.Ready, onEdit: () -> Unit, onCl
                 Icon(Lucide.Plus, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.onSurface)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Set a status", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.status_set_a_status), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Let your family know what you're up to",
+                    stringResource(R.string.status_set_description),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant,
                 )
@@ -172,7 +182,12 @@ private fun StatusSummary(state: MyStatusUiState.Ready, onEdit: () -> Unit, onCl
         }
     } else {
         var confirmClear by rememberSaveable { mutableStateOf(false) }
-        val until = untilLabel(active.expiresAt, now, ZoneId.systemDefault())
+        val until = untilLabel(active.expiresAt, now, ZoneId.systemDefault(), locale, is24Hour).resolve()
+        val summaryDescription = UiText(
+            R.string.status_summary_accessibility,
+            active.text,
+            until.replaceFirstChar { it.lowercase() },
+        ).resolve()
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -182,9 +197,7 @@ private fun StatusSummary(state: MyStatusUiState.Ready, onEdit: () -> Unit, onCl
                 Text(active.emoji ?: DEFAULT_STATUS_EMOJI, style = MaterialTheme.typography.titleMedium)
             }
             Column(
-                modifier = Modifier.weight(1f).clearAndSetSemantics {
-                    contentDescription = "${active.text}, ${until.replaceFirstChar { it.lowercase() }}"
-                },
+                modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = summaryDescription },
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
@@ -198,27 +211,27 @@ private fun StatusSummary(state: MyStatusUiState.Ready, onEdit: () -> Unit, onCl
             }
             Row {
                 AppIconButton(onClick = onEdit, size = AppButtonSize.Small, enabled = !state.saving) {
-                    Icon(Lucide.Pencil, contentDescription = "Change status", modifier = Modifier.size(18.dp))
+                    Icon(Lucide.Pencil, contentDescription = stringResource(R.string.status_change), modifier = Modifier.size(18.dp))
                 }
                 AppIconButton(onClick = { confirmClear = true }, size = AppButtonSize.Small, isLoading = state.saving) {
-                    Icon(Lucide.X, contentDescription = "Clear status", modifier = Modifier.size(18.dp))
+                    Icon(Lucide.X, contentDescription = stringResource(R.string.status_clear), modifier = Modifier.size(18.dp))
                 }
             }
         }
         if (confirmClear) {
             AppDialog(
-                title = "Clear your status?",
-                text = "Your family will no longer see \"${active.text}\".",
-                confirmText = "Clear",
+                title = stringResource(R.string.status_clear_title),
+                text = stringResource(R.string.status_clear_confirmation, active.text),
+                confirmText = stringResource(R.string.status_clear_confirm),
                 onConfirm = { confirmClear = false; onClear() },
                 onDismissRequest = { confirmClear = false },
-                dismissText = "Cancel",
+                dismissText = stringResource(R.string.status_cancel),
                 onDismiss = { confirmClear = false },
                 confirmStyle = AppDialogConfirmStyle.Destructive,
             )
         }
     }
-    state.message?.let { ErrorMessage(it) }
+    state.message?.let { ErrorMessage(it.resolve()) }
 }
 
 @Composable
@@ -248,19 +261,21 @@ private fun StatusEditor(
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
     ) {
         StatusPresets.forEach { preset ->
+            val presetText = preset.text.resolve()
             PresetChip(
-                preset = preset,
-                selected = text == preset.text && emoji == preset.emoji,
+                text = presetText,
+                emoji = preset.emoji,
+                selected = text == presetText && emoji == preset.emoji,
                 enabled = enabled,
                 onClick = {
-                    text = preset.text
+                    text = presetText
                     emoji = preset.emoji
                 },
             )
         }
     }
 
-    val options = StatusDuration.entries.map { it.label } + "Custom"
+    val options = StatusDuration.entries.map { stringResource(it.labelResId) } + stringResource(R.string.status_duration_custom)
     AppSegmentedControl(
         options = options,
         selectedIndex = if (customUntil != null) options.lastIndex else duration.ordinal,
@@ -285,7 +300,7 @@ private fun StatusEditor(
         }
         if (!expiryValid) {
             Text(
-                CUSTOM_EXPIRY_ERROR,
+                CUSTOM_EXPIRY_ERROR.resolve(),
                 modifier = Modifier.padding(horizontal = AppSpacing.tiny),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
@@ -293,7 +308,7 @@ private fun StatusEditor(
         }
     }
 
-    state.message?.let { ErrorMessage(it) }
+    state.message?.let { ErrorMessage(it.resolve()) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -301,14 +316,14 @@ private fun StatusEditor(
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
     ) {
         AppButton(
-            text = "Cancel",
+            text = stringResource(R.string.status_cancel),
             onClick = onCancel,
             modifier = Modifier.weight(1f),
             style = AppButtonStyle.Outlined,
             enabled = enabled,
         )
         AppButton(
-            text = "Save",
+            text = stringResource(R.string.status_save),
             onClick = { onSave(text, emoji, expiry) },
             modifier = Modifier.weight(1f),
             enabled = text.isNotBlank() && expiryValid,
@@ -326,6 +341,8 @@ private fun StatusInput(
     enabled: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
+    val emojiDescription = stringResource(R.string.status_emoji_optional)
+    val textDescription = stringResource(R.string.status_text_input)
     val container = lerp(colors.surfaceContainerLow, colors.surfaceVariant, 0.5f)
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
     Row(
@@ -339,7 +356,7 @@ private fun StatusInput(
         BasicTextField(
             value = emoji,
             onValueChange = { if (it.length <= QuickStatus.MAX_EMOJI_LENGTH) onEmojiChange(it) },
-            modifier = Modifier.size(36.dp).semantics { contentDescription = "Emoji, optional" },
+            modifier = Modifier.size(36.dp).semantics { contentDescription = emojiDescription },
             enabled = enabled,
             singleLine = true,
             textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center, color = colors.onSurface),
@@ -370,7 +387,7 @@ private fun StatusInput(
         BasicTextField(
             value = text,
             onValueChange = { if (it.length <= QuickStatus.MAX_TEXT_LENGTH) onTextChange(it) },
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Status text" },
+            modifier = Modifier.weight(1f).semantics { contentDescription = textDescription },
             enabled = enabled,
             singleLine = true,
             textStyle = textStyle,
@@ -379,7 +396,7 @@ private fun StatusInput(
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) {
                         Text(
-                            "What are you up to?",
+                            stringResource(R.string.status_prompt),
                             modifier = Modifier.clearAndSetSemantics { },
                             style = MaterialTheme.typography.bodyLarge,
                             color = colors.onSurfaceVariant,
@@ -390,7 +407,7 @@ private fun StatusInput(
             },
         )
         Text(
-            "${text.length}/${QuickStatus.MAX_TEXT_LENGTH}",
+            stringResource(R.string.status_text_length, text.length, QuickStatus.MAX_TEXT_LENGTH),
             modifier = Modifier.padding(start = AppSpacing.small),
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
@@ -408,7 +425,7 @@ private fun Modifier.bleed(horizontal: Dp) = layout { measurable, constraints ->
 }
 
 @Composable
-private fun PresetChip(preset: StatusPreset, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun PresetChip(text: String, emoji: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val container = if (selected) colors.primary else lerp(colors.surfaceContainerLow, colors.surfaceVariant, 0.5f)
     Row(
@@ -421,9 +438,9 @@ private fun PresetChip(preset: StatusPreset, selected: Boolean, enabled: Boolean
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(preset.emoji, style = MaterialTheme.typography.labelLarge)
+        Text(emoji, style = MaterialTheme.typography.labelLarge)
         Text(
-            preset.text,
+            text,
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) colors.onPrimary else colors.onSurface,
             maxLines = 1,
@@ -446,14 +463,14 @@ private fun ErrorMessage(message: String) {
     }
 }
 
-internal fun untilLabel(expiresAt: Instant, now: Instant, zone: ZoneId): String {
+internal fun untilLabel(expiresAt: Instant, now: Instant, zone: ZoneId, locale: Locale, is24Hour: Boolean): UiText {
     val end = expiresAt.plusSeconds(30).atZone(zone).truncatedTo(ChronoUnit.MINUTES)
     val today = now.atZone(zone).toLocalDate()
-    val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(end)
+    val time = DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", locale).format(end)
     return when {
-        end.toLocalTime() == LocalTime.MIDNIGHT && end.toLocalDate() == today.plusDays(1) -> "Until midnight"
-        end.toLocalDate() == today -> "Until $time"
-        else -> "Until tomorrow, $time"
+        end.toLocalTime() == LocalTime.MIDNIGHT && end.toLocalDate() == today.plusDays(1) -> UiText(R.string.status_until_midnight)
+        end.toLocalDate() == today -> UiText(R.string.status_until_time, time)
+        else -> UiText(R.string.status_until_tomorrow, time)
     }
 }
 
@@ -479,7 +496,7 @@ private fun MyStatusPanelPreview() {
 private fun MyStatusEditorPreview() {
     FamilyConnectTheme {
         MyStatusPanel(
-            state = MyStatusUiState.Ready("preview", null, editing = true, message = "You're offline."),
+                state = MyStatusUiState.Ready("preview", null, editing = true, message = UiText(R.string.status_error_offline)),
             onEdit = {}, onCancel = {}, onSave = { _, _, _ -> }, onClear = {}, onRetry = {},
             modifier = Modifier.padding(AppSpacing.regular),
         )
