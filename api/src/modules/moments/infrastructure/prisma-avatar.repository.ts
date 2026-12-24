@@ -54,6 +54,7 @@ export class PrismaAvatarRepository extends AvatarRepository {
         id: profileId,
         OR: [
           { id: callerId },
+          { id: profileId },
           {
             family_members: {
               some: {
