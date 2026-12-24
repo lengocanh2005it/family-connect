@@ -1,5 +1,8 @@
 package com.familyconnect.app.api.family
 
+import com.familyconnect.app.api.profile.OwnAvatar
+import com.familyconnect.app.api.profile.OwnProfileDto
+import com.familyconnect.app.api.profile.ProfileService
 import com.familyconnect.app.api.profile.RetrofitSettingsRepository
 import com.familyconnect.app.core.cache.CacheKeys
 import com.familyconnect.app.core.cache.CachePolicy
@@ -34,6 +37,10 @@ class RetrofitFamilyRepositoryTest {
     private val purger = FakeCachePurger(dao, policy)
     private val service = FakeFamilyService()
     private val repository = RetrofitFamilyRepository(service, Json, dao, policy, purger)
+    private val ownAvatar = OwnAvatar(
+        object : ProfileService { override suspend fun me() = Response.success(OwnProfileDto("me")) },
+        Json,
+    )
 
     @Test fun freshMembersComeFromCacheWithoutTheServer() = runTest {
         assertEquals(listOf(OWNER_A, MEMBER_B), repository.members(FAMILY).successValue())
@@ -202,7 +209,7 @@ class RetrofitFamilyRepositoryTest {
             .baseUrl("https://example.invalid/")
             .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
             .build()
-        val settings = RetrofitSettingsRepository(retrofit, Json, repository, dao)
+        val settings = RetrofitSettingsRepository(retrofit, Json, repository, dao, ownAvatar)
         repository.list()
         service.families = listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.MEMBER))
 
@@ -222,18 +229,20 @@ class RetrofitFamilyRepositoryTest {
         val retrofit = Retrofit.Builder().baseUrl("https://example.invalid/").client(client)
             .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
             .build()
-        val settings = RetrofitSettingsRepository(retrofit, Json, repository, dao)
+        val settings = RetrofitSettingsRepository(retrofit, Json, repository, dao, ownAvatar)
         suspend fun versions() = repository.members(FAMILY).successValue().map { it.avatarVersion }
         versions()
 
         settings.setAvatar(MEMBER_B.userId, byteArrayOf(1))
         assertEquals(listOf(null, "version-1"), versions())
+        assertEquals(MemberAvatar(MEMBER_B.userId, "version-1"), ownAvatar.current.value)
         status = 500
         settings.removeAvatar(MEMBER_B.userId)
         assertEquals(listOf(null, "version-1"), versions())
         status = 200
         settings.removeAvatar(MEMBER_B.userId)
         assertEquals(listOf(null, null), versions())
+        assertNull(ownAvatar.current.value)
     }
 
     @Test fun aRefreshedPictureReplacesTheOldVersionInEveryCachedFamily() = runTest {

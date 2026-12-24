@@ -18,7 +18,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.familyconnect.app.core.realtime.RealtimeClient
 import com.familyconnect.app.core.session.AuthSession
 import com.familyconnect.app.core.session.SignOutResult
@@ -32,6 +34,7 @@ import com.familyconnect.app.ui.navigation.AppNavHost
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
+import com.familyconnect.app.api.profile.OwnAvatar
 import com.familyconnect.app.core.cache.CacheDao
 import com.familyconnect.app.core.network.userId
 import com.familyconnect.app.ui.common.components.LocalMemberAvatars
@@ -47,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     @Inject internal lateinit var moments: MomentsRepository
     @Inject internal lateinit var realtime: RealtimeClient
     @Inject internal lateinit var cache: CacheDao
+    @Inject internal lateinit var ownAvatar: OwnAvatar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,12 +71,18 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val signOutResult by authSession.signOutResult.collectAsStateWithLifecycle()
-            val avatars by remember {
+            val memberAvatars by remember {
                 cache.memberAvatars().map { rows -> rows.associate { it.userId to it.avatarVersion } }
             }.collectAsStateWithLifecycle(emptyMap())
             val myUserId = remember(sessionState) {
                 if (sessionState == SessionState.SignedIn) authSession.current()?.userId() else null
             }
+            LaunchedEffect(myUserId) {
+                if (myUserId != null) repeatOnLifecycle(Lifecycle.State.STARTED) { ownAvatar.refresh() }
+            }
+            val myAvatar by ownAvatar.current.collectAsStateWithLifecycle()
+            val avatars = listOfNotNull(myAvatar?.takeIf { it.userId == myUserId })
+                .associate { it.userId to it.avatarVersion } + memberAvatars
             FamilyConnectTheme {
                 AppToastContainer {
                     SignOutResultToast(signOutResult, onShown = authSession::signOutResultShown)

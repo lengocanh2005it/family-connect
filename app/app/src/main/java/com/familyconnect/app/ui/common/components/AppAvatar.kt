@@ -31,7 +31,7 @@ import com.familyconnect.app.ui.moments.feed.components.MediaImageEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-/** Picture version by user id, for the current Family members who have a profile picture. */
+/** Picture version by user id, for me and the current Family members who have a profile picture. */
 internal val LocalMemberAvatars = compositionLocalOf<Map<String, String>> { emptyMap() }
 
 /** The signed-in Profile, or null when signed out. */
