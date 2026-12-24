@@ -21,7 +21,7 @@ export abstract class MediaRepository {
     callerId: string
   ): Promise<MediaObjectRecord | null>;
 
-  /** True when a Moment references this media object. */
+  /** True when a Moment that is not deleted references this media object. */
   abstract isAttachedToMoment(mediaId: string): Promise<boolean>;
 
   /** True when `uploaderId` uploaded this media to `familyId`. */

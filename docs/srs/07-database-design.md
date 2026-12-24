@@ -191,7 +191,7 @@ The W1-N6 routes use the standard error envelope and Android minimum-version che
 
 - Coordinates are sensitive data: **never create a public bucket, a public location feed or an open endpoint**.
 - `location_samples` are **deleted 24 hours after the server received them**, by a job that runs every 30 seconds and is covered by tests ([ADR 0009](../adr/0009-location-retention-and-orphan-media-cleanup.md)). The same job marks shares past their end time as `EXPIRED`.
-- A photo attached to no Moment or message is deleted after 24 hours by a second job. Photos of a soft-deleted Moment are kept.
+- A photo attached to no Moment or message is deleted after 24 hours by a second job. Photos of a soft-deleted Moment are kept, but only their uploader can still open them.
 - When a share is stopped or expired, the server refuses reads of its location at once; older samples follow the 24-hour rule.
 - Location-tagged posts are **published on purpose by the user** and are separate from the GPS-sharing history.
 - Turning sharing off or leaving the group cannot withdraw screenshots or data already read earlier on other devices.

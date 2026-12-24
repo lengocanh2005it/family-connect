@@ -9,7 +9,7 @@ Issue #42 adds PHOTO messages (F18). A PHOTO message stores a media id, not imag
 `GET /v1/media/:id` used to serve any media to any active member of the owning family. That is too broad for chat: a photo sent in a DM would be readable by a third family member who learned its id. The read rule is now:
 
 - **Sent in chat:** readable by the readers of a conversation it was sent in. Group chat: an active family member. DM: one of the two participants who has not left. Everyone else gets the same `404` as a random id.
-- **Attached to a Moment:** unchanged, every active family member.
+- **Attached to a Moment that is not deleted:** every active family member. (The "not deleted" part was added on 24 Dec 2026; the photo of a deleted Moment follows the next rule.)
 - **Attached to nothing:** the uploader only. The 24-hour orphan cleanup removes it otherwise.
 
 The rule lives behind an `AttachmentAccessRegistry` in the media module. Chat implements `AttachmentAccessChecker` as `ChatAttachmentAccess` and registers it when `ChatModule` starts, so media never imports chat and there is no module cycle. Uploader-only for unattached media is what makes this safe: an uploaded photo is not visible to the rest of the family until it is attached to something.
