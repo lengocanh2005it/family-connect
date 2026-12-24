@@ -56,6 +56,16 @@ class StringResourceFormattingTest {
         }
     }
 
+    /** The picker marks the language whose tag is loaded, and Android's own language settings list the same ones. */
+    @Test fun eachLanguageIsMarkedAndOfferedInTheSystemSettings() {
+        fun tag(directory: String) = readResources(directory).single { it.name == "app_language_tag" }.text
+        val locales = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/xml/locales_config.xml")).getElementsByTagName("locale")
+        val offered = (0 until locales.length).map { (locales.item(it) as Element).getAttribute("android:name") }
+
+        assertEquals(listOf("en", "vi"), listOf(tag("src/main/res/values"), tag("src/main/res/values-vi")))
+        assertEquals(listOf("en", "vi"), offered)
+    }
+
     private fun readResources(directoryPath: String): List<TextResource> =
         File(directoryPath).listFiles { file -> file.isFile && file.name.startsWith("strings") && file.extension == "xml" }
             ?.sortedBy(File::getName)
