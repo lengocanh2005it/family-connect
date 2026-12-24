@@ -4,7 +4,19 @@ Detailed breakdown of the team split in [10-team-and-roadmap.md](10-team-and-roa
 
 Every task has an ID, a priority, an estimate in days and its dependencies, so each row can become one GitHub issue.
 
-**What changed from v2.** The team must finish all features by Sunday 13/12/2026, and the report is due on **Sunday 27/12/2026**. The two weeks after the build are for understanding the code, testing, fixing and releasing (week 4), then the report, slides and video (week 5). Because the team works with AI coding agents, the build that v2 spread over five weeks is now planned in three. The scope is the same except for the cuts listed in Section 8. The cost is that every build week is planned at the limit and the cut order is now a daily tool, not an emergency one.
+**What changed from v2.** The team must finish all features by Sunday 13/12/2026, and the report was planned for **Sunday 27/12/2026** (moved on 24/12, see below). The two weeks after the build are for understanding the code, testing, fixing and releasing (week 4), then the report, slides and video (week 5). Because the team works with AI coding agents, the build that v2 spread over five weeks is now planned in three. The scope is the same except for the cuts listed in Section 8. The cost is that every build week is planned at the limit and the cut order is now a daily tool, not an emergency one.
+
+**What changed on 24/12/2026.** The report is now submitted on **Wednesday 30/12/2026**, with Thursday 31/12 as slack. The extra days go to a new release and a small UI pass, so the "no code changes except P0 fixes" rule of week 5 is relaxed until the UI freeze on 27/12 for #402 and part of #410 only:
+
+| Date | Work |
+|---|---|
+| Thu 24/12 | Merge the English/Vietnamese switch (#402) and tag `v1.0.0-rc4` |
+| Thu 24/12 – Sat 26/12 | Test `rc4` on real phones: T01–T15, the 10 demo steps, install over the previous version |
+| Fri 25/12 – Sat 26/12 | UI pass on Check-in, Saved Places and the invite screens (part of #410) |
+| Sun 27/12 | Fix what the tests found. **UI freeze**, tag `v1.0.0-rc5` |
+| Mon 28/12 | Test `rc5` again, record the demo video, take the screenshots for the report and slides |
+| Tue 29/12 | Tag `v1.0.0`, final read of the report |
+| Wed 30/12 | **Submit** |
 
 ## 0. Calendar
 
@@ -15,10 +27,10 @@ Every task has an ID, a priority, an estimate in days and its dependencies, so e
 | **Build** | W2 | Mon 30/11 – Sun 06/12 | Map, sharing, Moments, chat, QR invite, staging server |
 | **Build** | W3 | Mon 07/12 – Sun 13/12 | Offline, privacy, saved places, check-in, notifications, polish. **Feature freeze Sun 13/12.** |
 | **Understand, test, fix, release** | W4 | Mon 14/12 – Sun 20/12 | Code walkthroughs (written as report chapters), bug bash, device tests, T01–T15, final deploy, tag `v1.0.0`. **Code freeze Fri 18/12.** |
-| **Report** | W5 | Mon 21/12 – Sun 27/12 | Report, slides, demo video, rehearsal. **Submit Fri 25/12; hard deadline Sun 27/12.** |
-| Buffer | W6 | Mon 28/12 – Sun 03/01/2027 | Not planned. Late report or defense preparation. |
+| **Report** | W5 | Mon 21/12 – Wed 30/12 | Report, slides, demo video, rehearsal. **Submit Wed 30/12; Thu 31/12 is slack.** |
+| Buffer | W6 | Fri 01/01/2027 – Sun 03/01/2027 | Not planned. Defense preparation. |
 
-The report date is 27/12. The defense date is not confirmed. With only one week for the report, the walkthrough notes of week 4 must be written as report chapters, and a slip in week 4 comes straight out of the report week (Section 10).
+The report date is 30/12. The defense date is not confirmed. With only one week for the report, the walkthrough notes of week 4 must be written as report chapters, and a slip in week 4 comes straight out of the report week (Section 10).
 
 ## 1. Roles
 
@@ -358,15 +370,17 @@ W2-N7 policy defaults are `POST /v1/auth/login` by IP at 20 requests per 5 minut
 
 ---
 
-### Week 5 – Report, slides, video (Mon 21/12 – Sun 27/12/2026)
+### Week 5 – Report, slides, video (Mon 21/12 – Wed 30/12/2026)
 
-**Goal:** report, slides and demo video are finished and rehearsed. **Submission target: Fri 25/12. Hard deadline: Sun 27/12.** Saturday and Sunday are slack only. No code changes except P0 fixes agreed by the whole team. Stretch features F25–F27 are not scheduled (future work).
+**Goal:** report, slides and demo video are finished and rehearsed. **Submission target: Wed 30/12, with Thu 31/12 as slack.** No code changes except P0 fixes agreed by the whole team and the work listed under "What changed on 24/12/2026" at the top. Stretch features F25–F27 are not scheduled (future work).
 
 **Whole team**
 - [ ] **Mon 21/12:** agree the outline of the report and the slides. Văn Bảo writes the video script from the 10 demo steps. Assemble the week 4 walkthrough notes as first drafts of the chapters.
-- [ ] **Tue 22/12 – Wed 23/12:** drafts of all sections. Video recorded on `v1.0.0` and the production server by Wed 23/12.
+- [ ] **Tue 22/12 – Wed 23/12:** drafts of all sections.
 - [ ] **Thu 24/12:** slides finished, one full rehearsal with defense questions, two people who did not write a chapter read it.
-- [ ] **Fri 25/12:** final read of the whole report, submit.
+- [ ] **Mon 28/12:** video recorded on `v1.0.0-rc5` and the production server, screenshots taken again for the report and slides.
+- [ ] **Tue 29/12:** `v1.0.0` tagged, final read of the whole report.
+- [ ] **Wed 30/12:** submit.
 
 **Huy** (4.5 days)
 
@@ -530,7 +544,7 @@ Huy has no room for more backend work. If Huy finishes early, the first candidat
 | The VPS is a single point of failure | Nightly database and media backup to a second place, a restore tested in `W4-N4`, and a demo fallback on a laptop with `docker compose up` on the local network. |
 | The release keystore is lost | Keep it outside git, in a password manager shared by two members. Without it a new APK cannot update the installed one. |
 | A release-only bug appears late (shrinking, cleartext, Maps key) | `assembleRelease` runs in CI from week 4 (`W1-T5`). Keep shrinking off unless the release smoke test passes. |
-| The report is due 27/12, so a week 4 slip eats the report week | Write the walkthrough notes as report chapters. Apply Section 8 at the 11/12 checkpoint. Slides and video can be finished on Fri 25/12 and the weekend; the report text cannot. |
+| The report is due 30/12, so a week 4 slip eats the report week | Write the walkthrough notes as report chapters. Apply Section 8 at the 11/12 checkpoint. Slides and video can be finished on Mon 28/12 and Tue 29/12; the report text cannot. |
 | Estimates are off by 30% | The weekend, the Monday and Tuesday of week 4 and the cut order absorb it. Re-estimate at each Monday meeting. |
 
 ---

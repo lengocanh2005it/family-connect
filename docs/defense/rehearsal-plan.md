@@ -101,7 +101,7 @@ Pass mark: 6/8. Every answer under 6 goes to the follow-up list and is re-asked 
 
 ## 6. Follow-up list
 
-Filled during the debrief. Every item has one owner and a due date before submission (Fri 25/12).
+Filled during the debrief. Every item has one owner and a due date before submission (Wed 30/12).
 
 | # | Kind (answer, demo, slide) | What went wrong | Action | Owner | Due | Done |
 |---|---|---|---|---|---|---|
