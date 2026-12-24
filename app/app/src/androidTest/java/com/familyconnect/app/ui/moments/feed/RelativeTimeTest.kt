@@ -28,6 +28,8 @@ class RelativeTimeTest {
 
     @Test fun englishRelativeTimesMatchTheFeedWording() {
         val english = localizedContext(Locale.US)
+        assertEquals("Just now", relativeTime(english, now.minusSeconds(59), now))
+        assertEquals("1 minute ago", relativeTime(english, now.minusSeconds(60), now))
         assertEquals("5 minutes ago", relativeTime(english, now.minusSeconds(5 * 60L), now))
         assertEquals("3 hours ago", relativeTime(english, now.minusSeconds(3 * 60 * 60L), now))
         assertEquals("Yesterday", relativeTime(english, now.minusSeconds(24 * 60 * 60L), now))
@@ -37,6 +39,7 @@ class RelativeTimeTest {
 
     @Test fun vietnameseMinutesUseTheReaderLanguage() {
         val vietnamese = localizedContext(Locale("vi"))
+        assertEquals("Vừa xong", relativeTime(vietnamese, now, now))
         assertEquals("5 phút trước", relativeTime(vietnamese, now.minusSeconds(5 * 60L), now))
     }
 
