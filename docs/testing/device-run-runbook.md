@@ -202,10 +202,10 @@ To avoid redoing setup, run: T01/Flow A → T12 → T13 → T02 → T14 → T03 
 
 **Start:** phone A = Owner A, location allowed.
 
-1. Phone A: Settings (gear) → "Saved Places" → "Add a place" → Name `Demo School`, an Arrival radius (for example 150 m), SHARED → "Pick on map" → move to a public spot → "Use this point" → "Save place". → Listed. A PRIVATE place is visible to its creator only.
-2. Phone A: Settings → "Check-in & Timeline" → "Choose a saved place" → `Demo School` → "Check-in (IN)". → The timeline shows `IN · MANUAL · VERIFIED` or `IN · MANUAL · UNVERIFIED`. Screenshot `s2_A`. It is VERIFIED only when the fix is inside the radius with accuracy ≤ 100 m; away from the spot, or with a poor fix, it is UNVERIFIED.
-3. Phone B: Settings → "Check-in & Timeline". → The same event with `MANUAL` and the same verification. Screenshot `s3_B`.
-4. Phone A: "Check-out (OUT)". Phone B: reopen the timeline. → The OUT event is shown. Screenshot `s4_B`.
+1. Phone A: Settings (gear) → "Saved Places" → "Add a place" → Name `Demo School`, an Arrival radius (for example 150 m), "Entire family" → "Pick on map" → move to a public spot → "Use this point" → "Save place". → Listed. A place saved with "Only me" is visible to its creator only.
+2. Phone A: Settings → "Check-in & Timeline" → "Choose a saved place" → `Demo School` → "Check in". → The timeline shows "Checked in" with "Manual · Verified" or "Manual · Not verified". Screenshot `s2_A`. It is VERIFIED only when the fix is inside the radius with accuracy ≤ 100 m; away from the spot, or with a poor fix, it is UNVERIFIED.
+3. Phone B: Settings → "Check-in & Timeline". → The same event with "Manual" and the same verification. Screenshot `s3_B`.
+4. Phone A: "Check out". Phone B: reopen the timeline. → The "Checked out" event is shown. Screenshot `s4_B`.
 5. Optional, laptop: `call $MEMBER "$API/v1/families/$FAMILY_A/checkins?limit=5"` → the two events, `source` `MANUAL`. Save as `T07_api.txt`.
 
 | Result | Evidence | Issue |

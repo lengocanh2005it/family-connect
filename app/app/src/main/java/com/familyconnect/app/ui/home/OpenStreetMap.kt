@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.home
 
+import androidx.compose.foundation.layout.width
 import com.familyconnect.app.ui.home.familymap.statusBubbleImage
 import com.familyconnect.app.ui.home.familymap.statusBubbleId
 import com.familyconnect.app.ui.home.familymap.BUBBLE_MARGIN_DP
@@ -430,17 +431,20 @@ internal fun OpenStreetMap(
                 ),
             )
             if ((!hasRendered || error != null) && (error == null || onMapErrorChange == null)) {
-                Surface(Modifier.align(Alignment.Center).padding(24.dp), shape = MaterialTheme.shapes.medium) {
+                Surface(Modifier.align(Alignment.Center).padding(24.dp), shape = MaterialTheme.shapes.medium, shadowElevation = 2.dp) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(errorText ?: stringResource(R.string.loading_map))
                         if (error != null) AppButton(text = stringResource(R.string.retry_map), onClick = { attempt++ }, style = AppButtonStyle.Text)
-                        else LinearProgressIndicator(Modifier.padding(top = 8.dp))
+                        else LinearProgressIndicator(Modifier.padding(top = 8.dp).width(LoadingBarWidth))
                     }
                 }
             }
         }
     }
 }
+
+/** Keeps the centred box clear of the buttons on the right of a 360dp wide screen. */
+private val LoadingBarWidth = 140.dp
 
 private class MapPin(
     val key: String,

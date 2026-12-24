@@ -257,11 +257,13 @@
     <string name="share_button_stop">Stop sharing location</string>
     <string name="share_button_start">Share my location</string>
     <string name="places_title">Saved Places</string>
-    <string name="places_empty">Your family has no saved places yet.</string>
-    <string name="places_close_form">Close form</string>
+    <string name="places_empty">No saved places yet</string>
+    <string name="places_empty_body">Save home, school or work to check in there quickly.</string>
     <string name="places_add">Add a place</string>
     <string name="places_name">Name</string>
+    <string name="places_name_example">For example: School</string>
     <string name="places_arrival_radius">Arrival radius (m)</string>
+    <string name="places_visibility_label">Who can see it</string>
     <string name="places_pick_on_map">Pick on map</string>
     <string name="places_validation">Enter a name of 1–100 characters, a radius of 1–10,000 m and pick a point.</string>
     <string name="places_save">Save place</string>
@@ -269,8 +271,9 @@
     <string name="places_delete_title">Delete saved place?</string>
     <string name="places_delete_confirmation">Delete %1$s?</string>
     <string name="places_delete">Delete</string>
-    <string name="places_private">PRIVATE · Only me</string>
-    <string name="places_shared">SHARED · Entire family</string>
+    <string name="places_private">Only me</string>
+    <string name="places_shared">Entire family</string>
+    <string name="places_row_detail">%1$s · %2$d m</string>
     <string name="places_retry">Retry</string>
     <string name="places_error_load">Could not load saved places.</string>
     <string name="places_error_save">Could not confirm the saved place.</string>

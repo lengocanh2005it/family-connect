@@ -1,12 +1,17 @@
 package com.familyconnect.app.ui.family
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,21 +19,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.annotation.StringRes
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composables.icons.lucide.Crown
+import com.composables.icons.lucide.LogOut
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.UserMinus
+import com.composables.icons.lucide.UserPlus
+import com.composables.icons.lucide.Users
 import com.familyconnect.app.R
+import com.familyconnect.app.api.family.FamilyMember
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.ui.common.components.AppActionCard
+import com.familyconnect.app.ui.common.components.AppActionRow
+import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppConfirmationDialog
+import com.familyconnect.app.ui.common.components.AppEmptyState
+import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
+import com.familyconnect.app.ui.common.components.AppRowDivider
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppToastContainer
 import com.familyconnect.app.ui.common.components.rememberAppToastState
+import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
@@ -36,7 +59,11 @@ import com.familyconnect.app.ui.common.model.AppToastType
 import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.formatting.rememberTickingNow
+import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.home.share.SectionLabel
+import com.familyconnect.app.ui.home.share.ShareCard
 import com.familyconnect.app.ui.status.QuickStatusPill
+import java.time.Instant
 
 @Composable
 internal fun FamilyDirectoryScreen(
@@ -57,17 +84,25 @@ internal fun FamilyDirectoryScreen(
         val families = (state.content as? FamilyDirectoryState.Families)?.families
         if (families != null) {
             if (families.isEmpty()) {
-                item { AppButton(stringResource(R.string.family_directory_create), onCreate, Modifier.fillMaxWidth()) }
-                item { AppButton(stringResource(R.string.family_directory_join), onJoin, Modifier.fillMaxWidth()) }
-                item { Text(stringResource(R.string.family_directory_empty)) }
-            }
-            items(families, key = { it.id }) { family ->
-                AppActionCard(onClick = { onFamily(family.id) }, modifier = Modifier.fillMaxWidth()) {
-                    ListItem(
-                        headlineContent = { Text(family.name) },
-                        supportingContent = { Text(stringResource(family.role.labelResId())) },
+                item {
+                    AppEmptyState(
+                        Lucide.Users,
+                        stringResource(R.string.family_directory_empty),
+                        stringResource(R.string.family_directory_empty_body),
                     )
                 }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                        AppButton(stringResource(R.string.family_directory_create), onCreate, Modifier.fillMaxWidth(), size = AppButtonSize.Large)
+                        AppButton(
+                            stringResource(R.string.family_directory_join), onJoin, Modifier.fillMaxWidth(),
+                            style = AppButtonStyle.Outlined, size = AppButtonSize.Large,
+                        )
+                    }
+                }
+            }
+            items(families, key = { it.id }) { family ->
+                AppActionCard(Lucide.Users, family.name, stringResource(family.role.labelResId())) { onFamily(family.id) }
             }
         }
     }
@@ -88,39 +123,83 @@ internal fun FamilyMembersScreen(
         state,
         onBack,
         UiText(R.string.family_members_load_failed),
+        actions = {
+            if (current != null) {
+                AppIconButton(onClick = { vm.load() }) {
+                    Icon(Lucide.RefreshCw, contentDescription = stringResource(R.string.family_refresh))
+                }
+            }
+        },
     ) {
         if (state == FamilyDirectoryState.Unavailable) {
             item {
-                Text(stringResource(R.string.family_members_unavailable))
-                AppButton(stringResource(R.string.family_back_to_directory), onBack, Modifier.padding(top = 8.dp))
+                AppEmptyState(
+                    Lucide.Users,
+                    stringResource(R.string.family_members_title),
+                    stringResource(R.string.family_members_unavailable),
+                    action = stringResource(R.string.family_back_to_directory),
+                    onAction = onBack,
+                )
             }
         } else if (current != null) {
             if (current.family.role == FamilyRole.OWNER) {
-                item { AppButton(stringResource(R.string.family_invite_action), { onInvite(current.family.id) }) }
+                item(key = "invite") {
+                    AppButton(
+                        stringResource(R.string.family_invite_action), { onInvite(current.family.id) }, Modifier.fillMaxWidth(),
+                        size = AppButtonSize.Large,
+                        leadingIcon = { Icon(Lucide.UserPlus, contentDescription = null, Modifier.size(20.dp)) },
+                    )
+                }
             }
-            item { AppButton(stringResource(R.string.family_refresh), onClick = { vm.load() }) }
-            item {
-                FamilyMembersActions(
-                    current,
-                    onLeave = { vm.leave() },
-                    onTransferLeave = vm::leave,
-                    onDissolve = vm::dissolve,
-                    onRemove = vm::removeMember,
-                    onRetry = vm::retryPending,
-                )
-            }
-            if (current.members.isEmpty()) item { Text(stringResource(R.string.family_members_empty)) }
-            items(current.members, key = { it.userId }) { member ->
-                ListItem(
-                    headlineContent = { Text(member.displayName) },
-                    supportingContent = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(stringResource(member.role.labelResId()))
-                            QuickStatusPill(member.quickStatus, now = now, ownerName = member.displayName)
+            item(key = "members") {
+                Column {
+                    SectionLabel(stringResource(R.string.family_members_title), trailing = current.members.size.toString())
+                    ShareCard(Modifier.animateContentSize()) {
+                        if (current.members.isEmpty()) {
+                            Text(stringResource(R.string.family_members_empty), Modifier.padding(AppSpacing.regular))
                         }
-                    },
-                )
+                        current.members.forEachIndexed { index, member ->
+                            if (index > 0) AppRowDivider(MemberAvatarSize)
+                            MemberRow(member, now)
+                        }
+                    }
+                }
             }
+            item(key = "manage") {
+                Column {
+                    SectionLabel(stringResource(R.string.settings_family_management))
+                    FamilyMembersActions(
+                        current,
+                        onLeave = { vm.leave() },
+                        onTransferLeave = vm::leave,
+                        onDissolve = vm::dissolve,
+                        onRemove = vm::removeMember,
+                        onRetry = vm::retryPending,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val MemberAvatarSize = 44.dp
+
+@Composable
+private fun MemberRow(member: FamilyMember, now: Instant) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+    ) {
+        AppAvatar(member.displayName, Modifier.size(MemberAvatarSize).clearAndSetSemantics { })
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(member.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(member.role.labelResId()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            QuickStatusPill(member.quickStatus, now = now, ownerName = member.displayName)
         }
     }
 }
@@ -142,73 +221,57 @@ internal fun FamilyMembersActions(
     onRetry: () -> Unit,
 ) {
     var confirmation by remember { mutableStateOf<FamilyConfirmSpec?>(null) }
-    Column(Modifier.fillMaxWidth()) {
+    val enabled = !current.busy && current.pending == null
+    ShareCard(Modifier.animateContentSize()) {
         current.pending?.let { pending ->
-            Text(UiText(R.string.family_pending_unconfirmed_notice, pending.label).resolve())
-            AppButton(stringResource(R.string.family_retry), onRetry, Modifier.padding(top = 8.dp), enabled = !current.busy)
+            Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                Text(UiText(R.string.family_pending_unconfirmed_notice, pending.label).resolve(), style = MaterialTheme.typography.bodyMedium)
+                AppButton(stringResource(R.string.family_retry), onRetry, enabled = !current.busy)
+            }
         }
         current.message?.let { message ->
-            Text(message.resolve(), Modifier.padding(top = 8.dp))
+            Text(message.resolve(), Modifier.padding(AppSpacing.regular), style = MaterialTheme.typography.bodyMedium)
         }
         when (current.family.role) {
-            FamilyRole.MEMBER -> AppButton(
-                stringResource(R.string.family_leave_action),
-                {
-                    confirmation = FamilyConfirmSpec(
-                        UiText(R.string.family_leave_title),
-                        UiText(R.string.family_leave_description),
-                        UiText(R.string.family_leave_confirm),
-                        onLeave,
-                    )
-                },
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                enabled = !current.busy && current.pending == null,
-                style = AppButtonStyle.Destructive,
-            )
+            FamilyRole.MEMBER -> AppActionRow(Lucide.LogOut, stringResource(R.string.family_leave_action), enabled, destructive = true) {
+                confirmation = FamilyConfirmSpec(
+                    UiText(R.string.family_leave_title),
+                    UiText(R.string.family_leave_description),
+                    UiText(R.string.family_leave_confirm),
+                    onLeave,
+                )
+            }
             FamilyRole.OWNER -> {
                 current.members.filter { it.role == FamilyRole.MEMBER }.forEach { member ->
-                    AppButton(
-                        stringResource(R.string.family_transfer_action, member.displayName),
-                        {
-                            confirmation = FamilyConfirmSpec(
-                                UiText(R.string.family_transfer_title),
-                                UiText(R.string.family_transfer_description, member.displayName),
-                                UiText(R.string.family_transfer_confirm),
-                                { onTransferLeave(member.userId) },
-                            )
-                        },
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        enabled = !current.busy && current.pending == null,
-                    )
-                    AppButton(
-                        stringResource(R.string.family_remove_member_action, member.displayName),
-                        {
-                            confirmation = FamilyConfirmSpec(
-                                UiText(R.string.family_remove_member_title),
-                                UiText(R.string.family_remove_member_description, member.displayName),
-                                UiText(R.string.family_remove_member_confirm),
-                                { onRemove(member.userId) },
-                            )
-                        },
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        enabled = !current.busy && current.pending == null,
-                        style = AppButtonStyle.Destructive,
+                    AppActionRow(Lucide.Crown, stringResource(R.string.family_transfer_action, member.displayName), enabled) {
+                        confirmation = FamilyConfirmSpec(
+                            UiText(R.string.family_transfer_title),
+                            UiText(R.string.family_transfer_description, member.displayName),
+                            UiText(R.string.family_transfer_confirm),
+                            { onTransferLeave(member.userId) },
+                        )
+                    }
+                    AppRowDivider()
+                    AppActionRow(
+                        Lucide.UserMinus, stringResource(R.string.family_remove_member_action, member.displayName), enabled, destructive = true,
+                    ) {
+                        confirmation = FamilyConfirmSpec(
+                            UiText(R.string.family_remove_member_title),
+                            UiText(R.string.family_remove_member_description, member.displayName),
+                            UiText(R.string.family_remove_member_confirm),
+                            { onRemove(member.userId) },
+                        )
+                    }
+                    AppRowDivider()
+                }
+                AppActionRow(Lucide.Trash2, stringResource(R.string.family_dissolve_action), enabled, destructive = true) {
+                    confirmation = FamilyConfirmSpec(
+                        UiText(R.string.family_dissolve_title),
+                        UiText(R.string.family_dissolve_description),
+                        UiText(R.string.family_dissolve_confirm),
+                        onDissolve,
                     )
                 }
-                AppButton(
-                    stringResource(R.string.family_dissolve_action),
-                    {
-                        confirmation = FamilyConfirmSpec(
-                            UiText(R.string.family_dissolve_title),
-                            UiText(R.string.family_dissolve_description),
-                            UiText(R.string.family_dissolve_confirm),
-                            onDissolve,
-                        )
-                    },
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    enabled = !current.busy && current.pending == null,
-                    style = AppButtonStyle.Destructive,
-                )
             }
         }
     }
@@ -234,6 +297,7 @@ private fun DirectoryLayout(
     state: FamilyDirectoryState,
     onBack: () -> Unit,
     failureMessage: UiText,
+    actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val toast = rememberAppToastState()
@@ -255,7 +319,7 @@ private fun DirectoryLayout(
         }
     }
     AppToastContainer(state = toast) {
-        AppScreenLayout(title, onBack, content = content)
+        AppScreenLayout(title, onBack, actions = actions, content = content)
         AppLoadingOverlay(isLoading = state is FamilyDirectoryState.Loading)
     }
 }

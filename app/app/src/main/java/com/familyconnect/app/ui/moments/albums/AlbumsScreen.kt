@@ -53,6 +53,7 @@ import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import com.familyconnect.app.ui.moments.feed.components.MediaImage
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -69,7 +70,7 @@ internal fun AlbumsScreen(
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().appBackground().safeDrawingPadding()) {
         AppHeader(stringResource(R.string.moments_albums), onBack)
         when (val current = state) {
             AlbumsUiState.Loading -> Unit
@@ -210,7 +211,11 @@ private fun FilterMenu(
     var open by remember { mutableStateOf(false) }
     Box {
         AppChoiceChip(text = label, selected = selected, onClick = { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        ) {
             content { open = false }
         }
     }

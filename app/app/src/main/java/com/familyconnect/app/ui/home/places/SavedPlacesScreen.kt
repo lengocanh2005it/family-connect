@@ -1,18 +1,42 @@
 package com.familyconnect.app.ui.home.places
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.MapPin
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Trash2
 import com.familyconnect.app.R
 import com.familyconnect.app.api.location.PlaceVisibility
+import com.familyconnect.app.api.location.SavedPlace
 import com.familyconnect.app.ui.common.components.*
+import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.resolve
+import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.home.share.SectionLabel
+import com.familyconnect.app.ui.home.share.ShareCard
 import java.util.Locale
 import org.maplibre.android.geometry.LatLng
 
@@ -53,53 +77,78 @@ internal fun SavedPlacesScreen(vm: SavedPlacesViewModel, onBack: () -> Unit) {
 
     val errorMessage = (state as? PlacesState.Error)?.message?.resolve()
     PlacesScreenLayout(stringResource(R.string.places_title), onBack, busy, errorMessage, vm::retry) {
-        if (state == PlacesState.Empty) item { Text(stringResource(R.string.places_empty)) }
-        item {
-            AppButton(stringResource(if (editing) R.string.places_close_form else R.string.places_add), enabled = !busy, onClick = {
-                editing = !editing
-                validation = false
-            })
-        }
-        if (editing) {
-            item { AppTextField(name, { name = it }, stringResource(R.string.places_name), enabled = !busy) }
-            item { AppTextField(radius, { radius = it }, stringResource(R.string.places_arrival_radius), enabled = !busy) }
-            item {
-                Column {
-                    PlaceVisibility.entries.forEach { option ->
-                        FilterChip(
-                            selected = visibility == option,
-                            onClick = { visibility = option },
+        if (editing) item(key = "form") {
+            ShareCard(Modifier.animateItem()) {
+                Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.regular)) {
+                    AppTextField(name, { name = it }, stringResource(R.string.places_name_example), label = stringResource(R.string.places_name), enabled = !busy)
+                    AppTextField(
+                        radius, { radius = it }, "100",
+                        label = stringResource(R.string.places_arrival_radius),
+                        enabled = !busy,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    Column {
+                        SectionLabel(stringResource(R.string.places_visibility_label))
+                        AppSegmentedControl(
+                            options = PlaceVisibility.entries.map { stringResource(it.labelRes) },
+                            selectedIndex = visibility.ordinal,
+                            onSelect = { visibility = PlaceVisibility.entries[it] },
                             enabled = !busy,
-                            label = { Text(stringResource(option.labelRes)) },
                         )
                     }
                 }
-            }
-            item {
-                AppButton(stringResource(R.string.places_pick_on_map), enabled = !busy, onClick = { picking = true })
-                point?.let { Text(String.format(Locale.ROOT, "%.5f, %.5f", it.latitude, it.longitude)) }
-            }
-            if (validation) item { Text(stringResource(R.string.places_validation)) }
-            item {
-                AppButton(stringResource(R.string.places_save), enabled = !busy, onClick = {
-                    submitted = point?.let {
-                        vm.save(name, it.latitude, it.longitude, visibility, radius.toIntOrNull() ?: 0)
-                    } == true
-                    validation = !submitted
-                })
-            }
-        }
-        items(places, key = { it.id }) { place ->
-            Column {
-                Text(place.name)
-                Text(stringResource(place.visibility.labelRes))
-                if (vm.canDelete(place)) {
-                    AppButton(
-                        stringResource(R.string.places_delete_named, place.name),
-                        onClick = { deleting = place.id },
-                        enabled = !busy,
-                        style = AppButtonStyle.Destructive,
+                PointRow(point, enabled = !busy) { picking = true }
+                Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                    if (validation) Text(
+                        stringResource(R.string.places_validation),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
+                    AppButton(
+                        stringResource(R.string.places_save),
+                        onClick = {
+                            submitted = point?.let {
+                                vm.save(name, it.latitude, it.longitude, visibility, radius.toIntOrNull() ?: 0)
+                            } == true
+                            validation = !submitted
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        size = AppButtonSize.Large,
+                        enabled = !busy,
+                    )
+                    AppButton(
+                        stringResource(R.string.action_cancel),
+                        onClick = {
+                            editing = false
+                            validation = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        style = AppButtonStyle.Text,
+                        enabled = !busy,
+                    )
+                }
+            }
+        } else item(key = "add") {
+            AppButton(
+                stringResource(R.string.places_add),
+                onClick = {
+                    editing = true
+                    validation = false
+                },
+                modifier = Modifier.animateItem().fillMaxWidth(),
+                size = AppButtonSize.Large,
+                enabled = !busy,
+                leadingIcon = { Icon(Lucide.Plus, contentDescription = null, Modifier.size(20.dp)) },
+            )
+        }
+        if (state == PlacesState.Empty && !editing) item(key = "empty") {
+            AppEmptyState(Lucide.MapPin, stringResource(R.string.places_empty), stringResource(R.string.places_empty_body), framed = false)
+        }
+        if (places.isNotEmpty()) item(key = "places") {
+            ShareCard(Modifier.animateItem().animateContentSize()) {
+                places.forEachIndexed { index, place ->
+                    if (index > 0) AppRowDivider(40.dp)
+                    PlaceRow(place, onDelete = if (vm.canDelete(place)) ({ deleting = place.id }) else null, enabled = !busy)
                 }
             }
         }
@@ -132,3 +181,56 @@ private val PlaceVisibility.labelRes: Int
         PlaceVisibility.PRIVATE -> R.string.places_private
         PlaceVisibility.SHARED -> R.string.places_shared
     }
+
+/** Opens the map picker, and shows the chosen point once there is one. */
+@Composable
+private fun PointRow(point: LatLng?, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+    ) {
+        AppIconBadge(Lucide.MapPin, highlighted = point != null)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.places_pick_on_map), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            point?.let {
+                Text(
+                    String.format(Locale.ROOT, "%.5f, %.5f", it.latitude, it.longitude),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Icon(Lucide.ChevronRight, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+private fun PlaceRow(place: SavedPlace, onDelete: (() -> Unit)?, enabled: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = AppSpacing.regular, end = AppSpacing.small, top = AppSpacing.medium, bottom = AppSpacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
+    ) {
+        AppIconBadge(Lucide.MapPin, highlighted = place.visibility == PlaceVisibility.SHARED)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(place.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.places_row_detail, stringResource(place.visibility.labelRes), place.radius),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (onDelete != null) AppIconButton(onClick = onDelete, enabled = enabled) {
+            Icon(
+                Lucide.Trash2,
+                contentDescription = stringResource(R.string.places_delete_named, place.name),
+                Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}

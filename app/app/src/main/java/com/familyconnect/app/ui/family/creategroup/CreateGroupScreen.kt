@@ -12,6 +12,7 @@ import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
+import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.resolve
 
@@ -36,8 +37,9 @@ internal fun CreateGroupScreen(
             AppTextField(
                 value = name,
                 onValueChange = vm::updateName,
-                placeholder = stringResource(R.string.create_family_name_placeholder),
+                placeholder = stringResource(R.string.create_family_name_example),
                 modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.create_family_name_placeholder),
                 error = (state as? CreateFamilyState.Rejected)?.message?.resolve(),
                 enabled = !pending && !submitting && created == null,
             )
@@ -50,6 +52,7 @@ internal fun CreateGroupScreen(
                 text = stringResource(if (pending) R.string.create_family_retry else R.string.create_family_action),
                 onClick = vm::submit,
                 modifier = Modifier.fillMaxWidth(),
+                size = AppButtonSize.Large,
                 enabled = name.isNotBlank() && created == null && !submitting,
                 isLoading = submitting,
             )

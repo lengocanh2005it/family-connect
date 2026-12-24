@@ -37,6 +37,7 @@ import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import com.familyconnect.app.ui.moments.capture.CAPTION_MAX_LENGTH
 import com.familyconnect.app.ui.moments.feed.components.MediaImage
 import com.familyconnect.app.ui.moments.feed.components.relativeTime
@@ -75,7 +76,7 @@ internal fun EditMomentScreen(vm: EditMomentViewModel, onBack: () -> Unit) {
     }
     BackHandler(enabled = hasChanges || saving) { leave() }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().appBackground().safeDrawingPadding().imePadding()) {
         AppHeader(stringResource(R.string.moments_edit_moment), onBack = ::leave, actions = {
             AppButton(
                 text = stringResource(R.string.moments_save),

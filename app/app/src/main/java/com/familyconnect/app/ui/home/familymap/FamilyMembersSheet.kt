@@ -34,6 +34,7 @@ import androidx.compose.ui.res.pluralStringResource
 import com.familyconnect.app.R
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.ui.common.components.AppButton
+import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import kotlinx.coroutines.launch
@@ -81,7 +82,7 @@ internal fun FamilyMembersSheet(
                 .padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.regular),
         ) {
             SheetHeader(state)
-            AppButton(stringResource(R.string.manage_families), onManage, Modifier.fillMaxWidth().padding(bottom = AppSpacing.regular))
+            AppButton(stringResource(R.string.manage_families), onManage, Modifier.fillMaxWidth().padding(bottom = AppSpacing.regular), style = AppButtonStyle.Outlined)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AppShapes.card,

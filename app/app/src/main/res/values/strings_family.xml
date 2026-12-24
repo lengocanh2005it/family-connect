@@ -4,7 +4,8 @@
     <string name="family_directory_load_failed">Couldn’t load your Families.</string>
     <string name="family_directory_create">Create Family</string>
     <string name="family_directory_join">Join family</string>
-    <string name="family_directory_empty">You don’t belong to a Family yet.</string>
+    <string name="family_directory_empty">You don’t belong to a Family yet</string>
+    <string name="family_directory_empty_body">Create one, or join with a code from the Family Owner.</string>
     <string name="family_members_title">Family members</string>
     <string name="family_members_load_failed">Couldn’t load Family members.</string>
     <string name="family_members_unavailable">This Family is no longer available.</string>
@@ -49,7 +50,9 @@
     <string name="family_action_failed">The action could not be completed.</string>
     <string name="family_invite_title">Invite to Family</string>
     <string name="family_invite_owner_only">Only the current Family Owner can create an invite.</string>
-    <string name="family_invite_expired">This code has expired.</string>
+    <string name="family_invite_empty_title">No invite code yet</string>
+    <string name="family_invite_empty_body">Create a code, then let your family scan it or type it in.</string>
+    <string name="family_invite_expired">This code has expired</string>
     <string name="family_invite_share_button">Share invite</string>
     <string name="family_invite_share_chooser">Share invite</string>
     <string name="family_invite_share_text">Join my family on Family Connect: https://%1$s/join#%2$s\nInvite code: %3$s</string>
@@ -81,6 +84,7 @@
     <string name="join_error_not_found">This invite code was not found. Check it and try again.</string>
     <string name="create_family_title">Create Family</string>
     <string name="create_family_name_placeholder">Family name</string>
+    <string name="create_family_name_example">For example: The Nguyen family</string>
     <string name="create_family_name_length">Enter a Family name of 1 to 60 characters.</string>
     <string name="create_family_invalid_name">Enter a valid Family name.</string>
     <string name="create_family_uncertain_message">The Family may already exist. Retry this request or go back to check your Families before starting again.</string>

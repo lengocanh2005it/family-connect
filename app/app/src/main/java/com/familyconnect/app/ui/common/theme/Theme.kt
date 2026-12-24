@@ -98,6 +98,7 @@ fun FamilyConnectTheme(content: @Composable () -> Unit) {
         colorScheme = LightColorScheme,
         typography = SFProTypography,
         shapes = Shapes(
+            extraSmall = AppShapes.small,
             small = AppShapes.small,
             medium = AppShapes.small,
             large = AppShapes.card,

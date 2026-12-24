@@ -5,11 +5,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.text.format.DateFormat
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +49,8 @@ import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppEmptyState
 import com.familyconnect.app.ui.common.components.AppIconBadge
 import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppRowDivider
+import com.familyconnect.app.ui.common.components.STACK_FONT_SCALE
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.resolve
@@ -132,14 +134,11 @@ internal fun CheckInContent(
             // ponytail: one lazy item per day; split into rows if a single day ever holds hundreds of check-ins.
             data.events.groupBy { it.createdAt.toLocalDay() }.forEach { (day, events) ->
                 item(key = "day-$day") {
-                    Column {
+                    Column(Modifier.animateItem().animateContentSize()) {
                         SectionLabel(day.label(today, locale))
                         ShareCard {
                             events.forEachIndexed { index, event ->
-                                if (index > 0) HorizontalDivider(
-                                    Modifier.padding(start = AppSpacing.regular + 40.dp + AppSpacing.medium),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                )
+                                if (index > 0) AppRowDivider(40.dp)
                                 TimelineRow(
                                     event,
                                     member = data.names[event.userId] ?: stringResource(R.string.checkin_unknown_member),
@@ -197,7 +196,11 @@ private fun CheckInCard(
                 }
                 Icon(Lucide.ChevronDown, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
             }
-            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            DropdownMenu(
+                expanded = choosing,
+                onDismissRequest = { choosing = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            ) {
                 places.forEach { option ->
                     DropdownMenuItem(text = { Text(option.name) }, onClick = {
                         onSelect(option)
@@ -234,7 +237,7 @@ private fun CheckInCard(
                 )
             }
             // Side by side the labels break inside a word at the largest text sizes.
-            if (LocalDensity.current.fontScale > 1.3f) {
+            if (LocalDensity.current.fontScale > STACK_FONT_SCALE) {
                 checkIn(Modifier.fillMaxWidth())
                 checkOut(Modifier.fillMaxWidth())
             } else {

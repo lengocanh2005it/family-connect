@@ -77,7 +77,9 @@ import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.model.Freshness
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppInfoRow
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
+import com.familyconnect.app.ui.common.components.AppRowDivider
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppToastContainer
 import com.familyconnect.app.ui.common.components.rememberAppToastState
@@ -299,13 +301,13 @@ private fun DeviceSection(data: ContextUiState.Content) {
             valueColor = if (data.accuracyLow) LowAmber else null,
             supporting = if (data.accuracyLow) stringResource(R.string.context_low_accuracy) else null,
         )
-        RowDivider()
+        AppRowDivider()
         InfoRow(
             Lucide.Gauge,
             stringResource(R.string.context_speed),
             device.speedMps?.let { stringResource(R.string.context_speed_value, String.format(locale, "%.1f", it)) } ?: "—",
         )
-        RowDivider()
+        AppRowDivider()
         InfoRow(
             Lucide.Activity, stringResource(R.string.context_movement_estimated), data.snapshot.movement.valueText()?.resolve() ?: "—",
             supporting = data.snapshot.movement.reasonText()?.let { reason ->
@@ -313,13 +315,13 @@ private fun DeviceSection(data: ContextUiState.Content) {
                 if (age != null) stringResource(R.string.context_reason_with_age, reason.resolve(), age) else reason.resolve()
             },
         )
-        RowDivider()
+        AppRowDivider()
         data.acquisition?.let { status ->
             InfoRow(
                 Lucide.Timer, stringResource(R.string.context_location_checks), status.plan.valueText(data.snapshot.nextProbeSeconds).resolve(),
                 supporting = status.plan.reason.text().resolve(),
             )
-            RowDivider()
+            AppRowDivider()
             val event = data.snapshot.share?.event
             val tried = pluralStringResource(R.plurals.context_sends_tried, event?.sendsTried ?: 0, event?.sendsTried ?: 0)
             val confirmed = pluralStringResource(R.plurals.context_sends_confirmed, event?.sendsConfirmed ?: 0, event?.sendsConfirmed ?: 0)
@@ -328,21 +330,21 @@ private fun DeviceSection(data: ContextUiState.Content) {
                 stringResource(R.string.context_observation_counts, status.received, status.usable),
                 supporting = event?.let { stringResource(R.string.context_send_counts, tried, confirmed) },
             )
-            RowDivider()
+            AppRowDivider()
         }
         InfoRow(
             Lucide.Clock,
             stringResource(R.string.context_last_fix),
             data.fixAgeSeconds?.let { formatSecondsAgo(it).resolve() } ?: stringResource(R.string.context_no_fix),
         )
-        RowDivider()
+        AppRowDivider()
         InfoRow(
             Lucide.BatteryMedium,
             stringResource(R.string.context_battery),
             device.batteryPct?.let { stringResource(R.string.context_battery_value, it) } ?: "—",
         )
         data.recommended?.takeIf { data.snapshot.share?.event == null }?.let {
-            RowDivider()
+            AppRowDivider()
             InfoRow(
                 Lucide.Timer,
                 stringResource(R.string.context_device_suggests),
@@ -357,21 +359,21 @@ private fun DeviceSection(data: ContextUiState.Content) {
 private fun ServerSection(data: ContextUiState.Content, latency: List<SampleLatency>) {
     val freshness = data.snapshot.reading?.freshness?.let { value -> Freshness.entries.firstOrNull { it.name == value } }
     Section(stringResource(R.string.context_server)) {
-        InfoRow(Lucide.Activity, stringResource(R.string.context_freshness)) {
+        AppInfoRow(Lucide.Activity, stringResource(R.string.context_freshness)) {
             if (freshness != null) FreshnessBadge(freshness) else ValueText("—")
         }
-        RowDivider()
+        AppRowDivider()
         InfoRow(
             Lucide.Send, stringResource(R.string.context_last_update_sent),
             data.snapshot.share?.lastSentAt?.let(::formatClock) ?: stringResource(R.string.context_not_yet),
             supporting = data.snapshot.share?.event?.lastSendReason?.sentReasonText()?.resolve(),
         )
         if (latency.isEmpty()) {
-            RowDivider()
+            AppRowDivider()
             InfoRow(Lucide.Hourglass, stringResource(R.string.context_latency), stringResource(R.string.context_no_samples))
         }
         latency.forEach { sample ->
-            RowDivider()
+            AppRowDivider()
             InfoRow(
                 Lucide.Hourglass,
                 stringResource(R.string.context_gps_to_server),
@@ -391,13 +393,13 @@ private fun ServerSection(data: ContextUiState.Content, latency: List<SampleLate
 private fun SyncSection(data: ContextUiState.Content) {
     val online = data.snapshot.online
     Section(stringResource(R.string.context_sync)) {
-        InfoRow(if (online) Lucide.Wifi else Lucide.WifiOff, stringResource(R.string.context_connection)) {
+        AppInfoRow(if (online) Lucide.Wifi else Lucide.WifiOff, stringResource(R.string.context_connection)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(if (online) LiveGreen else MaterialTheme.colorScheme.outline)
                 ValueText(stringResource(if (online) R.string.context_online else R.string.context_offline), Modifier.padding(start = AppSpacing.small))
             }
         }
-        RowDivider()
+        AppRowDivider()
         val queued = pluralStringResource(R.plurals.context_queued_count, data.count(OutboxState.QUEUED), data.count(OutboxState.QUEUED))
         val sending = pluralStringResource(R.plurals.context_sending_count, data.count(OutboxState.SENDING), data.count(OutboxState.SENDING))
         val sent = pluralStringResource(R.plurals.context_sent_count, data.count(OutboxState.SENT), data.count(OutboxState.SENT))
@@ -406,7 +408,7 @@ private fun SyncSection(data: ContextUiState.Content) {
             Lucide.CloudUpload, stringResource(R.string.context_waiting_to_sync), "${data.pendingCount}",
             supporting = stringResource(R.string.context_sync_counts, queued, sending, sent, failed),
         )
-        RowDivider()
+        AppRowDivider()
         val lastSync = data.snapshot.lastSyncAt
         InfoRow(
             if (data.snapshot.lastSyncFailed) Lucide.CircleX else Lucide.CircleCheck,
@@ -431,12 +433,12 @@ private fun PermissionsSection(data: ContextUiState.Content, onOpenSettings: () 
             LocationPermission.APPROXIMATE -> stringResource(R.string.context_approximate)
             LocationPermission.DENIED -> stringResource(R.string.context_not_allowed)
         })
-        RowDivider()
+        AppRowDivider()
         InfoRow(Lucide.MapPinned, stringResource(R.string.context_background_location), grantedLabel(data.snapshot.background).resolve())
-        RowDivider()
+        AppRowDivider()
         InfoRow(Lucide.Bell, stringResource(R.string.context_notifications), grantedLabel(data.snapshot.notifications).resolve())
         if (data.missingPermissions) {
-            RowDivider()
+            AppRowDivider()
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -478,29 +480,7 @@ private fun InfoRow(
     valueColor: Color? = null,
     supporting: String? = null,
 ) {
-    InfoRow(icon, label, supporting) { ValueText(value, color = valueColor) }
-}
-
-@Composable
-private fun InfoRow(
-    icon: ImageVector,
-    label: String,
-    supporting: String? = null,
-    trailing: @Composable () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f).padding(start = AppSpacing.medium, end = AppSpacing.medium)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            supporting?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        trailing()
-    }
+    AppInfoRow(icon, label, supporting) { ValueText(value, color = valueColor) }
 }
 
 @Composable
@@ -512,11 +492,6 @@ private fun ValueText(value: String, modifier: Modifier = Modifier, color: Color
         color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.End,
     )
-}
-
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(Modifier.padding(start = AppSpacing.regular + 20.dp + AppSpacing.medium), color = DividerColor())
 }
 
 @Composable

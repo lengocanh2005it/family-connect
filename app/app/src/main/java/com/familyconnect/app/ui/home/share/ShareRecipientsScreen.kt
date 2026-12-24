@@ -47,6 +47,7 @@ import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppSpacing
+import com.familyconnect.app.ui.common.theme.appBackground
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -89,7 +90,7 @@ internal fun ShareRecipientsContent(
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .appBackground()
             .safeDrawingPadding(),
     ) {
         AppHeader(title = stringResource(R.string.share_who_can_see), onBack = onBack)

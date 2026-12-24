@@ -63,10 +63,13 @@ import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.profile.DeletionReceiptDto
 import com.familyconnect.app.api.profile.PrivacyShareDto
+import com.familyconnect.app.ui.common.components.AppActionRow
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppIconButton
+import com.familyconnect.app.ui.common.components.AppInfoRow
 import com.familyconnect.app.ui.common.components.AppLoadingOverlay
+import com.familyconnect.app.ui.common.components.AppRowDivider
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
 import com.familyconnect.app.ui.common.components.LanguagePicker
@@ -170,9 +173,9 @@ internal fun SettingsContent(
         item {
             Column {
                 Section(stringResource(R.string.settings_sign_out_section)) {
-                    ActionRow(Lucide.MapPinOff, stringResource(R.string.settings_stop_all_and_sign_out), enabled, destructive = true) { confirmation = "combined" }
-                    RowDivider()
-                    ActionRow(Lucide.LogOut, stringResource(R.string.settings_sign_out_only), enabled, destructive = true) { confirmation = "signout" }
+                    AppActionRow(Lucide.MapPinOff, stringResource(R.string.settings_stop_all_and_sign_out), enabled, destructive = true) { confirmation = "combined" }
+                    AppRowDivider()
+                    AppActionRow(Lucide.LogOut, stringResource(R.string.settings_sign_out_only), enabled, destructive = true) { confirmation = "signout" }
                 }
                 Footnote(stringResource(R.string.settings_sign_out_only_footnote))
             }
@@ -316,7 +319,7 @@ private fun LocationSection(
         Column {
             SectionLabel(stringResource(R.string.settings_location_sharing), trailing = stringResource(if (content.verified) R.string.settings_verified else R.string.settings_unverified))
             ShareCard {
-                InfoRow(
+                AppInfoRow(
                     Lucide.Eye,
                     stringResource(R.string.settings_who_can_see_you),
                     supporting = when {
@@ -326,19 +329,19 @@ private fun LocationSection(
                     },
                 ) { ValueText(privacy?.viewers?.size?.toString() ?: "—") }
                 privacy?.sessions?.forEach { share ->
-                    RowDivider()
+                    AppRowDivider()
                     ShareRow(share)
                 }
-                RowDivider()
-                InfoRow(
+                AppRowDivider()
+                AppInfoRow(
                     if (content.verified) Lucide.ShieldCheck else Lucide.ShieldAlert,
                     stringResource(R.string.settings_last_checked),
                     supporting = stringResource(if (content.verified) R.string.settings_verified_at_last_refresh else R.string.settings_unverified_connect),
                 ) { ValueText(privacy?.let { formatStamp(it.updatedAt) } ?: stringResource(R.string.settings_never)) }
-                RowDivider()
-                ActionRow(Lucide.RefreshCw, stringResource(R.string.settings_refresh_privacy), enabled, onClick = onRefresh)
-                RowDivider()
-                ActionRow(Lucide.MapPinOff, stringResource(R.string.settings_stop_all_sharing), enabled, destructive = true, onClick = onStopAll)
+                AppRowDivider()
+                AppActionRow(Lucide.RefreshCw, stringResource(R.string.settings_refresh_privacy), enabled, onClick = onRefresh)
+                AppRowDivider()
+                AppActionRow(Lucide.MapPinOff, stringResource(R.string.settings_stop_all_sharing), enabled, destructive = true, onClick = onStopAll)
             }
             Footnote(
                 if (privacy == null) stringResource(R.string.settings_no_cached_overview)
@@ -350,7 +353,7 @@ private fun LocationSection(
 
 @Composable
 private fun ShareRow(share: PrivacyShareDto) {
-    InfoRow(
+    AppInfoRow(
         Lucide.MapPin,
         stringResource(if (share.visibilityMode == "FAMILY") R.string.settings_family_wide_audience else R.string.settings_selected_recipients),
         supporting = "${formatStamp(share.startedAt)} – ${formatStamp(share.expiresAt)}\n${if (share.viewers.isEmpty()) stringResource(R.string.settings_no_viewers) else share.viewers.joinToString { it.displayName }}",
@@ -372,16 +375,16 @@ private fun FamilySection(
         ShareCard {
             content.families.forEach { family ->
                 FamilyRow(family)
-                RowDivider()
+                AppRowDivider()
             }
             single?.let { family ->
                 onSavedPlaces?.let { open ->
                     NavRow(Lucide.Bookmark, stringResource(R.string.settings_saved_places), { open(family.id) })
-                    RowDivider()
+                    AppRowDivider()
                 }
                 onCheckIns?.let { open ->
                     NavRow(Lucide.History, stringResource(R.string.settings_checkin_timeline), { open(family.id) })
-                    RowDivider()
+                    AppRowDivider()
                 }
             }
             NavRow(Lucide.Users, stringResource(R.string.settings_family_management), onFamilies, enabled = enabled)
@@ -401,7 +404,7 @@ private fun FamilySection(
 private fun FamilyRow(family: MyFamily) {
     val owner = family.role == FamilyRole.OWNER
 
-    InfoRow(
+    AppInfoRow(
         if (owner) Lucide.Crown else Lucide.House,
         family.name,
     ) { ValueText(stringResource(if (owner) R.string.settings_owner else R.string.settings_member)) }
@@ -413,16 +416,16 @@ private fun DataSection(receipt: DeletionReceiptDto?, pending: Boolean, enabled:
         SectionLabel(stringResource(R.string.settings_your_data))
         ShareCard {
             receipt?.let {
-                InfoRow(
+                AppInfoRow(
                     Lucide.FileText,
                     stringResource(R.string.settings_deletion_request),
                     supporting = "${stringResource(R.string.settings_received, formatStamp(it.createdAt))}${it.resolvedAt?.let { at -> " · " + stringResource(R.string.settings_resolved, formatStamp(at)) }.orEmpty()}\n${it.requestId}",
                 ) { StateChip(it.state) }
-                RowDivider()
+                AppRowDivider()
             }
             if (pending) {
-                InfoRow(Lucide.Clock, stringResource(R.string.settings_submission_unconfirmed), supporting = stringResource(R.string.settings_retry_with_id)) {}
-                RowDivider()
+                AppInfoRow(Lucide.Clock, stringResource(R.string.settings_submission_unconfirmed), supporting = stringResource(R.string.settings_retry_with_id)) {}
+                AppRowDivider()
             }
             NavRow(Lucide.Trash2, stringResource(R.string.settings_request_deletion), onRequest, enabled = enabled)
         }
@@ -468,49 +471,23 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun InfoRow(
-    icon: ImageVector,
-    label: String,
-    supporting: String? = null,
-    trailing: @Composable () -> Unit,
-) {
+private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit, supporting: String? = null, enabled: Boolean = true) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
+        Modifier.fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
     ) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f).padding(horizontal = AppSpacing.medium)) {
+        Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             supporting?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        trailing()
-    }
-}
-
-@Composable
-private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit, supporting: String? = null, enabled: Boolean = true) {
-    Box(Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)) {
-        InfoRow(icon, label, supporting) {
-            Icon(Lucide.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
-        }
-    }
-}
-
-@Composable
-private fun ActionRow(icon: ImageVector, label: String, enabled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
-    val base = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    val color = if (enabled) base else base.copy(alpha = 0.38f)
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = color)
-        Text(label, Modifier.padding(start = AppSpacing.medium), style = MaterialTheme.typography.bodyLarge, color = color)
+        Icon(Lucide.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
     }
 }
 
@@ -530,11 +507,6 @@ private fun StateChip(state: String) {
 @Composable
 private fun ValueText(value: String) {
     Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(Modifier.padding(start = AppSpacing.regular + 20.dp + AppSpacing.medium), color = dividerColor())
 }
 
 @Composable

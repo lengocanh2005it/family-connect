@@ -51,6 +51,7 @@ fun AppTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    label: String? = null,
     error: String? = null,
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -65,10 +66,18 @@ fun AppTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // The field itself is announced with the label, so the visible text is not read twice.
+        if (label != null) Text(
+            label,
+            modifier = Modifier.padding(horizontal = 4.dp).clearAndSetSemantics { },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         CompactTextField(
             value = value,
             onValueChange = onValueChange,
             placeholder = placeholder,
+            description = label ?: placeholder,
             errorMessage = error,
             enabled = enabled,
             keyboardOptions = keyboardOptions,
@@ -172,6 +181,7 @@ private fun CompactTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    description: String = placeholder,
     errorMessage: String? = null,
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -200,7 +210,7 @@ private fun CompactTextField(
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth()
             .semantics {
-                contentDescription = placeholder
+                contentDescription = description
                 if (errorMessage != null) error(errorMessage)
             }
             .background(containerColor, shape)
