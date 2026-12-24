@@ -9,6 +9,7 @@ import com.familyconnect.app.core.cache.CachedFamilyMemberEntity
 import com.familyconnect.app.core.cache.SyncMetadataEntity
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
+import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.di.AuthenticatedApi
 import com.familyconnect.app.model.QuickStatus
 import javax.inject.Inject
@@ -95,6 +96,7 @@ internal class RetrofitFamilyRepository(
     private val dao: CacheDao,
     private val policy: CachePolicy,
     private val purger: CachePurger,
+    private val realtime: RealtimeHints,
 ) : FamilyRepository {
     @Inject constructor(
         @AuthenticatedApi retrofit: Retrofit,
@@ -102,11 +104,15 @@ internal class RetrofitFamilyRepository(
         dao: CacheDao,
         policy: CachePolicy,
         purger: CachePurger,
-    ) : this(retrofit.create(FamilyService::class.java), json, dao, policy, purger)
+        realtime: RealtimeHints,
+    ) : this(retrofit.create(FamilyService::class.java), json, dao, policy, purger, realtime)
 
     override suspend fun create(name: String, requestId: String): ApiResult<Family> {
         val result = json.apiCall { service.create(CreateFamilyRequest(name, requestId)) }
-        if (result is ApiResult.Success) dao.invalidateFamilies()
+        if (result is ApiResult.Success) {
+            dao.invalidateFamilies()
+            realtime.reconnect()
+        }
         return result
     }
 

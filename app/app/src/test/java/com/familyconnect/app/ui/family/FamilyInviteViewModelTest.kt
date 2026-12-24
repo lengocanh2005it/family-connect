@@ -11,6 +11,7 @@ import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.family.RetrofitFamilyInviteRepository
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.core.realtime.FakeRealtimeHints
 import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.ui.family.invite.InviteState
@@ -285,6 +286,7 @@ class FamilyInviteViewModelTest {
     }
 
     @Test fun firstClaimAndHttpRetryBothOpenTheReturnedFamily() = runTest {
+        val hints = FakeRealtimeHints()
         MockWebServer().use { server ->
             val retrofit = Retrofit.Builder()
                 .baseUrl(server.url("/"))
@@ -292,7 +294,7 @@ class FamilyInviteViewModelTest {
                 .build()
             val repository = com.familyconnect.app.core.cache.FakeCacheDao().let { dao ->
                 val policy = com.familyconnect.app.core.cache.CachePolicy(com.familyconnect.app.core.cache.MutableClock())
-                RetrofitFamilyInviteRepository(retrofit, Json, dao, com.familyconnect.app.core.cache.FakeCachePurger(dao, policy))
+                RetrofitFamilyInviteRepository(retrofit, Json, dao, com.familyconnect.app.core.cache.FakeCachePurger(dao, policy), hints)
             }
 
             for (status in listOf(201, 200)) {
@@ -324,6 +326,7 @@ class FamilyInviteViewModelTest {
                 assertEquals("/v1/invites/claim", claimRequest.path)
                 assertEquals("""{"token":"$TOKEN"}""", claimRequest.body.readUtf8())
             }
+            assertEquals("each join opens a new socket", 2, hints.reconnects)
         }
     }
 

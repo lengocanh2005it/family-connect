@@ -5,6 +5,7 @@ import com.familyconnect.app.core.cache.CachePurger
 import com.familyconnect.app.core.cache.isNotFound
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.apiCall
+import com.familyconnect.app.core.realtime.RealtimeHints
 import com.familyconnect.app.di.AuthenticatedApi
 import javax.inject.Inject
 import kotlinx.serialization.Serializable
@@ -46,6 +47,7 @@ internal class RetrofitFamilyInviteRepository @Inject constructor(
     private val json: Json,
     private val dao: CacheDao,
     private val purger: CachePurger,
+    private val realtime: RealtimeHints,
 ) : FamilyInviteRepository {
     private val service = retrofit.create(FamilyInviteService::class.java)
 
@@ -60,7 +62,10 @@ internal class RetrofitFamilyInviteRepository @Inject constructor(
 
     override suspend fun claim(token: String): ApiResult<MyFamily> {
         val result = json.apiCall { service.claim(ClaimFamilyInviteRequest(token)) }
-        if (result is ApiResult.Success) dao.invalidateFamilies()
+        if (result is ApiResult.Success) {
+            dao.invalidateFamilies()
+            realtime.reconnect()
+        }
         return result
     }
 }

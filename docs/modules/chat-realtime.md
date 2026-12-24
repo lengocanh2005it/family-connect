@@ -417,7 +417,7 @@ A reviewer still has to repeat this once per PR (`AGENTS.md`, Security).
 
 1. **Single-instance WebSocket.** Rooms live in one process. Scaling out needs sticky sessions plus a shared bus (Redis pub/sub or Postgres `LISTEN/NOTIFY`) behind the same `HintPublisher` port; sign-out and eviction must then reach every instance.
 2. **No delivery guarantee.** Hints are lost while the app is offline or killed; there is no FCM push. The client refetches on start, on resume and after every `ready`. Notifications are best effort too: a database failure after the message insert loses the inbox row, not the message.
-3. **Family rooms are fixed at connect.** A family joined later is heard after the next reconnect; the app reconnects on every resume.
+3. **Family rooms are fixed at connect.** A family joined later is heard after the next reconnect; the app reconnects right after it creates or joins a family, and on every resume.
 4. **Hint types not emitted yet.** `location.updated` and `moment.created` are in the contract and the hub, but no module publishes them on `main`. The open map refreshes every 15 s and on `ready` instead; the feed reloads only when it is opened or pulled down.
 5. **Rate limiting.** Login, register and invites are rate-limited (`src/shared/rate-limit-policies.ts`); chat send is not.
 6. **Notification purge.** Soft-deleted notifications stay in the table; a purge job can come later.

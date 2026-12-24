@@ -130,6 +130,24 @@ class RealtimeClientTest {
     }
 
     @Test
+    fun aNewFamilyReplacesTheSocketAtOnceButOpensNoneInTheBackground() = runTest {
+        val client = client()
+        val first = connector.last
+        first.listener.onOpen()
+
+        client.reconnect()
+        runCurrent()
+        assertTrue(first.closed)
+        assertEquals(2, connector.opened.size)
+        assertFalse(connector.last.closed)
+
+        client.setForeground(false)
+        client.reconnect()
+        runCurrent()
+        assertEquals(2, connector.opened.size)
+    }
+
+    @Test
     fun reconnectsAfterADropWithGrowingDelays() = runTest {
         client()
         connector.last.listener.onClosed(1001)

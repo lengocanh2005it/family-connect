@@ -53,20 +53,25 @@ class AuthSessionTest {
         assertEquals(SessionState.SignedIn, session.state.value)
     }
 
-    @Test fun offlineAndServerFailureShowLoginButKeepCredentialsForNextLaunch() = runTest {
+    @Test fun offlineOrServerFailureAtLaunchKeepsTheSessionAndItsSavedData() = runTest {
         for (error in listOf(ApiError.Network, ApiError.Unexpected(503, null))) {
             val store = FakeStore(expired)
             val api = FakeApi().apply { refreshResult = ApiResult.Failure(error) }
-            val session = AuthSession(store, api, clock, backgroundScope)
+            val cache = FakeCache()
+            val session = AuthSession(store, api, clock, backgroundScope, cache)
             runCurrent()
-            assertEquals(SessionState.SignedOut, session.state.value)
+            assertEquals(SessionState.SignedIn, session.state.value)
             assertEquals(expired, store.saved)
+            assertEquals(0, cache.purges)
+
+            // Back online: the first request refreshes the token, or learns that the session is over.
             api.refreshResult = ApiResult.Success(fresh)
-            val reopened = AuthSession(store, api, clock, backgroundScope)
-            runCurrent()
-            assertEquals(SessionState.SignedIn, reopened.state.value)
+            assertEquals("new-access", session.refresh(session.current()!!)?.value)
             assertEquals("new-refresh", store.saved?.refreshToken)
-            assertEquals(2, api.refreshCalls)
+            api.refreshResult = ApiResult.Failure(ApiError.Unauthorized)
+            assertNull(session.refresh(session.current()!!))
+            assertEquals(SessionState.SignedOut, session.state.value)
+            assertEquals(1, cache.purges)
         }
     }
 
