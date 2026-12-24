@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.home.familymap
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,6 +120,7 @@ private fun SheetHandle() {
 private fun SheetHeader(state: FamilyMapUiState) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.tiny, end = AppSpacing.tiny, top = AppSpacing.small, bottom = AppSpacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

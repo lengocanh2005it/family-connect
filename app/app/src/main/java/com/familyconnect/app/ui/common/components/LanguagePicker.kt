@@ -32,18 +32,21 @@ import java.util.Locale
 @Composable
 fun LanguagePicker(
     modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
 ) {
     val shownTag = stringResource(R.string.app_language_tag)
 
     Column(
         modifier = modifier.selectableGroup(),
     ) {
-        Text(
-            text = stringResource(R.string.language),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = AppSpacing.small),
-        )
+        if (showTitle) {
+            Text(
+                text = stringResource(R.string.language),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = AppSpacing.small),
+            )
+        }
         LanguageOption(
             label = stringResource(R.string.language_english),
             isSelected = shownTag == "en",

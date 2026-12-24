@@ -420,7 +420,7 @@
     <string name="context_online">Online</string>
     <string name="context_offline">Offline</string>
     <string name="context_waiting_to_sync">Waiting to sync</string>
-    <string name="context_sync_counts">%1$s queued · %2$s sending · %3$s sent · %4$s failed</string>
+    <string name="context_sync_counts">%1$s · %2$s · %3$s · %4$s</string>
     <plurals name="context_queued_count">
         <item quantity="one">%1$d queued</item>
         <item quantity="other">%1$d queued</item>

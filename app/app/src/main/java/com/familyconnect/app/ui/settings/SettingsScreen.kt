@@ -181,7 +181,7 @@ internal fun SettingsContent(
             Column {
                 SectionLabel(stringResource(R.string.settings_language))
                 ShareCard {
-                    LanguagePicker()
+                    LanguagePicker(Modifier.padding(horizontal = AppSpacing.regular, vertical = AppSpacing.small), showTitle = false)
                 }
             }
         }

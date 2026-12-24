@@ -419,7 +419,7 @@
     <string name="context_online">Trực tuyến</string>
     <string name="context_offline">Ngoại tuyến</string>
     <string name="context_waiting_to_sync">Đang chờ đồng bộ</string>
-    <string name="context_sync_counts">%1$s đang chờ · %2$s đang gửi · %3$s đã gửi · %4$s thất bại</string>
+    <string name="context_sync_counts">%1$s · %2$s · %3$s · %4$s</string>
     <plurals name="context_queued_count">
         <item quantity="one">%1$d đang chờ</item>
         <item quantity="other">%1$d đang chờ</item>
@@ -547,7 +547,7 @@
 
     <!-- Freshness -->
     <string name="freshness_live">Trực tiếp</string>
-    <string name="freshness_last_seen">Hoạt động lần cuối</string>
+    <string name="freshness_last_seen">Vị trí cũ</string>
     <string name="freshness_locating">Đang định vị</string>
     <string name="freshness_sharing_off">Đã tắt chia sẻ</string>
     <string name="freshness_not_sharing">Chưa chia sẻ</string>
