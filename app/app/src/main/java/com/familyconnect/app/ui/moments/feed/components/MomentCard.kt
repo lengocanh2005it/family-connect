@@ -328,6 +328,7 @@ internal fun relativeTime(context: Context, at: Instant, now: Instant = Instant.
     val locale = context.resources.configuration.locales[0]
     val formatter = RelativeDateTimeFormatter.getInstance(locale)
     return when {
+        age < Duration.ofMinutes(1) -> context.getString(R.string.context_just_now)
         age < Duration.ofHours(1) -> formatter.format(
             age.toMinutes().toDouble(),
             RelativeDateTimeFormatter.Direction.LAST,
