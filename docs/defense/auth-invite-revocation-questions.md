@@ -15,8 +15,8 @@ Code is cited by file and symbol, and tests by their `it(...)` name, because lin
   recipients and conversations.
 - Rate limiting on the auth and invite routes, and realtime eviction on membership loss.
 
-**Still open:** findings F1 (accepted), F2 (`refresh` has no rate limit), F3, F5, F6 and F7. None of
-them was fixed between 1 and 21 Dec.
+**Still open:** findings F1 (accepted), F2 (`refresh` has no rate limit), F3, F5, F6 and F7, none of
+which was fixed between 1 and 21 Dec, and F8 and F9, found on 24 Dec.
 
 ---
 
@@ -40,8 +40,10 @@ them was fixed between 1 and 21 Dec.
   `rotated_at` and gets `401`.
   - Test: `auth.e2e-spec.ts` › "rotates once after the access JWT expires and leaves the replacement
     valid". It asserts exactly `[200, 401]` and that the replacement still refreshes.
-- **A replayed rotated token** returns `401` but does **not** end the session (ADR 0004). This way a
-  lost response or a duplicate request cannot sign the user out. Finding F1 covers the trade-off.
+- **A replayed rotated token** returns `401` but does **not** end the session on the server (ADR 0004),
+  so a duplicate request cannot end it. Finding F1 covers the trade-off.
+  - A lost response is different: the app keeps only the old token, its next refresh gets `401`, and
+    the app signs the user out on that phone and clears its saved data. Finding F8 covers this.
 
 ### Q2. After logout the access JWT still has up to 15 minutes left. Can it still read family data?
 
@@ -337,6 +339,25 @@ Reviewers should check every new `requireAccessible(...)` call.
 **Severity: low.** Fix: add expired sessions to the retention job. Deleting an `auth_sessions` row
 cascades to its tokens (`onDelete: Cascade`).
 
+### F8. A lost refresh response signs the user out on that phone
+
+- **Behaviour.** The server rotates the token and commits, but the response never arrives. The app
+  still has the old token, so its next refresh gets `401`, and it signs out and clears its saved data,
+  with any message or post that was still waiting to be sent.
+- **How likely.** Rare: the connection must drop in the short time between the commit and the response,
+  at most about once per 15 minutes of use.
+
+**Severity: low, accepted for `v1.0.0`.** Fix: accept a token that was rotated a few seconds ago once
+more. That weakens single use, so it needs its own review (see F1).
+
+### F9. An invite outlives its creator's membership
+
+- **Behaviour.** An Owner who transfers the Family and leaves can still use, or hand on, an unused
+  invite created before leaving, until it expires (15 minutes by default, 1 hour at most).
+- **Mitigation.** The new Owner can revoke open invites through the API, and can remove the member.
+
+**Severity: low.** Fix: revoke the open invites of a member in the leave and remove transaction.
+
 ---
 
 ## Changes since the first pass (1 Dec)
@@ -352,3 +373,4 @@ cascades to its tokens (`onDelete: Cascade`).
   checked with `git grep` on `a24ee992`.
 - **F2 and F4** were updated to what is built. F2 adds the note that the counters are in-memory.
 - **F3, F5, F6 and F7** are unchanged and still open.
+- **F8 and F9 are new** (24 Dec): found in a read of the code before `v1.0.0-rc7`.
