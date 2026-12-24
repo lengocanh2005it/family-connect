@@ -66,15 +66,15 @@
     <string name="settings_sign_out_section">Đăng xuất</string>
     <string name="settings_stop_all_and_sign_out">Dừng tất cả chia sẻ và đăng xuất</string>
     <string name="settings_sign_out_only">Chỉ đăng xuất</string>
-    <string name="settings_sign_out_only_footnote">Chỉ đăng xuất: bạn đăng xuất khỏi điện thoại này, còn chia sẻ vị trí có thể vẫn bật cho đến khi hết giờ.</string>
+    <string name="settings_sign_out_only_footnote">Chỉ đăng xuất: bạn đăng xuất khỏi điện thoại này. Chia sẻ vị trí có thể vẫn bật, và thiết bị khác của bạn có thể vẫn gửi vị trí, cho đến khi hết giờ chia sẻ.</string>
     <string name="settings_confirm_delete_title">Yêu cầu xóa thủ công?</string>
     <string name="settings_confirm_delete_text">Yêu cầu xóa thủ công %1$s và dữ liệu cá nhân liên quan? Dữ liệu đã xem, tải xuống hoặc chụp có thể vẫn còn. Bạn có thể tiếp tục sử dụng ứng dụng trong khi đang xử lý.</string>
     <string name="settings_confirm_signout_title">Chỉ đăng xuất?</string>
-    <string name="settings_confirm_signout_text">Bạn sẽ đăng xuất khỏi điện thoại này. Nếu đang chia sẻ vị trí, gia đình có thể vẫn thấy vị trí gần nhất của bạn cho đến khi hết giờ chia sẻ.</string>
+    <string name="settings_confirm_signout_text">Bạn sẽ đăng xuất khỏi điện thoại này. Nếu đang chia sẻ vị trí, gia đình có thể vẫn thấy vị trí gần nhất của bạn, và thiết bị khác của bạn có thể vẫn chia sẻ trực tiếp, cho đến khi hết giờ chia sẻ.</string>
     <string name="settings_confirm_stop_title">Dừng tất cả chia sẻ?</string>
     <string name="settings_confirm_stop_text_combined">Điện thoại này ngừng chia sẻ vị trí ngay. Bạn sẽ được đăng xuất khi việc chia sẻ đã dừng trên tất cả thiết bị. Nếu mất mạng, hãy thử lại sau.</string>
     <string name="settings_confirm_stop_text">Dừng chia sẻ vị trí trên tất cả thiết bị của bạn?</string>
-    <string name="settings_stopping_unconfirmed">Điện thoại này đã ngừng chia sẻ vị trí, nhưng máy chủ chưa xác nhận. Gia đình có thể vẫn thấy vị trí gần nhất của bạn.</string>
+    <string name="settings_stopping_unconfirmed">Điện thoại này đã ngừng chia sẻ vị trí, nhưng máy chủ chưa xác nhận. Gia đình có thể vẫn thấy vị trí gần nhất của bạn, và thiết bị khác của bạn có thể vẫn chia sẻ trực tiếp.</string>
     <string name="settings_retry_stop_all">Thử lại dừng tất cả chia sẻ</string>
     <string name="settings_location_sharing">Chia sẻ vị trí</string>
     <string name="settings_verified">Đã kiểm tra</string>
@@ -125,7 +125,7 @@
     <string name="settings_photo_not_saved">Không thể lưu ảnh. Thử lại.</string>
     <string name="settings_photo_not_removed">Không thể xoá ảnh. Thử lại.</string>
     <string name="settings_all_sharing_stopped">Đã dừng tất cả chia sẻ.</string>
-    <string name="settings_stopping_unconfirmed_long">Điện thoại này đã ngừng chia sẻ vị trí, nhưng máy chủ chưa xác nhận. Gia đình có thể vẫn thấy vị trí gần nhất của bạn. Hãy thử lại hoặc chọn Chỉ đăng xuất.</string>
+    <string name="settings_stopping_unconfirmed_long">Điện thoại này đã ngừng chia sẻ vị trí, nhưng máy chủ chưa xác nhận. Gia đình có thể vẫn thấy vị trí gần nhất của bạn, và thiết bị khác của bạn có thể vẫn chia sẻ trực tiếp. Hãy thử lại, hoặc chọn Chỉ đăng xuất.</string>
     <string name="settings_deletion_received">Đã nhận yêu cầu để xử lý thủ công. Bạn có thể tiếp tục sử dụng ứng dụng.</string>
     <string name="settings_deletion_unconfirmed">Chưa xác nhận được yêu cầu xóa. Hãy thử lại khi có mạng.</string>
 

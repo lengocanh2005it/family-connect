@@ -66,15 +66,15 @@
     <string name="settings_sign_out_section">Sign out</string>
     <string name="settings_stop_all_and_sign_out">Stop All Sharing and Sign Out</string>
     <string name="settings_sign_out_only">Sign Out Only</string>
-    <string name="settings_sign_out_only_footnote">Sign Out Only signs you out on this phone. Location sharing may stay on until its time runs out.</string>
+    <string name="settings_sign_out_only_footnote">Sign Out Only signs you out on this phone. Location sharing may stay on, and your other devices may keep sending your location, until the sharing time runs out.</string>
     <string name="settings_confirm_delete_title">Request manual deletion?</string>
     <string name="settings_confirm_delete_text">Request manual deletion of %1$s and associated personal data? Already viewed, downloaded or captured data may remain. You can continue using the app while processing is pending.</string>
     <string name="settings_confirm_signout_title">Sign Out Only?</string>
-    <string name="settings_confirm_signout_text">You will be signed out on this phone. If you are sharing your location, your Family may still see your last position until the sharing time runs out.</string>
+    <string name="settings_confirm_signout_text">You will be signed out on this phone. If you are sharing your location, your Family may still see your last position, and your other devices may keep sharing live, until the sharing time runs out.</string>
     <string name="settings_confirm_stop_title">Stop All Sharing?</string>
     <string name="settings_confirm_stop_text_combined">This phone stops sharing your location now. You are signed out once sharing has stopped on all your devices. If you are offline, try again later.</string>
     <string name="settings_confirm_stop_text">Stop sharing your location on all your devices?</string>
-    <string name="settings_stopping_unconfirmed">This phone has stopped sharing your location, but the server has not confirmed it yet. Your Family may still see your last position.</string>
+    <string name="settings_stopping_unconfirmed">This phone has stopped sharing your location, but the server has not confirmed it yet. Your Family may still see your last position, and your other devices may keep sharing live.</string>
     <string name="settings_retry_stop_all">Retry Stop All Sharing</string>
     <string name="settings_location_sharing">Location sharing</string>
     <string name="settings_verified">Checked</string>
@@ -125,7 +125,7 @@
     <string name="settings_photo_not_saved">Couldn\'t save the photo. Try again.</string>
     <string name="settings_photo_not_removed">Couldn\'t remove the photo. Try again.</string>
     <string name="settings_all_sharing_stopped">All sharing stopped.</string>
-    <string name="settings_stopping_unconfirmed_long">This phone has stopped sharing your location, but the server has not confirmed it yet. Your Family may still see your last position. Try again, or choose Sign Out Only.</string>
+    <string name="settings_stopping_unconfirmed_long">This phone has stopped sharing your location, but the server has not confirmed it yet. Your Family may still see your last position, and your other devices may keep sharing live. Try again, or choose Sign Out Only.</string>
     <string name="settings_deletion_received">Request received for manual processing. You can continue using the app.</string>
     <string name="settings_deletion_unconfirmed">Couldn\'t confirm your deletion request. Try again when you are connected.</string>
 
