@@ -88,7 +88,7 @@ private fun MemberRow(
     ) {
         val now = LocalNow.current
         val dimmed = Modifier.alpha(if (pin.freshness == Freshness.NOT_SHARING) DIMMED_ALPHA else 1f)
-        AppAvatar(pin.displayName, dimmed.size(RowLeadingSize))
+        AppAvatar(pin.displayName, dimmed.size(RowLeadingSize), pin.userId)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = pin.displayName,

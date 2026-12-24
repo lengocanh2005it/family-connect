@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import com.familyconnect.app.core.location.ProfileSharingControls
 import com.familyconnect.app.core.network.AppUpdateRequiredState
@@ -15,6 +16,7 @@ import com.familyconnect.app.core.session.SessionState
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.familyconnect.app.core.realtime.RealtimeClient
@@ -30,6 +32,9 @@ import com.familyconnect.app.ui.navigation.AppNavHost
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
+import com.familyconnect.app.core.cache.CacheDao
+import com.familyconnect.app.ui.common.components.LocalMemberAvatars
+import kotlinx.coroutines.flow.map
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -39,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var pendingInvites: PendingInviteStore
     @Inject internal lateinit var moments: MomentsRepository
     @Inject internal lateinit var realtime: RealtimeClient
+    @Inject internal lateinit var cache: CacheDao
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,17 +65,22 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val signOutResult by authSession.signOutResult.collectAsStateWithLifecycle()
+            val avatars by remember {
+                cache.memberAvatars().map { rows -> rows.associate { it.userId to it.avatarVersion } }
+            }.collectAsStateWithLifecycle(emptyMap())
             FamilyConnectTheme {
                 AppToastContainer {
                     SignOutResultToast(signOutResult, onShown = authSession::signOutResultShown)
-                    AppNavHost(
-                        state = sessionState,
-                        onRetry = { authSession.retryRestore() },
-                        pendingInvites = pendingInvites,
-                        updateRequiredState = updateRequiredState,
-                        onStopSharing = { sharingControls.stopAllSharing(false) },
-                        onLogout = { authSession.signOut() },
-                    )
+                    CompositionLocalProvider(LocalMemberAvatars provides avatars) {
+                        AppNavHost(
+                            state = sessionState,
+                            onRetry = { authSession.retryRestore() },
+                            pendingInvites = pendingInvites,
+                            updateRequiredState = updateRequiredState,
+                            onStopSharing = { sharingControls.stopAllSharing(false) },
+                            onLogout = { authSession.signOut() },
+                        )
+                    }
                 }
             }
         }

@@ -116,6 +116,14 @@
     <string name="settings_storage_unavailable_action">Settings storage is unavailable. The action is unconfirmed; retry before signing out.</string>
     <string name="settings_display_name_saved">Display name saved.</string>
     <string name="settings_couldnt_save_name">Couldn\'t save display name. Try again.</string>
+    <string name="settings_add_photo">Add photo</string>
+    <string name="settings_change_photo">Change photo</string>
+    <string name="settings_remove_photo">Remove photo</string>
+    <string name="settings_photo_saved">Photo saved. Your Family can see it.</string>
+    <string name="settings_photo_removed">Photo removed.</string>
+    <string name="settings_photo_unreadable">Couldn\'t open this photo. Choose another one.</string>
+    <string name="settings_photo_not_saved">Couldn\'t save the photo. Try again.</string>
+    <string name="settings_photo_not_removed">Couldn\'t remove the photo. Try again.</string>
     <string name="settings_all_sharing_stopped">All sharing stopped. Refresh to check current permissions.</string>
     <string name="settings_stopping_unconfirmed_long">Stopping is unconfirmed. Local capture and uploads have stopped; server-side shares may remain active. Retry or choose Sign Out Only.</string>
     <string name="settings_deletion_received">Request received for manual processing. You can continue using the app.</string>

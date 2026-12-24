@@ -116,6 +116,14 @@
     <string name="settings_storage_unavailable_action">Không truy cập được bộ nhớ cài đặt. Thao tác chưa được xác nhận; hãy thử lại trước khi đăng xuất.</string>
     <string name="settings_display_name_saved">Đã lưu tên hiển thị.</string>
     <string name="settings_couldnt_save_name">Không thể lưu tên hiển thị. Thử lại.</string>
+    <string name="settings_add_photo">Thêm ảnh</string>
+    <string name="settings_change_photo">Đổi ảnh</string>
+    <string name="settings_remove_photo">Xoá ảnh</string>
+    <string name="settings_photo_saved">Đã lưu ảnh. Gia đình của bạn có thể xem ảnh này.</string>
+    <string name="settings_photo_removed">Đã xoá ảnh.</string>
+    <string name="settings_photo_unreadable">Không mở được ảnh này. Hãy chọn ảnh khác.</string>
+    <string name="settings_photo_not_saved">Không thể lưu ảnh. Thử lại.</string>
+    <string name="settings_photo_not_removed">Không thể xoá ảnh. Thử lại.</string>
     <string name="settings_all_sharing_stopped">Đã dừng tất cả chia sẻ. Làm mới để kiểm tra quyền hiện tại.</string>
     <string name="settings_stopping_unconfirmed_long">Chưa xác nhận được việc dừng chia sẻ. Điện thoại đã ngừng ghi và gửi vị trí; các chia sẻ phía máy chủ có thể vẫn hoạt động. Thử lại hoặc chọn Chỉ đăng xuất.</string>
     <string name="settings_deletion_received">Đã nhận yêu cầu để xử lý thủ công. Bạn có thể tiếp tục sử dụng ứng dụng.</string>
