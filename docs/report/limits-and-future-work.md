@@ -64,3 +64,4 @@ In order of value for a real deployment:
 5. **Close the gaps in built features:** the map preview before a location is sent in chat (F18) and an album query in the API (F15).
 6. **Background sharing** (F24), after real-device evidence and a study of foreground-service rules per Android version and Google Play policy.
 7. **Legal and consent review** before any use with children (SRS Section 13.1).
+8. **New features:** shared tasks with reminders, then a family calendar (#418). Both need their own specification and privacy review, and useful reminders need push notifications first.

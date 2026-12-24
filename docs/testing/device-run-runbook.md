@@ -17,7 +17,7 @@ Every test and flow runs on `main`. The open issues below do not block a test; t
 | T01–T15 | — | Fully runnable |
 | Flow B | #102 F29 on real phones, #259 background sharing PoC | Updates every 15 to 90 s, foreground only. Updates pausing when the app is closed is the expected behaviour, not a failure |
 | Flow C, Flow D | — | Albums (More → Albums) and Help (More → Ask for help) are not part of these flows |
-| All | #369 demo polish | Fixed (#389), still open until a phone confirms it: no placeholder text on sign-in, no "In 0 minutes" on a new comment, and no load error on phone B right after the removal in T10 |
+| All | #369 demo polish | Fixed (#389, #411) and closed after an emulator check. Look once more on the phones: no placeholder text on sign-in, no "In 0 minutes" on a new comment, and no load error on phone B right after the removal in T10 |
 | #64 run | #62 `v1.0.0` tag and final deploy | The second run waits for the tag |
 
 ## 1. Preparation (about 20 minutes)
