@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 internal abstract class CacheDao {
@@ -37,6 +38,12 @@ internal abstract class CacheDao {
     @Query("SELECT * FROM cached_family_members WHERE familyId = :familyId ORDER BY sortOrder")
     abstract suspend fun members(familyId: String): List<CachedFamilyMemberEntity>
 
+    @Query("SELECT DISTINCT userId, avatarVersion FROM cached_family_members WHERE avatarVersion IS NOT NULL")
+    abstract fun memberAvatars(): Flow<List<MemberAvatar>>
+
+    @Query("UPDATE cached_family_members SET avatarVersion = :version WHERE userId = :userId")
+    abstract suspend fun setAvatarVersion(userId: String, version: String?)
+
     @Query("DELETE FROM cached_family_members WHERE familyId = :familyId")
     protected abstract suspend fun deleteMembers(familyId: String)
 
@@ -47,6 +54,8 @@ internal abstract class CacheDao {
     open suspend fun replaceMembers(familyId: String, items: List<CachedFamilyMemberEntity>, metadata: SyncMetadataEntity) {
         deleteMembers(familyId)
         insertMembers(items)
+        // The picture belongs to the person: another cached Family must not keep an older version.
+        items.forEach { setAvatarVersion(it.userId, it.avatarVersion) }
         upsertMetadata(metadata)
     }
 

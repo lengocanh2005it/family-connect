@@ -91,7 +91,7 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
             AppIconButton(onClick = onBack) { Icon(Lucide.ArrowLeft, stringResource(R.string.chat_back)) }
-            AppAvatar(title)
+            AppAvatar(title, userId = vm.peerUserId)
             Text(title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider()

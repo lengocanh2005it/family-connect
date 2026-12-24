@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import type { TransactionContext } from "../../../shared/transaction-runner.js";
+import { avatarVersion } from "../../../shared/avatar-version.js";
 import type {
   FamilyInviteForClaim,
   FamilyInviteForRevoke,
@@ -588,7 +589,7 @@ export class PrismaFamilyRepository
         status_text: true,
         status_emoji: true,
         status_expires_at: true,
-        profile: { select: { display_name: true } },
+        profile: { select: { display_name: true, avatar_path: true } },
       },
     });
     // An authorized requester has an active row in this same result.
@@ -606,6 +607,7 @@ export class PrismaFamilyRepository
         return {
           userId: user_id,
           displayName: profile.display_name,
+          avatarVersion: avatarVersion(profile.avatar_path),
           role,
           statusText: active ? status_text : null,
           statusEmoji: active ? status_emoji : null,

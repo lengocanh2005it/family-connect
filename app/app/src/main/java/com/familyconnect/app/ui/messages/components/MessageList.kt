@@ -64,7 +64,7 @@ internal fun MessageList(
             items(conversations, key = { it.key }) { conversation ->
                 AppActionCard(onClick = { onChat(conversation) }) {
                     Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
-                        AppAvatar(conversation.name, Modifier.size(50.dp))
+                        AppAvatar(conversation.name, Modifier.size(50.dp), conversation.peerUserId)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
                             Text(conversation.name, fontWeight = FontWeight.SemiBold)
                             Text(

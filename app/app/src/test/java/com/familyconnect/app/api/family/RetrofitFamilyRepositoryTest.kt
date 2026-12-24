@@ -5,16 +5,20 @@ import com.familyconnect.app.core.cache.CacheKeys
 import com.familyconnect.app.core.cache.CachePolicy
 import com.familyconnect.app.core.cache.CachedMessageEntity
 import com.familyconnect.app.core.cache.FakeCacheDao
+import com.familyconnect.app.core.cache.MemberAvatar
 import com.familyconnect.app.core.cache.FakeCachePurger
 import com.familyconnect.app.core.cache.MutableClock
 import com.familyconnect.app.core.cache.successValue
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import java.io.IOException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.Protocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,8 +44,8 @@ class RetrofitFamilyRepositoryTest {
         assertEquals(1, service.memberCalls)
     }
 
-    @Test fun cachedMembersKeepTheirQuickStatus() = runTest {
-        val withStatus = MEMBER_B.copy(statusText = "At school", statusEmoji = "🏫", statusExpiresAt = "2026-12-12T11:00:00Z")
+    @Test fun cachedMembersKeepTheirQuickStatusAndPicture() = runTest {
+        val withStatus = MEMBER_B.copy(avatarVersion = "version-1", statusText = "At school", statusEmoji = "🏫", statusExpiresAt = "2026-12-12T11:00:00Z")
         service.members = listOf(OWNER_A, withStatus)
         repository.members(FAMILY)
 
@@ -198,7 +202,7 @@ class RetrofitFamilyRepositoryTest {
             .baseUrl("https://example.invalid/")
             .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
             .build()
-        val settings = RetrofitSettingsRepository(retrofit, Json, repository)
+        val settings = RetrofitSettingsRepository(retrofit, Json, repository, dao)
         repository.list()
         service.families = listOf(MyFamily(FAMILY, "Nguyen", FamilyRole.MEMBER))
 
@@ -206,6 +210,42 @@ class RetrofitFamilyRepositoryTest {
         assertEquals(2, service.listCalls)
         service.offline = true
         assertEquals(ApiResult.Failure(ApiError.Network), settings.families())
+    }
+
+    @Test fun aNewOrRemovedPhotoShowsInTheCachedMembersAtOnce() = runTest {
+        var status = 200
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val body = if (chain.request().method == "PUT") """{"avatarVersion":"version-1"}""" else ""
+            okhttp3.Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(status).message("")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val retrofit = Retrofit.Builder().baseUrl("https://example.invalid/").client(client)
+            .addConverterFactory(Json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        val settings = RetrofitSettingsRepository(retrofit, Json, repository, dao)
+        suspend fun versions() = repository.members(FAMILY).successValue().map { it.avatarVersion }
+        versions()
+
+        settings.setAvatar(MEMBER_B.userId, byteArrayOf(1))
+        assertEquals(listOf(null, "version-1"), versions())
+        status = 500
+        settings.removeAvatar(MEMBER_B.userId)
+        assertEquals(listOf(null, "version-1"), versions())
+        status = 200
+        settings.removeAvatar(MEMBER_B.userId)
+        assertEquals(listOf(null, null), versions())
+    }
+
+    @Test fun aRefreshedPictureReplacesTheOldVersionInEveryCachedFamily() = runTest {
+        service.members = listOf(OWNER_A, MEMBER_B.copy(avatarVersion = "version-1"))
+        repository.members("other-family")
+        repository.members(FAMILY)
+        assertEquals(listOf(MemberAvatar(MEMBER_B.userId, "version-1")), dao.memberAvatars().first())
+
+        service.members = listOf(OWNER_A, MEMBER_B)
+        repository.members(FAMILY, refresh = true)
+
+        assertEquals(emptyList<MemberAvatar>(), dao.memberAvatars().first())
     }
 
     @Test fun confirmedLeaveAndDissolvePurgeTheFamiliesOfflineData() = runTest {

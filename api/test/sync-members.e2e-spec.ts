@@ -58,8 +58,18 @@ describe("Member sync: GET /v1/families/:id/members/changes (W3-B6)", () => {
     expect(page.changes).toHaveLength(2);
     expect(page.changes).toEqual(
       expect.arrayContaining([
-        { userId: alice.id, displayName: "Alice", role: "OWNER" },
-        { userId: bob.id, displayName: "Bob", role: "MEMBER" },
+        {
+          userId: alice.id,
+          displayName: "Alice",
+          avatarVersion: null,
+          role: "OWNER",
+        },
+        {
+          userId: bob.id,
+          displayName: "Bob",
+          avatarVersion: null,
+          role: "MEMBER",
+        },
       ])
     );
     expect(page).toMatchObject({ tombstones: [], hasMore: false });
@@ -78,7 +88,12 @@ describe("Member sync: GET /v1/families/:id/members/changes (W3-B6)", () => {
     });
 
     expect(page.changes).toEqual([
-      { userId: bob.id, displayName: "Robert", role: "MEMBER" },
+      {
+        userId: bob.id,
+        displayName: "Robert",
+        avatarVersion: null,
+        role: "MEMBER",
+      },
     ]);
     expect(page.tombstones).toEqual([
       { id: carol.id, deletedAt: expect.any(String) },
@@ -89,6 +104,26 @@ describe("Member sync: GET /v1/families/:id/members/changes (W3-B6)", () => {
       since: page.nextCursor,
     });
     expect(again).toMatchObject({ changes: [], tombstones: [] });
+  });
+
+  it("sends a member again for a new picture and for a removed one", async () => {
+    let since = (await sync<MemberBody>(api, aliceToken, path)).nextCursor;
+    for (const avatarPath of ["bob.jpg", null]) {
+      await api.prisma.profile.update({
+        where: { id: bob.id },
+        data: { avatar_path: avatarPath },
+      });
+      const page = await sync<MemberBody>(api, aliceToken, path, { since });
+      expect(page.changes).toEqual([
+        {
+          userId: bob.id,
+          displayName: "Bob",
+          avatarVersion: avatarPath && expect.stringMatching(/^[0-9a-f]{16}$/),
+          role: "MEMBER",
+        },
+      ]);
+      since = page.nextCursor;
+    }
   });
 
   it("does not resend a member for a change the member DTO does not show", async () => {
@@ -139,7 +174,12 @@ describe("Member sync: GET /v1/families/:id/members/changes (W3-B6)", () => {
     });
 
     expect(page.changes).toEqual([
-      { userId: carol.id, displayName: "Carol", role: "MEMBER" },
+      {
+        userId: carol.id,
+        displayName: "Carol",
+        avatarVersion: null,
+        role: "MEMBER",
+      },
     ]);
   });
 

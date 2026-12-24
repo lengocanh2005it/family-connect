@@ -8,6 +8,7 @@ import type { FamilyRole } from "./family-management.repository.js";
 export type MemberChange = {
   id: string;
   displayName: string;
+  avatarVersion: string | null;
   role: FamilyRole;
   updatedAt: Date;
   deletedAt: Date | null;

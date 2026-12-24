@@ -5,6 +5,8 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 internal open class FakeCacheDao : CacheDao() {
     val familyRows = linkedMapOf<String, CachedFamilyEntity>()
@@ -26,6 +28,11 @@ internal open class FakeCacheDao : CacheDao() {
         ).distinct()
 
     override suspend fun members(familyId: String) = memberRows.filter { it.familyId == familyId }.sortedBy { it.sortOrder }
+    override fun memberAvatars(): Flow<List<MemberAvatar>> =
+        flowOf(memberRows.mapNotNull { row -> row.avatarVersion?.let { MemberAvatar(row.userId, it) } }.distinct())
+    override suspend fun setAvatarVersion(userId: String, version: String?) {
+        memberRows.replaceAll { if (it.userId == userId) it.copy(avatarVersion = version) else it }
+    }
     override suspend fun deleteMembers(familyId: String) { memberRows.removeAll { it.familyId == familyId } }
     override suspend fun insertMembers(items: List<CachedFamilyMemberEntity>) {
         items.forEach { item ->

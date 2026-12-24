@@ -57,7 +57,7 @@ internal fun ChatMessageBubble(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
         // A placeholder name ("Former member") has no real initials, so its avatar shows "?".
-        if (sender != null) AppAvatar(if (sender.known) sender.name.orEmpty() else "?", Modifier.size(AvatarSize)) else Spacer(Modifier.width(AvatarSize))
+        if (sender != null) AppAvatar(if (sender.known) sender.name.orEmpty() else "?", Modifier.size(AvatarSize), message.senderId) else Spacer(Modifier.width(AvatarSize))
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
             sender?.let {
                 Text(it.name ?: it.placeholder?.resolve().orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

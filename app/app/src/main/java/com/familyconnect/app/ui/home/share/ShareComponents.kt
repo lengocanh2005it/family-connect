@@ -189,7 +189,7 @@ internal fun MemberRow(member: ShareMember, selected: Boolean, onToggle: () -> U
             .padding(horizontal = AppSpacing.regular),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppAvatar(member.name, Modifier.size(RowLeadingSize))
+        AppAvatar(member.name, Modifier.size(RowLeadingSize), member.id)
         Row(
             modifier = Modifier
                 .weight(1f)

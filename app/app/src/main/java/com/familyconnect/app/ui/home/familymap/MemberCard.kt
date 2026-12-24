@@ -83,7 +83,7 @@ internal fun MemberCard(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.regular),
         ) {
             Row(verticalAlignment = Alignment.Top) {
-                AppAvatar(pin.displayName, Modifier.size(AvatarSize))
+                AppAvatar(pin.displayName, Modifier.size(AvatarSize), pin.userId)
                 Column(
                     modifier = Modifier.weight(1f).padding(start = AppSpacing.medium, top = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),

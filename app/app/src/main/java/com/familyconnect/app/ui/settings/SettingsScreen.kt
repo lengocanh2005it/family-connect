@@ -62,6 +62,7 @@ import com.familyconnect.app.R
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
 import com.familyconnect.app.api.profile.DeletionReceiptDto
+import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.PrivacyShareDto
 import com.familyconnect.app.ui.common.components.AppActionRow
 import com.familyconnect.app.ui.common.components.AppButton
@@ -72,6 +73,7 @@ import com.familyconnect.app.ui.common.components.AppLoadingOverlay
 import com.familyconnect.app.ui.common.components.AppRowDivider
 import com.familyconnect.app.ui.common.components.AppScreenLayout
 import com.familyconnect.app.ui.common.components.AppTextField
+import com.familyconnect.app.ui.common.components.AvatarPhoto
 import com.familyconnect.app.ui.common.components.LanguagePicker
 import com.familyconnect.app.ui.common.model.AppButtonSize
 import com.familyconnect.app.ui.common.model.AppButtonStyle
@@ -84,6 +86,11 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.draw.clip
 
 private data class ConfirmationSpec(
     val title: String,
@@ -114,7 +121,15 @@ internal fun SettingsScreen(
         vm.networkChanged(connected())
         onDispose { manager.unregisterNetworkCallback(callback) }
     }
-    SettingsContent(state, onBack, vm::refresh, vm::updateName, vm::stopAll, vm::requestDeletion, vm::signOut, onFamilies, onSavedPlaces, onCheckIns, onContext)
+    // The Photo Picker needs no storage permission.
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { vm.changePhoto(it.toString()) }
+    }
+    SettingsContent(
+        state, onBack, vm::refresh, vm::updateName, vm::stopAll, vm::requestDeletion, vm::signOut, onFamilies, onSavedPlaces, onCheckIns, onContext,
+        onChoosePhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onRemovePhoto = vm::removePhoto,
+    )
 }
 
 @Composable
@@ -130,6 +145,8 @@ internal fun SettingsContent(
     onSavedPlaces: ((String) -> Unit)? = null,
     onCheckIns: ((String) -> Unit)? = null,
     onContext: (() -> Unit)? = null,
+    onChoosePhoto: () -> Unit = {},
+    onRemovePhoto: () -> Unit = {},
 ) {
     val content = state as? SettingsUiState.Content ?: SettingsUiState.Content(busy = true)
     var name by rememberSaveable(content.profile?.displayName) { mutableStateOf(content.profile?.displayName.orEmpty()) }
@@ -143,8 +160,9 @@ internal fun SettingsContent(
         message?.let { item { Notice(Lucide.ShieldAlert, it, NoticeTone.Neutral) } }
         item {
             ProfileCard(
-                displayName = content.profile?.displayName,
-                email = content.profile?.email,
+                profile = content.profile,
+                onChoosePhoto = onChoosePhoto,
+                onRemovePhoto = onRemovePhoto,
                 name = name,
                 onNameChange = { name = it },
                 onSave = { onName(name) },
@@ -233,8 +251,9 @@ internal fun SettingsContent(
 
 @Composable
 private fun ProfileCard(
-    displayName: String?,
-    email: String?,
+    profile: OwnProfileDto?,
+    onChoosePhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
     name: String,
     onNameChange: (String) -> Unit,
     onSave: () -> Unit,
@@ -246,18 +265,41 @@ private fun ProfileCard(
             Modifier.fillMaxWidth().padding(AppSpacing.regular),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(displayName)
+            Avatar(profile)
             Column(Modifier.weight(1f).padding(start = AppSpacing.medium)) {
                 Text(
-                    displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_your_profile),
+                    profile?.displayName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.settings_your_profile),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                email?.let {
+                profile?.email?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+        if (profile != null) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = AppSpacing.regular, end = AppSpacing.regular, bottom = AppSpacing.regular),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
+                val hasPhoto = profile.avatarVersion != null
+                AppButton(
+                    stringResource(if (hasPhoto) R.string.settings_change_photo else R.string.settings_add_photo),
+                    onClick = onChoosePhoto,
+                    style = AppButtonStyle.Outlined,
+                    size = AppButtonSize.Small,
+                    enabled = enabled,
+                )
+                if (hasPhoto) AppButton(
+                    stringResource(R.string.settings_remove_photo),
+                    onClick = onRemovePhoto,
+                    style = AppButtonStyle.Outlined,
+                    size = AppButtonSize.Small,
+                    enabled = enabled,
+                )
             }
         }
         HorizontalDivider(color = dividerColor())
@@ -282,11 +324,11 @@ private fun ProfileCard(
 }
 
 @Composable
-private fun Avatar(displayName: String?) {
-    val initials = displayName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+private fun Avatar(profile: OwnProfileDto?) {
+    val initials = profile?.displayName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         .take(2).joinToString("") { it.first().uppercase() }
     Box(
-        Modifier.size(52.dp).background(MaterialTheme.colorScheme.secondary, AppShapes.pill),
+        Modifier.size(52.dp).clip(AppShapes.pill).background(MaterialTheme.colorScheme.secondary, AppShapes.pill),
         contentAlignment = Alignment.Center,
     ) {
         if (initials.isEmpty()) {
@@ -294,6 +336,7 @@ private fun Avatar(displayName: String?) {
         } else {
             Text(initials, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondary)
         }
+        AvatarPhoto(profile?.id, profile?.avatarVersion)
     }
 }
 

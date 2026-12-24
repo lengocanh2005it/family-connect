@@ -33,6 +33,7 @@ import {
 } from "@nestjs/swagger";
 import type { FastifyReply } from "fastify";
 import { ErrorResponseDto } from "../../../shared/error-response.dto.js";
+import { avatarVersion } from "../../../shared/avatar-version.js";
 import { JwtAuthGuard } from "../../auth/presentation/jwt-auth.guard.js";
 import { CreateCommentUseCase } from "../application/create-comment.use-case.js";
 import { CreateMomentUseCase } from "../application/create-moment.use-case.js";
@@ -88,7 +89,7 @@ export function toMomentDto(record: MomentRecord): MomentResponseDto {
     author: {
       id: record.author.id,
       displayName: record.author.displayName,
-      avatarPath: record.author.avatarPath,
+      avatarPath: avatarVersion(record.author.avatarPath),
     },
     caption: record.caption,
     placeName: record.placeName,
@@ -117,7 +118,7 @@ function toCommentDto(record: CommentRecord): CommentResponseDto {
     author: {
       id: record.author.id,
       displayName: record.author.displayName,
-      avatarPath: record.author.avatarPath,
+      avatarPath: avatarVersion(record.author.avatarPath),
     },
     body: record.body,
     createdAt: record.createdAt.toISOString(),

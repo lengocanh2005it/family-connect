@@ -7,6 +7,7 @@ export type MyFamily = FamilySummary & { role: FamilyRole };
 export type FamilyRosterMember = {
   userId: string;
   displayName: string;
+  avatarVersion: string | null;
   role: FamilyRole;
   statusText: string | null;
   statusEmoji: string | null;

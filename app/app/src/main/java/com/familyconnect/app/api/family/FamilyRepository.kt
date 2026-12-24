@@ -39,6 +39,7 @@ internal data class FamilyMember(
     val statusText: String? = null,
     val statusEmoji: String? = null,
     val statusExpiresAt: String? = null,
+    val avatarVersion: String? = null,
 ) {
     val quickStatus: QuickStatus? get() = QuickStatus.from(statusText, statusEmoji, statusExpiresAt)
 }
@@ -147,6 +148,7 @@ internal class RetrofitFamilyRepository(
                         it.statusText,
                         it.statusEmoji,
                         it.statusExpiresAt,
+                        it.avatarVersion,
                     )
                 }
             },
@@ -164,6 +166,7 @@ internal class RetrofitFamilyRepository(
                             it.statusText,
                             it.statusEmoji,
                             it.statusExpiresAt,
+                            it.avatarVersion,
                         )
                     },
                     SyncMetadataEntity(key, familyId, policy.now()),

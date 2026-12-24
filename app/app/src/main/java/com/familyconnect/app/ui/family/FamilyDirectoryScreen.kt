@@ -191,7 +191,7 @@ private fun MemberRow(member: FamilyMember, now: Instant) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.medium),
     ) {
-        AppAvatar(member.displayName, Modifier.size(MemberAvatarSize).clearAndSetSemantics { })
+        AppAvatar(member.displayName, Modifier.size(MemberAvatarSize).clearAndSetSemantics { }, member.userId)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(member.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Text(

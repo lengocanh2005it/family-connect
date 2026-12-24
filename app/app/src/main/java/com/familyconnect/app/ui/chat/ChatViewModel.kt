@@ -85,7 +85,7 @@ internal class ChatViewModel @Inject constructor(
     private val encoder: UploadPhotoEncoder,
 ) : ViewModel() {
     private val familyId: String = checkNotNull(savedState["familyId"])
-    private val peerUserId: String? = savedState["peer"]
+    val peerUserId: String? = savedState["peer"]
     val title: UiText = (savedState["name"] as String?)?.let { UiText(R.string.chat_person_title, it) }
         ?: UiText(R.string.chat_family_chat)
     val draft = savedState.getStateFlow("draft", "")

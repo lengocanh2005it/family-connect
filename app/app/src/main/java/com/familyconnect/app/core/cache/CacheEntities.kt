@@ -21,7 +21,11 @@ internal data class CachedFamilyMemberEntity(
     val statusText: String? = null,
     val statusEmoji: String? = null,
     val statusExpiresAt: String? = null,
+    /** Opaque; changes with every new profile picture. The picture itself is never cached on disk. */
+    val avatarVersion: String? = null,
 )
+
+internal data class MemberAvatar(val userId: String, val avatarVersion: String)
 
 @Entity(tableName = "cached_conversations", indices = [Index("familyId")])
 internal data class CachedConversationEntity(

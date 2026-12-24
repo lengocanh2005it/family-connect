@@ -3,14 +3,18 @@ package com.familyconnect.app.ui.settings
 import app.cash.turbine.test
 import com.familyconnect.app.api.family.FamilyRole
 import com.familyconnect.app.api.family.MyFamily
+import com.familyconnect.app.api.profile.AvatarVersionDto
 import com.familyconnect.app.api.profile.DeletionReceiptDto
 import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.PrivacyOverviewDto
 import com.familyconnect.app.api.profile.SettingsRepository
 import com.familyconnect.app.core.location.PendingStopAll
 import com.familyconnect.app.core.location.ProfileSharingControls
+import com.familyconnect.app.core.media.PhotoCrop
+import com.familyconnect.app.core.media.UploadPhotoEncoder
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
+import com.familyconnect.app.R
 import com.familyconnect.app.testing.FakeAuthRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +38,11 @@ class SettingsViewModelTest {
     private val repository = FakeSettingsRepository()
     private val sharing = FakeSharingControls()
     private val store = FakeSettingsStore()
-    private fun viewModel() = SettingsViewModel(auth, repository, sharing, store)
+    private var photo: () -> ByteArray = { byteArrayOf(1, 2) }
+    private val encoder = object : UploadPhotoEncoder {
+        override suspend fun encode(uri: String, rotation: Int, crop: PhotoCrop?) = photo()
+    }
+    private fun viewModel() = SettingsViewModel(auth, repository, sharing, store, encoder)
     private val SettingsViewModel.content get() = state.value as SettingsUiState.Content
 
     @Before fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
@@ -160,6 +168,33 @@ class SettingsViewModelTest {
         assertTrue(vm.content.familiesVerified)
     }
 
+    @Test fun changingAndRemovingThePhotoUpdatesTheProfile() = runTest {
+        val vm = viewModel()
+        vm.changePhoto("content://photo")
+        assertEquals("version-1", vm.content.profile?.avatarVersion)
+        assertEquals(R.string.settings_photo_saved, vm.content.messageResId)
+        assertEquals(listOf(byteArrayOf(1, 2).toList()), repository.photos)
+        vm.removePhoto()
+        assertNull(vm.content.profile?.avatarVersion)
+        assertEquals(R.string.settings_photo_removed, vm.content.messageResId)
+        assertFalse(vm.content.busy)
+    }
+
+    @Test fun aFailedPhotoChangeKeepsTheOldPhotoAndSaysWhy() = runTest {
+        val vm = viewModel()
+        vm.changePhoto("content://photo")
+        repository.photoFailure = ApiResult.Failure(ApiError.Network)
+        vm.changePhoto("content://other")
+        assertEquals(R.string.settings_photo_not_saved, vm.content.messageResId)
+        vm.removePhoto()
+        assertEquals(R.string.settings_photo_not_removed, vm.content.messageResId)
+        photo = { throw java.io.IOException("unreadable") }
+        vm.changePhoto("content://broken")
+        assertEquals(R.string.settings_photo_unreadable, vm.content.messageResId)
+        assertEquals("version-1", vm.content.profile?.avatarVersion)
+        assertFalse(vm.content.busy)
+    }
+
     @Test fun privacyCacheIsProfileScoped() = runTest {
         viewModel()
         assertEquals(listOf("profile", "profile"), store.profiles)
@@ -176,6 +211,13 @@ private class FakeSettingsRepository : SettingsRepository {
     override suspend fun families() = ApiResult.Success(listOf(MyFamily("family", "Family", familyRole)))
     override suspend fun privacy() = privacyCall()
     override suspend fun updateName(name: String) = ApiResult.Success(OwnProfileDto("profile", displayName = name))
+    val photos = mutableListOf<List<Byte>>()
+    var photoFailure: ApiResult.Failure? = null
+    override suspend fun setAvatar(profileId: String, jpeg: ByteArray): ApiResult<AvatarVersionDto> = photoFailure ?: run {
+        photos += jpeg.toList()
+        ApiResult.Success(AvatarVersionDto("version-${photos.size}"))
+    }
+    override suspend fun removeAvatar(profileId: String): ApiResult<Unit> = photoFailure ?: ApiResult.Success(Unit)
     override suspend fun requestDeletion(requestId: String): ApiResult<DeletionReceiptDto> {
         deletionIds += requestId
         return deletionResult

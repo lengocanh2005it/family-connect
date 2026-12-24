@@ -29,4 +29,12 @@ export class OwnProfileDto {
 
   @ApiProperty()
   displayName!: string;
+
+  @ApiProperty({
+    description:
+      "Opaque; changes with every new profile picture, null without one. The picture is at `GET /v1/profiles/{id}/avatar`.",
+    type: String,
+    nullable: true,
+  })
+  avatarVersion!: string | null;
 }

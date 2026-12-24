@@ -473,7 +473,7 @@ Huy has no room for more backend work. If Huy finishes early, the first candidat
 | Step | Cut | Saves (baseline days) | What still works | Notes |
 |---|---|---|---|---|
 | 1 | F25, F26, F27 and the other stretch items | 0 (not scheduled) | Everything | Recorded as future work. |
-| 2 | F15, F20, F23, F24, `audit_events`, avatar upload, refresh-token reuse detection | 0 (not scheduled) | Everything | Recorded as future work in the Definition of Done. |
+| 2 | F15, F20, F23, F24, `audit_events`, avatar upload, refresh-token reuse detection | 0 (not scheduled) | Everything | Recorded as future work in the Definition of Done. Avatar upload was built later, on 24 December 2026 (#414). |
 | 3 | Invite link and Family name preview (`W3-N5`, `W3-N6`, `W3-N7`) | 2.0 | QR and typed code still join a Family after explicit confirmation | Update F03 to retain the Week 2 confirmation criteria. |
 | 4 | F28 Context screen and F29 adaptive policy (`W3-T7`, `W3-T9`, `W3-H7`, `W5-T2`) | 1.75 | Fixed 30-second updates, no panel | Remove their lines from the Definition of Done. |
 | 5 | F18 photo in chat (part of `W2-B4`, `W3-B4`) | about 1.0 | Location snapshot in chat (demo step 7) | Keep the location snapshot. |

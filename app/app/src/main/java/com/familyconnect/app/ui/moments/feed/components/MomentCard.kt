@@ -97,7 +97,7 @@ internal fun MomentHeader(
     ),
 ) {
     Row(Modifier.fillMaxWidth().padding(padding), verticalAlignment = Alignment.CenterVertically) {
-        AppAvatar(moment.authorName, Modifier.size(36.dp).clip(CircleShape))
+        AppAvatar(moment.authorName, Modifier.size(36.dp).clip(CircleShape), moment.authorId)
         Column(Modifier.weight(1f).padding(start = AppSpacing.medium), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                 Text(

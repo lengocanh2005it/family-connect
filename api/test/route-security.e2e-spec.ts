@@ -46,6 +46,8 @@ import {
 
 interface Ids {
   familyId: string;
+  /** Family A's Owner, who has a profile picture. */
+  ownerId: string;
   /** An active Member of Family A (transfer/remove target). */
   memberId: string;
   /** An active location share owned by Family A's Owner. */
@@ -138,6 +140,15 @@ const ROUTES: Record<string, RouteEntry> = {
   },
   "GET /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
   "PATCH /v1/me": { exempt: "The caller's own Profile, id from the JWT." },
+  "PUT /v1/me/avatar": {
+    exempt: "The caller's own picture, id from the JWT.",
+  },
+  "DELETE /v1/me/avatar": {
+    exempt: "The caller's own picture, id from the JWT.",
+  },
+  "GET /v1/profiles/:id/avatar": {
+    request: ({ ownerId }) => ({ path: `/v1/profiles/${ownerId}/avatar` }),
+  },
   "GET /v1/me/privacy": {
     exempt:
       "Own Profile only, derived from JWT; isolation tested in privacy.e2e-spec.ts.",
@@ -476,6 +487,7 @@ function routeKeys(routes: RouteRecord[]): string[] {
 function guessedIds(): Ids {
   return {
     familyId: crypto.randomUUID(),
+    ownerId: crypto.randomUUID(),
     memberId: crypto.randomUUID(),
     shareId: crypto.randomUUID(),
     placeId: crypto.randomUUID(),
@@ -631,6 +643,11 @@ describe("Route security table (T12)", () => {
     });
     expect(upload.status).toBe(201);
     const media = (await upload.json()) as { id: string };
+    const picture = await send("PUT", ownerToken, {
+      path: "/v1/me/avatar",
+      form: photoForm,
+    });
+    expect(picture.status).toBe(200);
     const moment = await api.prisma.moment.create({
       data: {
         family_id: family.id,
@@ -670,6 +687,7 @@ describe("Route security table (T12)", () => {
     return {
       ids: {
         familyId: family.id,
+        ownerId: owner.id,
         memberId: member.id,
         shareId: share.id,
         placeId: place.id,

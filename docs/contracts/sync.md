@@ -96,8 +96,8 @@ SYNC_CURSOR_INVALID`; an outsider gets `404` whatever cursor it sends.
   must keep its transactions short, or the client must full-refetch after it.
 - **Tombstones carry no content.** A member who left or was removed
   (`INACTIVE`) and a deleted message come back only as `{ id, deletedAt }`.
-  A rename comes back as a change of every active membership of that
-  profile; a former family does not see it. A member's `deletedAt` is the
+  A rename or a new or removed profile picture comes back as a change of
+  every active membership of that profile; a former family does not see it. A member's `deletedAt` is the
   time the member left or was removed.
 - **Access follows the live rules.** Members: active family member. Messages:
   the same `ConversationAccessPolicy` as history. The group conversation
@@ -115,7 +115,7 @@ SYNC_CURSOR_INVALID`; an outsider gets `404` whatever cursor it sends.
 - **Moments.** Access: active family member, like the feed. An edit and a
   changed comment count are changes; a deleted moment is a tombstone. An
   author's rename or new avatar does not resend their moments: take the
-  name from the members stream.
+  name and the picture version from the members stream.
 - **Notifications.** The stream is the caller's own inbox (the profile from
   the token), so there is no `404`; another profile's cursor is rejected
   with `400 SYNC_CURSOR_INVALID`. A new row, a read and a collapsed `GROUP_MESSAGES`

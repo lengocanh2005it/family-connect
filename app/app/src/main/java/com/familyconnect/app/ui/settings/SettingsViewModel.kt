@@ -10,6 +10,7 @@ import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.PrivacyOverviewDto
 import com.familyconnect.app.api.profile.SettingsRepository
 import com.familyconnect.app.core.location.ProfileSharingControls
+import com.familyconnect.app.core.media.UploadPhotoEncoder
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.repository.authrepository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +20,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 internal sealed interface SettingsUiState {
     data object Loading : SettingsUiState
@@ -42,6 +44,7 @@ internal class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
     private val sharing: ProfileSharingControls,
     private val store: SettingsStore,
+    private val encoder: UploadPhotoEncoder,
 ) : ViewModel() {
     private val _state = MutableStateFlow<SettingsUiState>(SettingsUiState.Loading)
     val state = _state.asStateFlow()
@@ -101,6 +104,34 @@ internal class SettingsViewModel @Inject constructor(
             is ApiResult.Success -> _state.value = content.copy(profile = result.value, messageResId = R.string.settings_display_name_saved)
             is ApiResult.Failure -> _state.value = content.copy(messageResId = R.string.settings_couldnt_save_name)
         }
+    }
+
+    fun changePhoto(uri: String) = action {
+        val profile = content.profile ?: return@action
+        val jpeg = try {
+            encoder.encode(uri)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _state.value = content.copy(messageResId = R.string.settings_photo_unreadable)
+            return@action
+        }
+        when (val result = repository.setAvatar(profile.id, jpeg)) {
+            is ApiResult.Success -> photoSaved(result.value.avatarVersion, R.string.settings_photo_saved)
+            is ApiResult.Failure -> _state.value = content.copy(messageResId = R.string.settings_photo_not_saved)
+        }
+    }
+
+    fun removePhoto() = action {
+        val profile = content.profile ?: return@action
+        when (repository.removeAvatar(profile.id)) {
+            is ApiResult.Success -> photoSaved(null, R.string.settings_photo_removed)
+            is ApiResult.Failure -> _state.value = content.copy(messageResId = R.string.settings_photo_not_removed)
+        }
+    }
+
+    private fun photoSaved(version: String?, @StringRes message: Int) {
+        _state.value = content.copy(profile = content.profile?.copy(avatarVersion = version), messageResId = message)
     }
 
     fun stopAll(signOutAfter: Boolean) = action {

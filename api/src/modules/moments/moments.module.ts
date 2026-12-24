@@ -4,6 +4,12 @@ import { AuthModule } from "../auth/auth.module.js";
 import { FamilyModule } from "../family/family.module.js";
 import { NotificationsModule } from "../notifications/notifications.module.js";
 import { RealtimeModule } from "../realtime/realtime.module.js";
+import { AvatarRepository } from "./application/avatar.repository.js";
+import {
+  GetAvatarUseCase,
+  RemoveAvatarUseCase,
+  SetAvatarUseCase,
+} from "./application/avatar.use-cases.js";
 import { CreateCommentUseCase } from "./application/create-comment.use-case.js";
 import { AttachmentAccessRegistry } from "./application/attachment-access.js";
 import { CreateMomentUseCase } from "./application/create-moment.use-case.js";
@@ -27,6 +33,7 @@ import {
 import { UpdateCommentUseCase } from "./application/update-comment.use-case.js";
 import { UpdateMomentUseCase } from "./application/update-moment.use-case.js";
 import { UploadMediaUseCase } from "./application/upload-media.use-case.js";
+import { PrismaAvatarRepository } from "./infrastructure/prisma-avatar.repository.js";
 import {
   AzureBlobMediaStorage,
   createAzureBlobContainerClient,
@@ -39,6 +46,7 @@ import { PrismaMomentReactionRepository } from "./infrastructure/prisma-moment-r
 import { PrismaMomentRepository } from "./infrastructure/prisma-moment.repository.js";
 import { OrphanMediaCleanupWorker } from "./infrastructure/orphan-media-cleanup.worker.js";
 import { SharpImageSanitizer } from "./infrastructure/sharp-image-sanitizer.js";
+import { AvatarController } from "./presentation/avatar.controller.js";
 import { MediaController } from "./presentation/media.controller.js";
 import { MomentChangesController } from "./presentation/moment-changes.controller.js";
 import { MomentsController } from "./presentation/moments.controller.js";
@@ -66,6 +74,7 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
     MomentChangesController,
     ReactionsController,
     MediaController,
+    AvatarController,
   ],
   providers: [
     CreateMomentUseCase,
@@ -81,6 +90,9 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
     RemoveReactionUseCase,
     UploadMediaUseCase,
     GetMediaStreamUseCase,
+    SetAvatarUseCase,
+    RemoveAvatarUseCase,
+    GetAvatarUseCase,
     AttachmentAccessRegistry,
     { provide: MomentRepository, useClass: PrismaMomentRepository },
     {
@@ -104,6 +116,7 @@ import { ReactionsController } from "./presentation/reactions.controller.js";
           : new LocalVolumeMediaStorage(),
     },
     { provide: MediaRepository, useClass: PrismaMediaRepository },
+    { provide: AvatarRepository, useClass: PrismaAvatarRepository },
     OrphanMediaCleanupWorker,
   ],
   exports: [MediaRepository, MediaStoragePort, AttachmentAccessRegistry],

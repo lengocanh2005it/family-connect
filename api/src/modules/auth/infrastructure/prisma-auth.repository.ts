@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../infrastructure/prisma/prisma.service.js";
 import { Clock } from "../../../shared/clock.js";
+import { avatarVersion } from "../../../shared/avatar-version.js";
 import {
   TransactionRunner,
   type TransactionOptions,
@@ -15,7 +16,12 @@ import type {
   OwnProfileRepository,
 } from "../application/own-profile.use-cases.js";
 
-const profileFields = { id: true, email: true, display_name: true } as const;
+const profileFields = {
+  id: true,
+  email: true,
+  display_name: true,
+  avatar_path: true,
+} as const;
 
 function toOwnProfile(
   profile: Prisma.ProfileGetPayload<{ select: typeof profileFields }>
@@ -24,6 +30,7 @@ function toOwnProfile(
     id: profile.id,
     email: profile.email,
     displayName: profile.display_name,
+    avatarVersion: avatarVersion(profile.avatar_path),
   };
 }
 

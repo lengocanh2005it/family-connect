@@ -21,6 +21,8 @@ These are `exempt` in the suite: each acts only on the caller, whose id comes fr
 | `POST /v1/auth/logout` | 204 | 204 | 204 | 204 | Ends only the session of the given refresh token, also when retried; checked in `auth.e2e-spec.ts`. |
 | `GET /v1/me` | 401 | 200 | 200 | 200 | The caller's own Profile, id from the JWT (`auth.e2e-spec.ts`). |
 | `PATCH /v1/me` | 401 | 200 | 200 | 200 | Changes only the caller, even if the body names another Profile (`auth.e2e-spec.ts`). |
+| `PUT /v1/me/avatar` | 401 | 400 | 400 | 400 | Changes only the caller's picture, id from the JWT; the probe sends no file (`avatar.e2e-spec.ts`). |
+| `DELETE /v1/me/avatar` | 401 | 204 | 204 | 204 | Removes only the caller's picture (`avatar.e2e-spec.ts`). |
 | `GET /v1/me/privacy` | 401 | 200 | 200 | 200 | Own settings (`privacy.e2e-spec.ts`). |
 | `POST /v1/me/sharing/stop-all` | 401 | 204 | 204 | 204 | Stops only the caller's shares (`privacy.e2e-spec.ts`). |
 | `POST /v1/me/deletion-requests` | 401 | 200 | 200 | 200 | Deletes only the caller's data (`privacy.e2e-spec.ts`). |
@@ -72,6 +74,7 @@ Every row is in the suite's `ROUTES` table. The suite checks, for each one: the 
 | `POST /v1/conversations/:id/read` | Member | Conversation reader. |
 | `POST /v1/families/:id/media` | Member | Active membership. |
 | `GET /v1/media/:id` | Owner | Active membership, then the owner module's rule (Moment: family-wide; chat: conversation readers; unattached: uploader). See ADR 0011. |
+| `GET /v1/profiles/:id/avatar` | Member | The Profile itself, or both are active members of the same Family now. |
 | `POST /v1/families/:id/moments` | Member | Active membership. |
 | `GET /v1/families/:id/moments` | Member | Active membership. |
 | `GET /v1/families/:id/moments/changes` | Member | Active membership. |

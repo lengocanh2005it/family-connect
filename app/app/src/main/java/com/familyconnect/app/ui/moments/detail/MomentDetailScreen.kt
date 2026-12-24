@@ -280,7 +280,7 @@ private fun CommentRow(
     var menuOpen by remember { mutableStateOf(false) }
     val canChange = isMine && !comment.pending
     Row(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular, vertical = 6.dp).alpha(if (comment.pending) .6f else 1f)) {
-        AppAvatar(authorName, Modifier.size(36.dp).clip(CircleShape))
+        AppAvatar(authorName, Modifier.size(36.dp).clip(CircleShape), comment.authorId)
         Column(Modifier.padding(start = AppSpacing.small).weight(1f)) {
             Box {
                 Surface(

@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlinx.coroutines.flow.first
 
 class OutboxMigrationTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -36,6 +37,9 @@ class OutboxMigrationTest {
         withOldDatabase(1) { name ->
             withDatabase(name) { database ->
                 assertEquals("synthetic-user", database.cacheDao().myUserId())
+                assertEquals(CachedFamilyMemberEntity("synthetic-family", "synthetic-user", "Synthetic", "OWNER", 0), database.cacheDao().members("synthetic-family").single())
+                database.cacheDao().setAvatarVersion("synthetic-user", "version-1")
+                assertEquals(listOf(MemberAvatar("synthetic-user", "version-1")), database.cacheDao().memberAvatars().first())
                 assertEquals(0, database.outboxDao().unsettledCount())
                 assertNotNull(database.outboxDao())
             }
@@ -81,6 +85,9 @@ class OutboxMigrationTest {
                 sql.execSQL("DROP TABLE moment_drafts")
                 sql.execSQL("DROP TABLE message_drafts")
                 sql.execSQL("DROP TABLE room_master_table")
+                sql.execSQL("DROP TABLE cached_family_members")
+                sql.execSQL("CREATE TABLE cached_family_members (familyId TEXT NOT NULL, userId TEXT NOT NULL, displayName TEXT NOT NULL, role TEXT NOT NULL, sortOrder INTEGER NOT NULL, PRIMARY KEY(familyId, userId))")
+                sql.execSQL("INSERT INTO cached_family_members VALUES ('synthetic-family', 'synthetic-user', 'Synthetic', 'OWNER', 0)")
                 sql.execSQL("DROP TABLE cached_messages")
                 sql.execSQL("CREATE TABLE cached_messages (conversationId TEXT NOT NULL, clientMessageId TEXT NOT NULL, familyId TEXT NOT NULL, serverId TEXT NOT NULL, senderId TEXT NOT NULL, type TEXT NOT NULL, body TEXT, createdAt TEXT NOT NULL, PRIMARY KEY(conversationId, clientMessageId))")
                 sql.execSQL("CREATE INDEX index_cached_messages_conversationId_createdAt ON cached_messages (conversationId, createdAt)")

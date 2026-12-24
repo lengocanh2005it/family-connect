@@ -130,6 +130,7 @@ it("returns a roster to an active member and gives the standard error to an outs
   members.push({
     userId: command.profileId,
     displayName: "Owner",
+    avatarVersion: null,
     role: "OWNER",
     statusText: null,
     statusEmoji: null,
