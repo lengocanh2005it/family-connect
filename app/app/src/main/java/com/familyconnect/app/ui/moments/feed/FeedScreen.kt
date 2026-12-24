@@ -26,11 +26,16 @@ import com.familyconnect.app.ui.common.components.AppDialog
 import com.familyconnect.app.ui.common.components.AppIconButton
 import com.familyconnect.app.ui.common.components.LocalAppToastState
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
+import com.familyconnect.app.ui.common.model.outboxFailureText
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.moments.feed.components.MomentCard
 import com.familyconnect.app.ui.moments.feed.components.MomentOwnerActions
 import com.familyconnect.app.ui.moments.show
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.resolve
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,13 +52,14 @@ internal fun FeedScreen(
     val pendingActionId by vm.pendingActionId.collectAsStateWithLifecycle()
     val content = state as? FeedUiState.Content
     val toast = LocalAppToastState.current
+    val context = LocalContext.current
     var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDiscardId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(vm) { vm.messages.collect { toast.show(it) } }
+    LaunchedEffect(vm, context) { vm.messages.collect { toast.show(context, it) } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
-        AppHeader("Feed", onBack, actions = {
-            AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, "Create post") }
+        AppHeader(stringResource(R.string.moments_feed), onBack, actions = {
+            AppIconButton(onClick = onCamera) { Icon(Lucide.Camera, stringResource(R.string.moments_create_post)) }
         })
         OfflineBanner(Modifier.padding(horizontal = AppSpacing.regular, vertical = AppSpacing.small))
         PullToRefreshBox(
@@ -67,7 +73,7 @@ internal fun FeedScreen(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
             ) {
                 if (pendingPosts.isNotEmpty()) item(key = "pending-posts-title") {
-                    Text("Your pending posts", Modifier.padding(horizontal = AppSpacing.regular),
+                    Text(stringResource(R.string.moments_pending_posts), Modifier.padding(horizontal = AppSpacing.regular),
                         style = MaterialTheme.typography.titleMedium)
                 }
                 items(pendingPosts, key = { "pending-${it.requestId}" }) { post ->
@@ -79,13 +85,13 @@ internal fun FeedScreen(
                     is FeedUiState.Loading -> Unit
                     is FeedUiState.Empty -> item {
                         if (current.noFamily) {
-                            FeedNotice("No family yet", "Create or join a family to share moments.")
+                            FeedNotice(stringResource(R.string.moments_no_family), stringResource(R.string.moments_join_family))
                         } else {
-                            FeedNotice("Start your group’s story", "No moments yet. Tap the camera to post the first one.")
+                            FeedNotice(stringResource(R.string.moments_start_story), stringResource(R.string.moments_first_post))
                         }
                     }
                     is FeedUiState.Error -> item {
-                        FeedNotice("Couldn’t load moments", current.message, action = "Try again", onAction = vm::retry)
+                        FeedNotice(stringResource(R.string.moments_load_error), current.message.resolve(), action = stringResource(R.string.moments_try_again), onAction = vm::retry)
                     }
                     is FeedUiState.Content -> {
                         items(current.moments, key = { it.id }) { moment ->
@@ -110,7 +116,7 @@ internal fun FeedScreen(
                                 if (canAutoLoad) vm.loadMore()
                             }
                             if (error != null) {
-                                FeedNotice("Couldn’t load moments", error, action = "Try again", onAction = vm::retry)
+                                FeedNotice(stringResource(R.string.moments_load_error), error.resolve(), action = stringResource(R.string.moments_try_again), onAction = vm::retry)
                             } else if (current.loadingMore) {
                                 Box(Modifier.fillMaxWidth().padding(AppSpacing.regular), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator()
@@ -127,12 +133,12 @@ internal fun FeedScreen(
 
     confirmDiscardId?.let { id ->
         AppDialog(
-            title = "Remove this saved post?",
-            text = "This removes the post and its photos from this device. A copy already posted to the family feed will stay there.",
-            confirmText = "Remove",
+            title = stringResource(R.string.moments_discard_saved_title),
+            text = stringResource(R.string.moments_discard_saved_body),
+            confirmText = stringResource(R.string.moments_remove),
             onConfirm = { confirmDiscardId = null; vm.discardPendingPost(id) },
             onDismissRequest = { confirmDiscardId = null },
-            dismissText = "Cancel",
+            dismissText = stringResource(R.string.moments_cancel),
             onDismiss = { confirmDiscardId = null },
             confirmStyle = AppDialogConfirmStyle.Destructive,
             confirmEnabled = pendingActionId == null,
@@ -141,12 +147,12 @@ internal fun FeedScreen(
 
     confirmDeleteId?.let { id ->
         AppDialog(
-            title = "Delete this moment?",
-            text = "It will be removed from the family feed. This can't be undone.",
-            confirmText = "Delete",
+            title = stringResource(R.string.moments_delete_title),
+            text = stringResource(R.string.moments_delete_body),
+            confirmText = stringResource(R.string.moments_delete),
             onConfirm = { confirmDeleteId = null; vm.deleteMoment(id) },
             onDismissRequest = { confirmDeleteId = null },
-            dismissText = "Cancel",
+            dismissText = stringResource(R.string.moments_cancel),
             onDismiss = { confirmDeleteId = null },
             confirmStyle = AppDialogConfirmStyle.Destructive,
             confirmEnabled = state.deletingId == null,
@@ -159,17 +165,17 @@ private fun PendingPostCard(post: OutboxMoment, actionsEnabled: Boolean, onRetry
     Surface(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.regular), shape = AppShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(AppSpacing.regular), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-            Text(post.caption?.takeIf { it.isNotBlank() } ?: "Photo moment", style = MaterialTheme.typography.titleSmall)
+            Text(post.caption?.takeIf { it.isNotBlank() } ?: stringResource(R.string.moments_photo_post), style = MaterialTheme.typography.titleSmall)
             post.state.syncStatus()?.let { status ->
                 SyncStatusChip(
                     status = status,
-                    detail = post.failureReason ?: "This post couldn't be sent. Retry it or remove the saved post.",
+                    detail = post.failureReason?.let(::outboxFailureText)?.resolve() ?: stringResource(R.string.moments_failed_send),
                     onRetry = onRetry.takeIf { post.canRetry },
                     retryEnabled = actionsEnabled,
                 )
             }
             if (post.state == OutboxState.FAILED) {
-                TextButton(onClick = onDiscard, enabled = actionsEnabled) { Text("Remove") }
+                TextButton(onClick = onDiscard, enabled = actionsEnabled) { Text(stringResource(R.string.moments_remove)) }
             }
         }
     }

@@ -38,6 +38,15 @@ internal data class OutboxEntity(
 
         /** A PHOTO chat message (F18); the payload is JSON with the media id. */
         const val KIND_PHOTO = "PHOTO"
+
+        /**
+         * The check-in half of an Arrived tap (F26); the payload is JSON with the request and the place name,
+         * `targetId` is the key of its chat half.
+         */
+        const val KIND_CHECKIN = "CHECKIN"
+
+        /** The chat half of an Arrived tap: a text message that is kept as FAILED, never dropped, when refused. */
+        const val KIND_ARRIVED = "ARRIVED"
     }
 }
 
@@ -52,10 +61,14 @@ internal interface OutboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(item: OutboxEntity)
 
+    /** One transaction: all rows are stored or none. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<OutboxEntity>)
+
     @Query("SELECT * FROM sync_outbox WHERE state = 'QUEUED' ORDER BY createdAtEpochMs")
     suspend fun queued(): List<OutboxEntity>
 
-    @Query("SELECT * FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP', 'PHOTO') AND targetId = :conversationId ORDER BY createdAtEpochMs")
+    @Query("SELECT * FROM sync_outbox WHERE kind IN ('MESSAGE', 'HELP', 'PHOTO', 'ARRIVED') AND targetId = :conversationId ORDER BY createdAtEpochMs")
     fun messages(conversationId: String): Flow<List<OutboxEntity>>
 
     @Query("SELECT * FROM sync_outbox WHERE kind = 'MOMENT' AND familyId = :familyId ORDER BY createdAtEpochMs")
@@ -63,6 +76,12 @@ internal interface OutboxDao {
 
     @Query("SELECT * FROM sync_outbox WHERE kind = 'HELP' AND familyId = :familyId ORDER BY createdAtEpochMs DESC, idempotencyKey")
     fun helpMessages(familyId: String): Flow<List<OutboxEntity>>
+
+    @Query(
+        "SELECT * FROM sync_outbox WHERE kind IN ('CHECKIN', 'ARRIVED') AND familyId = :familyId " +
+            "ORDER BY createdAtEpochMs DESC, idempotencyKey",
+    )
+    fun arrivals(familyId: String): Flow<List<OutboxEntity>>
 
     @Query(
         "UPDATE sync_outbox SET state = 'SENDING', attemptCount = attemptCount + 1, updatedAtEpochMs = :now " +
@@ -103,7 +122,11 @@ internal interface OutboxDao {
     @Query("SELECT COUNT(*) FROM sync_outbox WHERE state IN ('QUEUED', 'SENDING')")
     suspend fun unsettledCount(): Int
 
-    @Query("DELETE FROM sync_outbox WHERE state = 'SENT' AND updatedAtEpochMs < :before")
+    /** A sent check-in stays while its chat half is not sent: the two are shown together. */
+    @Query(
+        "DELETE FROM sync_outbox WHERE state = 'SENT' AND updatedAtEpochMs < :before AND NOT (kind = 'CHECKIN' " +
+            "AND targetId IN (SELECT idempotencyKey FROM sync_outbox WHERE state != 'SENT'))",
+    )
     suspend fun deleteSentBefore(before: Long)
 
     @Query("DELETE FROM sync_outbox WHERE idempotencyKey = :key")

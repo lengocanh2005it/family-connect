@@ -32,7 +32,7 @@
     <string name="register_name">Your name</string>
     <string name="register_email">Email</string>
     <string name="register_password">Password</string>
-    <string name="register_passphrase_hint">A long passphrase is easier to remember. Spaces are allowed.</string>
+    <string name="register_passphrase_hint">Use at least %1$d characters. A long passphrase is easier to remember. Spaces are allowed.</string>
     <string name="register_button">Create account</string>
     <string name="register_have_account">Already have an account?</string>
     <string name="register_sign_in">Sign in</string>
@@ -162,7 +162,6 @@
     <string name="share_around_time">around %1$s</string>
     <string name="share_error_location_permission">Allow location access to share your location.</string>
     <string name="share_error_location_timeout">Couldn\'t get your location in time. Try again outdoors.</string>
-    <string name="share_error_location_unavailable">Unable to get your location. Check GPS and try again.</string>
     <string name="share_error_ended">That share already ended. Try again.</string>
     <string name="share_error_already_active">Location sharing is already starting or active.</string>
     <string name="share_error_network">Couldn\'t reach the server. Check your connection and try again.</string>
@@ -535,7 +534,7 @@
     <!-- Notifications -->
 
     <!-- Relative time -->
-    <string name="time_just_now">Just now</string>
+    <string name="time_just_now">just now</string>
     <string name="time_minutes_ago">%1$d min ago</string>
     <string name="time_hours_ago">%1$d h ago</string>
     <string name="time_days_ago">%1$d d ago</string>
@@ -556,7 +555,7 @@
     <string name="stopped_sharing">Stopped sharing</string>
     <string name="not_sharing_location">Not sharing their location with you</string>
     <string name="updated_with_age">Updated %1$s</string>
-    <string name="stopped_sharing_with_update">Stopped sharing · %1$s</string>
+    <string name="stopped_sharing_with_update">Stopped sharing · last update %1$s</string>
 
     <!-- Distance -->
     <string name="distance_meters">%1$d m</string>

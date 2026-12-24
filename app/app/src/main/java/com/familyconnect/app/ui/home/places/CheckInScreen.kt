@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.familyconnect.app.api.location.CheckInType
 import com.familyconnect.app.api.location.CheckInSource
@@ -31,8 +32,11 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
-internal fun CheckInScreen(vm: CheckInViewModel, onBack: () -> Unit) {
+internal fun CheckInScreen(vm: CheckInViewModel, onBack: () -> Unit, arrivedVm: ArrivedViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val arrived by arrivedVm.state.collectAsStateWithLifecycle()
+    val sentArrivals = arrived.arrivals.mapNotNull { it.event }
+    LaunchedEffect(sentArrivals, state) { vm.include(sentArrivals) }
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val is24Hour = DateFormat.is24HourFormat(context)
@@ -74,6 +78,10 @@ internal fun CheckInScreen(vm: CheckInViewModel, onBack: () -> Unit) {
                     })
                 }
             }
+        }
+        // Outside the data block: the stored state of an Arrived shows even when the lists did not load.
+        arrivedItems(arrived, place, arrivedVm::arrive, arrivedVm::retry)
+        if (data != null) {
             item { AppButton(stringResource(R.string.checkin_refresh_timeline), enabled = canSubmit, onClick = vm::refresh) }
             if (data.events.isEmpty()) item { Text(stringResource(R.string.checkin_no_events)) }
             items(data.events, key = { it.id }) { event ->
@@ -97,6 +105,7 @@ internal fun CheckInScreen(vm: CheckInViewModel, onBack: () -> Unit) {
             }
         }
     }
+    ArrivedConfirmation(arrived, arrivedVm::confirm, arrivedVm::cancel)
 }
 
 private fun Context.locationPrecision(): Boolean? {

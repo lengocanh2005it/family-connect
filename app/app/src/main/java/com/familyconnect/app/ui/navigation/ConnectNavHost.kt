@@ -18,6 +18,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.ui.res.stringResource
+import com.familyconnect.app.R
 import com.familyconnect.app.core.session.pendinginvite.PendingInviteStore
 import com.familyconnect.app.ui.chat.ChatScreen
 import com.familyconnect.app.ui.chat.ChatViewModel
@@ -245,16 +247,18 @@ internal fun ConnectNavHost(pendingInvites: PendingInviteStore) {
         composable("capture") {
             val vm: CaptureViewModel = hiltViewModel()
             val toast = LocalAppToastState.current
+            val momentPosted = stringResource(R.string.navigation_moment_posted)
+            val momentQueued = stringResource(R.string.navigation_moment_queued)
             CaptureScreen(
                 vm = vm,
                 onBack = ::back,
                 onPosted = {
                     nav.previousBackStackEntry?.savedStateHandle?.set(FeedViewModel.REFRESH_ARG, true)
-                    toast.show("Moment posted.")
+                    toast.show(momentPosted)
                     back()
                 },
                 onQueued = {
-                    toast.show("Moment queued. View pending posts in Feed.")
+                    toast.show(momentQueued)
                     back()
                 },
             )

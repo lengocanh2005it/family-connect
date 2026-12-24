@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.R
+import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.model.Moment
 import com.familyconnect.app.repository.momentsrepository.MomentsRepository
@@ -24,7 +26,7 @@ import kotlinx.coroutines.launch
 private data class AlbumsLoadStatus(
     val loading: Boolean = false,
     val noFamily: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     val paging: AlbumPaging = AlbumPaging(),
 )
 
@@ -104,7 +106,7 @@ internal class AlbumsViewModel @Inject constructor(
                             it.copy(
                                 paging = AlbumPaging(
                                     canLoadMore = repository.hasMore,
-                                    pageError = "Couldn’t load more moments.",
+                                    pageError = UiText(R.string.moments_page_error),
                                 ),
                             )
                         }
@@ -142,9 +144,9 @@ internal class AlbumsViewModel @Inject constructor(
         }
         status.value = AlbumsLoadStatus(
             error = when (error) {
-                ApiError.Network -> "No connection. Try again."
-                ApiError.Unauthorized -> "Your session has expired. Sign in again."
-                else -> "Unable to load albums right now."
+                ApiError.Network -> UiText(R.string.moments_album_network)
+                ApiError.Unauthorized -> UiText(R.string.moments_error_session)
+                else -> UiText(R.string.moments_album_error)
             },
             paging = AlbumPaging(canLoadMore = repository.hasMore),
         )

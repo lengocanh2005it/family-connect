@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.moments.edit
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.moments.MomentPageDto
 import com.familyconnect.app.repository.momentsrepository.FakeMomentsService
 import com.familyconnect.app.repository.momentsrepository.MomentsRepositoryImpl
@@ -10,6 +11,7 @@ import com.familyconnect.app.repository.momentsrepository.momentsRepository
 import com.familyconnect.app.repository.momentsrepository.text
 import com.familyconnect.app.ui.moments.MOMENT_GONE_MESSAGE
 import com.familyconnect.app.ui.moments.MomentMessage
+import com.familyconnect.app.ui.common.model.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -57,7 +59,7 @@ class EditMomentViewModelTest {
             assertTrue(vm.editing.canSave)
             vm.save()
 
-            assertEquals(EditMomentEvent.Close(MomentMessage("Moment updated.", isError = false)), awaitItem())
+            assertEquals(EditMomentEvent.Close(MomentMessage(UiText(R.string.moments_updated), isError = false)), awaitItem())
         }
         val body = service.updates.single().second
         assertEquals("New words", body.text("caption"))

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -42,6 +43,7 @@ import com.composables.icons.lucide.Eye
 import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
+import com.familyconnect.app.R
 
 @Composable
 fun AppTextField(
@@ -133,7 +135,7 @@ fun AppPasswordField(
         ) {
             Icon(
                 imageVector = if (isPasswordVisible) Lucide.EyeOff else Lucide.Eye,
-                contentDescription = if (isPasswordVisible) "Hide password" else "Show password",
+                contentDescription = stringResource(if (isPasswordVisible) R.string.common_hide_password else R.string.common_show_password),
                 modifier = Modifier.size(18.dp),
                 )
             }

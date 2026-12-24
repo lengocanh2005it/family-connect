@@ -1,6 +1,7 @@
 package com.familyconnect.app.model
 
 import com.familyconnect.app.api.chat.LocationSnapshotDto
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Instant
 
 internal enum class MessageStatus { PENDING, QUEUED, FAILED, SENT }
@@ -23,4 +24,5 @@ internal data class ChatMessage(
     /** The photo of a PHOTO message, uploaded already; null for other types. */
     val mediaId: String? = null,
     val isHelp: Boolean = false,
+    val placeholder: UiText? = null,
 )

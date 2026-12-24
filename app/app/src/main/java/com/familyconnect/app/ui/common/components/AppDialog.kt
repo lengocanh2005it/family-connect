@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -39,6 +40,7 @@ import com.composables.icons.lucide.X
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppDialogConfirmStyle
@@ -305,7 +307,7 @@ private fun IllustratedDialogCard(
             ) {
                 Icon(
                     imageVector = Lucide.X,
-                    contentDescription = "Close",
+                    contentDescription = stringResource(R.string.close),
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier
                         .size(32.dp)
@@ -321,15 +323,16 @@ private fun IllustratedDialogCard(
 fun AppAlertDialog(
     title: String,
     text: String,
-    confirmText: String = "OK",
+    confirmText: String? = null,
     onConfirm: () -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val resolvedConfirmText = confirmText ?: stringResource(R.string.common_ok)
     AppDialog(
         title = title,
         text = text,
-        confirmText = confirmText,
+        confirmText = resolvedConfirmText,
         onConfirm = {
             onConfirm()
             onDismissRequest()
@@ -347,11 +350,12 @@ fun AppConfirmationDialog(
     onConfirm: () -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    dismissText: String = "Cancel",
+    dismissText: String? = null,
     destructive: Boolean = false,
     confirmEnabled: Boolean = true,
     illustration: Painter? = null,
 ) {
+    val resolvedDismissText = dismissText ?: stringResource(R.string.common_cancel)
     AppDialog(
         title = title,
         text = text,
@@ -362,7 +366,7 @@ fun AppConfirmationDialog(
         },
         onDismissRequest = onDismissRequest,
         modifier = modifier,
-        dismissText = dismissText,
+        dismissText = resolvedDismissText,
         onDismiss = null,
         confirmStyle = if (destructive) {
             AppDialogConfirmStyle.Destructive

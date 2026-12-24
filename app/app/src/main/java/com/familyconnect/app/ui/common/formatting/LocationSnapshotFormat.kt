@@ -18,10 +18,10 @@ internal fun LocationSnapshotDto.accuracyLabel(): UiText =
     else UiText(R.string.accuracy_label, accuracy)
 
 @Composable
-internal fun LocationSnapshotDto.capturedLabel(): UiText {
-    val locale = LocalConfiguration.current.locales[0]
-    return UiText(R.string.captured_at, Instant.parse(capturedAt).toDisplayDateTime(locale))
-}
+internal fun LocationSnapshotDto.capturedLabel(): UiText = capturedLabel(LocalConfiguration.current.locales[0])
+
+internal fun LocationSnapshotDto.capturedLabel(locale: Locale): UiText =
+    UiText(R.string.captured_at, Instant.parse(capturedAt).toDisplayDateTime(locale))
 
 /** Only for when no place name is known. Coordinates keep a decimal point (Locale.US). */
 internal fun LocationSnapshotDto.coordinatesLabel(): String =

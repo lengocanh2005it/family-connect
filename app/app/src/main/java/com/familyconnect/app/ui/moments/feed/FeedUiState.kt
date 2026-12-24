@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.moments.feed
 
 import com.familyconnect.app.model.Moment
+import com.familyconnect.app.ui.common.model.UiText
 
 internal sealed interface FeedUiState {
     val moments: List<Moment> get() = emptyList()
@@ -17,7 +18,7 @@ internal sealed interface FeedUiState {
         val refreshing: Boolean = false,
         val loadingMore: Boolean = false,
         val canLoadMore: Boolean = false,
-        val error: String? = null,
+        val error: UiText? = null,
         override val myProfileId: String? = null,
         override val deletingId: String? = null,
     ) : FeedUiState
@@ -29,7 +30,7 @@ internal sealed interface FeedUiState {
     ) : FeedUiState
 
     data class Error(
-        val message: String,
+        val message: UiText,
         override val myProfileId: String? = null,
         override val deletingId: String? = null,
     ) : FeedUiState

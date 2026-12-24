@@ -10,11 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.HandHelping
 import com.composables.icons.lucide.Lucide
+import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.model.ChatMessage
 import com.familyconnect.app.model.MessageStatus
@@ -23,6 +25,8 @@ import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.LocationSnapshotRow
 import com.familyconnect.app.ui.common.components.SyncStatusChip
 import com.familyconnect.app.ui.common.components.syncStatus
+import com.familyconnect.app.ui.common.model.outboxFailureText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -53,10 +57,10 @@ internal fun ChatMessageBubble(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
         // A placeholder name ("Former member") has no real initials, so its avatar shows "?".
-        if (sender != null) AppAvatar(if (sender.known) sender.name else "?", Modifier.size(AvatarSize)) else Spacer(Modifier.width(AvatarSize))
+        if (sender != null) AppAvatar(if (sender.known) sender.name.orEmpty() else "?", Modifier.size(AvatarSize)) else Spacer(Modifier.width(AvatarSize))
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.tiny)) {
             sender?.let {
-                Text(it.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it.name ?: it.placeholder?.resolve().orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             MessageBody(message, placeName, onRetry, onOpenSnapshot, Modifier, Alignment.Start)
         }
@@ -75,6 +79,7 @@ private fun MessageBody(
     Column(modifier, horizontalAlignment = alignment) {
         val snapshot = message.location
         val mediaId = message.mediaId
+        val openMap = stringResource(R.string.chat_open_map)
         if (message.isHelp) {
             HelpCard(message.text, snapshot, placeName, onOpenSnapshot)
         } else {
@@ -87,16 +92,16 @@ private fun MessageBody(
                 when {
                     mediaId != null -> MediaImage(
                         mediaId,
-                        "Photo",
+                        stringResource(R.string.chat_photo_content_description),
                         Modifier.widthIn(max = BubbleMaxWidth).heightIn(max = BubbleMaxWidth).aspectRatio(4f / 3f),
                     )
                     snapshot != null -> LocationSnapshotRow(
                         snapshot,
                         placeName,
-                        Modifier.clickable(onClickLabel = "Open map", role = Role.Button, onClick = onOpenSnapshot).padding(AppSpacing.medium),
+                        Modifier.clickable(onClickLabel = openMap, role = Role.Button, onClick = onOpenSnapshot).padding(AppSpacing.medium),
                         opensMap = true,
                     )
-                    else -> Text(message.text, Modifier.padding(AppSpacing.medium))
+                    else -> Text(message.placeholder?.resolve() ?: message.text, Modifier.padding(AppSpacing.medium))
                 }
             }
         }
@@ -104,7 +109,7 @@ private fun MessageBody(
             SyncStatusChip(
                 status = status,
                 modifier = Modifier.widthIn(max = BubbleMaxWidth).padding(top = AppSpacing.tiny),
-                detail = message.failureReason,
+                detail = message.failureReason?.let(::outboxFailureText)?.resolve(),
                 onRetry = onRetry,
                 horizontalAlignment = alignment,
             )
@@ -116,6 +121,7 @@ private fun MessageBody(
 @Composable
 private fun HelpCard(text: String, snapshot: LocationSnapshotDto?, placeName: String?, onOpenSnapshot: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val openMap = stringResource(R.string.chat_open_map)
     Surface(
         Modifier.width(BubbleMaxWidth),
         shape = AppShapes.card,
@@ -133,7 +139,7 @@ private fun HelpCard(text: String, snapshot: LocationSnapshotDto?, placeName: St
             ) {
                 Icon(Lucide.HandHelping, contentDescription = null, modifier = Modifier.size(18.dp), tint = colors.onSecondaryContainer)
                 Text(
-                    "Help request",
+                    stringResource(R.string.chat_help_request),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSecondaryContainer,
@@ -149,7 +155,7 @@ private fun HelpCard(text: String, snapshot: LocationSnapshotDto?, placeName: St
                     onClick = onOpenSnapshot,
                     modifier = Modifier
                         .padding(start = AppSpacing.medium, end = AppSpacing.medium, bottom = AppSpacing.medium)
-                        .semantics { onClick(label = "Open map", action = null) },
+                        .semantics { onClick(label = openMap, action = null) },
                     shape = AppShapes.small,
                     color = colors.surfaceContainerLow,
                 ) {

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -32,6 +33,7 @@ import androidx.lifecycle.viewModelScope
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.WifiOff
 import com.familyconnect.app.core.network.ConnectivityMonitor
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
@@ -83,9 +85,9 @@ internal fun OfflineBannerContent(visible: Boolean, modifier: Modifier = Modifie
             ) {
                 Icon(Lucide.WifiOff, contentDescription = null, modifier = Modifier.size(18.dp))
                 Column {
-                    Text("You're offline", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.common_offline_title), style = MaterialTheme.typography.labelLarge)
                     Text(
-                        "Some info may be out of date. Messages and posts send when you're back online.",
+                        stringResource(R.string.common_offline_detail),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

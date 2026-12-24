@@ -1,5 +1,6 @@
 package com.familyconnect.app.ui.common.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -26,16 +28,17 @@ import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCw
 import com.composables.icons.lucide.Send
+import com.familyconnect.app.R
 import com.familyconnect.app.core.outbox.OutboxState
 import com.familyconnect.app.model.MessageStatus
 import com.familyconnect.app.ui.common.theme.AppShapes
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 
-internal enum class SyncStatus(val label: String) {
-    Sending("Sending…"),
-    Waiting("Waiting to send"),
-    Failed("Not sent"),
+internal enum class SyncStatus(@StringRes val label: Int) {
+    Sending(R.string.common_sync_sending),
+    Waiting(R.string.common_sync_waiting),
+    Failed(R.string.common_sync_failed),
 }
 
 internal fun MessageStatus.syncStatus(): SyncStatus? = when (this) {
@@ -72,7 +75,7 @@ internal fun SyncStatusChip(
                 Modifier
                     .minimumInteractiveComponentSize()
                     .alpha(if (retryEnabled) 1f else DISABLED_ALPHA)
-                    .clickable(enabled = retryEnabled, role = Role.Button, onClickLabel = "Retry", onClick = retry)
+                    .clickable(enabled = retryEnabled, role = Role.Button, onClickLabel = stringResource(R.string.common_retry), onClick = retry)
             },
         ),
         horizontalAlignment = horizontalAlignment,
@@ -91,7 +94,7 @@ internal fun SyncStatusChip(
             ) {
                 Icon(status.icon(), contentDescription = null, modifier = Modifier.size(12.dp))
                 Text(
-                    status.label,
+                    stringResource(status.label),
                     modifier = Modifier.padding(vertical = AppSpacing.tiny),
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -108,7 +111,7 @@ internal fun SyncStatusChip(
                             horizontalArrangement = Arrangement.spacedBy(AppSpacing.tiny),
                         ) {
                             Icon(Lucide.RotateCw, contentDescription = null, modifier = Modifier.size(12.dp))
-                            Text("Retry", style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

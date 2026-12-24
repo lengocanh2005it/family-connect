@@ -2,6 +2,7 @@ package com.familyconnect.app.ui.moments.capture
 
 import com.familyconnect.app.core.location.LocationFix
 import com.familyconnect.app.core.media.PhotoCrop
+import com.familyconnect.app.ui.common.model.UiText
 
 internal data class CaptureUiState(
     val photos: List<CapturedPhoto> = emptyList(),
@@ -9,7 +10,7 @@ internal data class CaptureUiState(
     val caption: String = "",
     val place: PlaceState = PlaceState.Off,
     val customPlaceName: String? = null,
-    val message: String? = null,
+    val message: UiText? = null,
     val post: PostState = PostState.Idle,
     val hasUnconfirmedPost: Boolean = false,
 ) {
@@ -44,7 +45,7 @@ internal sealed interface PlaceState {
 
     data class Attached(val fix: LocationFix, val precise: Boolean) : PlaceState
 
-    data class Failed(val message: String) : PlaceState
+    data class Failed(val message: UiText) : PlaceState
 }
 
 internal sealed interface PostState {
@@ -54,7 +55,7 @@ internal sealed interface PostState {
 
     data object Creating : PostState
 
-    data class Failed(val message: String) : PostState
+    data class Failed(val message: UiText) : PostState
 
     data object Posted : PostState
 

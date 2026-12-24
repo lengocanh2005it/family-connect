@@ -16,12 +16,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.*
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.chat.components.ChatMessageBubble
 import com.familyconnect.app.ui.common.components.AppAvatar
 import com.familyconnect.app.ui.common.components.AppButton
@@ -47,6 +49,8 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     val draft by vm.draft.collectAsStateWithLifecycle()
     val toast = LocalAppToastState.current
     val context = LocalContext.current
+    val retryLabel = stringResource(R.string.chat_retry)
+    val title = vm.title.resolve()
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         vm.sendSnapshot(when {
             grants[ACCESS_FINE_LOCATION] == true -> true
@@ -58,19 +62,20 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { vm.sendPhoto(it.toString()) }
     }
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, retryLabel) {
         vm.notices.collect { notice ->
-            toast.show(notice.text, type = AppToastType.Error, action = notice.retry?.let { AppToastAction("Retry", it) })
+            toast.show(notice.text.resolve(context), type = AppToastType.Error, action = notice.retry?.let { AppToastAction(retryLabel, it) })
         }
     }
     // An initial-load failure keeps the empty background and offers Retry in a toast.
     val loadError = state as? ChatUiState.Error
-    DisposableEffect(loadError) {
+    val loadErrorMessage = loadError?.message?.resolve(context)
+    DisposableEffect(loadError, loadErrorMessage, retryLabel) {
         val shown = loadError?.let {
-            val retry = AppToastAction("Retry", vm::retry).takeIf { _ -> it.canRetry }
+            val retry = AppToastAction(retryLabel, vm::retry).takeIf { _ -> it.canRetry }
             // Without Retry there is nothing to wait for: let it time out so it stops covering Back.
             val duration = if (it.canRetry) AppToastDuration.Indefinite else AppToastDuration.Long
-            toast.show(it.message, AppToastType.Error, duration = duration, action = retry)
+            toast.show(loadErrorMessage.orEmpty(), AppToastType.Error, duration = duration, action = retry)
             toast.currentToast
         }
         // Retry (Loading) or leaving the screen removes this toast, never another screen's.
@@ -84,9 +89,9 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(AppSpacing.small), verticalAlignment = Alignment.CenterVertically) {
-            AppIconButton(onClick = onBack) { Icon(Lucide.ArrowLeft, "Back") }
-            AppAvatar(vm.title)
-            Text(vm.title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+            AppIconButton(onClick = onBack) { Icon(Lucide.ArrowLeft, stringResource(R.string.chat_back)) }
+            AppAvatar(title)
+            Text(title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider()
         OfflineBanner(Modifier.padding(horizontal = AppSpacing.medium, vertical = AppSpacing.small))
@@ -94,7 +99,7 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
             // The reason stays on screen after the toast times out (toast-usage.md: persistent issue).
             (state as? ChatUiState.Error)?.let {
                 Text(
-                    it.message,
+                    it.message.resolve(),
                     Modifier.align(Alignment.Center).padding(AppSpacing.large),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -105,14 +110,14 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(AppSpacing.medium), verticalAlignment = Alignment.CenterVertically) {
-            AppTextField(draft, vm::updateDraft, "Say hello…", Modifier.weight(1f), singleLine = false, maxLines = 4)
+            AppTextField(draft, vm::updateDraft, stringResource(R.string.chat_say_hello), Modifier.weight(1f), singleLine = false, maxLines = 4)
             (state as? ChatUiState.Content)?.let { content ->
                 AppIconButton(enabled = !content.sendingPhoto, onClick = {
                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) {
                     if (content.sendingPhoto) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else Icon(Lucide.Image, "Gửi ảnh")
+                    } else Icon(Lucide.Image, stringResource(R.string.chat_send_photo))
                 }
             }
             (state as? ChatUiState.Content)?.takeUnless { it.isDirect }?.let { content ->
@@ -125,11 +130,11 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
                 }) {
                     if (content.capturingSnapshot) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else Icon(Lucide.MapPin, "Chia sẻ vị trí hiện tại")
+                    } else Icon(Lucide.MapPin, stringResource(R.string.chat_share_current_location))
                 }
             }
             AppIconButton(onClick = vm::send, enabled = draft.isNotBlank() && state is ChatUiState.Content) {
-                Icon(Lucide.Send, "Send message")
+                Icon(Lucide.Send, stringResource(R.string.chat_send_message))
             }
         }
     }
@@ -138,14 +143,14 @@ internal fun ChatScreen(vm: ChatViewModel, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = vm::closeSnapshot,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            title = { Text(placeName ?: "Shared location", style = MaterialTheme.typography.titleLarge) },
+            title = { Text(placeName ?: stringResource(R.string.chat_shared_location), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.medium)) {
                     CaptureMiniMap(snapshot.toFix(), Modifier.fillMaxWidth().height(300.dp), showStaticPin = true)
                     Text("${snapshot.capturedLabel().resolve()}\n${snapshot.accuracyLabel().resolve()}", style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { AppButton("Close", vm::closeSnapshot) },
+            confirmButton = { AppButton(stringResource(R.string.chat_close), vm::closeSnapshot) },
         )
     }
     AppLoadingOverlay(isLoading = state is ChatUiState.Loading)
@@ -170,8 +175,12 @@ private fun MessageTimeline(
         item(key = "older") {
             when {
                 content.loadingOlder -> Box(Modifier.fillMaxWidth()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
-                content.canLoadMore -> TextButton(onClick = onLoadOlder, modifier = Modifier.fillMaxWidth()) { Text("Load older messages") }
-                content.messages.isEmpty() -> Text(if (content.isDirect) "No messages yet. Say hello." else "No messages yet. Say hello to your family.")
+                content.canLoadMore -> TextButton(onClick = onLoadOlder, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.chat_load_older_messages))
+                }
+                content.messages.isEmpty() -> Text(
+                    stringResource(if (content.isDirect) R.string.chat_empty_direct else R.string.chat_empty_family),
+                )
             }
         }
         itemsIndexed(content.messages, key = { _, message -> message.clientMessageId }) { index, message ->

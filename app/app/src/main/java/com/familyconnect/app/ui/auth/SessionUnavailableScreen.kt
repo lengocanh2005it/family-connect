@@ -11,15 +11,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.theme.AppSpacing
 
 @Composable
 internal fun SessionUnavailableScreen(
     onRetry: () -> Unit,
-    message: String = "Cannot restore your session right now. Check your connection and available storage, then try again.",
+    message: String? = null,
 ) {
+    val resolvedMessage = message ?: stringResource(R.string.auth_session_unavailable)
     Column(
         modifier = Modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -29,10 +32,10 @@ internal fun SessionUnavailableScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            message,
+            resolvedMessage,
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
-        AppButton(text = "Try again", onClick = onRetry)
+        AppButton(text = stringResource(R.string.auth_try_again), onClick = onRetry)
     }
 }

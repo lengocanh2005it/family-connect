@@ -9,6 +9,7 @@ export interface SanitizedImage {
 }
 
 export abstract class ImageSanitizerPort {
+  /** Always encodes to `format`, whatever valid image the buffer holds; an unreadable buffer throws ValidationError. */
   abstract sanitize(
     buffer: Buffer,
     format: AllowedMediaMimeType

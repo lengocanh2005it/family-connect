@@ -3,6 +3,7 @@ package com.familyconnect.app.ui.help
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
+import com.familyconnect.app.R
 import com.familyconnect.app.api.chat.LocationSnapshotDto
 import com.familyconnect.app.api.family.Family
 import com.familyconnect.app.api.family.FamilyMember
@@ -17,6 +18,7 @@ import com.familyconnect.app.core.location.LocationFixSource
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.outbox.SendOutcome
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -146,7 +148,7 @@ class HelpViewModelTest {
         assertEquals("", vm.ready().text)
         assertNull(vm.ready().location)
         assertEquals(HelpDelivery.WAITING, vm.ready().requests.single().delivery)
-        assertTrue(vm.ready().notice!!.contains("Waiting"))
+        assertEquals(UiText(R.string.help_waiting_notice), vm.ready().notice)
         assertFalse(vm.ready().noticeFailed)
     }
 
@@ -229,7 +231,7 @@ class HelpViewModelTest {
         vm.state.test {
             awaitItem()
             help.rows.value = emptyList()
-            assertTrue((awaitItem() as HelpUiState.Ready).notice!!.startsWith("Not sent"))
+            assertEquals(UiText(R.string.help_waiting_request_removed), (awaitItem() as HelpUiState.Ready).notice)
         }
         val other = viewModel(); advanceUntilIdle()
         help.rows.value = listOf(row.copy(delivery = HelpDelivery.STORED)); advanceUntilIdle()
@@ -245,11 +247,11 @@ class HelpViewModelTest {
         val vm = viewModel(); advanceUntilIdle()
         vm.submit(); advanceUntilIdle()
         vm.state.test {
-            assertTrue((awaitItem() as HelpUiState.Ready).notice!!.startsWith("Waiting"))
+            assertEquals(UiText(R.string.help_waiting_notice), (awaitItem() as HelpUiState.Ready).notice)
             setDelivery(help.sends.single().second.clientMessageId, HelpDelivery.STORED)
             val delivered = awaitItem() as HelpUiState.Ready
             assertEquals(HelpDelivery.STORED, delivered.requests.single().delivery)
-            assertTrue(delivered.notice!!.startsWith("Stored on the server"))
+            assertEquals(UiText(R.string.help_stored_notice), delivered.notice)
             assertFalse(delivered.noticeFailed)
         }
     }
@@ -258,10 +260,10 @@ class HelpViewModelTest {
         val vm = viewModel(); advanceUntilIdle()
         vm.submit(); advanceUntilIdle()
         vm.state.test {
-            assertTrue((awaitItem() as HelpUiState.Ready).notice!!.startsWith("Waiting"))
+            assertEquals(UiText(R.string.help_waiting_notice), (awaitItem() as HelpUiState.Ready).notice)
             setDelivery(help.sends.single().second.clientMessageId, HelpDelivery.FAILED)
             val failed = awaitItem() as HelpUiState.Ready
-            assertTrue(failed.notice!!.startsWith("Not sent"))
+            assertEquals(UiText(R.string.help_failed_notice), failed.notice)
             assertTrue(failed.noticeFailed)
         }
     }
@@ -272,9 +274,9 @@ class HelpViewModelTest {
         vm.submit("Second"); advanceUntilIdle()
         val (first, second) = help.sends.map { it.second.clientMessageId }
         setDelivery(first, HelpDelivery.STORED); advanceUntilIdle()
-        assertTrue(vm.ready().notice!!.startsWith("Waiting"))
+        assertEquals(UiText(R.string.help_waiting_notice), vm.ready().notice)
         setDelivery(second, HelpDelivery.STORED); advanceUntilIdle()
-        assertTrue(vm.ready().notice!!.startsWith("Stored on the server"))
+        assertEquals(UiText(R.string.help_stored_notice), vm.ready().notice)
     }
 
     @Test fun deliveryDoesNotBringBackADismissedNotice() = runTest(dispatcher) {
@@ -292,14 +294,14 @@ class HelpViewModelTest {
         assertTrue(vm.ready().sending)
         assertEquals(HelpDelivery.STORED, vm.ready().requests.single().delivery)
         help.storedBeforeReturn!!.complete(Unit); advanceUntilIdle()
-        assertTrue(vm.ready().notice!!.startsWith("Stored on the server"))
+        assertEquals(UiText(R.string.help_stored_notice), vm.ready().notice)
     }
 
     @Test fun retryingAFailedRequestShowsWaitingAgain() = runTest(dispatcher) {
         help.rows.value = listOf(HelpRequest("id", "Help", null, HelpDelivery.FAILED))
         val vm = viewModel(); advanceUntilIdle()
         vm.retry("id"); advanceUntilIdle()
-        assertTrue(vm.ready().notice!!.startsWith("Waiting"))
+        assertEquals(UiText(R.string.help_waiting_notice), vm.ready().notice)
         assertFalse(vm.ready().noticeFailed)
     }
 
@@ -307,18 +309,27 @@ class HelpViewModelTest {
         help.outcome = SendOutcome.Rejected(ApiError.Unexpected(404, "NOT_FOUND"))
         val vm = viewModel(); advanceUntilIdle()
         vm.submit(); advanceUntilIdle()
-        assertTrue(vm.ready().notice!!.startsWith("Not sent"))
+        assertEquals(UiText(R.string.help_send_rejected), vm.ready().notice)
         assertTrue(vm.ready().noticeFailed)
         assertEquals("Please call me", vm.ready().text)
         assertTrue(vm.ready().requests.isEmpty())
         assertFalse(vm.ready().sending)
     }
 
+    @Test fun validationRejectionUsesTheAppMessageInsteadOfServerText() = runTest(dispatcher) {
+        help.outcome = SendOutcome.Rejected(ApiError.Validation("private server detail"))
+        val vm = viewModel(); advanceUntilIdle()
+        vm.submit(); advanceUntilIdle()
+
+        assertEquals(UiText(R.string.help_send_rejected), vm.ready().notice)
+        assertTrue(vm.ready().noticeFailed)
+    }
+
     @Test fun reusedIdConflictIsExplicitAndNeverShownAsDelivered() = runTest(dispatcher) {
         help.outcome = SendOutcome.Rejected(ApiError.Unexpected(409, "CLIENT_MESSAGE_ID_REUSED"))
         val vm = viewModel(); advanceUntilIdle()
         vm.submit(); advanceUntilIdle()
-        assertTrue(vm.ready().notice!!.contains("different content"))
+        assertEquals(UiText(R.string.help_send_id_conflict), vm.ready().notice)
         assertTrue(vm.ready().requests.isEmpty())
         assertEquals("Please call me", vm.ready().text)
     }

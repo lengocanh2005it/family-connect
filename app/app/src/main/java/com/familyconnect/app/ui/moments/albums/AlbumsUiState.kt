@@ -1,6 +1,7 @@
 package com.familyconnect.app.ui.moments.albums
 
 import com.familyconnect.app.model.Moment
+import com.familyconnect.app.ui.common.model.UiText
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -24,13 +25,13 @@ internal sealed interface AlbumsUiState {
 
     data class Empty(val noFamily: Boolean = false) : AlbumsUiState
 
-    data class Error(val message: String) : AlbumsUiState
+    data class Error(val message: UiText) : AlbumsUiState
 }
 
 internal data class AlbumPaging(
     val canLoadMore: Boolean = false,
     val loadingMore: Boolean = false,
-    val pageError: String? = null,
+    val pageError: UiText? = null,
 )
 
 internal data class AlbumFilters(

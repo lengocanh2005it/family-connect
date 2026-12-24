@@ -4,6 +4,7 @@ import com.familyconnect.app.R
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.familyconnect.app.api.location.*
+import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.ui.common.model.UiText
@@ -111,7 +112,10 @@ internal class FakePlacesRepository : PlacesRepository {
     var submitError: ApiError? = null
     var verification = CheckInVerification.UNVERIFIED
 
-    override suspend fun checkIn(familyId: String, input: CheckInInput): ApiResult<CheckInEvent> {
+    var beforeCheckIn: suspend () -> Unit = {}
+
+    override suspend fun checkIn(familyId: String, input: CheckInInput, session: AccessToken?): ApiResult<CheckInEvent> {
+        beforeCheckIn()
         submissions += input
         submitError?.let { return ApiResult.Failure(it) }
         return ApiResult.Success(CheckInEvent(input.requestId, familyId, "me", input.placeId,

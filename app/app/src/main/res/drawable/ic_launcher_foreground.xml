@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon: a location pin that holds a heart, standing on a "sharing now" ring. Drawn for this app. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#FFF6CE60"
+        android:strokeWidth="2.6"
+        android:pathData="M33 72.5a21 7.6 0 1 0 42 0a21 7.6 0 1 0 -42 0Z" />
+    <path
+        android:fillColor="#FFF6CE60"
+        android:pathData="M43 72.5a11 4 0 1 0 22 0a11 4 0 1 0 -22 0Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54 72.5 C53.16 72.5 52.48 72.12 51.95 71.44 C48.38 66.65 37.66 57.38 37.66 45.9 A16.34 16.34 0 0 1 70.34 45.9 C70.34 57.38 59.62 66.65 56.05 71.44 C55.52 72.12 54.84 72.5 54 72.5 Z" />
+    <path android:pathData="M54 55.55 C53.54 55.55 53.16 55.4 52.78 55.1 C47.62 50.99 44.58 48.1 44.58 44.23 C44.58 41.26 46.86 38.98 49.67 38.98 C51.42 38.98 53.01 39.82 54 41.26 C54.99 39.82 56.58 38.98 58.33 38.98 C61.14 38.98 63.42 41.26 63.42 44.23 C63.42 48.1 60.38 50.99 55.22 55.1 C54.84 55.4 54.46 55.55 54 55.55 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="46.4"
+                android:startY="38.68"
+                android:endX="61.6"
+                android:endY="56.16"
+                android:startColor="#FFFF7A66"
+                android:endColor="#FFE53935"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+</vector>

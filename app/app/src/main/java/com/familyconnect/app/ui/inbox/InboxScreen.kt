@@ -22,6 +22,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -29,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.familyconnect.app.ui.common.model.resolve
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +44,7 @@ import com.composables.icons.lucide.MapPin
 import com.composables.icons.lucide.MessageCircle
 import com.composables.icons.lucide.UserPlus
 import com.composables.icons.lucide.WifiOff
+import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.components.AppButton
 import com.familyconnect.app.ui.common.components.AppEmptyState
 import com.familyconnect.app.ui.common.components.AppIconBadge
@@ -57,33 +60,38 @@ import com.familyconnect.app.ui.common.model.AppButtonStyle
 import com.familyconnect.app.ui.common.model.AppToastAction
 import com.familyconnect.app.ui.common.model.AppToastDuration
 import com.familyconnect.app.ui.common.model.AppToastType
+import com.familyconnect.app.ui.common.model.UiText
+import com.familyconnect.app.ui.common.model.resolve
 import com.familyconnect.app.ui.common.theme.AppSpacing
 import com.familyconnect.app.ui.common.theme.FamilyConnectTheme
 import com.familyconnect.app.ui.home.share.SectionLabel
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 @Composable
 internal fun InboxScreen(vm: InboxViewModel, onBack: () -> Unit, onOpen: (InboxTarget) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val toast = rememberAppToastState()
+    val context = LocalContext.current
+    val retryLabel = stringResource(R.string.chat_retry)
     val currentOnOpen by rememberUpdatedState(onOpen)
     // Back from a target (or the app coming forward) shows what changed meanwhile.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
     LaunchedEffect(vm) { vm.openEvents.collect { currentOnOpen(it) } }
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, retryLabel) {
         vm.notices.collect { notice ->
             toast.show(
-                message = notice.text,
+                message = notice.text.resolve(context),
                 type = if (notice.retry == null) AppToastType.Info else AppToastType.Error,
-                action = notice.retry?.let { AppToastAction("Retry", it) },
+                action = notice.retry?.let { AppToastAction(retryLabel, it) },
             )
         }
     }
     val failed = state is InboxUiState.Error
-    LaunchedEffect(failed) {
+    LaunchedEffect(failed, retryLabel) {
         val error = state as? InboxUiState.Error ?: return@LaunchedEffect toast.dismiss()
-        toast.show(error.message, AppToastType.Error, duration = AppToastDuration.Indefinite, action = AppToastAction("Retry", vm::retry))
+        toast.show(error.message.resolve(context), AppToastType.Error, duration = AppToastDuration.Indefinite, action = AppToastAction(retryLabel, vm::retry))
     }
 
     AppToastContainer(state = toast) {
@@ -108,13 +116,14 @@ internal fun InboxContent(
     onRetry: () -> Unit,
 ) {
     val now = rememberTickingNow()
+    val locale = LocalConfiguration.current.locales[0]
     val content = state as? InboxUiState.Content
     AppScreenLayout(
-        title = "Inbox",
+        title = stringResource(R.string.inbox_title),
         onBack = onBack,
         actions = {
             if (content?.hasUnread == true) {
-                AppButton("Mark all read", onMarkAllRead, style = AppButtonStyle.Text, size = AppButtonSize.Small, maxLines = 1)
+                AppButton(stringResource(R.string.inbox_mark_all_read), onMarkAllRead, style = AppButtonStyle.Text, size = AppButtonSize.Small, maxLines = 1)
             }
         },
         // Rows run edge to edge and bring their own padding.
@@ -126,8 +135,8 @@ internal fun InboxContent(
                 Box(Modifier.fillParentMaxHeight(0.8f), contentAlignment = Alignment.Center) {
                     AppEmptyState(
                         Lucide.Bell,
-                        "No notifications yet",
-                        "New members, comments, check-ins and messages show up here.",
+                        stringResource(R.string.inbox_empty_title),
+                        stringResource(R.string.inbox_empty_message),
                         framed = false,
                     )
                 }
@@ -136,9 +145,9 @@ internal fun InboxContent(
                 Box(Modifier.fillParentMaxHeight(0.8f), contentAlignment = Alignment.Center) {
                     AppEmptyState(
                         Lucide.WifiOff,
-                        "Couldn't load your inbox",
-                        state.message,
-                        action = "Try again",
+                        stringResource(R.string.inbox_load_error_title),
+                        state.message.resolve(),
+                        action = stringResource(R.string.inbox_try_again),
                         onAction = onRetry,
                         framed = false,
                     )
@@ -148,12 +157,12 @@ internal fun InboxContent(
                 val startOfToday = now.atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant()
                 // Newest first, so each group stays one run of the list.
                 val (today, earlier) = state.items.partition { it.latestAt >= startOfToday }
-                inboxGroup("Today", today, now, onOpen)
-                inboxGroup("Earlier", earlier, now = null, onOpen)
+                inboxGroup("today", UiText(R.string.inbox_today), today, now, locale, onOpen)
+                inboxGroup("earlier", UiText(R.string.inbox_earlier), earlier, now = null, locale, onOpen)
                 if (state.canLoadMore) {
                     item {
                         Box(Modifier.fillMaxWidth().padding(top = AppSpacing.small), contentAlignment = Alignment.Center) {
-                            AppButton("Show older", onLoadMore, style = AppButtonStyle.Text, isLoading = state.loadingMore)
+                            AppButton(stringResource(R.string.inbox_show_older), onLoadMore, style = AppButtonStyle.Text, isLoading = state.loadingMore)
                         }
                     }
                 }
@@ -165,23 +174,26 @@ internal fun InboxContent(
 }
 
 /** Rows show their age when [now] is given, else their date. */
-private fun LazyListScope.inboxGroup(label: String, rows: List<InboxItem>, now: Instant?, onOpen: (String) -> Unit) {
+private fun LazyListScope.inboxGroup(key: String, label: UiText, rows: List<InboxItem>, now: Instant?, locale: Locale, onOpen: (String) -> Unit) {
     if (rows.isEmpty()) return
-    item(key = "group-$label") { SectionLabel(label, Modifier.padding(start = AppSpacing.medium, top = AppSpacing.regular, end = AppSpacing.medium)) }
+    item(key = "group-$key") { SectionLabel(label.resolve(), Modifier.padding(start = AppSpacing.medium, top = AppSpacing.regular, end = AppSpacing.medium)) }
     items(rows, key = { it.id }) { item ->
-        InboxRow(item, time = now?.let { formatAge(item.latestAt, it).resolve() } ?: item.latestAt.toDisplayDateTime(), onClick = { onOpen(item.id) })
+        InboxRow(item, time = now?.let { formatAge(item.latestAt, it).resolve() } ?: item.latestAt.toDisplayDateTime(locale = locale), onClick = { onOpen(item.id) })
     }
 }
 
 @Composable
 private fun InboxRow(item: InboxItem, time: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val title = item.title.resolve()
+    val detail = item.detail?.resolve()
+    val unreadLabel = stringResource(R.string.inbox_unread)
     Row(
         Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
-                contentDescription = listOfNotNull(if (item.unread) "Unread" else null, item.title, item.detail, time).joinToString(". ")
+                contentDescription = listOfNotNull(if (item.unread) unreadLabel else null, title, detail, time).joinToString(". ")
             }
             .padding(horizontal = AppSpacing.regular, vertical = AppSpacing.medium),
         verticalAlignment = Alignment.CenterVertically,
@@ -196,12 +208,12 @@ private fun InboxRow(item: InboxItem, time: String, onClick: () -> Unit) {
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                item.title,
+                title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (item.unread) FontWeight.SemiBold else FontWeight.Normal,
             )
             Text(
-                listOfNotNull(item.detail, time).joinToString(" · "),
+                listOfNotNull(detail, time).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -233,9 +245,9 @@ private fun InboxContentPreview() {
     InboxPreview(
         InboxUiState.Content(
             listOf(
-                InboxItem("1", "Huy asked for help", "In the family chat", now, true, NotificationType.HELP_REQUESTED),
-                InboxItem("2", "4 new messages in the family chat", "Latest from Huy", now, true, NotificationType.GROUP_MESSAGES),
-                InboxItem("3", "Huy joined the family", null, now.minusSeconds(200_000), false, NotificationType.MEMBER_JOINED),
+                InboxItem("1", UiText(R.string.inbox_asked_for_help, "Huy"), UiText(R.string.inbox_in_family_chat), now, true, NotificationType.HELP_REQUESTED),
+                InboxItem("2", UiText.plural(R.plurals.inbox_new_family_messages, 4, 4), UiText(R.string.inbox_latest_from, "Huy"), now, true, NotificationType.GROUP_MESSAGES),
+                InboxItem("3", UiText(R.string.inbox_joined_family, "Huy"), null, now.minusSeconds(200_000), false, NotificationType.MEMBER_JOINED),
             ),
             canLoadMore = true,
         ),

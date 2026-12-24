@@ -32,7 +32,7 @@
     <string name="register_name">Tên của bạn</string>
     <string name="register_email">Email</string>
     <string name="register_password">Mật khẩu</string>
-    <string name="register_passphrase_hint">Cụm mật khẩu dài dễ nhớ hơn. Cho phép khoảng trắng.</string>
+    <string name="register_passphrase_hint">Dùng ít nhất %1$d ký tự. Cụm mật khẩu dài dễ nhớ hơn, có thể dùng khoảng trắng.</string>
     <string name="register_button">Tạo tài khoản</string>
     <string name="register_have_account">Đã có tài khoản?</string>
     <string name="register_sign_in">Đăng nhập</string>
@@ -99,7 +99,7 @@
     <string name="settings_family_management">Quản lý gia đình</string>
     <string name="settings_family_unverified">Chưa xác minh được bạn thuộc gia đình nào. Làm mới trước khi quản lý thành viên.</string>
     <string name="settings_not_in_family">Bạn chưa ở trong Gia đình nào.</string>
-    <string name="settings_owner_transfer">Với vai trò Trưởng nhóm, chuyển quyền sở hữu hoặc giải thể Gia đình trước khi rời đi.</string>
+    <string name="settings_owner_transfer">Bạn là Trưởng nhóm. Hãy chuyển quyền Trưởng nhóm hoặc giải thể gia đình trước khi rời đi.</string>
     <string name="settings_member_leave">Với vai trò Thành viên, xác nhận rời đi trong quản lý gia đình.</string>
     <string name="settings_owner">Trưởng nhóm</string>
     <string name="settings_member">Thành viên</string>
@@ -136,7 +136,7 @@
     <string name="warning_permission_lost">Quyền truy cập vị trí đã tắt, nên chia sẻ đã dừng.</string>
     <string name="warning_uncertain_publish">Không thể xác nhận đã gửi vị trí.</string>
     <string name="warning_update_required">Cập nhật ứng dụng để tiếp tục chia sẻ vị trí.</string>
-    <string name="warning_unauthorized">Phiên đăng nhập đã hết hạn. Đăng nhập lại.</string>
+    <string name="warning_unauthorized">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.</string>
     <string name="warning_validation">Cập nhật vị trí đã bị từ chối.</string>
     <string name="warning_stop_sharing">Không thể dừng chia sẻ. Chạm Dừng để thử lại.</string>
     <string name="arrived_at">Đã đến %1$s</string>
@@ -161,14 +161,13 @@
     <string name="share_around_time">khoảng %1$s</string>
     <string name="share_error_location_permission">Cho phép truy cập vị trí để chia sẻ vị trí của bạn.</string>
     <string name="share_error_location_timeout">Không lấy được vị trí kịp lúc. Hãy thử lại ở ngoài trời.</string>
-    <string name="share_error_location_unavailable">Không thể lấy vị trí của bạn. Hãy kiểm tra GPS rồi thử lại.</string>
     <string name="share_error_ended">Lượt chia sẻ này đã kết thúc. Hãy thử lại.</string>
     <string name="share_error_already_active">Đang bắt đầu chia sẻ hoặc vị trí đã được chia sẻ.</string>
     <string name="share_error_network">Không thể kết nối máy chủ. Hãy kiểm tra mạng rồi thử lại.</string>
     <string name="share_error_validation">Hãy kiểm tra cài đặt chia sẻ rồi thử lại.</string>
     <string name="share_error_unauthorized">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.</string>
     <string name="share_error_update">Hãy cập nhật ứng dụng để chia sẻ vị trí.</string>
-    <string name="share_error_family_or_member_gone">Gia đình hoặc người bạn chọn không còn khả dụng. Hãy tải lại rồi thử lại.</string>
+    <string name="share_error_family_or_member_gone">Gia đình hoặc người bạn chọn không còn nữa. Hãy tải lại rồi thử lại.</string>
     <string name="share_error_start">Không thể bắt đầu chia sẻ. Hãy thử lại.</string>
     <string name="share_error_pick_time">Chọn thời điểm cách bây giờ ít nhất 1 phút.</string>
     <string name="share_no_family">Tham gia hoặc tạo gia đình để chia sẻ vị trí.</string>
@@ -313,10 +312,10 @@
     <string name="home_feed">Bảng tin</string>
     <string name="home_messages">Tin nhắn</string>
     <string name="home_create_post">Tạo bài đăng</string>
-    <string name="home_inbox">Hộp thư đến</string>
+    <string name="home_inbox">Thông báo</string>
     <plurals name="home_inbox_unread">
-        <item quantity="one">Hộp thư đến, %1$d tin chưa đọc</item>
-        <item quantity="other">Hộp thư đến, %1$d tin chưa đọc</item>
+        <item quantity="one">Thông báo, %1$d chưa đọc</item>
+        <item quantity="other">Thông báo, %1$d chưa đọc</item>
     </plurals>
     <string name="home_retry">Thử lại</string>
     <string name="home_map_mode_accessibility">Chế độ xem bản đồ %1$s. Chuyển sang %2$s</string>
@@ -536,7 +535,7 @@
     <!-- Relative time -->
 
     <!-- Relative time -->
-    <string name="time_just_now">Vừa xong</string>
+    <string name="time_just_now">vừa xong</string>
     <string name="time_minutes_ago">%1$d phút trước</string>
     <string name="time_hours_ago">%1$d giờ trước</string>
     <string name="time_days_ago">%1$d ngày trước</string>

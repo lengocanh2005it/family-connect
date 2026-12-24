@@ -39,7 +39,7 @@
     <string name="family_action_storage_unavailable">Không truy cập được bộ nhớ thao tác gia đình. Hãy làm mới rồi thử lại.</string>
     <string name="family_action_conflict">Yêu cầu này đã được sử dụng. Hãy làm mới danh sách gia đình rồi thử lại.</string>
     <string name="family_action_forbidden">Chỉ Trưởng nhóm mới có thể thực hiện thao tác này.</string>
-    <string name="family_action_only_owner_transfer">Chỉ Trưởng nhóm mới có thể chuyển quyền sở hữu.</string>
+    <string name="family_action_only_owner_transfer">Chỉ Trưởng nhóm mới có thể chuyển quyền Trưởng nhóm.</string>
     <string name="family_action_choose_transfer_member">Hãy chọn một thành viên đang hoạt động để nhận quyền Trưởng nhóm trước khi rời gia đình.</string>
     <string name="family_action_only_owner_dissolve">Chỉ Trưởng nhóm mới có thể giải thể gia đình.</string>
     <string name="family_action_only_owner_remove">Chỉ Trưởng nhóm mới có thể xóa thành viên.</string>
