@@ -170,6 +170,65 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     return app.prisma.locationSample.findMany({ where: { share_id: shareId } });
   }
 
+  it("F24: a second login can retry the same sample without replacing it", async () => {
+    const share = await startShare(tokenA, [memberBId]);
+    const fix = await publishSample(tokenA, share.id, {
+      ...sample(),
+      accuracy: 12.5,
+      batteryPct: 72,
+    });
+    const secondToken = await loginAs(app.url, memberA);
+    expect(secondToken).not.toBe(tokenA);
+    await publishSample(secondToken, share.id, fix);
+    expect(await storedSamples(share.id)).toHaveLength(1);
+    expect(await a1Location(tokenB)).toMatchObject({
+      shareId: share.id,
+      lat: fix.lat,
+      lon: fix.lon,
+      batteryPct: 72,
+    });
+  });
+
+  it.each(["STOPPED", "EXPIRED", "REVOKED"] as const)(
+    "F24: a restarted sender cannot publish to a %s share after a second login",
+    async (state) => {
+      serverNow = new Date();
+      // Cross the share deadline while both access tokens are still valid.
+      const share = await startShare(tokenA, [memberBId], 1_000);
+      const accepted = await publishSample(tokenA, share.id);
+      const pending = { ...sample(2), batteryPct: 71 };
+      const secondToken = await loginAs(app.url, memberA);
+      expect(secondToken).not.toBe(tokenA);
+      const before = await storedSamples(share.id);
+
+      if (state === "STOPPED") {
+        expect((await stopShare(secondToken, share.id)).status).toBe(204);
+      } else if (state === "EXPIRED") {
+        serverNow = new Date(Date.parse(share.expiresAt) + 1);
+      } else {
+        await deactivateA1();
+      }
+
+      for (const token of [tokenA, secondToken]) {
+        for (const fix of [accepted, pending, sample(3)]) {
+          const response = await request(
+            token,
+            "PUT",
+            `/shares/${share.id}/location`,
+            fix
+          );
+          if (state === "REVOKED") {
+            await expectOutsider404(response);
+          } else {
+            expect(response.status).toBe(410);
+            expect(await response.json()).toMatchObject({ code: "GONE" });
+          }
+        }
+      }
+      expect(await storedSamples(share.id)).toEqual(before);
+    }
+  );
+
   it.each(["STOPPED", "EXPIRED"] as const)(
     "T11: a new login sees the same %s share even for selected recipients",
     async (status) => {
