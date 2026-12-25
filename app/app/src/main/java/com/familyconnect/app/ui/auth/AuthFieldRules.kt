@@ -20,7 +20,7 @@ internal enum class AuthFieldError {
 
 internal object AuthFieldRules {
     const val DISPLAY_NAME_MAX = 60
-    const val PASSWORD_MIN = 15
+    const val PASSWORD_MIN = 1
     const val PASSWORD_MAX = 128
 
     // Deliberately loose: the server's IsEmail check decides the edge cases.
@@ -46,7 +46,7 @@ internal object AuthFieldRules {
         else -> null
     }
 
-    /** 15–128 Unicode code points, spaces preserved, no character mix required. */
+    /** 1–128 Unicode code points, spaces preserved, no character mix required. */
     fun passwordError(password: String): AuthFieldError? {
         if (password.hasLoneSurrogate()) return AuthFieldError.PasswordInvalid
         val length = password.codePointCount(0, password.length)

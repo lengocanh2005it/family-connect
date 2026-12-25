@@ -87,7 +87,7 @@ describe("Auth OpenAPI", () => {
         password: {
           type: "string",
           writeOnly: true,
-          minLength: 15,
+          minLength: 1,
           maxLength: 128,
         },
         displayName: { type: "string" },

@@ -26,7 +26,7 @@ You need two phones with Android 8.0 or later to see sharing work.
 
 1. Download `app-release.apk` from the [Releases](https://github.com/lengocanh2005it/family-connect/releases) page. It is signed and uses the production server.
 2. Open the file on the phone. If Android blocks it, allow **Install unknown apps** for the browser or file manager you opened it with, then open the file again.
-3. Register on both phones. The password needs at least 15 characters. The app follows the phone's language; the sign-in screen has a picker for English or Vietnamese.
+3. Register on both phones. The password needs at least one character. The app follows the phone's language; the sign-in screen has a picker for English or Vietnamese.
 4. On phone A, create a family and open **Invite to Family**. On phone B, choose **Join family** and scan the QR code.
 5. On phone A, allow location access from the map's location button and start sharing. Phone B shows the marker within about 15 seconds.
 
