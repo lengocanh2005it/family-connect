@@ -175,6 +175,7 @@ Devices, Android versions and network conditions are recorded with each run (Sec
 | Run | Devices | Android | Network | Build |
 |---|---|---|---|---|
 | Emulator, 22 Dec 2026 | Two `medium_phone` emulators | API 36 | Emulator network to a local API and database | Debug build of `main` |
+| Emulator, 25 Dec 2026 | Three `medium_phone` emulators | API 36 | Emulator network to the production API | Release APK `v1.0.0-rc7` |
 | Real devices | TBD (#61) | TBD (#61) | TBD (#61) | TBD (#61, then #64 on `v1.0.0`) |
 
 Accounts in the emulator run: A (Alice, Owner) and B (Bob, Member) in one Family, plus an outsider C (Carol) in another Family. All accounts are synthetic, and locations were set with `adb emu geo fix`. The emulator run does not cover real hardware, real mobile networks or staging.
@@ -200,6 +201,8 @@ Accounts in the emulator run: A (Alice, Owner) and B (Bob, Member) in one Family
 | T15 | A force-stopped during a share | Session expires server-side; B sees freshness | `location-sharing.e2e-spec.ts` › "T15: rejects writes and hides the sample at expiry without a stop signal" | Pass. B shows "Updated 4 min ago · Last seen", and the share became `SHARING_OFF` at its `expiresAt`. The uninstall variant was not tested. | TBD (#61) |
 
 Summary: 15 of 15 scenarios passed on the emulators, three of them partially (T01 without the QR scan, T14 with an API-injected fix, T15 without the uninstall variant). The real-device results are TBD (#61, then #64 on `v1.0.0`).
+
+A second emulator run on 25 Dec 2026 used the release APK `v1.0.0-rc7` and the production API, and all 15 scenarios passed (SRS Section 12.4.3). It also covered the QR scan and the uninstall variant that the first run left out. T14 still used an API-injected fix. It found two defects: a check-in at the place is saved as "Not verified" when the GPS needs more than 2 seconds (#430), and a direct message conversation does not open offline after an app restart (#431).
 
 Problems found during the emulator run. Neither breaks a scenario.
 
