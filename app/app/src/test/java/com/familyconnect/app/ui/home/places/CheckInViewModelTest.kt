@@ -12,6 +12,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -105,6 +106,32 @@ class CheckInViewModelTest {
         }
     }
 
+    @Test fun `a fix after five seconds is submitted and the server verification is displayed`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = FakePlacesRepository().apply { verification = CheckInVerification.VERIFIED }
+            val place = repository.addSchool()
+            val vm = CheckInViewModel(repository, SavedStateHandle(mapOf("familyId" to "family")), { emptyMap() }) {
+                delay(5_000)
+                LocationFix(10.0, 106.0, 15f)
+            }
+            vm.state.test {
+                assertTrue(awaitItem() is CheckInState.Loading)
+                assertTrue(awaitItem() is CheckInState.Empty)
+                vm.submit(place.id, CheckInType.IN, true)
+                assertTrue(awaitItem() is CheckInState.Loading)
+                val event = (awaitItem() as CheckInState.Content).data.events.single()
+                val input = repository.submissions.single()
+                assertEquals(10.0, input.lat)
+                assertEquals(106.0, input.lon)
+                assertEquals(15.0, input.accuracy)
+                assertEquals(CheckInVerification.VERIFIED, event.verification)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun `GPS timeout still submits a manual action`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -119,8 +146,11 @@ class CheckInViewModelTest {
                 vm.submit(place.id, CheckInType.IN, true)
                 assertTrue(awaitItem() is CheckInState.Loading)
                 val event = (awaitItem() as CheckInState.Content).data.events.single()
-                assertEquals(2_000L, testScheduler.currentTime)
-                assertNull(repository.submissions.single().lat)
+                assertEquals(7_000L, testScheduler.currentTime)
+                val input = repository.submissions.single()
+                assertNull(input.lat)
+                assertNull(input.lon)
+                assertNull(input.accuracy)
                 assertEquals(CheckInVerification.UNVERIFIED, event.verification)
             }
         } finally {

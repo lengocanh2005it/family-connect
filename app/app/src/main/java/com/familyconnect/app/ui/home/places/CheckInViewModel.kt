@@ -113,7 +113,7 @@ internal class CheckInViewModel(
         runOperation {
             val requestId = UUID.randomUUID().toString()
             val fix = precise?.let {
-                withTimeoutOrNull(2_000) {
+                withTimeoutOrNull(7_000) {
                     try {
                         fixSource.current(it)
                     } catch (error: CancellationException) {
