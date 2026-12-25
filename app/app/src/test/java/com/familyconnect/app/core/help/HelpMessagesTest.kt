@@ -46,7 +46,7 @@ private class FakeChat : ChatRepository {
 
     override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> =
         if (online || groupCached) conversation else ApiResult.Failure(ApiError.Network)
-    override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
+    override suspend fun directConversation(familyId: String, peerUserId: String, orCached: Boolean): ApiResult<DirectConversationDto> = error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> =
         error("a help message is never posted as plain text")

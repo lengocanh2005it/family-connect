@@ -6,6 +6,7 @@ import com.familyconnect.app.api.profile.ProfileService
 import com.familyconnect.app.api.profile.RetrofitSettingsRepository
 import com.familyconnect.app.core.cache.CacheKeys
 import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.CachedConversationEntity
 import com.familyconnect.app.core.cache.CachedMessageEntity
 import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.MemberAvatar
@@ -299,6 +300,15 @@ class RetrofitFamilyRepositoryTest {
         assertEquals(2, service.memberCalls)
         assertEquals(1, dao.families().size)
         assertTrue(purger.purgedFamilies.isEmpty())
+    }
+
+    @Test fun confirmedRemoveDropsOnlyTheRemovedMembersDirectChat() = runTest {
+        dao.saveDirectConversation(CachedConversationEntity("dm-b", FAMILY, "DIRECT", "2026-12-01T00:00:00Z", MEMBER_B.userId))
+        dao.saveDirectConversation(CachedConversationEntity("dm-c", FAMILY, "DIRECT", "2026-12-01T00:00:00Z", "user-c"))
+
+        repository.removeMember(FAMILY, MEMBER_B.userId, "remove-id")
+
+        assertEquals(setOf("dm-c"), dao.conversationRows.keys)
     }
 
     @Test fun failedFamilyActionsKeepTheOfflineCache() = runTest {

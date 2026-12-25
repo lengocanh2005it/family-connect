@@ -196,7 +196,10 @@ internal class RetrofitFamilyRepository(
 
     override suspend fun removeMember(familyId: String, userId: String, requestId: String): ApiResult<Unit> {
         val result = json.apiCall(Unit) { service.removeMember(familyId, userId, RemoveFamilyMemberRequest(requestId)) }
-        if (result is ApiResult.Success) policy.purge { dao.deleteMetadata(CacheKeys.members(familyId)) }
+        if (result is ApiResult.Success) policy.purge {
+            dao.deleteMetadata(CacheKeys.members(familyId))
+            dao.directConversation(familyId, userId)?.let { dao.deleteConversation(it.id) }
+        }
         return result
     }
 }

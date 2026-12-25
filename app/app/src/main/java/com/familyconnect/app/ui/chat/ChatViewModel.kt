@@ -182,7 +182,7 @@ internal class ChatViewModel @Inject constructor(
             val id = if (peerUserId == null) {
                 repository.groupConversation(familyId).valueOr { return@launch fail(it) }.id
             } else {
-                repository.directConversation(familyId, peerUserId).valueOr { return@launch failDirect(it) }.id
+                repository.directConversation(familyId, peerUserId, orCached = true).valueOr { return@launch failDirect(it) }.id
             }
             OpenConversation(id, me).also {
                 openConversation = it

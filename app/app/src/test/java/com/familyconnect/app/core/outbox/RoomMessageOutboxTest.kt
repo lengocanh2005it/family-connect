@@ -139,7 +139,7 @@ private class SendingChat : ChatRepository {
     override suspend fun myUserId(): ApiResult<String> = error("unused")
     var group: (String) -> ApiResult<ConversationDto> = { error("unused") }
     override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = group(familyId)
-    override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
+    override suspend fun directConversation(familyId: String, peerUserId: String, orCached: Boolean): ApiResult<DirectConversationDto> = error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
     override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> {
         beforeSend()

@@ -67,7 +67,7 @@ private class FakeFamilies(var result: ApiResult<List<MyFamily>>) : FamilyReposi
 private class FakeMe : ChatRepository {
     override suspend fun myUserId(): ApiResult<String> = ApiResult.Success(ME)
     override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = error("unused")
-    override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> =
+    override suspend fun directConversation(familyId: String, peerUserId: String, orCached: Boolean): ApiResult<DirectConversationDto> =
         error("unused")
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> =
         error("unused")
