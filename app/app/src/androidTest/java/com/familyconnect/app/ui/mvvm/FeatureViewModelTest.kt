@@ -43,7 +43,7 @@ class FeatureViewModelTest {
     private val noChat = object : ChatRepository {
         override suspend fun myUserId(): ApiResult<String> = error("unused")
         override suspend fun groupConversation(familyId: String): ApiResult<ConversationDto> = error("unused")
-        override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> = error("unused")
+        override suspend fun directConversation(familyId: String, peerUserId: String, orCached: Boolean): ApiResult<DirectConversationDto> = error("unused")
         override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> = error("unused")
         override suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken?): ApiResult<MessageDto> = error("unused")
         override suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto> = error("unused")

@@ -3,9 +3,11 @@ package com.familyconnect.app.api.chat
 import com.familyconnect.app.api.profile.OwnProfileDto
 import com.familyconnect.app.api.profile.ProfileService
 import com.familyconnect.app.core.cache.CachePolicy
+import com.familyconnect.app.core.cache.CachedFamilyMemberEntity
 import com.familyconnect.app.core.cache.FakeCacheDao
 import com.familyconnect.app.core.cache.FakeCachePurger
 import com.familyconnect.app.core.cache.MutableClock
+import com.familyconnect.app.core.cache.SyncMetadataEntity
 import com.familyconnect.app.core.cache.successValue
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.ApiError
@@ -182,6 +184,90 @@ class RetrofitChatRepositoryTest {
         assertEquals("dm-2", repository.directConversation(FAMILY, "peer").successValue().id)
         repository.messages("dm-2", cursor = null)
         assertEquals(2, service.messageCalls)
+        repository.messages("dm-2", cursor = null)
+        assertEquals(3, service.messageCalls)
+    }
+
+    private suspend fun RetrofitChatRepository.openDirect(): String {
+        val id = directConversation(FAMILY, "peer").successValue().id
+        messages(id, cursor = null).successValue()
+        return id
+    }
+
+    @Test fun openedDirectChatIsReadableOfflineAfterRestart() = runTest {
+        val id = repository().openDirect()
+
+        service.offline = true
+        clock.nowMs += 60 * 60_000L
+        val restarted = repository()
+
+        assertEquals(id, restarted.directConversation(FAMILY, "peer", orCached = true).successValue().id)
+        assertEquals(listOf("m-2", "m-1"), restarted.messages(id, cursor = null).successValue().items.map { it.id })
+        assertTrue(restarted.directConversation(FAMILY, "someone-else", orCached = true) is ApiResult.Failure)
+        assertTrue(restarted.directConversation(FAMILY, "peer") is ApiResult.Failure)
+    }
+
+    @Test fun aRejoinedPeerReplacesTheCachedDirectChat() = runTest {
+        val repository = repository()
+        repository.openDirect()
+        service.directId = "dm-2"
+        repository.directConversation(FAMILY, "peer").successValue()
+
+        service.offline = true
+        assertEquals("dm-2", repository.directConversation(FAMILY, "peer", orCached = true).successValue().id)
+        assertTrue(dao.messages("dm-1").isEmpty())
+    }
+
+    @Test fun aRefusedDirectChatIsForgottenButTheFamilyCacheStays() = runTest {
+        val refusals = listOf<suspend (RetrofitChatRepository) -> Any>(
+            { it.directConversation(FAMILY, "peer") },
+            { it.messages("dm-1", cursor = null) },
+            { it.messages("dm-1", cursor = "cursor-1") },
+            { it.send("dm-1", "c-3", "hello") },
+        )
+        refusals.forEach { refuse ->
+            val repository = repository()
+            val group = repository.groupConversation(FAMILY).successValue()
+            repository.openDirect()
+            service.status = 404
+            refuse(repository)
+            service.status = 200
+
+            service.offline = true
+            assertTrue(repository.directConversation(FAMILY, "peer", orCached = true) is ApiResult.Failure)
+            assertTrue(dao.messages("dm-1").isEmpty())
+            assertEquals(group, repository.groupConversation(FAMILY).successValue())
+            assertTrue(purger.purgedFamilies.isEmpty())
+            service.offline = false
+        }
+    }
+
+    @Test fun aPeerWhoLeftTheCachedFamilyAndRejoinedKeepsTheOldDirectChatClosedOffline() = runTest {
+        val repository = repository()
+        repository.openDirect()
+        dao.replaceMembers(FAMILY, listOf(PEER), MEMBERS_SYNC)
+        assertEquals(2, dao.messages("dm-1").size)
+        dao.replaceMembers(FAMILY, emptyList(), MEMBERS_SYNC)
+        dao.replaceMembers(FAMILY, listOf(PEER), MEMBERS_SYNC)
+
+        service.offline = true
+        assertTrue(repository.directConversation(FAMILY, "peer", orCached = true) is ApiResult.Failure)
+        assertTrue(dao.messages("dm-1").isEmpty())
+    }
+
+    @Test fun aPageAnsweredAfterTheDirectChatWasForgottenIsNotCached() = runTest {
+        val repository = repository()
+        repository.openDirect()
+        val gate = CompletableDeferred<Unit>().also { service.messagesGate = it }
+        val loading = async { repository.messages("dm-1", cursor = null) }
+        runCurrent()
+        service.status = 404
+        repository.directConversation(FAMILY, "peer")
+        service.status = 200
+        gate.complete(Unit)
+        loading.await()
+
+        assertTrue(dao.messages("dm-1").isEmpty())
     }
 
     @Test fun notFoundPurgesTheFamilyChat() = runTest {
@@ -259,6 +345,7 @@ class RetrofitChatRepositoryTest {
         var older = MessagePageDto(emptyList(), null)
         var lastRequest: SendMessageRequest? = null
         var sendGate: CompletableDeferred<Unit>? = null
+        var messagesGate: CompletableDeferred<Unit>? = null
 
         override suspend fun groupConversation(familyId: String): Response<ConversationDto> {
             if (offline) throw IOException("Synthetic offline")
@@ -267,14 +354,18 @@ class RetrofitChatRepositoryTest {
         }
 
         var directId = "dm-1"
-        override suspend fun directConversation(familyId: String, request: OpenDirectConversationRequest) =
-            Response.success(DirectConversationDto(directId, familyId, "DIRECT", "2026-11-30T00:00:00Z", request.userId))
+        override suspend fun directConversation(familyId: String, request: OpenDirectConversationRequest): Response<DirectConversationDto> {
+            if (offline) throw IOException("Synthetic offline")
+            if (status != 200) return error(status)
+            return Response.success(DirectConversationDto(directId, familyId, "DIRECT", "2026-11-30T00:00:00Z", request.userId))
+        }
 
         override suspend fun messages(conversationId: String, cursor: String?, limit: Int?): Response<MessagePageDto> {
             messageCalls++
+            messagesGate?.await()
             if (offline) throw IOException("Synthetic offline")
             if (status != 200) return error(status)
-            return Response.success(if (cursor == null) MessagePageDto(newest, newestCursor) else older)
+            return Response.success(if (cursor == null) MessagePageDto(newest.map { it.copy(conversationId = conversationId) }, newestCursor) else older)
         }
 
         override suspend fun send(conversationId: String, request: SendMessageRequest, session: AccessToken?): Response<MessageDto> {
@@ -310,6 +401,8 @@ class RetrofitChatRepositoryTest {
     }
 
     private companion object {
+        val PEER = CachedFamilyMemberEntity("family-1", "peer", "Peer", "MEMBER", 0)
+        val MEMBERS_SYNC = SyncMetadataEntity("members:family-1", "family-1", 0)
         const val FAMILY = "family-1"
         const val CONVERSATION = "conv-1"
 

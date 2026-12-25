@@ -9,6 +9,7 @@ import com.familyconnect.app.core.cache.CachedConversationEntity
 import com.familyconnect.app.core.cache.CachedMessageEntity
 import com.familyconnect.app.core.cache.SyncMetadataEntity
 import com.familyconnect.app.core.cache.isNotFound
+import com.familyconnect.app.core.cache.isTransient
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.core.network.AccessToken
 import com.familyconnect.app.core.network.apiCall
@@ -80,8 +81,11 @@ internal const val PHOTO = "PHOTO"
 internal interface ChatRepository {
     suspend fun myUserId(): ApiResult<String>
     suspend fun groupConversation(familyId: String): ApiResult<ConversationDto>
-    /** Gets or creates the one direct conversation with [peerUserId] in the Family (F17). */
-    suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto>
+    /**
+     * Gets or creates the one direct conversation with [peerUserId] in the Family (F17). With [orCached], an
+     * unreachable server gives the last known one, which may have been archived since.
+     */
+    suspend fun directConversation(familyId: String, peerUserId: String, orCached: Boolean = false): ApiResult<DirectConversationDto>
     suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean = false): ApiResult<MessagePageDto>
     suspend fun send(conversationId: String, clientMessageId: String, body: String, session: AccessToken? = null): ApiResult<MessageDto>
     suspend fun sendSnapshot(conversationId: String, clientMessageId: String, location: LocationSnapshotDto): ApiResult<MessageDto>
@@ -170,23 +174,41 @@ internal class RetrofitChatRepository(
         )
     }
 
-    // Never cached: after a leave and rejoin the server answers with a new, empty direct conversation.
-    override suspend fun directConversation(familyId: String, peerUserId: String) =
-        json.apiCall { service.directConversation(familyId, OpenDirectConversationRequest(peerUserId)) }
+    // The server is always asked first: after a leave and rejoin it answers with a new, empty direct
+    // conversation. The cached one is only for when the server cannot be reached.
+    override suspend fun directConversation(familyId: String, peerUserId: String, orCached: Boolean): ApiResult<DirectConversationDto> {
+        val epoch = policy.epoch()
+        val result = json.apiCall { service.directConversation(familyId, OpenDirectConversationRequest(peerUserId)) }
+        when {
+            result is ApiResult.Success -> policy.writeIfCurrent(epoch) { dao.saveDirectConversation(result.value.toEntity()) }
+            result.isNotFound -> dao.directConversation(familyId, peerUserId)?.let { forget(it) }
+            orCached && result.isTransient ->
+                dao.directConversation(familyId, peerUserId)?.let { return ApiResult.Success(it.toDirectDto(peerUserId)) }
+        }
+        return result
+    }
+
+    /** A refused direct conversation means the peer left, not that this Profile lost the Family. */
+    private suspend fun forget(conversation: CachedConversationEntity) {
+        if (conversation.peerUserId == null) purger.purgeFamily(conversation.familyId)
+        else policy.writeIfCurrent(policy.epoch()) { dao.deleteConversation(conversation.id) }
+    }
 
     override suspend fun messages(conversationId: String, cursor: String?, refresh: Boolean): ApiResult<MessagePageDto> {
-        val familyId = dao.familyOfConversation(conversationId)
+        val conversation = dao.conversation(conversationId)
             ?: return json.apiCall { service.messages(conversationId, cursor, PAGE_SIZE) }
+        val familyId = conversation.familyId
         val key = CacheKeys.messages(conversationId)
         val metadata = dao.metadata(key)
-        if (cursor != null) return olderMessages(conversationId, familyId, cursor)
+        if (cursor != null) return olderMessages(conversation, cursor)
         return policy.cacheFirst(
             metadata = metadata,
             ttlMs = CachePolicy.MESSAGES_TTL_MS,
-            refresh = refresh,
+            refresh = refresh || conversation.peerUserId != null,
             cached = { MessagePageDto(dao.messages(conversationId).map { it.toDto(json) }, dao.metadata(key)?.nextCursor) },
             fetch = { json.apiCall { service.messages(conversationId, null, PAGE_SIZE) } },
-            save = { page ->
+            save = save@{ page ->
+                if (dao.conversation(conversationId) == null) return@save
                 val cachedIds = dao.messages(conversationId).mapTo(HashSet()) { it.serverId }
                 val merge = page.nextCursor != null && page.items.lastOrNull()?.id in cachedIds
                 val nextCursor = if (merge) dao.metadata(key)?.nextCursor else page.nextCursor
@@ -197,24 +219,25 @@ internal class RetrofitChatRepository(
                     SyncMetadataEntity(key, familyId, policy.now(), nextCursor),
                 )
             },
-            purge = { purger.purgeFamily(familyId) },
+            purge = { forget(conversation) },
         )
     }
 
     override suspend fun markRead(conversationId: String) = json.apiCall(empty = Unit) { service.markRead(conversationId) }
 
-    private suspend fun olderMessages(conversationId: String, familyId: String, cursor: String): ApiResult<MessagePageDto> {
+    private suspend fun olderMessages(conversation: CachedConversationEntity, cursor: String): ApiResult<MessagePageDto> {
+        val conversationId = conversation.id
         val epoch = policy.epoch()
         val result = json.apiCall { service.messages(conversationId, cursor, PAGE_SIZE) }
         when {
             result is ApiResult.Success -> policy.writeIfCurrent(epoch) {
-                val items = result.value.items.map { it.toEntity(familyId, json) }
+                val items = result.value.items.map { it.toEntity(conversation.familyId, json) }
                 val metadata = dao.metadata(CacheKeys.messages(conversationId))
                 if (metadata != null && metadata.nextCursor == cursor) {
                     dao.saveMessages(conversationId, items, replace = false, metadata.copy(nextCursor = result.value.nextCursor))
                 }
             }
-            result.isNotFound -> purger.purgeFamily(familyId)
+            result.isNotFound -> forget(conversation)
         }
         return result
     }
@@ -236,9 +259,9 @@ internal class RetrofitChatRepository(
     private suspend fun post(conversationId: String, request: SendMessageRequest, session: AccessToken?): ApiResult<MessageDto> {
         val result = json.apiCall { service.send(conversationId, request, session) }
         // A 404 can also be about the media (expired orphan, someone else's photo):
-        // only a refused conversation means the family data is gone.
+        // only a refused conversation means its data is gone.
         if (result.isNotFound && request.mediaId == null) {
-            dao.familyOfConversation(conversationId)?.let { purger.purgeFamily(it) }
+            dao.conversation(conversationId)?.let { forget(it) }
         }
         return result
     }
@@ -251,6 +274,11 @@ internal class RetrofitChatRepository(
 }
 
 private fun ConversationDto.toEntity() = CachedConversationEntity(id, familyId, type, createdAt)
+
+private fun DirectConversationDto.toEntity() = CachedConversationEntity(id, familyId, type, createdAt, peerUserId)
+
+private fun CachedConversationEntity.toDirectDto(peerUserId: String) =
+    DirectConversationDto(id, familyId, type, createdAt, peerUserId)
 
 private fun CachedConversationEntity.toDto() = ConversationDto(id, familyId, type, createdAt)
 

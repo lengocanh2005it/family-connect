@@ -43,7 +43,12 @@ internal open class FakeCacheDao : CacheDao() {
 
     override suspend fun conversation(familyId: String, type: String) =
         conversationRows.values.firstOrNull { it.familyId == familyId && it.type == type }
-    override suspend fun familyOfConversation(conversationId: String) = conversationRows[conversationId]?.familyId
+    override suspend fun conversation(conversationId: String) = conversationRows[conversationId]
+    override suspend fun directConversation(familyId: String, peerUserId: String) =
+        conversationRows.values.firstOrNull { it.familyId == familyId && it.peerUserId == peerUserId }
+    override suspend fun directConversations(familyId: String) =
+        conversationRows.values.filter { it.familyId == familyId && it.peerUserId != null }
+    override suspend fun deleteConversationRow(conversationId: String) { conversationRows.remove(conversationId) }
     override suspend fun insertConversation(item: CachedConversationEntity) { conversationRows[item.id] = item }
 
     override suspend fun messages(conversationId: String) = messageRows.values

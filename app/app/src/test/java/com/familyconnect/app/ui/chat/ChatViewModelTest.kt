@@ -67,6 +67,8 @@ private fun message(id: String, sender: String, at: String, clientId: String = "
 private val CLOSED_DIRECT = UiText(R.string.chat_closed_direct, UiText(R.string.chat_person_title, "Ngọc Anh"))
 private val NOT_FOUND = ApiResult.Failure(ApiError.Unexpected(404, "NOT_FOUND"))
 
+private val OFFLINE = ApiResult.Failure(ApiError.Network)
+
 private class FakeChatRepository : ChatRepository {
     var conversation: ApiResult<ConversationDto> =
         ApiResult.Success(ConversationDto("conv-1", "family-1", "GROUP", "2026-12-01T00:00:00Z"))
@@ -100,10 +102,13 @@ private class FakeChatRepository : ChatRepository {
         return conversation
     }
 
-    override suspend fun directConversation(familyId: String, peerUserId: String): ApiResult<DirectConversationDto> {
+    override suspend fun directConversation(familyId: String, peerUserId: String, orCached: Boolean): ApiResult<DirectConversationDto> {
         openedDirect += familyId to peerUserId
-        return direct(familyId, peerUserId)
+        val result = direct(familyId, peerUserId)
+        return cachedDirect?.takeIf { orCached && result == OFFLINE }?.let { ApiResult.Success(it) } ?: result
     }
+
+    var cachedDirect: DirectConversationDto? = null
 
     val pagesOf = mutableMapOf<String, ApiResult<MessagePageDto>>()
     val sentTo = mutableListOf<String>()
@@ -317,6 +322,31 @@ class ChatViewModelTest {
 
         assertEquals(listOf("dm-1", "dm-2"), outbox.photoTargets)
         assertEquals(listOf("media-1", "media-1"), outbox.photoMediaIds)
+    }
+
+    @Test
+    fun aRefusedPhotoStaysFailedWhenTheServerCannotSayWhichDirectChatIsCurrent() = runTest(dispatcher) {
+        val vm = directViewModel()
+        advanceUntilIdle()
+        repo.cachedDirect = DirectConversationDto("dm-1", "family-1", "DIRECT", "2026-12-01T00:00:00Z", OTHER)
+        repo.direct = { _, _ -> OFFLINE }
+        outbox.photoResults = ArrayDeque(listOf(SendOutcome.Rejected(ApiError.Unexpected(404, null))))
+
+        vm.sendPhoto("content://photo/1")
+        advanceUntilIdle()
+
+        assertEquals(MessageStatus.FAILED, vm.content().messages.single().status)
+    }
+
+    @Test
+    fun aDirectChatOpensFromTheCacheWhenTheServerCannotBeReached() = runTest(dispatcher) {
+        repo.cachedDirect = DirectConversationDto("dm-1", "family-1", "DIRECT", "2026-12-01T00:00:00Z", OTHER)
+        repo.direct = { _, _ -> OFFLINE }
+
+        val vm = directViewModel()
+        advanceUntilIdle()
+
+        assertTrue(vm.content().isDirect)
     }
 
 

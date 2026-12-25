@@ -56,14 +56,41 @@ internal abstract class CacheDao {
         insertMembers(items)
         // The picture belongs to the person: another cached Family must not keep an older version.
         items.forEach { setAvatarVersion(it.userId, it.avatarVersion) }
+        // The server archives the direct conversation of a peer who left; a rejoin does not bring it back.
+        val present = items.mapTo(HashSet()) { it.userId }
+        directConversations(familyId).filter { it.peerUserId !in present }.forEach { deleteConversation(it.id) }
         upsertMetadata(metadata)
     }
 
     @Query("SELECT * FROM cached_conversations WHERE familyId = :familyId AND type = :type LIMIT 1")
     abstract suspend fun conversation(familyId: String, type: String): CachedConversationEntity?
 
-    @Query("SELECT familyId FROM cached_conversations WHERE id = :conversationId")
-    abstract suspend fun familyOfConversation(conversationId: String): String?
+    @Query("SELECT * FROM cached_conversations WHERE id = :conversationId")
+    abstract suspend fun conversation(conversationId: String): CachedConversationEntity?
+
+    @Query("SELECT * FROM cached_conversations WHERE familyId = :familyId AND peerUserId = :peerUserId LIMIT 1")
+    abstract suspend fun directConversation(familyId: String, peerUserId: String): CachedConversationEntity?
+
+    @Query("SELECT * FROM cached_conversations WHERE familyId = :familyId AND peerUserId IS NOT NULL")
+    protected abstract suspend fun directConversations(familyId: String): List<CachedConversationEntity>
+
+    @Query("DELETE FROM cached_conversations WHERE id = :conversationId")
+    protected abstract suspend fun deleteConversationRow(conversationId: String)
+
+    @Transaction
+    open suspend fun deleteConversation(conversationId: String) {
+        deleteMessages(conversationId)
+        deleteMetadata(CacheKeys.messages(conversationId))
+        deleteConversationRow(conversationId)
+    }
+
+    /** Keeps one direct conversation per peer: a rejoin gets a new one, and the archived one must not come back. */
+    @Transaction
+    open suspend fun saveDirectConversation(item: CachedConversationEntity) {
+        val old = directConversation(item.familyId, requireNotNull(item.peerUserId))
+        if (old != null && old.id != item.id) deleteConversation(old.id)
+        insertConversation(item)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun insertConversation(item: CachedConversationEntity)

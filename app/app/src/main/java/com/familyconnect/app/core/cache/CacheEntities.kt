@@ -33,6 +33,8 @@ internal data class CachedConversationEntity(
     val familyId: String,
     val type: String,
     val createdAt: String,
+    /** The other member of a DIRECT conversation; null for the group. */
+    val peerUserId: String? = null,
 )
 
 @Entity(
