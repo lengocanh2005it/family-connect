@@ -106,6 +106,41 @@ Run locally on a fresh PostgreSQL 16 database, on `main` at `56e2649d`:
 
 Both were fixed after this run (#365 is closed; #369 in #389 and #411, checked with `v1.0.0-rc5` on an Android 15 emulator on 24 Dec 2026, not on a real phone).
 
+### 12.4.3. T01–T15 on Android emulators with `v1.0.0-rc7` (25 Dec 2026)
+
+**Setup:**
+- The signed release APK of `v1.0.0-rc7` against the production API.
+- Three `medium_phone` emulators (API 36): phone A, phone B, and a third one for the QR scan, the second device of T11 and the uninstall variant of T15.
+- Steps from `docs/testing/device-run-runbook.md`. All accounts are synthetic; locations are set with `adb emu geo fix`.
+
+**These are emulator results, not real-device results.** The "Real devices" column of §12.4.2 stays empty: GPS accuracy, the camera, the network and background limits are simulated here.
+
+| ID | Emulator result | What was observed |
+|---|---|---|
+| T01 | Pass | A created a Family and a code. One Member joined by typing it in lowercase without dashes. Another joined by **scanning the QR** with the in-app scanner; the emulator camera showed a screenshot of phone A's QR. Replaying a code by the same Member returned the same Family, a used code got `409`, a revoked one `410`, and an expired one `410`. |
+| T02 | Pass | B saw "Updated just now · Live · ±5 m". A share with only one Member was invisible to the others, and the outsider got `404`. After moving 140 m the position followed. Battery: "63% at last update" (F25). |
+| T03 | Pass | B saw "Stopped sharing · Sharing off", and the server returned no position. |
+| T04 | Pass | No crash. The share became `STOPPED`; chat and the feed kept working. After allowing location again, the old share stayed off. The message "Location access is off, so sharing stopped." was not seen, because Android restarts the app when the permission is revoked. |
+| T05 | Pass | B switched from "Live" to "Last seen" about 2 minutes after the last sample, and the age kept growing for 5 minutes. A read the cached chat and feed, and the group chat draft survived a restart. |
+| T06 | Pass | Two queued messages were each delivered once, about 5 s after the network returned. A was "Live" again within about 35 s. |
+| T07 | Pass, with a defect | Check-in and check-out appeared on both phones as "Manual". They were always "Not verified", even at the exact place (#430). |
+| T08 | Pass | Photo, place, comment and reaction appeared on the other phone. The outsider got `404` on the feed, the photo and the comments; without a token, `401`. |
+| T09 | Pass | The location card opened as a fixed snapshot, and no share was started. |
+| T10 | Pass | The removed Member got `404` at once. The app showed no Family on the map, in the feed and in Messages. A message queued offline before the removal was dropped, not delivered. |
+| T11 | Pass | Signing in on another device started no share. "Stop All Sharing and Sign Out" there also ended the share on the first phone. |
+| T12 | Pass | The outsider got the same `404` for a real and a random Family id, on 7 reads and one write. |
+| T13 | Pass | The same `clientMessageId` twice, and 3 times in parallel, stored one message each. A changed body got `409`. |
+| T14 | Pass (API-injected fix) | A ±500 m sample showed "±500 m · Low accuracy" and no "arrived" text. |
+| T15 | Pass | Both variants, **force stop and uninstall**: "Last seen" after 2 minutes, then "Sharing off" when the 5-minute share expired. No share started after reopening or reinstalling. |
+
+**Flows A–E:** all pass except Flow D step 2 for direct messages (#431).
+
+**Extra checks for `rc5` to `rc7`:** an update from `rc6` kept the session and the chats. The profile picture, its pin on the map, its `404` for the outsider, and the Vietnamese interface after a restart all worked. Opening the app offline after 16 minutes kept the session and showed the cached group chat.
+
+**Issues found in this run:**
+- #430 (P1): a check-in at the place is saved as "Not verified" when the GPS needs more than 2 seconds.
+- #431 (P2): a direct message conversation does not open offline after an app restart. Nothing is lost.
+
 ## 12.5. Replay experiment tests (F29 extension)
 
 These tests cover the F29 extension in `04-specs-location.md`. They run in the `app` module `test` source set with no phone, network service or production data.

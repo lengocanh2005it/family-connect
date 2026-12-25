@@ -133,7 +133,7 @@ To avoid redoing setup, run: T01/Flow A → T12 → T13 → T02 → T14 → T03 
 **Start:** phone A = Owner A, phone B = Member A, both in Family A, location on for phone A.
 
 1. Phone A: tap "Share my location". If location is not allowed yet, the app shows the explainer first ("Continue" / "Not now") and then the OS dialog.
-2. Phone A: 30 min → "Everyone" → "Share with everyone". → The bar "Your family can see you · until HH:mm · ±N m · Updates pause when the app is closed". Screenshot `s2_A`. Keep phone A's app on screen.
+2. Phone A: 30 min → "Share with everyone" ("Everyone" is already selected; tapping it clears the selection). → The bar "Your family can see you · until HH:mm · ±N m · Updates pause when the app is closed". Screenshot `s2_A`. Keep phone A's app on screen.
 3. Phone B: open the family list and tap Owner A. → A card with "Updated just now", "Live" and "±N m". Screenshot `s3_B`.
 4. Only permitted data: `call $OUTSIDER $API/v1/families/$FAMILY_A/locations`. → `HTTP 404`. Save as `T02_api.txt`.
 5. Recipients (needs Member A2 in Family A, T01 step 6): stop, then share again and pick only Member A2. Phone B refreshes. → No location for Owner A on phone B. Screenshot `s5_B`. Stop that share and start one with "Everyone" for T14 and T03.
