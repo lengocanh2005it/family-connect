@@ -78,7 +78,8 @@ No. Every request checks the session, not only the JWT signature.
   - Login returns the same `401` for a wrong password and for an unknown email.
   - Test: `auth.e2e-spec.ts` › "normalizes registration fields, preserves the password, and maps
     duplicate and invalid credentials".
-- **Password rule:** register requires 1–128 code points with no composition rules.
+- **Password rule:** register requires 8–128 code points with no composition rules, following the
+  NIST SP 800-63B minimum for user-chosen passwords.
 - **Registration does reveal that an email exists.** A duplicate email returns
   `409 EMAIL_ALREADY_EXISTS`. The spec asks for this so the app can show a clear message.
   - The `REGISTER_IP` rate limit (10 per hour) caps how fast this can be probed. It does not remove

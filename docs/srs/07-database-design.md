@@ -159,7 +159,7 @@ The table below explains the most important operations. Paths are shown without 
 
 The family locations response reports `serverTime` and includes `shareId`, `status`, `expiresAt` and `freshness` per visible share. The caller can see their own shares, including shares with selected recipients. Other members see shares according to their audience. A share is `EXPIRED` at or after `expiresAt` unless already `STOPPED`. Both ended states return `SHARING_OFF` with null location sample fields. A visible active share takes precedence over ended shares from the same member. Updates to expired or stopped shares return `410 GONE`.
 
-The four Auth routes (`W1-N3`) accept JSON request bodies. Invalid input returns `400 VALIDATION_FAILED` using the standard `{ code, message }` envelope. Register and login trim the email and convert it to lowercase. Register requires a trimmed `displayName` of 1–60 characters and a `password` of 1–128 Unicode code points. Passwords may include spaces and Unicode characters, and spaces are preserved.
+The four Auth routes (`W1-N3`) accept JSON request bodies. Invalid input returns `400 VALIDATION_FAILED` using the standard `{ code, message }` envelope. Register and login trim the email and convert it to lowercase. Register requires a trimmed `displayName` of 1–60 characters and a `password` of 8–128 Unicode code points. Passwords may include spaces and Unicode characters, and spaces are preserved.
 
 An Auth Session expires 30 days after login. Refresh preserves that deadline. The access token lasts at most 900 seconds and expires by the session deadline. The `expiresIn` field reports its actual lifetime in seconds from issuance. Refresh and logout use the refresh token in the body, including when the access token has expired.
 
