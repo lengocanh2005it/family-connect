@@ -32,13 +32,14 @@ class AuthFieldRulesTest {
 
     @Test fun passwordCountsUnicodeCodePointsAndKeepsSpaces() {
         assertEquals(AuthFieldError.PasswordTooShort, AuthFieldRules.passwordError(""))
-        assertEquals(null, AuthFieldRules.passwordError("x"))
-        assertEquals(null, AuthFieldRules.passwordError(" "))
+        assertEquals(AuthFieldError.PasswordTooShort, AuthFieldRules.passwordError("x".repeat(7)))
+        assertEquals(null, AuthFieldRules.passwordError("x".repeat(8)))
+        assertEquals(null, AuthFieldRules.passwordError(" ".repeat(8)))
         assertEquals(null, AuthFieldRules.passwordError("x".repeat(128)))
         assertEquals(AuthFieldError.PasswordTooLong, AuthFieldRules.passwordError("x".repeat(129)))
-        // Each emoji occupies two UTF-16 units but counts as one code point.
-        assertEquals(null, AuthFieldRules.passwordError("😀"))
+        // 8 emoji are 16 UTF-16 units but 8 code points; 4 emoji are 8 units but too short.
         assertEquals(null, AuthFieldRules.passwordError("😀".repeat(8)))
+        assertEquals(AuthFieldError.PasswordTooShort, AuthFieldRules.passwordError("😀".repeat(4)))
         assertEquals(null, AuthFieldRules.passwordError("😀".repeat(128)))
         assertEquals(AuthFieldError.PasswordTooLong, AuthFieldRules.passwordError("😀".repeat(129)))
         assertEquals(AuthFieldError.PasswordInvalid, AuthFieldRules.passwordError("x".repeat(20) + "\uDE00"))

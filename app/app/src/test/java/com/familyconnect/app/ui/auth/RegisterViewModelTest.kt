@@ -65,7 +65,7 @@ class RegisterViewModelTest {
         val vm = RegisterViewModel(SavedStateHandle(), repository)
         vm.updateEmail("not-an-email")
         vm.updateDisplayName("   ")
-        vm.updatePassword("")
+        vm.updatePassword("short")
         vm.register()
         runCurrent()
         assertEquals(

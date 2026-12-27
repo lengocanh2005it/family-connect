@@ -19,13 +19,13 @@ export class RegisterRequestDto {
   @ApiProperty({
     format: "password",
     writeOnly: true,
-    minLength: 1,
+    minLength: 8,
     maxLength: 128,
     description:
-      "1–128 Unicode code points. Spaces are preserved, and no character mix is required.",
+      "8–128 Unicode code points. Spaces are preserved, and no character mix is required.",
   })
   @IsString()
-  @Matches(/^[^\uD800-\uDFFF]{1,128}(?![\s\S])/u)
+  @Matches(/^[^\uD800-\uDFFF]{8,128}(?![\s\S])/u)
   password!: string;
 
   @DisplayNameField()
