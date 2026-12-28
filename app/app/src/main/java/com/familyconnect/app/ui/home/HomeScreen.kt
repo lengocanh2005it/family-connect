@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,7 +123,7 @@ internal fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(familyVm, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            launch { vm.refreshPlaces() }
+            vm.refreshPlaces()
             familyVm.refreshWhileVisible()
         }
     }
@@ -154,7 +153,8 @@ internal fun HomeScreen(
     var measuringUserId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedUserId) { if (selectedUserId != measuringUserId) measuringUserId = null }
     val myFix = location?.takeIf { isLocationEnabled }
-    val savedPlaces by vm.savedPlaces.collectAsStateWithLifecycle()
+    val placesState by vm.savedPlaces.collectAsStateWithLifecycle()
+    val savedPlaces = placesState.places
     var selectedPlaceId by remember { mutableStateOf<String?>(null) }
     savedPlaces.firstOrNull { it.id == selectedPlaceId }?.let {
         PlaceDetails(it, myFix) { selectedPlaceId = null }
@@ -248,6 +248,24 @@ internal fun HomeScreen(
                             updatesHint = if (backgroundShareId == activeShare.shareId) PILL_BACKGROUND_HINT else PILL_FOREGROUND_HINT,
                         )
                     }
+                }
+                when (placesState) {
+                    MapPlacesState.Loading -> Surface(
+                        modifier = Modifier.padding(top = AppSpacing.small),
+                        shape = AppShapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ) {
+                        Text(
+                            stringResource(R.string.places_loading),
+                            modifier = Modifier.padding(AppSpacing.small),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    is MapPlacesState.Failure -> SharingStatusNotice(
+                        message = stringResource(R.string.places_error_load),
+                        onRetry = vm::refreshPlaces,
+                    )
+                    is MapPlacesState.Content -> Unit
                 }
                 when {
                     sharingState is LocationSharingState.RestoreFailed -> SharingStatusNotice(

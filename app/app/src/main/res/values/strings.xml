@@ -283,6 +283,7 @@
     <string name="places_shared">Entire family</string>
     <string name="places_row_detail">%1$s · %2$d m</string>
     <string name="places_retry">Retry</string>
+    <string name="places_loading">Loading saved places…</string>
     <string name="places_error_load">Could not load saved places.</string>
     <string name="places_error_save">Could not confirm the saved place.</string>
     <string name="places_error_delete">Could not delete the saved place.</string>

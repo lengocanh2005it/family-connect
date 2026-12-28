@@ -26,30 +26,60 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+
+internal sealed interface MapPlacesState {
+    val places: List<SavedPlace>
+
+    data object Loading : MapPlacesState {
+        override val places = emptyList<SavedPlace>()
+    }
+
+    data class Content(override val places: List<SavedPlace>) : MapPlacesState
+    data class Failure(override val places: List<SavedPlace>) : MapPlacesState
+}
 
 @HiltViewModel
 internal class HomeViewModel @Inject constructor(
     private val locationSource: FusedLocationSource,
     private val sharing: LocationSharingController,
     background: BackgroundSharing,
-    private val families: ConnectedMembersRepository? = null,
-    private val places: PlacesRepository? = null,
+    private val families: ConnectedMembersRepository,
+    private val places: PlacesRepository,
 ) : ViewModel() {
-    private val _savedPlaces = MutableStateFlow<List<SavedPlace>>(emptyList())
+    private val _savedPlaces = MutableStateFlow<MapPlacesState>(MapPlacesState.Loading)
     val savedPlaces = _savedPlaces.asStateFlow()
+    private var placesFamilyId: String? = null
+    private var placesJob: Job? = null
 
-    suspend fun refreshPlaces() {
-        _savedPlaces.value = emptyList()
-        try {
-            val id = families?.connectedFamily()?.familyId ?: return
-            val result = places?.places(id)
-            if (result is ApiResult.Success) _savedPlaces.value = result.value
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // The map can still display members when places are unavailable.
+    fun refreshPlaces() {
+        placesJob?.cancel()
+        val previous = _savedPlaces.value.places
+        _savedPlaces.value = MapPlacesState.Loading
+        placesJob = viewModelScope.launch {
+            val state = try {
+                val familyId = families.connectedFamily().familyId
+                val cached = previous.takeIf { familyId == placesFamilyId }.orEmpty()
+                placesFamilyId = familyId
+                if (familyId == null) {
+                    MapPlacesState.Content(emptyList())
+                } else {
+                    when (val result = places.places(familyId)) {
+                        is ApiResult.Success -> MapPlacesState.Content(result.value)
+                        is ApiResult.Failure -> MapPlacesState.Failure(
+                            if (result.error == ApiError.Network) cached else emptyList(),
+                        )
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                MapPlacesState.Failure(emptyList())
+            }
+            ensureActive()
+            _savedPlaces.value = state
         }
     }
 
