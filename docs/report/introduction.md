@@ -1,6 +1,6 @@
 # Introduction
 
-> Chapter for issue #66. Source: SRS Sections 1, 2, 3 and 10. Written on 24 Dec 2026 against `main` (`cd11f131`).
+> Chapter for issue #66. Source: SRS Sections 1, 2, 3 and 10. Checked on 29 Dec 2026 against `v1.0.0-rc9` (`6ce32a69`).
 > First draft made with an AI agent; Ngọc Anh reviews it.
 
 ## 1. Problem
@@ -21,7 +21,7 @@ These goals make the project a mobile and pervasive computing project, and not o
 
 ## 3. Scope and result
 
-The catalogue has 30 features (F01–F30). On 24 December 2026, 28 are in the release build.
+The catalogue has 30 features (F01–F30). On 29 December 2026, 28 are in the release build.
 
 | Area | Features | State |
 |---|---|---|
@@ -34,7 +34,7 @@ The catalogue has 30 features (F01–F30). On 24 December 2026, 28 are in the re
 | Geofencing | F23 | Not built |
 | Background sharing | F24 | Proof of concept in debug builds only |
 
-"Built" means merged and covered by automated tests. What was seen on real phones is reported separately in the testing chapter.
+"Built" means merged and covered by automated tests. The fifteen end-to-end scenarios were run on emulators, not on two real phones; the testing chapter gives the details.
 
 ## 4. Actors
 
@@ -57,9 +57,10 @@ flowchart LR
   S <--> B[("Private Azure Blob container<br/>photos")]
   G["Google Play services<br/>location, QR scanner"] --> A
   M["OpenFreeMap<br/>map tiles"] --> A
+  A -->|"two positions, only when<br/>measuring a route"| O["Public OSRM server<br/>road routes"]
 ```
 
-The app reads and writes through REST. The WebSocket only says that something changed; the app then fetches the data through REST, where access is checked. The map background comes from a public tile service that never receives a family member's position as data, although it can see which map area is requested.
+The app reads and writes through REST. The WebSocket only says that something changed; the app then fetches the data through REST, where access is checked. The map background comes from a public tile service that never receives a family member's position as data, although it can see which map area is requested. There is one exception to keeping positions inside our system: when a person taps "Measure distance from me", the app sends their own position and the member's position, without names, to the public OSRM server to get the road route. The limits chapter discusses this (L13).
 
 ## 6. Team and way of working
 

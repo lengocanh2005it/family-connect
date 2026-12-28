@@ -1,7 +1,7 @@
 # Location, Moments and Pervasive Computing
 
-> Chapter for issues #66 and #63. Owner: Tuấn Anh (W5-T1 to W5-T3). Sources: `docs/modules/location-moments.md`, SRS Sections 4, 6.4 and 9, and the code on `main` (`cd11f131`, 24 Dec 2026).
-> First draft made with an AI agent. **Tuấn Anh must check it and be able to explain it before it is submitted.** Section 6 still needs observations from real phones.
+> Chapter for issues #66 and #63. Owner: Tuấn Anh (W5-T1 to W5-T3). Sources: `docs/modules/location-moments.md`, SRS Sections 4, 6.4 and 9, and the code on `main` (`6ce32a69`, 29 Dec 2026).
+> First draft made with an AI agent. **Tuấn Anh must check it and be able to explain it before it is submitted.** Nothing in this chapter was measured on a real phone; Sections 4 and 6 say so.
 
 ## 1. Why this is pervasive computing
 
@@ -67,6 +67,28 @@ Sending every few seconds costs battery; sending rarely gives a wrong picture. T
 
 The rules are plain Kotlin classes without Android code. The same classes run in the app and in a simulator that replays journeys, so the result can be repeated.
 
+### 4.1 What the team wrote and what it reused
+
+| Part | Written by the team | Method |
+|---|---|---|
+| Is the person moving? | `MovementEstimator` | A Kalman filter with a constant-velocity model, plus a small state machine |
+| Send now or wait? | `EventUpdatePolicy` | Ordered rules on time, distance, turn, accuracy and battery |
+| Ask for a position now or pause? | `AcquisitionPlanner` | Pause after two minutes without movement, then check again |
+| How good is a policy? | Replay simulator (test code) | Replays a journey and compares what the viewer sees with the true position |
+| Is the person at the place? | `place-proximity.ts` (server) | Haversine distance, refused when the accuracy is worse than 100 m |
+
+The positions themselves come from Google's Fused Location Provider, the map from MapLibre and OpenFreeMap, and the route line from OSRM (Section 5.1). The Kalman filter and the haversine formula are known methods, not inventions of the team. The team's work is the implementation, the choice of the parameters and the evaluation.
+
+**How movement is detected.** GPS positions jump by several metres even when the phone lies on a table. The filter predicts the next position from the last position and speed, and corrects the prediction with each new fix; an accurate fix counts more than a poor one. A fix that is too far from the prediction is rejected, and after three rejections in a row the filter starts again. The state changes only when the evidence lasts:
+
+- **Moving:** estimated speed of at least 1.0 m/s and a GPS speed above 0.5 m/s, for 10 seconds.
+- **Still:** GPS speed of at most 0.5 m/s, for 20 seconds.
+- **Unknown:** no accepted fix for 30 seconds.
+
+The speed reported by the phone is the deciding signal. In an early simulation the filter alone often called a still phone "moving", so it only confirms movement and removes jumps. On the synthetic journeys, both starts were detected after 15 s and the stop after 20 s, within the limits of 20 s and 30 s that were fixed before the run. The estimated position and speed never leave the phone; only real fixes are sent.
+
+### 4.2 Results
+
 **Send on change, compared with the fixed interval.** Number of sends / position error that 95% of the time is not exceeded (P95):
 
 | Synthetic journey | Fixed 30 s | Send on change |
@@ -90,7 +112,7 @@ While moving, the app sends more and is more accurate. While still, it sends abo
 
 Two results are worse. After a long rest the app can need up to 103 s to notice that the person left, which explains the larger error of the drive. In the city drive, 14 of 20 short stops were not reported at all, against 3 of 20 when asking every 5 s.
 
-**How far these numbers go.** The journeys are synthetic. The limits were fixed before each evaluation run. The first run of step 3 failed; a two-minute waiting time was added, one criterion was relaxed by a team decision, and a second run on new random seeds passed. Two small fixes for low battery came after that run. Fewer requests are **not** a measurement of battery use, and nothing here was measured on a phone. <!-- PENDING: F29 on real devices (Huy, Tuấn Anh, #102) -->
+**How far these numbers go.** The journeys are synthetic. The limits were fixed before each evaluation run. The first run of step 3 failed; a two-minute waiting time was added, one criterion was relaxed by a team decision, and a second run on new random seeds passed. Two small fixes for low battery came after that run. Fewer requests are **not** a measurement of battery use, and nothing here was measured on a phone. The comparison on real devices (#102) is future work.
 
 ## 5. Places, check-in and Moments
 
@@ -99,6 +121,12 @@ Two results are worse. After a long rest the app can need up to 103 s to notice 
 **Moments** are posts with 1 to 10 photos, a caption, and a place only if the person switches it on for that post. Photos are uploaded first, cleaned of EXIF and GPS data, and then attached to the post. Only the author can change or delete a Moment, and only family members can open its photos. Members react and comment. Albums filter the loaded Moments by month, person and place.
 
 Two different ideas are kept apart: a check-in is an event at a time, while the place on a Moment is a memory chosen by the author. Neither of them starts location sharing.
+
+### 5.1 Measuring the way to a member
+
+On the card of a member who is sharing, "Measure distance from me" draws the way by road and shows its length. The road network is not in our system: the app asks the public OSRM server (`router.project-osrm.org`) for a driving route, and asks again when one of the two people has moved more than 50 m. If the server does not answer, the app draws a straight line and says so.
+
+**This sends two positions to a third party:** the person's own position and the member's position, without names or account data. It happens only after the person taps the button, but the member whose position is sent is not asked again. For a real release the route server should run in our own system, or the sharing screen should tell people about it.
 
 ## 6. Limits set by Android
 
@@ -113,16 +141,7 @@ Rules from the Android documentation (see the references):
 
 **Our decision.** The release build sends positions only while the app is open, and says so on the sharing bar. A foreground service that continues with a visible notification exists as a proof of concept in debug builds (F24). It was not verified on phones and is not claimed as a feature.
 
-**Observations on real phones**
-
-| Phone, Android version | Situation | Observed |
-|---|---|---|
-| TBD (#63) | App in the background for 10 minutes while sharing | TBD |
-| TBD (#63) | Screen off, unplugged, not moving | TBD |
-| TBD (#63) | Battery saver on | TBD |
-| TBD (#63) | Time from capture on A to display on B | TBD |
-
-No device notes from the week 1 trial (#13) were found on GitHub, so this table stays empty until somebody measures. <!-- PENDING: OS-limits observations (Tuấn Anh, #63) -->
+**Not measured on real phones:** the behaviour after 10 minutes in the background, with the screen off, or with battery saver on, and the time from capture on phone A to display on phone B. No device notes from the week 1 trial (#13) were found either. The method for these measurements is in the [OS-limits report](os-limits.md).
 
 **What the app does not promise:** a position every X seconds in the background, the reason why a phone is silent, protection against switching off permissions or uninstalling, or help in an emergency.
 

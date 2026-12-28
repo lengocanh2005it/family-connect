@@ -1,8 +1,8 @@
 # Testing and Results
 
 > W5-B2 (issue #66). Author: Văn Bảo. The chapter number is assigned when the report is compiled (W5-N1).
-> Every number below was measured on `main` on 22 Dec 2026. The automated results and the emulator run are the ones recorded in SRS Section 12.4 (`docs/srs/12-test-plan.md`). Every PR cited here is merged, and every test named here exists on `main`.
-> Still open: the T01–T15 run on real devices (#61, then #64 on `v1.0.0`), and the `oasdiff` rerun against the final `v1.0.0` spec (#62). Those cells say `TBD (#61)` or name their issue.
+> The automated counts in Section 3.1 are from CI on `v1.0.0-rc9` (`6ce32a69`, 29 Dec 2026). The emulator runs are the ones recorded in SRS Section 12.4 (`docs/srs/12-test-plan.md`). Every PR cited here is merged, and every test named here exists on `main`.
+> Not done as of 29 Dec 2026: the T01–T15 run on real phones (#61, #64), and the `oasdiff` rerun against the final `v1.0.0` spec (#62).
 
 ## 1. Goals
 
@@ -10,7 +10,7 @@ Testing in FamilyConnect has to answer three questions, in this order:
 
 1. **Is the data private?** A user must never read or change the data of a family they do not belong to, and a revoked member must lose access at once (Section 12.2 of the SRS).
 2. **Is the data correct under retries and races?** Mobile networks drop requests, so every create command is retried. A retry must never create a duplicate (T06, T13).
-3. **Do the end-to-end scenarios work on phones?** The fifteen mandatory demos T01–T15 (Section 12.1) are run on at least two Android devices (Section 12.3).
+3. **Do the end-to-end scenarios work on phones?** The plan asks for the fifteen mandatory demos T01–T15 (Section 12.1) on at least two Android devices (Section 12.3). So far they were run on emulators only.
 
 The first two are checked automatically on every pull request. The third needs people and devices and is reported in Section 4.
 
@@ -20,7 +20,7 @@ The first two are checked automatically on every pull request. The third needs p
 
 ```mermaid
 flowchart TB
-  M["Manual: T01–T15 on two Android emulators,<br/>then two real devices (#61, #64)"]
+  M["Manual: T01–T15 on Android emulators<br/>(two real phones planned: #61, #64)"]
   E["API end-to-end: real AppModule, real HTTP and WebSocket,<br/>real PostgreSQL, per-test reset"]
   I["Integration: Prisma repositories and raw schema<br/>constraints against PostgreSQL"]
   U["Unit: API use cases with in-memory fakes and a fixed Clock;<br/>Android ViewModels with fakes and Turbine"]
@@ -36,7 +36,7 @@ flowchart TB
 | End-to-end (API) | `bun run test:e2e` | Real `AppModule` on a random port, PostgreSQL 16 | HTTP and WebSocket behaviour, authorization, idempotency |
 | Unit (Android) | `./gradlew testDebugUnitTest` (from `app/`) | Fake repositories, Turbine, OkHttp `MockWebServer` | ViewModel state transitions, the WebSocket client, DTO decoding |
 | Contract | job `openapi-breaking` in `.github/workflows/api.yml`; `contracts/golden/` | OpenAPI of the PR and of its base; recorded API responses | No breaking change on `/v1`; the Kotlin DTOs decode what the API sends |
-| Manual | T01–T15 | Two emulators, then two real devices | The user-visible scenarios |
+| Manual | T01–T15 | Android emulators; two real phones are planned | The user-visible scenarios |
 
 The API follows Clean Architecture (Section 6.6 of the SRS). Because use cases depend only on ports, most rules are tested without a database. Constraints that only the database can guarantee (uniqueness under races, `CHECK` rules, timestamp triggers) are tested against real PostgreSQL, never against a mock.
 
@@ -104,7 +104,7 @@ The WebSocket contract cannot be expressed in OpenAPI; it is documented in `docs
 
 ### 2.8 Android tests
 
-Screens follow one template (ViewModel, `StateFlow`, sealed UI state). Each ViewModel with logic has a JVM unit test that uses a fake repository and Turbine to assert the sequence of emitted states. There are 27 ViewModel test classes on `main`, among 74 test classes in all. Non-ViewModel tests cover the realtime client against `MockWebServer` (`RealtimeClientTest`, `OkHttpRealtimeConnectorTest`, `ReconnectBackoffTest`), the chat merge logic (`ChatTimelineTest`), the Room outboxes (`RoomMessageOutboxTest`, `RoomMomentOutboxTest`), the session refresh (`AuthSessionTest`, `BearerAuthenticatorTest`) and the golden contracts (`GoldenContractTest`).
+Screens follow one template (ViewModel, `StateFlow`, sealed UI state). Each ViewModel with logic has a JVM unit test that uses a fake repository and Turbine to assert the sequence of emitted states. There are 28 ViewModel test files on `main`, among 94 unit test files in all. Non-ViewModel tests cover the realtime client against `MockWebServer` (`RealtimeClientTest`, `OkHttpRealtimeConnectorTest`, `ReconnectBackoffTest`), the chat merge logic (`ChatTimelineTest`), the Room outboxes (`RoomMessageOutboxTest`, `RoomMomentOutboxTest`), the session refresh (`AuthSessionTest`, `BearerAuthenticatorTest`) and the golden contracts (`GoldenContractTest`).
 
 ### 2.9 Case study: diagnosing a flaky test
 
@@ -124,19 +124,19 @@ The lesson is that a flaky test was a real product defect. Retrying or skipping 
 
 ### 3.1 Counts
 
-Run on 22 Dec 2026 on `main`, on a fresh PostgreSQL 16 database (SRS Section 12.4.1):
+From the CI runs of `6ce32a69`, the commit of `v1.0.0-rc9`, on 29 Dec 2026. The API suites run against a fresh PostgreSQL 16 database:
 
 | Check | Command | Result |
 |---|---|---|
 | Lint | `bun run lint` | Pass |
 | Typecheck | `bun run typecheck` | Pass |
-| API unit | `bun run test` | 50 suites, 484 tests, all pass |
+| API unit | `bun run test` | 51 suites, 496 tests, all pass |
 | API integration | `bun run test:integration` | 6 suites, 27 tests, all pass (one worker at a time, #367) |
-| API end-to-end | `bun run test:e2e` | 35 suites, 600 tests, all pass, including the route-coverage suite and the security checklist |
-| Android unit | `./gradlew testDebugUnitTest` | 74 test classes, 903 tests, 0 failures, 0 skipped (on `main` at `d3d17ae4`, counted from `app/app/build/test-results/testDebugUnitTest/*.xml`) |
-| API compatibility | `oasdiff breaking` (v1.46.0), `v1.0.0-rc1` → `main`, with `api/oasdiff-severity-levels.txt` | No changes |
+| API end-to-end | `bun run test:e2e` | 36 suites, 627 tests, all pass, including the route-coverage suite and the security checklist |
+| Android unit | `./gradlew testDebugUnitTest` | 94 test files, 1198 tests, all pass |
+| API compatibility | `oasdiff breaking` (v1.46.0), `v1.0.0-rc1` → `main`, with `api/oasdiff-severity-levels.txt`, on 22 Dec 2026 | No changes |
 
-The API numbers were taken on `main` at `56e2649d`. The Android count was taken a few commits later at `d3d17ae4`; the commits in between (#367, #368) change no Android code. The `oasdiff` comparison is rerun against the final `v1.0.0` spec when #62 tags it.
+The Android total was counted from a local run at `55141091`, the last commit of #437; the only other change in `v1.0.0-rc9` (#438) edits the colours of the map style and no code or test. On that Windows machine 3 of the 1198 tests fail with a file-rename error in DataStore; the full suite passes in CI, which runs on Linux. The `oasdiff` row is a comparison of releases made by hand on 22 Dec. Later API changes were compared with their base branch in each pull request, and the comparison of releases is still to be repeated against the final `v1.0.0` spec (#62).
 
 ### 3.2 Security checklist (SRS Section 12.2)
 
@@ -176,33 +176,33 @@ Devices, Android versions and network conditions are recorded with each run (Sec
 |---|---|---|---|---|
 | Emulator, 22 Dec 2026 | Two `medium_phone` emulators | API 36 | Emulator network to a local API and database | Debug build of `main` |
 | Emulator, 25 Dec 2026 | Three `medium_phone` emulators | API 36 | Emulator network to the production API | Release APK `v1.0.0-rc7` |
-| Real devices | TBD (#61) | TBD (#61) | TBD (#61) | TBD (#61, then #64 on `v1.0.0`) |
+| Real phones | Not run as of 29 Dec 2026 (#61, #64) | — | — | — |
 
 Accounts in the emulator run: A (Alice, Owner) and B (Bob, Member) in one Family, plus an outsider C (Carol) in another Family. All accounts are synthetic, and locations were set with `adb emu geo fix`. The emulator run does not cover real hardware, real mobile networks or staging.
 
 "Automated support" names tests on `main` that prove the server or ViewModel side of each scenario. The manual run proves the whole scenario.
 
-| ID | Scenario | Expected result | Automated support | Emulator (22 Dec) | Real devices |
-|---|---|---|---|---|---|
-| T01 | B joins through the QR | Right family; replayed token creates no duplicate | `family.e2e-spec.ts` › "joins with a Family Invite Token and returns the same Family on retry", "lets only one Profile join when they claim the same Family Invite concurrently"; `FamilyInviteViewModelTest`, `InviteTokenParserTest` | Pass (manual entry). B typed the code in lowercase without dashes, saw the Family name and inviter, and joined; A then saw B as Member. The QR scan was not tested: the emulator has no camera scene for it. | TBD (#61) |
-| T02 | Foreground share, B opens the map | Only the permitted location, with time and accuracy | `location-sharing.e2e-spec.ts` › "T02/T03: shares a fresh sample with A2 only, then stops idempotently"; `FamilyMapViewModelTest`, `ShareLocationViewModelTest` | Pass. B's map shows A's marker: "Updated just now · Live · ±5 m". | TBD (#61) |
-| T03 | A stops sharing | Server rejects access after the stop | `location-sharing.e2e-spec.ts` › "T02/T03: …", "T03: immediately hides A1 from A3 after PATCH removes A3"; `stop-share.use-case.spec.ts` | Pass. B shows 0 live; `GET /families/{id}/locations` returns `STOPPED` and `SHARING_OFF` with null `lat` and `lon`. | TBD (#61) |
-| T04 | A revokes location permission | No GPS; chat and Moments still work | `HomeViewModelTest`, `LocationSharingControllerTest` | Pass. The app restarted without a crash, stored no new samples, and chat and the feed kept working. | TBD (#61) |
-| T05 | A offline for 5 minutes | B does not show the marker as live; A reads cache | `location-freshness.spec.ts` › "returns STALE when receivedAt is 2 minutes and 1 ms ago (boundary: just crossed)"; `MemberFreshnessTest`, `OfflineBannerViewModelTest`, `RoomDraftStoreTest` | Pass. B went from Live to "Updated 5 min ago · Last seen" within about 3 minutes. Offline, A read the cached feed and kept an unsent draft across an app restart. | TBD (#61) |
-| T06 | Network restored | Outbox retried, no duplicate | `chat.e2e-spec.ts` › "stores one row when duplicates race (T13)"; `RoomMessageOutboxTest` | Pass. The message sent offline showed "Waiting to send" and was delivered about 5 s after the network returned, exactly once. | TBD (#61) |
-| T07 | Manual check-in | Timeline shows `MANUAL` and verified state | `location-saved-places.e2e-spec.ts` › "records MANUAL IN and OUT, computes verification, and pages the timeline"; `CheckInViewModelTest`, `PlacesViewModelTest` | Pass. A's and B's timelines show "IN · MANUAL · UNVERIFIED" for a place about 5 km away. | TBD (#61) |
-| T08 | Photo post, B comments; outsider blocked | Right post and comment; outsider `404` | `moments.e2e-spec.ts` › "completes T08 post flow: A1 uploads photo + place tag, A2 reads feed, downloads photo, and comments", "enforces outsider 404 across all family, media, moment, and comment endpoints and 403 for non-author member edits"; `CaptureViewModelTest`, `MomentDetailViewModelTest` | Pass. B saw the post and commented; the outsider got `404` on the moments, comments, photo and comment `POST`. | TBD (#61) |
-| T09 | Coordinates in chat | Snapshot opens on map; no continuous tracking | `chat-location.e2e-spec.ts` › "delivers the snapshot to the family exactly as sent", "never changes a stored snapshot when the same message is resent"; `ChatTimelineTest` | Pass. B opened the snapshot map; no share was started. | TBD (#61) |
-| T10 | B removed from family | No API access; cache cleared on reconnect | `family-lifecycle.e2e-spec.ts` › "owner remove revokes the member; guards protect owner, self, inactive and outsider targets"; `route-security.e2e-spec.ts` › "hides Family A from a Member who left it"; `FamilyDirectoryViewModelTest` | Pass. B's next requests for locations, moments and messages got `404`, and B's app shows no Family. | TBD (#61) |
-| T11 | B logs in on another device | A stopped share is not turned on again | `share-session.spec.ts` › "is inactive when revoked even if not yet expired"; `ShareRecoveryTest`, `LocalActiveShareStoreTest` | Pass. After a fresh install (app data cleared), the old share stays `STOPPED` and the app offers "Share my location". | TBD (#61) |
-| T12 | Guessed `family_id` | `403`/`404` | `route-security.e2e-spec.ts` › "answers a guessed id with the same 404" on every Family route | Pass. The outsider got `404` on 11 Family-scoped reads and writes and on a random `familyId`; B got `200` on the same reads. | TBD (#61) |
-| T13 | Same `client_message_id` twice | One message | `chat.e2e-spec.ts` › "stores one message for the same clientMessageId sent twice (T13)", "stores one row when duplicates race (T13)" | Pass. Sent twice, then 3 times in parallel; each case stored one message. | TBD (#61) |
-| T14 | Very low accuracy fix | Shown as approximate; no "arrived" | `location-sharing.e2e-spec.ts` › "T14: returns ACCURACY_LOW alongside FRESH for a recent fix over 100 m"; `MemberPinAccuracyTest` | Pass (API-injected fix). B shows "±1500 m · Low accuracy"; a check-in with ±1500 m is `UNVERIFIED`, with ±20 m `VERIFIED`. The emulator cannot set accuracy, so the sample was sent with `PUT /v1/shares/{id}/location`. | TBD (#61) |
-| T15 | A force-stopped during a share | Session expires server-side; B sees freshness | `location-sharing.e2e-spec.ts` › "T15: rejects writes and hides the sample at expiry without a stop signal" | Pass. B shows "Updated 4 min ago · Last seen", and the share became `SHARING_OFF` at its `expiresAt`. The uninstall variant was not tested. | TBD (#61) |
+| ID | Scenario | Expected result | Automated support | Emulator (22 Dec) |
+|---|---|---|---|---|
+| T01 | B joins through the QR | Right family; replayed token creates no duplicate | `family.e2e-spec.ts` › "joins with a Family Invite Token and returns the same Family on retry", "lets only one Profile join when they claim the same Family Invite concurrently"; `FamilyInviteViewModelTest`, `InviteTokenParserTest` | Pass (manual entry). B typed the code in lowercase without dashes, saw the Family name and inviter, and joined; A then saw B as Member. The QR scan was not tested: the emulator has no camera scene for it. |
+| T02 | Foreground share, B opens the map | Only the permitted location, with time and accuracy | `location-sharing.e2e-spec.ts` › "T02/T03: shares a fresh sample with A2 only, then stops idempotently"; `FamilyMapViewModelTest`, `ShareLocationViewModelTest` | Pass. B's map shows A's marker: "Updated just now · Live · ±5 m". |
+| T03 | A stops sharing | Server rejects access after the stop | `location-sharing.e2e-spec.ts` › "T02/T03: …", "T03: immediately hides A1 from A3 after PATCH removes A3"; `stop-share.use-case.spec.ts` | Pass. B shows 0 live; `GET /families/{id}/locations` returns `STOPPED` and `SHARING_OFF` with null `lat` and `lon`. |
+| T04 | A revokes location permission | No GPS; chat and Moments still work | `HomeViewModelTest`, `LocationSharingControllerTest` | Pass. The app restarted without a crash, stored no new samples, and chat and the feed kept working. |
+| T05 | A offline for 5 minutes | B does not show the marker as live; A reads cache | `location-freshness.spec.ts` › "returns STALE when receivedAt is 2 minutes and 1 ms ago (boundary: just crossed)"; `MemberFreshnessTest`, `OfflineBannerViewModelTest`, `RoomDraftStoreTest` | Pass. B went from Live to "Updated 5 min ago · Last seen" within about 3 minutes. Offline, A read the cached feed and kept an unsent draft across an app restart. |
+| T06 | Network restored | Outbox retried, no duplicate | `chat.e2e-spec.ts` › "stores one row when duplicates race (T13)"; `RoomMessageOutboxTest` | Pass. The message sent offline showed "Waiting to send" and was delivered about 5 s after the network returned, exactly once. |
+| T07 | Manual check-in | Timeline shows `MANUAL` and verified state | `location-saved-places.e2e-spec.ts` › "records MANUAL IN and OUT, computes verification, and pages the timeline"; `CheckInViewModelTest`, `PlacesViewModelTest` | Pass. A's and B's timelines show "IN · MANUAL · UNVERIFIED" for a place about 5 km away. |
+| T08 | Photo post, B comments; outsider blocked | Right post and comment; outsider `404` | `moments.e2e-spec.ts` › "completes T08 post flow: A1 uploads photo + place tag, A2 reads feed, downloads photo, and comments", "enforces outsider 404 across all family, media, moment, and comment endpoints and 403 for non-author member edits"; `CaptureViewModelTest`, `MomentDetailViewModelTest` | Pass. B saw the post and commented; the outsider got `404` on the moments, comments, photo and comment `POST`. |
+| T09 | Coordinates in chat | Snapshot opens on map; no continuous tracking | `chat-location.e2e-spec.ts` › "delivers the snapshot to the family exactly as sent", "never changes a stored snapshot when the same message is resent"; `ChatTimelineTest` | Pass. B opened the snapshot map; no share was started. |
+| T10 | B removed from family | No API access; cache cleared on reconnect | `family-lifecycle.e2e-spec.ts` › "owner remove revokes the member; guards protect owner, self, inactive and outsider targets"; `route-security.e2e-spec.ts` › "hides Family A from a Member who left it"; `FamilyDirectoryViewModelTest` | Pass. B's next requests for locations, moments and messages got `404`, and B's app shows no Family. |
+| T11 | B logs in on another device | A stopped share is not turned on again | `share-session.spec.ts` › "is inactive when revoked even if not yet expired"; `ShareRecoveryTest`, `LocalActiveShareStoreTest` | Pass. After a fresh install (app data cleared), the old share stays `STOPPED` and the app offers "Share my location". |
+| T12 | Guessed `family_id` | `403`/`404` | `route-security.e2e-spec.ts` › "answers a guessed id with the same 404" on every Family route | Pass. The outsider got `404` on 11 Family-scoped reads and writes and on a random `familyId`; B got `200` on the same reads. |
+| T13 | Same `client_message_id` twice | One message | `chat.e2e-spec.ts` › "stores one message for the same clientMessageId sent twice (T13)", "stores one row when duplicates race (T13)" | Pass. Sent twice, then 3 times in parallel; each case stored one message. |
+| T14 | Very low accuracy fix | Shown as approximate; no "arrived" | `location-sharing.e2e-spec.ts` › "T14: returns ACCURACY_LOW alongside FRESH for a recent fix over 100 m"; `MemberPinAccuracyTest` | Pass (API-injected fix). B shows "±1500 m · Low accuracy"; a check-in with ±1500 m is `UNVERIFIED`, with ±20 m `VERIFIED`. The emulator cannot set accuracy, so the sample was sent with `PUT /v1/shares/{id}/location`. |
+| T15 | A force-stopped during a share | Session expires server-side; B sees freshness | `location-sharing.e2e-spec.ts` › "T15: rejects writes and hides the sample at expiry without a stop signal" | Pass. B shows "Updated 4 min ago · Last seen", and the share became `SHARING_OFF` at its `expiresAt`. The uninstall variant was not tested. |
 
-Summary: 15 of 15 scenarios passed on the emulators, three of them partially (T01 without the QR scan, T14 with an API-injected fix, T15 without the uninstall variant). The real-device results are TBD (#61, then #64 on `v1.0.0`).
+Summary: 15 of 15 scenarios passed on the emulators, three of them partially (T01 without the QR scan, T14 with an API-injected fix, T15 without the uninstall variant). **No scenario has a recorded result on a real phone.**
 
-A second emulator run on 25 Dec 2026 used the release APK `v1.0.0-rc7` and the production API, and all 15 scenarios passed (SRS Section 12.4.3). It also covered the QR scan and the uninstall variant that the first run left out. T14 still used an API-injected fix. It found two defects: a check-in at the place is saved as "Not verified" when the GPS needs more than 2 seconds (#430), and a direct message conversation does not open offline after an app restart (#431).
+A second emulator run on 25 Dec 2026 used the release APK `v1.0.0-rc7` and the production API, and all 15 scenarios passed (SRS Section 12.4.3). It also covered the QR scan and the uninstall variant that the first run left out. T14 still used an API-injected fix. It found two defects: a check-in at the place is saved as "Not verified" when the GPS needs more than 2 seconds (#430), and a direct message conversation does not open offline after an app restart (#431). Both are fixed since `v1.0.0-rc8`: the check-in waits up to 7 seconds for the GPS (#434), and the conversation opens from the cache (#433).
 
 Problems found during the emulator run. Neither breaks a scenario.
 
@@ -213,7 +213,7 @@ Problems found during the emulator run. Neither breaks a scenario.
 
 ## 5. Discussion
 
-The automated suites give strong evidence for authorization and idempotency: they run on every pull request against a real database, and the author broke each rule once to see its test go red (Section 2.5). The reviewer's re-run is still owed for those PRs. The suites give weaker evidence for behaviour that depends on the operating system (background limits, permission dialogs, network changes). That is why T01–T15 are run by hand. The emulator run passed all fifteen, but emulators fake the camera, GPS accuracy and the network, so three cases were only partly tested, and the real-device run (#61) is still needed.
+The automated suites give strong evidence for authorization and idempotency: they run on every pull request against a real database, and the author broke each rule once to see its test go red (Section 2.5). The reviewer's re-run is still owed for those PRs. The suites give weaker evidence for behaviour that depends on the operating system (background limits, permission dialogs, network changes). That is why T01–T15 are run by hand. The emulator run passed all fifteen, but emulators fake the camera, GPS accuracy and the network, so three cases were only partly tested in the first run. The run on real phones (#61) has not been done, so this report makes no claim about real hardware, real mobile networks or the changes that phone makers make to Android.
 
 Every defect the tests found was a timing problem: a race on a unique index (#279), a TCP reset (#249), two clocks (Section 2.9) and two threads closing one socket (#302). That is why the team treats a flaky test as a bug to explain, never as noise to retry.
 
