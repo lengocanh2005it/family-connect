@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -69,6 +70,30 @@ class HomeViewModelTest {
         override fun getZone() = ZoneOffset.UTC
         override fun withZone(zone: ZoneId): Clock = this
         override fun instant() = now
+    }
+
+    @Test fun aFixCentersTheMapOncePerLocationRequest() = runTest(dispatcher) {
+        val vm = vm(controller())
+        assertFalse(vm.takeCenterOnFix())
+
+        vm.getCurrentLocation(precise = true)
+        runCurrent()
+
+        assertTrue(vm.takeCenterOnFix())
+        assertFalse(vm.takeCenterOnFix())
+    }
+
+    @Test fun aLateFixDoesNotMoveTheMapAwayFromAChosenPlace() = runTest(dispatcher) {
+        val vm = vm(controller())
+        vm.getCurrentLocation(precise = true)
+        vm.keepCamera()
+        runCurrent()
+        assertFalse(vm.takeCenterOnFix())
+
+        vm.turnOffLocation()
+        vm.getCurrentLocation(precise = true)
+        runCurrent()
+        assertTrue(vm.takeCenterOnFix())
     }
 
     @Test fun stopSharingStopsShareAndReportsStopped() = runTest(dispatcher) {

@@ -90,7 +90,14 @@ internal class HomeViewModel @Inject constructor(
     fun recenterOnMe() { _recenterRequests.value++ }
     fun clearRecenterRequest() { _recenterRequests.value = 0 }
 
-    var centeredLocationTime: Long? = null
+    private var centerOnNextFix = false
+
+    /** True once for each location request, unless [keepCamera] was called while it was running. */
+    fun takeCenterOnFix(): Boolean = centerOnNextFix.also { centerOnNextFix = false }
+
+    /** The camera now shows something the user chose, so a fix that arrives late must not move it. */
+    fun keepCamera() { centerOnNextFix = false }
+
     var mapCamera: org.maplibre.android.camera.CameraPosition? = null
 
     private val _location = MutableStateFlow<Location?>(null)
@@ -105,6 +112,7 @@ internal class HomeViewModel @Inject constructor(
     fun getCurrentLocation(precise: Boolean) {
         if (locationJob?.isActive == true) return
         _isLocationEnabled.value = true
+        centerOnNextFix = true
         requestedPreciseLocation = precise
         locationJob = viewModelScope.launch {
             _locationStatus.value = LOCATION_GETTING
@@ -140,7 +148,6 @@ internal class HomeViewModel @Inject constructor(
         _isLocationEnabled.value = false
         _location.value = null
         _locationStatus.value = null
-        centeredLocationTime = null
     }
 
     fun cancelLocationRequest() {
