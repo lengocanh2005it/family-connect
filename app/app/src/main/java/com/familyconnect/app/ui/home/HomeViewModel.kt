@@ -52,32 +52,21 @@ internal class HomeViewModel @Inject constructor(
     private val _savedPlaces = MutableStateFlow<MapPlacesState>(MapPlacesState.Loading)
     val savedPlaces = _savedPlaces.asStateFlow()
     private var placesFamilyId: String? = null
+    private var completedPlaces = emptyList<SavedPlace>()
     private var placesJob: Job? = null
 
     fun refreshPlaces() {
         placesJob?.cancel()
-        val previous = _savedPlaces.value.places
         _savedPlaces.value = MapPlacesState.Loading
         placesJob = viewModelScope.launch {
+            var familyId: String? = null
             val state = try {
-                val familyId = when (val result = families.list()) {
-                    is ApiResult.Success -> result.value.singleOrNull()?.id
-                    is ApiResult.Failure -> {
-                        _savedPlaces.value = MapPlacesState.Failure(emptyList())
-                        return@launch
+                when (val result = families.list()) {
+                    is ApiResult.Success -> {
+                        familyId = result.value.singleOrNull()?.id
+                        loadPlaces(familyId)
                     }
-                }
-                val cached = previous.takeIf { familyId == placesFamilyId }.orEmpty()
-                placesFamilyId = familyId
-                if (familyId == null) {
-                    MapPlacesState.Content(emptyList())
-                } else {
-                    when (val result = places.places(familyId)) {
-                        is ApiResult.Success -> MapPlacesState.Content(result.value)
-                        is ApiResult.Failure -> MapPlacesState.Failure(
-                            if (result.error == ApiError.Network) cached else emptyList(),
-                        )
-                    }
+                    is ApiResult.Failure -> MapPlacesState.Failure(emptyList())
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -85,7 +74,24 @@ internal class HomeViewModel @Inject constructor(
                 MapPlacesState.Failure(emptyList())
             }
             ensureActive()
+            placesFamilyId = familyId
+            completedPlaces = state.places
             _savedPlaces.value = state
+        }
+    }
+
+    private suspend fun loadPlaces(familyId: String?): MapPlacesState {
+        if (familyId == null) return MapPlacesState.Content(emptyList())
+        return when (val result = places.places(familyId)) {
+            is ApiResult.Success -> MapPlacesState.Content(result.value)
+            is ApiResult.Failure -> {
+                val cached = if (result.error == ApiError.Network && familyId == placesFamilyId) {
+                    completedPlaces
+                } else {
+                    emptyList()
+                }
+                MapPlacesState.Failure(cached)
+            }
         }
     }
 

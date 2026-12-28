@@ -68,9 +68,11 @@ class HomeViewModelTest {
 
     private class Families(val repository: FamilyRepository = mockk()) : FamilyRepository by repository {
         var id = "family"
+        var pending: CompletableDeferred<Unit>? = null
 
         override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> {
             check(!networkOnly)
+            pending?.await()
             return ApiResult.Success(listOf(MyFamily(id, "Family", FamilyRole.MEMBER)))
         }
     }
@@ -101,6 +103,30 @@ class HomeViewModelTest {
             runCurrent()
             assertEquals(MapPlacesState.Loading, awaitItem())
             assertEquals(MapPlacesState.Content(emptyList()), awaitItem())
+        }
+    }
+
+    @Test fun overlappingRefreshKeepsLastCompletedMarkersWhenOffline() = runTest {
+        val families = Families()
+        val places = FakePlacesRepository()
+        val school = places.addSchool()
+        val vm = vm(controller(), families, places)
+        vm.savedPlaces.test {
+            assertEquals(MapPlacesState.Loading, awaitItem())
+            vm.refreshPlaces()
+            runCurrent()
+            assertEquals(MapPlacesState.Content(listOf(school)), awaitItem())
+
+            families.pending = CompletableDeferred()
+            vm.refreshPlaces()
+            runCurrent()
+            assertEquals(MapPlacesState.Loading, awaitItem())
+
+            families.pending = null
+            places.loadError = ApiError.Network
+            vm.refreshPlaces()
+            runCurrent()
+            assertEquals(MapPlacesState.Failure(listOf(school)), awaitItem())
         }
     }
 
