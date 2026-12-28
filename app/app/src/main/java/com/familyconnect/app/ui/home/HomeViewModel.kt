@@ -12,6 +12,10 @@ import com.familyconnect.app.core.location.PERMISSION_LOST_MESSAGE
 import com.familyconnect.app.core.location.PublishResult
 import com.familyconnect.app.core.location.StopShareResult
 import com.familyconnect.app.core.network.ApiError
+import com.familyconnect.app.api.location.PlacesRepository
+import com.familyconnect.app.api.location.SavedPlace
+import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.model.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,7 +34,25 @@ internal class HomeViewModel @Inject constructor(
     private val locationSource: FusedLocationSource,
     private val sharing: LocationSharingController,
     background: BackgroundSharing,
+    private val families: ConnectedMembersRepository? = null,
+    private val places: PlacesRepository? = null,
 ) : ViewModel() {
+    private val _savedPlaces = MutableStateFlow<List<SavedPlace>>(emptyList())
+    val savedPlaces = _savedPlaces.asStateFlow()
+
+    suspend fun refreshPlaces() {
+        _savedPlaces.value = emptyList()
+        try {
+            val id = families?.connectedFamily()?.familyId ?: return
+            val result = places?.places(id)
+            if (result is ApiResult.Success) _savedPlaces.value = result.value
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // The map can still display members when places are unavailable.
+        }
+    }
+
     val sharingState: StateFlow<LocationSharingState> = sharing.state
     val backgroundShareId: StateFlow<String?> = background.runningShareId
     private val _shareMessage = MutableStateFlow<UiText?>(null)

@@ -614,4 +614,10 @@
     </plurals>
 
     <!-- Plurals -->
+    <string name="place_inside">Trong bán kính</string>
+    <string name="place_outside">Ngoài bán kính</string>
+    <string name="place_low">GPS chưa đủ chính xác</string>
+    <string name="place_unknown">Chưa có vị trí của bạn</string>
+    <string name="place_radius">Bán kính: %1$d m</string>
+    <string name="place_distance">Cách bạn: %1$s</string>
 </resources>

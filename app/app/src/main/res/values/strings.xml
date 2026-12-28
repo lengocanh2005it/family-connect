@@ -613,4 +613,10 @@
     </plurals>
 
     <!-- Plurals -->
+    <string name="place_inside">Within radius</string>
+    <string name="place_outside">Outside radius</string>
+    <string name="place_low">Low GPS accuracy</string>
+    <string name="place_unknown">Location unavailable</string>
+    <string name="place_radius">Radius: %1$d m</string>
+    <string name="place_distance">Distance: %1$s</string>
 </resources>
