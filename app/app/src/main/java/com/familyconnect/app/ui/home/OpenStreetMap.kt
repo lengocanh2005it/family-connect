@@ -156,6 +156,8 @@ internal fun OpenStreetMap(
     vm: HomeViewModel,
     location: Location?,
     modifier: Modifier = Modifier,
+    savedPlaces: List<com.familyconnect.app.api.location.SavedPlace> = emptyList(),
+    onPlaceClick: (String) -> Unit = {},
     members: List<MemberPin> = emptyList(),
     selectedUserId: String? = null,
     onMemberClick: (String?) -> Unit = {},
@@ -172,6 +174,7 @@ internal fun OpenStreetMap(
     val recenterRequests by vm.recenterRequests.collectAsStateWithLifecycle()
     val latestLocation = rememberUpdatedState(location)
     val latestOnPhotoPlaceCentered = rememberUpdatedState(onPhotoPlaceCentered)
+    val latestOnPlaceClick = rememberUpdatedState(onPlaceClick)
     val latestOnMemberClick = rememberUpdatedState(onMemberClick)
     val latestOnMeClick = rememberUpdatedState(onMeClick)
     val latestOnMapErrorChange = rememberUpdatedState(onMapErrorChange)
@@ -253,6 +256,19 @@ internal fun OpenStreetMap(
             val camera = CameraPosition.Builder(currentMap.cameraPosition)
                 .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0).build()
             currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
+        }
+        LaunchedEffect(map, savedPlaces) {
+            val style = map?.style ?: return@LaunchedEffect
+            style.getSourceAs<GeoJsonSource>("saved-radii")?.setGeoJson(FeatureCollection.fromFeatures(
+                savedPlaces.map { accuracyFeature(it.lat, it.lon, it.radius.toDouble(), 0.14f) },
+            ))
+            style.getSourceAs<GeoJsonSource>("saved-pins")?.setGeoJson(FeatureCollection.fromFeatures(
+                savedPlaces.map {
+                    Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)).apply {
+                        addStringProperty(PROP_KEY, it.id)
+                    }
+                },
+            ))
         }
         LaunchedEffect(map, photoPlace, shouldCenterPhotoPlace) {
             val currentMap = map ?: return@LaunchedEffect
@@ -436,6 +452,14 @@ internal fun OpenStreetMap(
                                 val screen = nativeMap.projection.toScreenLocation(point)
                                 val key = nativeMap.queryRenderedFeatures(screen, SELECTED_PIN_LAYER, STATUS_BUBBLE_LAYER, PIN_LAYER)
                                     .firstOrNull()?.getStringProperty(PROP_KEY)
+                                if (key == null) {
+                                    val placeId = nativeMap.queryRenderedFeatures(screen, "saved-pins")
+                                        .firstOrNull()?.getStringProperty(PROP_KEY)
+                                    if (placeId != null) {
+                                        latestOnPlaceClick.value(placeId)
+                                        return@addOnMapClickListener true
+                                    }
+                                }
                                 when (key) {
                                     null -> { meSelected = false; latestOnMemberClick.value(null) }
                                     ME_KEY -> { latestOnMemberClick.value(null); meSelected = true; latestOnMeClick.value() }
@@ -542,6 +566,21 @@ private fun addFamilyLayers(style: Style, context: Context) {
             textOffset(arrayOf(0f, -PIN_HOLE_TO_TIP / TEXT_SIZE)),
         )
         .withFilter(eq(get(PROP_SELECTED), literal(selected)))
+    val placeColor = android.graphics.Color.rgb(0, 137, 123)
+    style.addSource(GeoJsonSource("saved-radii"))
+    style.addLayer(
+        FillLayer("saved-radii", "saved-radii").withProperties(
+            fillColor(placeColor), fillOpacity(0.14f),
+            org.maplibre.android.style.layers.PropertyFactory.fillOutlineColor(placeColor),
+        ),
+    )
+    style.addSource(GeoJsonSource("saved-pins"))
+    style.addLayer(
+        CircleLayer("saved-pins", "saved-pins").withProperties(
+            circleRadius(10f), circleColor(placeColor),
+            circleStrokeColor(android.graphics.Color.WHITE), circleStrokeWidth(3f),
+        ),
+    )
     style.addSource(GeoJsonSource(PHOTO_PLACE_SOURCE))
     style.addLayer(
         CircleLayer(PHOTO_PLACE_LAYER, PHOTO_PLACE_SOURCE).withProperties(

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,6 +124,7 @@ internal fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(familyVm, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launch { vm.refreshPlaces() }
             familyVm.refreshWhileVisible()
         }
     }
@@ -152,6 +154,11 @@ internal fun HomeScreen(
     var measuringUserId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedUserId) { if (selectedUserId != measuringUserId) measuringUserId = null }
     val myFix = location?.takeIf { isLocationEnabled }
+    val savedPlaces by vm.savedPlaces.collectAsStateWithLifecycle()
+    var selectedPlaceId by remember { mutableStateOf<String?>(null) }
+    savedPlaces.firstOrNull { it.id == selectedPlaceId }?.let {
+        PlaceDetails(it, myFix) { selectedPlaceId = null }
+    }
     val measureTarget = selectedMember
         ?.takeIf { it.userId == measuringUserId && it.showsOnMap && myFix != null }
         ?.let { member -> member.latitude?.let { lat -> member.longitude?.let { lon -> LatLng(lat, lon) } } }
@@ -182,6 +189,8 @@ internal fun HomeScreen(
                 vm = vm,
                 location = location,
                 modifier = Modifier.fillMaxSize(),
+                savedPlaces = savedPlaces,
+                onPlaceClick = { selectedPlaceId = it },
                 members = members,
                 selectedUserId = selectedUserId,
                 onMemberClick = { if (it != null || !isMeasuring) familyVm.select(it) },
