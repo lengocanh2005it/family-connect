@@ -14,7 +14,7 @@ import com.familyconnect.app.core.location.StopShareResult
 import com.familyconnect.app.core.network.ApiError
 import com.familyconnect.app.api.location.PlacesRepository
 import com.familyconnect.app.api.location.SavedPlace
-import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.api.family.FamilyRepository
 import com.familyconnect.app.core.network.ApiResult
 import com.familyconnect.app.R
 import com.familyconnect.app.ui.common.model.UiText
@@ -46,7 +46,7 @@ internal class HomeViewModel @Inject constructor(
     private val locationSource: FusedLocationSource,
     private val sharing: LocationSharingController,
     background: BackgroundSharing,
-    private val families: ConnectedMembersRepository,
+    private val families: FamilyRepository,
     private val places: PlacesRepository,
 ) : ViewModel() {
     private val _savedPlaces = MutableStateFlow<MapPlacesState>(MapPlacesState.Loading)
@@ -60,7 +60,13 @@ internal class HomeViewModel @Inject constructor(
         _savedPlaces.value = MapPlacesState.Loading
         placesJob = viewModelScope.launch {
             val state = try {
-                val familyId = families.connectedFamily().familyId
+                val familyId = when (val result = families.list()) {
+                    is ApiResult.Success -> result.value.singleOrNull()?.id
+                    is ApiResult.Failure -> {
+                        _savedPlaces.value = MapPlacesState.Failure(emptyList())
+                        return@launch
+                    }
+                }
                 val cached = previous.takeIf { familyId == placesFamilyId }.orEmpty()
                 placesFamilyId = familyId
                 if (familyId == null) {

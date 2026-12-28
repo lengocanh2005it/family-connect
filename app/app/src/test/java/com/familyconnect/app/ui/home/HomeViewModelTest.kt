@@ -18,8 +18,9 @@ import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
 import com.familyconnect.app.ui.home.places.FakePlacesRepository
-import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
-import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
+import com.familyconnect.app.api.family.FamilyRepository
+import com.familyconnect.app.api.family.FamilyRole
+import com.familyconnect.app.api.family.MyFamily
 import io.mockk.mockk
 import java.time.Clock
 import java.time.Instant
@@ -65,10 +66,13 @@ class HomeViewModelTest {
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
     )
 
-    private class Families : ConnectedMembersRepository {
+    private class Families(val repository: FamilyRepository = mockk()) : FamilyRepository by repository {
         var id = "family"
-        override suspend fun connectedFamily(refresh: Boolean) = ConnectedFamily(id, emptyList())
-        override suspend fun membersOf(familyId: String) = emptyList<com.familyconnect.app.ui.home.share.ShareMember>()
+
+        override suspend fun list(networkOnly: Boolean): ApiResult<List<MyFamily>> {
+            check(!networkOnly)
+            return ApiResult.Success(listOf(MyFamily(id, "Family", FamilyRole.MEMBER)))
+        }
     }
 
     private fun vm(
@@ -77,7 +81,7 @@ class HomeViewModelTest {
         places: FakePlacesRepository = FakePlacesRepository(),
     ) = HomeViewModel(mockk(relaxed = true), sharing, BackgroundSharing(sharing), families, places)
 
-    @Test fun failedRefreshKeepsMarkersAndRetryCanReturnEmpty() = runTest {
+    @Test fun offlineRefreshUsesCachedFamilyWithoutLoadingMembersAndRetryCanReturnEmpty() = runTest {
         val places = FakePlacesRepository()
         val school = places.addSchool()
         val vm = vm(controller(), places = places)
