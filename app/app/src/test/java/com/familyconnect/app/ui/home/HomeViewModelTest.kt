@@ -17,6 +17,9 @@ import com.familyconnect.app.ui.home.share.ShareRequest
 import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
+import com.familyconnect.app.ui.home.places.FakePlacesRepository
+import com.familyconnect.app.repository.connectedmembersrepository.ConnectedFamily
+import com.familyconnect.app.repository.connectedmembersrepository.ConnectedMembersRepository
 import io.mockk.mockk
 import java.time.Clock
 import java.time.Instant
@@ -62,7 +65,60 @@ class HomeViewModelTest {
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
     )
 
-    private fun vm(sharing: LocationSharingController) = HomeViewModel(mockk(relaxed = true), sharing, BackgroundSharing(sharing))
+    private class Families : ConnectedMembersRepository {
+        var id = "family"
+        override suspend fun connectedFamily(refresh: Boolean) = ConnectedFamily(id, emptyList())
+        override suspend fun membersOf(familyId: String) = emptyList<com.familyconnect.app.ui.home.share.ShareMember>()
+    }
+
+    private fun vm(
+        sharing: LocationSharingController,
+        families: Families = Families(),
+        places: FakePlacesRepository = FakePlacesRepository(),
+    ) = HomeViewModel(mockk(relaxed = true), sharing, BackgroundSharing(sharing), families, places)
+
+    @Test fun failedRefreshKeepsMarkersAndRetryCanReturnEmpty() = runTest {
+        val places = FakePlacesRepository()
+        val school = places.addSchool()
+        val vm = vm(controller(), places = places)
+        vm.savedPlaces.test {
+            assertEquals(MapPlacesState.Loading, awaitItem())
+            vm.refreshPlaces()
+            runCurrent()
+            assertEquals(MapPlacesState.Content(listOf(school)), awaitItem())
+            places.loadError = ApiError.Network
+            vm.refreshPlaces()
+            runCurrent()
+            assertEquals(MapPlacesState.Loading, awaitItem())
+            assertEquals(MapPlacesState.Failure(listOf(school)), awaitItem())
+            places.loadError = null
+            places.places = emptyList()
+            vm.refreshPlaces()
+            runCurrent()
+            assertEquals(MapPlacesState.Loading, awaitItem())
+            assertEquals(MapPlacesState.Content(emptyList()), awaitItem())
+        }
+    }
+
+    @Test fun failedRefreshAfterFamilySwitchHidesPreviousMarkers() = runTest {
+        val families = Families()
+        val places = FakePlacesRepository()
+        places.addSchool()
+        val vm = vm(controller(), families, places)
+        vm.savedPlaces.test {
+            awaitItem()
+            vm.refreshPlaces()
+            runCurrent()
+            assertTrue(awaitItem().places.isNotEmpty())
+            families.id = "another"
+            places.loadError = ApiError.Network
+            vm.refreshPlaces()
+            runCurrent()
+            assertEquals(MapPlacesState.Loading, awaitItem())
+            assertEquals(MapPlacesState.Failure(emptyList()), awaitItem())
+        }
+    }
+
 
     private val LocationSharingController.active get() = state.value as LocationSharingState.Active
 
