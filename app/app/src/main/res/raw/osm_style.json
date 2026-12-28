@@ -459,7 +459,7 @@
       "source-layer": "transportation",
       "minzoom": 7,
       "paint": {
-        "line-color": "#E6CB74",
+        "line-color": "#D2D2D7",
         "line-width": [
           "interpolate",
           [
@@ -496,7 +496,7 @@
       "source-layer": "transportation",
       "minzoom": 7,
       "paint": {
-        "line-color": "#FFF0B8",
+        "line-color": "#F1F1F3",
         "line-width": [
           "interpolate",
           [
@@ -533,7 +533,7 @@
       "source-layer": "transportation",
       "minzoom": 5,
       "paint": {
-        "line-color": "#E0B045",
+        "line-color": "#C6C6CC",
         "line-width": [
           "interpolate",
           [
@@ -571,7 +571,7 @@
       "source-layer": "transportation",
       "minzoom": 5,
       "paint": {
-        "line-color": "#FFDD7F",
+        "line-color": "#E6E6EA",
         "line-width": [
           "interpolate",
           [
@@ -609,7 +609,7 @@
       "source-layer": "transportation",
       "minzoom": 4,
       "paint": {
-        "line-color": "#D98A2B",
+        "line-color": "#B9B9C0",
         "line-width": [
           "interpolate",
           [
@@ -646,7 +646,7 @@
       "source-layer": "transportation",
       "minzoom": 4,
       "paint": {
-        "line-color": "#FDB95F",
+        "line-color": "#DADADF",
         "line-width": [
           "interpolate",
           [
