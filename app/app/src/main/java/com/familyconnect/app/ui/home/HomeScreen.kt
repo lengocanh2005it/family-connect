@@ -480,9 +480,15 @@ private fun InboxButton(unread: Int, onClick: () -> Unit) {
     } else {
         stringResource(R.string.home_inbox)
     }
-    AppIconButton(onClick = onClick, style = AppButtonStyle.Elevated) {
-        BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
+    // The badge sits outside the button: inside, the 20 dp icon box is too narrow for two digits.
+    Box {
+        AppIconButton(onClick = onClick, style = AppButtonStyle.Elevated) {
             Icon(Lucide.Bell, label, modifier = Modifier.size(22.dp))
+        }
+        if (unread > 0) {
+            Badge(Modifier.align(Alignment.TopEnd).clearAndSetSemantics {}) {
+                Text(if (unread > 99) "99+" else unread.toString())
+            }
         }
     }
 }

@@ -264,6 +264,7 @@ internal fun OpenStreetMap(
                 currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(
                     CameraPosition.Builder(currentMap.cameraPosition).target(photoPlace).zoom(PHOTO_PLACE_ZOOM).build(),
                 ))
+                vm.keepCamera()
                 latestOnPhotoPlaceCentered.value()
             }
         }
@@ -330,8 +331,7 @@ internal fun OpenStreetMap(
             }))
 
             location?.let { fix ->
-                if (vm.centeredLocationTime != fix.elapsedRealtimeNanos) {
-                    vm.centeredLocationTime = fix.elapsedRealtimeNanos
+                if (vm.takeCenterOnFix()) {
                     currentMap.animateCamera(CameraUpdateFactory.newCameraPosition(
                         CameraPosition.Builder(currentMap.cameraPosition).target(LatLng(fix.latitude, fix.longitude)).zoom(16.0)
                             .tilt(if (is3D) MAP_3D_TILT_DEGREES else 0.0).build(),
@@ -400,6 +400,7 @@ internal fun OpenStreetMap(
             if (measurePath.isNotEmpty()) return@LaunchedEffect
             val currentMap = map ?: return@LaunchedEffect
             val target = latestSelectedTarget.value ?: return@LaunchedEffect
+            vm.keepCamera()
             val camera = CameraPosition.Builder(currentMap.cameraPosition)
                 .target(target)
                 .zoom(max(currentMap.cameraPosition.zoom, MEMBER_ZOOM))
