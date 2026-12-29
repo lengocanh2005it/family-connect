@@ -26,6 +26,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
@@ -149,6 +150,19 @@ internal class HomeViewModel @Inject constructor(
             } catch (error: Exception) {
                 _isLocationEnabled.value = _location.value != null
                 _locationStatus.value = UiText(R.string.warning_location_unavailable)
+            }
+        }
+    }
+
+    /** Keeps my pin at my position while the map is on screen; the camera stays where the user left it. */
+    suspend fun followLocation(precise: Boolean) {
+        isLocationEnabled.collectLatest { enabled ->
+            if (!enabled) return@collectLatest
+            locationSource.updates(precise).collect { fix ->
+                // Location may have been turned off while this fix was on its way.
+                if (!_isLocationEnabled.value) return@collect
+                _location.value = fix
+                if (_locationStatus.value != LOCATION_GETTING) _locationStatus.value = null
             }
         }
     }

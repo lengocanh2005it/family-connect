@@ -125,6 +125,12 @@ internal fun HomeScreen(
     LaunchedEffect(familyVm, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             launch { vm.refreshPlaces() }
+            launch {
+                vm.followLocation(
+                    precise = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                        PackageManager.PERMISSION_GRANTED,
+                )
+            }
             familyVm.refreshWhileVisible()
         }
     }
