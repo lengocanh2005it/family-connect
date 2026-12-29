@@ -1,12 +1,12 @@
 # Demo video script (W5-B3)
 
-Draft by Văn Bảo, 1 Dec 2026; refreshed against `main` (`56e2649d`) on 22 Dec 2026. Refs #68.
+Draft by Văn Bảo, 1 Dec 2026; refreshed against `main` (`56e2649d`) on 22 Dec 2026; build references updated on 29 Dec. Refs #68.
 
 Sources: the 10 demo steps in [14-demo-and-defense.md](../srs/14-demo-and-defense.md), flows A–E in
 [05-e2e-flows.md](../srs/05-e2e-flows.md), and the principles in [01-overview.md](../srs/01-overview.md).
 Recording: Huy (`W5-H2`). Context and OS-limits captures and final edit: Tuấn Anh (`W5-T5`).
-Recorded on Mon 28/12 on the last release candidate (`v1.0.0-rc7` or later) against the production
-server. `v1.0.0` is tagged from the same code on Tue 29/12 <!-- PENDING: final deploy and v1.0.0 tag (Ngọc Anh, Huy, Tuấn Anh, #62) -->.
+The planned recording day was Mon 28/12; no video is linked in #68 as of 29/12. Record on the last release
+candidate (`v1.0.0-rc9`, or `v1.0.0` if it is tagged by then) against the production server.
 
 **Target length: 8:00 or less.** The SRS gives no length, so this is a proposal; the team must
 confirm it before recording. The step timings below add up to 7:45 and leave 15 seconds for titles.
@@ -244,7 +244,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
 
 **Build and server**
 
-- [ ] Both phones run the same release APK (`v1.0.0-rc7` or later; the code of the submission), not a debug build.
+- [ ] Both phones run the same release APK (`v1.0.0-rc9` or later; the code of the submission), not a debug build.
 - [ ] The app points at the production server over HTTPS. `/health` answers before you start.
 - [ ] `MIN_SUPPORTED_APP_VERSION` does not block `v1.0.0` (no "Update Family Connect" screen, #319).
 - [ ] Each step above has been checked on the `v1.0.0` release APK, and each `PENDING` marker

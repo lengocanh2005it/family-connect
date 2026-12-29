@@ -7,6 +7,7 @@
 | UI | Kotlin, Jetpack Compose, ViewModel, StateFlow | Auth, Home, Map, Feed, Chat and Settings screens |
 | Location | FusedLocationProviderClient | Request a fix when permission is granted and the user acts on purpose |
 | Maps | MapLibre with OpenFreeMap tiles (OpenStreetMap data, no API key) | Markers, accuracy, saved places, shared-location preview |
+| Route to a member | Public OSRM server, called by the app (Retrofit) | Road route and length after a tap on "Measure distance from me"; a straight line when it does not answer. The request holds both people's coordinates (Section 13) |
 | Media | Android Photo Picker, image loading library | Pick/display photos without scanning the whole gallery |
 | Local | Room, DataStore | Bounded cache, outbox, drafts, UI settings |
 | Background work | WorkManager | Retry suitable data; never used to promise continuous GPS streaming |

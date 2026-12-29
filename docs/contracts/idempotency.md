@@ -67,11 +67,8 @@ the caller's unread rows read, `204` also when nothing is left), `POST /notifica
 ## Pending
 
 Nothing from the first audit is pending: the DM get-or-create (#274), `LOCATION` messages (#275) and
-check-ins (#45) are on `main` and in the table above. Not on `main` yet:
-
-| Endpoint | Owner | Expected key |
-|---|---|---|
-| Moment reactions (W3-H6; the Android bar from #325 has no API route yet) | Moments | If a reaction is one row per member and Moment set with `PUT`/`DELETE`, it is a target state and needs no key; a `POST` that adds a row needs a natural key and a same-key-twice test |
+check-ins (#45) are on `main` and in the table above. Moment reactions (#339) need no key: `PUT` and
+`DELETE /moments/:id/reaction` set a target state, with one reaction per member and Moment.
 
 ## Endpoints without a key
 

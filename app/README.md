@@ -8,10 +8,10 @@ Keep each screen and its ViewModel together under
 [`app/src/main/java/com/familyconnect/app/ui/`](app/src/main/java/com/familyconnect/app/ui/).
 Chat, family and moments use `ui/chat/`, `ui/family/` and `ui/moments/`.
 The map screen lives in `ui/home/`. Auth screens live in `ui/auth/`, the auth
-API client in `api/authapi/`, and session management in `auth/session/` under the app package.
+API client in `api/auth/`, and session management in `core/session/` under the app package.
 
-Keep each `Name.kt` and `NameImpl.kt` pair in a package named after the interface
-in lowercase. For example, `api/authapi/` contains both `AuthApi.kt` and `AuthApiImpl.kt`.
+Keep each `Name.kt` and `NameImpl.kt` pair in the same package. For example, `api/auth/`
+contains both `AuthApi.kt` and `AuthApiImpl.kt`.
 
 1. Create a feature package, for example `about/`, containing `AboutScreen.kt`
    and `AboutViewModel.kt`. Use `@HiltViewModel` and an `@Inject constructor`
@@ -36,9 +36,8 @@ in lowercase. For example, `api/authapi/` contains both `AuthApi.kt` and `AuthAp
    no new Activity or manifest entry is needed.
 5. Keep state and validation in the ViewModel. Expose changing state through
    `StateFlow` and collect it with `collectAsStateWithLifecycle()` in the screen.
-   Use `SavedStateHandle` for small restorable inputs. Mock data belongs directly
-   in the ViewModel and uses Lorem ipsum content; each screen has independent
-   data. Keep submit actions disabled until their implementation is available.
+   Use `SavedStateHandle` for small restorable inputs. Never ship placeholder
+   text or mock data; put every visible text in `strings.xml`, in English and Vietnamese.
 
 See [the complete About screen example](docs/how-to-add-a-screen.md) for code,
 imports, the Settings entry point and state ownership guidance. Follow the
@@ -75,13 +74,11 @@ keyboard, scrolling, large text and TalkBack. With an emulator or device connect
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Existing instrumented tests live in `app/src/androidTest/java/`:
-
-- `HomeTemplateTest`: message sheet dismissal/reopening, opening the Family
-  directory, and returning from the camera screen to the feed.
-- `FeatureViewModelTest`: form restoration and clearing the captured photo on Back.
-
-These tests do not launch or operate the external camera application.
+Existing instrumented tests live in `app/src/androidTest/java/`. They cover the Room
+migration and outbox storage, and the main screens, for example `HomeTemplateTest`
+(message sheet, returning from the camera screen) and `FeatureViewModelTest`
+(photo orientation, form restoration without the password). They do not launch or
+operate the external camera application. CI does not run them.
 
 ## Location permission onboarding
 
@@ -124,16 +121,16 @@ OpenStreetMap/OpenMapTiles. No API key, registration or billing account is
 required for the public map service. GPS still uses Play services Location
 independently of the map renderer and does not require a Google Maps key.
 
-The local pastel style is `app/src/main/res/raw/osm_style.json`: cream land,
-mint parks, pale blue water, soft roads and soft blue-gray buildings (`#B8C5D1`). It includes local
+The local style is `app/src/main/res/raw/osm_style.json`: cream land, green parks,
+blue water and white to light grey roads, so that the yellow route line stands out. It includes local
 street/place names and prefers `name:vi` where present. Noto Sans glyphs are
 served by OpenFreeMap. Source tiles run through z14 and are overzoomed for
 closer views.
 
 ### 2D / 3D buildings
 
-The **3D** chip beside **Lấy vị trí** toggles building extrusion and camera tilt
-(50 degrees in 3D, zero in 2D). It retains the current map center, zoom and bearing.
+The **2D/3D** button on the map toggles building extrusion and camera tilt
+(30 degrees in 3D, zero in 2D). 3D is the default. It retains the current map center, zoom and bearing.
 The selected mode and camera survive navigation/rotation within the current
 Home ViewModel; they are not persisted after process death.
 
@@ -144,14 +141,23 @@ No arbitrary height is assigned when height data is missing. This is extruded
 building geometry, not photorealistic meshes or 3D terrain. The standard location
 marker and blue accuracy area remain unchanged.
 
-The initial camera shows central Ho Chi Minh City at street scale to make the
-building mode visible, without implying it is the user's current location.
-Press **Lấy vị trí** for a foreground fix and to center on the device.
+The initial camera shows a fixed point in Ho Chi Minh City at street scale (zoom 16),
+without implying it is the user's current location. Press **Get location** for a foreground fix and to center on the device.
 
 The app uses an identifiable HTTP User-Agent and caches map responses respecting
 server headers. It keeps one map behind the Messages sheet. Attribution is
 visible at the bottom; preserve both OpenMapTiles and OpenStreetMap credit when
 editing styles. Public map hosting is best effort and does not provide an SLA.
+
+### Route to a member
+
+**Measure distance from me** on a member's card asks the public OSRM server
+(`https://router.project-osrm.org/`, `di/RoutingModule.kt`) for a driving route. The
+request holds the coordinates of both people and nothing else about them. It is
+repeated when either person has moved more than 50 m. Without an answer the app
+draws a straight line. See L13 in `docs/report/limits-and-future-work.md`.
+
+### Links
 
 - Provider: https://openfreemap.org/
 - Integration: https://openfreemap.org/quick_start/

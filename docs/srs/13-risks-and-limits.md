@@ -9,6 +9,7 @@
 | GPS leaking through photos | Location exposed beyond the user's intent | Attaching a location is opt-in, handle EXIF, private storage |
 | Scope exceeds what the 3-week build allows | Many modules left incomplete | P0 first; F20/F23/F24 and the extras F25–F27 optional. One active Family per Profile is an MVP invariant, not an optional limit. |
 | The map tile service (OpenFreeMap) is down or slow | The map background is empty | Tiles are cached on the phone (64 MB); no API key or billing is involved |
+| Measuring a route sends the coordinates of two people to the public OSRM server | A third party receives positions, without names; the service promises no availability | Only after a tap and only for a member who is sharing; a straight line is the fallback. For a public release: run our own route server or say it in the privacy text |
 | Personal data / minors | Legal/ethical risk | Clear consent, demo with synthetic/test users, retention, no coercive tracking |
 
 ## 13.1. What is NOT promised
@@ -18,5 +19,6 @@
 - No secret tracking and no remote enabling of location sharing.
 - No guarantee of a location refresh every X seconds in the background/Doze.
 - No commitment to always-on geofencing, always-delivered push, or SOS as a replacement for emergency services.
+- No automatic account deletion: a request is recorded and an operator handles it by hand (ADR 0008).
 - Screenshots or data that a recipient has already exported outside the system cannot be deleted.
 - Not a public-ready product for children until legal, consent, retention and store-policy review are done.

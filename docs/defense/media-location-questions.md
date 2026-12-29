@@ -23,7 +23,7 @@ Scope: `api/src/modules/moments/` (media upload, download, sanitizing, storage, 
 
 - Freshness is computed only from the server's `received_at`: `FRESH` within 2 minutes, otherwise `STALE`, with `UNKNOWN`, `SHARING_OFF` and `ACCURACY_LOW` for the other cases (`domain/location-freshness.ts`). The client's `captured_at` is checked for plausibility only; a phone with a wrong clock cannot fake freshness.
 - A monotonic `seq` guard rejects an older update overwriting a newer one, and each sample is unique by `(share_id, client_sample_id)`.
-- Tests: `location-sharing.e2e-spec.ts`, `location-freshness` unit tests, `test/family-locations-membership.e2e-spec.ts`.
+- Tests: `location-sharing.e2e-spec.ts`, `location-freshness` unit tests.
 
 ### Q4. Who can read a location share? What happens when a member is removed?
 

@@ -73,6 +73,8 @@ Run locally on a fresh PostgreSQL 16 database, on `main` at `56e2649d`:
 - It uses the same severity file as CI, `api/oasdiff-severity-levels.txt`.
 - Rerun it against the final `v1.0.0` spec when #62 tags it.
 
+**`v1.0.0-rc9` (`6ce32a69`, CI on 29 Dec 2026):** 51 unit suites and 496 tests, 36 end-to-end suites and 627 tests, 6 integration suites and 27 tests, and the Android unit tests (1198), all passing.
+
 ### 12.4.2. T01–T15 on two Android emulators (22 Dec 2026)
 
 **Setup:**
@@ -80,7 +82,7 @@ Run locally on a fresh PostgreSQL 16 database, on `main` at `56e2649d`:
 - Profiles A (Alice, Owner) and B (Bob, Member), plus an outsider C (Carol) in another Family.
 - All accounts are synthetic, and locations are set with `adb emu geo fix`.
 
-**What this run does not cover:** real hardware, real networks and staging. The real-device column is still to be filled in by the device run (#61, then #64 on `v1.0.0`).
+**What this run does not cover:** real hardware, real networks and staging. The real-device column is empty because no run on real phones is recorded as of 29 Dec 2026 (#61, #64).
 
 | ID | Emulator result | What was observed | Real devices |
 |---|---|---|---|
@@ -138,8 +140,8 @@ Both were fixed after this run (#365 is closed; #369 in #389 and #411, checked w
 **Extra checks for `rc5` to `rc7`:** an update from `rc6` kept the session and the chats. The profile picture, its pin on the map, its `404` for the outsider, and the Vietnamese interface after a restart all worked. Opening the app offline after 16 minutes kept the session and showed the cached group chat.
 
 **Issues found in this run:**
-- #430 (P1): a check-in at the place is saved as "Not verified" when the GPS needs more than 2 seconds.
-- #431 (P2): a direct message conversation does not open offline after an app restart. Nothing is lost.
+- #430 (P1): a check-in at the place is saved as "Not verified" when the GPS needs more than 2 seconds. Fixed in `v1.0.0-rc8`: the app waits up to 7 seconds (#434).
+- #431 (P2): a direct message conversation does not open offline after an app restart. Nothing is lost. Fixed in `v1.0.0-rc8` (#433).
 
 ## 12.5. Replay experiment tests (F29 extension)
 
