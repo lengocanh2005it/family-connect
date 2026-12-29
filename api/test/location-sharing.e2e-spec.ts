@@ -170,6 +170,12 @@ describe("Location Shares API with PostgreSQL (W1-T10)", () => {
     return app.prisma.locationSample.findMany({ where: { share_id: shareId } });
   }
 
+  it("rejects an empty recipient list instead of sharing with the whole family", async () => {
+    const response = await request(tokenA, "POST", "/shares", shareCommand([]));
+
+    expect(response.status).toBe(400);
+  });
+
   it("F24: a second login can retry the same sample without replacing it", async () => {
     const share = await startShare(tokenA, [memberBId]);
     const fix = await publishSample(tokenA, share.id, {

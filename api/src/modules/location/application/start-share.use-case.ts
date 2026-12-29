@@ -7,8 +7,8 @@
  *   1. The share is ALWAYS for the authenticated caller (userId from JWT).
  *   2. The caller must be an active member of the family
  *      (delegated to FamilyAccessPolicy → throws NotFoundError for outsiders).
- *   3. When explicit recipients are provided, every one must be an active
- *      family member; otherwise → ValidationError.
+ *   3. When explicit recipients are provided, the list must be non-empty and
+ *      every one must be an active family member; otherwise → ValidationError.
  *   4. A new share requires a valid future expiry and preserves that time
  *      without a duration cap. The owner can stop sharing earlier.
  *   5. commandId provides idempotency: a repeated call with the same
@@ -67,6 +67,10 @@ export class StartShareUseCase {
   ) {}
 
   async execute(cmd: StartShareCommand): Promise<ShareRecord> {
+    if (cmd.recipients?.length === 0) {
+      throw new ValidationError();
+    }
+
     // ── 1. Idempotency: return existing record if commandId already exists ──
     const existing = await this.shares.findByCommandId(cmd.commandId);
     if (existing) {

@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 internal fun rememberPlaceName(fix: LocationFix?, withStreet: Boolean = false): State<String?> {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    return key(fix?.latitude, fix?.longitude, locale.toLanguageTag()) {
+    return key(fix?.latitude, fix?.longitude, withStreet, locale.toLanguageTag()) {
         val name = rememberSaveable { mutableStateOf<String?>(null) }
         LaunchedEffect(locale) {
             if (name.value != null) return@LaunchedEffect
@@ -55,8 +55,24 @@ private fun lookup(context: Context, fix: LocationFix, withStreet: Boolean, loca
     val address = Geocoder(context, locale).getFromLocation(fix.latitude, fix.longitude, 1)
         ?.firstOrNull() ?: return null
     val street = address.thoroughfare?.takeUnless { it.equals("Unnamed Road", ignoreCase = true) }
-    return listOfNotNull(street.takeIf { withStreet }, address.subLocality ?: street, address.subAdminArea ?: address.locality)
-        .distinct()
-        .joinToString(", ")
-        .ifBlank { address.adminArea }
+    return formatPlaceName(
+        street,
+        address.subLocality,
+        address.subAdminArea,
+        address.locality,
+        address.adminArea,
+        withStreet,
+    )
 }
+
+internal fun formatPlaceName(
+    street: String?,
+    subLocality: String?,
+    subAdminArea: String?,
+    locality: String?,
+    adminArea: String?,
+    withStreet: Boolean,
+): String? = listOfNotNull(street.takeIf { withStreet }, subLocality, subAdminArea ?: locality)
+    .distinct()
+    .joinToString(", ")
+    .ifBlank { adminArea }
