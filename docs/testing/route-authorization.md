@@ -25,7 +25,7 @@ These are `exempt` in the suite: each acts only on the caller, whose id comes fr
 | `DELETE /v1/me/avatar` | 401 | 204 | 204 | 204 | Removes only the caller's picture (`avatar.e2e-spec.ts`). |
 | `GET /v1/me/privacy` | 401 | 200 | 200 | 200 | Own settings (`privacy.e2e-spec.ts`). |
 | `POST /v1/me/sharing/stop-all` | 401 | 204 | 204 | 204 | Stops only the caller's shares (`privacy.e2e-spec.ts`). |
-| `POST /v1/me/deletion-requests` | 401 | 200 | 200 | 200 | Deletes only the caller's data (`privacy.e2e-spec.ts`). |
+| `POST /v1/me/deletion-requests` | 401 | 200 | 200 | 200 | Records a deletion request for the caller only; nothing is deleted by the route (`privacy.e2e-spec.ts`). |
 | `POST /v1/families` | 401 | 409 | 409 | 409 | Creates a Family owned by the caller; `409 ALREADY_IN_FAMILY` because the probe Profiles already have one (`family.e2e-spec.ts`). |
 | `GET /v1/families` | 401 | 200 | 200 | 200 | Lists only the caller's Families (`family.e2e-spec.ts`). |
 | `POST /v1/invites/claim` | 401 | 400 | 400 | 400 | Joins by a secret invite token; the probe token is invalid, so everyone gets the same `400` (`family.e2e-spec.ts`). |

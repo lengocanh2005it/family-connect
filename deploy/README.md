@@ -117,6 +117,22 @@ Test restoration into an empty isolated database. Restore matching media while w
 gunzip -c /path/to/fc-prod-TIMESTAMP.sql.gz | docker compose --env-file .env -f docker-compose.prod.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
+## Data deletion requests
+
+`POST /v1/me/deletion-requests` only records a request (ADR 0008). Nothing notifies the operator and there is no admin page, so look for open requests by hand:
+
+```bash
+docker compose --env-file .env -f docker-compose.prod.yml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT profile_id, created_at FROM data_deletion_requests WHERE state = '"'"'PENDING'"'"' ORDER BY created_at"'
+```
+
+**There is no tested procedure for the deletion itself.** Do not simply delete the `profiles` row in production:
+
+- A Family Owner must transfer ownership or dissolve the family first, or the family is left without an Owner.
+- `messages.media_id` restricts the deletion of a photo that a message still uses, so the cascade may be refused.
+- Deleting the rows does not delete the photo files. The cleanup job finds files through their `media_objects` rows, so files without a row stay in the Blob container.
+
+Write and test the procedure on the sandbox with synthetic accounts, and take a backup, before the first real request. Old backups keep the data until their 14 days end.
+
 ## Sandbox reset
 
 This removes sandbox database data. Blob media is isolated in the sandbox container and is removed separately only when you explicitly delete that container. Stop Caddy first to release its network attachment.

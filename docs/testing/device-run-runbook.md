@@ -2,11 +2,13 @@
 
 Step-by-step script for running the end-to-end flows ([05-e2e-flows.md](../srs/05-e2e-flows.md)) and the mandatory tests T01–T15 ([12-test-plan.md §12.1](../srs/12-test-plan.md#121-mandatory-end-to-end-demos)) on two real phones.
 
-- W4-B2 (#61): first run, on the `v1.0.0-rc7` release APK against the production server.
+- W4-B2 (#61): first run, on the `v1.0.0-rc9` release APK against the production server.
 - W5-B1 (#64): second run, on the `v1.0.0` release APK. The final tag is #62.
 - The demo recording (#68) can reuse the same preparation and accounts.
 
-The quoted UI labels were compared with the text of `v1.0.0-rc7` on 24 Dec 2026. The UI labels in quotes are the labels on screen.
+As of 29 Dec 2026 no run on real phones is recorded. The emulator runs are in [12-test-plan.md §12.4](../srs/12-test-plan.md#124-results-w4-b2-w4-b4).
+
+The quoted UI labels were compared with the text of `v1.0.0-rc7` on 24 Dec 2026; the English texts are the same in `v1.0.0-rc9`. The UI labels in quotes are the labels on screen.
 
 ### Status
 
@@ -30,7 +32,7 @@ Every test and flow runs on `main`. The open issues below do not block a test; t
 | Role in §12.1 | "A": shares, posts, goes offline | "B": views, comments, gets removed |
 | Needs | Location on, can toggle Wi-Fi and mobile data | A camera for the QR scan |
 
-1. Install the same build on both phones: the release APK of [`v1.0.0-rc7`](https://github.com/lengocanh2005it/family-connect/releases/tag/v1.0.0-rc7) for #61, of `v1.0.0` for #64. A debug build is signed with another key: uninstall it first. Write down its `versionName` and the commit or tag.
+1. Install the same build on both phones: the release APK of [`v1.0.0-rc9`](https://github.com/lengocanh2005it/family-connect/releases/tag/v1.0.0-rc9) for #61, of `v1.0.0` for #64. A debug build is signed with another key: uninstall it first. Write down its `versionName` and the commit or tag.
 2. Check that the build points at the server you test (`API_BASE_URL` of the build).
 3. Check that the API answers: open `<api>/health` in the phone browser. You should see `{"status":"ok"}`.
 4. Turn off battery optimisation for the app on phone A, so the OS does not stop it in the middle of a test. Undo this for T15.
@@ -81,7 +83,7 @@ FAMILY_B=$(call $OUTSIDER $API/v1/families | head -1 | jq -r '.[0].id')
 
 ### 1.4 Evidence
 
-- Folder: one per run, for example `w5-rc7/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
+- Folder: one per run, for example `w5-rc9/` or `w5-v1.0.0/`, in the team's shared drive. Not in git.
 - Screenshot name: `<run>_<ID>_s<step>_<phone>.png`, for example `w4_T03_s2_B.png`. Use the step number from this runbook and the phone letter, or `api` for terminal output.
 - Screen recording: `<run>_<ID>_<phone>.mp4`. Record only where a step says so (T05, T06, T15).
 - API output: paste the `call ...` output into `<run>_<ID>_api.txt`. Delete the `Bearer` token first.
@@ -384,19 +386,21 @@ Each flow reuses test steps above, so run it right after those tests and list on
 |---|---|---|
 | | | |
 
-### Extra: new in `v1.0.0-rc5` to `v1.0.0-rc7`
+### Extra: new in `v1.0.0-rc5` to `v1.0.0-rc9`
 
 Not part of T01–T15. Run it while both phones are still in Family A, before T10.
 
-1. Update: on a phone that has an earlier release APK installed and signed in, install `v1.0.0-rc7` over it. → Still signed in, and the chats and posts are still there. Screenshot `X_s1`.
+1. Update: on a phone that has an earlier release APK installed and signed in, install `v1.0.0-rc9` over it. → Still signed in, and the chats and posts are still there. Screenshot `X_s1`.
 2. Profile picture: phone A: Settings (gear) → "Add photo" → choose a test image, never a real face. → "Photo saved. Your Family can see it." Phone B: open "Messages". → Owner A's picture instead of the initial. Screenshots `X_s2_A`, `X_s2_B`.
 3. Phone A: "Remove photo". → "Photo removed." Phone B: reopen "Messages". → The initial again. Screenshot `X_s3_B`.
 4. Language: phone A: Settings → Language → "Tiếng Việt". → The whole app is in Vietnamese at once and stays so after a restart. Switch back to English. Screenshot `X_s4_A`.
-5. Map: zoom in on a city. → Roads, parks, water and place icons in colour, with street names. Screenshot `X_s5_A`.
+5. Map: zoom in on a city. → Parks, water and place icons in colour, white to grey roads, with street names. Screenshot `X_s5_A`.
 6. Picture on the map: phone A adds a photo again (step 2) and shares its location. Phone B: open the map. → Owner A's pin shows the picture, and still does when it is selected or marked "Last seen". Remove the photo afterwards. Screenshot `X_s6_B`.
 7. Loading: open the Feed and "Messages" on a slow connection. → Grey placeholder rows, then the content. Sending a message, a reaction and a check-in give a short vibration (if the phone has touch vibration on).
 8. Start offline: phone A: swipe the app away, wait at least 16 minutes, turn on airplane mode, then open the app. → **Not** the sign-in screen: the saved chats and posts are shown. Turn the network back on. → New messages load without signing in. Screenshot `X_s8_A`.
 9. Chat right after joining (do this in T02, on accounts without a Family): open the app on both phones, then create the Family on phone A and join it on phone B, without leaving the app on phone B. Open the family chat on both and send a message from each. → Each message appears on the other phone within a few seconds, without leaving the chat. Recording `X_s9.mp4`.
+10. Check-in with a slow GPS (#430): phone A stands at a saved place, with location just turned on. Check in. → "Verified" when a fix accurate to 100 m or better arrives within 7 seconds. Screenshot `X_s10_A`.
+11. Direct message offline (#431): phone A opens a direct conversation, then swipes the app away, turns on airplane mode and opens the app again. → The conversation opens with its saved messages. Screenshot `X_s11_A`.
 
 | Result | Evidence | Issue |
 |---|---|---|

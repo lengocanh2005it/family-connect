@@ -110,9 +110,8 @@ Expected flow: `map → settings → about → Back → settings → Back → ma
   passwords and bitmaps in memory only.
 - Collect `StateFlow` with `collectAsStateWithLifecycle()` so input-dependent UI
   updates immediately. Reading only `flow.value` does not subscribe Compose.
-- Mock data lives directly in each ViewModel and uses Lorem ipsum content.
-  It is independent between screens; demo mutations have been removed. Keep submit
-  actions disabled until implemented. For API work, reuse `NetworkModule`, use
+- Never ship placeholder text or mock data. Put every visible text in `strings.xml`,
+  in English and Vietnamese. For API work, reuse `NetworkModule`, use
   `viewModelScope`, and expose loading/error/retry.
   Report success after server confirmation and preserve coroutine cancellation.
 - Keep screen state with its ViewModel. Put shared UI models in

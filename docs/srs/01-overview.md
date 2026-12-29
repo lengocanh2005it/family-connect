@@ -53,6 +53,8 @@ flowchart LR
     G -->|"Location when permission is granted"| B
     M["OpenFreeMap · map tiles"] --> A
     M --> B
+    A -->|"Two positions, only when measuring a route"| R["Public OSRM server · road routes"]
+    B --> R
 ```
 
 **A single APK** serves every member. The group roles `OWNER`/`MEMBER` exist for group management and **do not grant any secret-monitoring power**.

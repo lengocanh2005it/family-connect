@@ -36,7 +36,7 @@ The full 10-step demo is in [docs/demo/video-script.md](docs/demo/video-script.m
 
 | Part | Stack |
 |---|---|
-| Android app (`app/`) | Kotlin, Jetpack Compose, Material 3, Hilt, Navigation Compose, Retrofit + OkHttp + kotlinx.serialization, Room, DataStore, WorkManager, Coil. Maps: MapLibre with OpenFreeMap (no API key). Location and QR scanning: Google Play services. |
+| Android app (`app/`) | Kotlin, Jetpack Compose, Material 3, Hilt, Navigation Compose, Retrofit + OkHttp + kotlinx.serialization, Room, DataStore, WorkManager, Coil. Maps: MapLibre with OpenFreeMap (no API key); road routes from the public OSRM server. Location and QR scanning: Google Play services. |
 | Backend (`api/`) | NestJS 12 on Fastify (native ESM), TypeScript 5, PostgreSQL 16 + Prisma 7, JWT auth with Argon2 password hashes, WebSocket hints. bun installs packages and runs scripts; Node 22 runs the server. Clean Architecture, enforced by `eslint-plugin-boundaries`. |
 | Infra | Docker Compose on one VPS behind Caddy (HTTPS), with separate production and sandbox stacks and photos in private Azure Blob containers. GitHub Actions runs the checks, deploys the API from `main`, and builds the signed APK from a `v*` tag. |
 

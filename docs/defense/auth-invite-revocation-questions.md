@@ -326,7 +326,7 @@ deploy.
 **Severity: low, design risk.** Mitigations:
 - the route-wide outsider suite (`route-security.e2e-spec.ts`, #272/#284);
 - the mutation-checked tests (#336);
-- the authorization review of every route (#58, still open).
+- the authorization review of every route (#58, [route-authorization.md](../testing/route-authorization.md)).
 
 Reviewers should check every new `requireAccessible(...)` call.
 

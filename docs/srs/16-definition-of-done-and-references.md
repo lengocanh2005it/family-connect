@@ -1,6 +1,6 @@
 # 16. Definition of Done
 
-State on 24 December 2026. A box is ticked only when the evidence is recorded in the repository or on GitHub.
+State on 29 December 2026 (`v1.0.0-rc9`). A box is ticked only when the evidence is recorded in the repository or on GitHub.
 
 - [ ] A signed release APK runs on at least 2 real Android devices, and the API runs on a rented VPS over HTTPS. *The API part is done; the APK on two devices is open (#62).*
 - [x] Auth + Family + Invite + server-side authorization (use case + policy) exist.
@@ -11,10 +11,10 @@ State on 24 December 2026. A box is ticked only when the evidence is recorded in
 - [x] In-app notifications and privacy controls exist.
 - [ ] Room cache/drafts/outbox exist, with one offline/reconnect demo. *Built; the demo on real devices is open (#61).*
 - [ ] The Context screen (F28) and the adaptive update policy (F29) exist, with a measured comparison against a fixed 30-second interval. *Built and compared on synthetic journeys; the measurement on real devices is open (#102).*
-- [ ] 8+ edge cases have been tested for real, including permission denied, app restart, stale, revoke and duplicate retry. *Run on emulators (Section 12.4.2); the real-device run is open (#61).*
+- [ ] 8+ edge cases have been tested for real, including permission denied, app restart, stale, revoke and duplicate retry. *Run on emulators (Sections 12.4.2 and 12.4.3); the real-device run is open (#61).*
 - [x] Basic security tests against cross-family reads/writes exist.
 - [x] Endpoints are served under `/v1`, and the API versioning policy (Section 6.7) is applied, including the OpenAPI breaking-change check.
-- [ ] The SRS, ERD, API contracts, assignment table, demo video and an OS-limits report exist. *The demo video (#68) and the OS-limits report (#63) are open.*
+- [ ] The SRS, ERD, API contracts, assignment table, demo video and an OS-limits report exist. *The demo video is open (#68). The [OS-limits report](../report/os-limits.md) exists, without measurements on real phones.*
 - [x] Features without a proof of concept are recorded as *future work* and never claimed as done (Section 16.1).
 
 ## 16.1. Future work: not built

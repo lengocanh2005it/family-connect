@@ -22,7 +22,7 @@
 
 Each answer is short enough to say aloud (four sentences at most). **Answer** names who answers first: **Bảo** (Văn Bảo: chat, real-time, test harness), **Ngọc Anh** (auth, family, invites), **Tuấn Anh** (location, media, pervasive computing), **Huy** (Android, map, offline). **Source** points to the code or document behind the answer; code paths are under `api/` and Android paths under `app/app/src/main/java/com/familyconnect/app/` unless stated. In the rehearsal (W5-B6), each member also answers questions about a module they did not write.
 
-Status on 22 Dec 2026: every answer and source below was checked against `main` at `56e2649d`, and every cited test name exists there (`git grep`). Merged pull requests are cited as #N. `<!-- PENDING: … -->` is kept only for work that is still not built or not measured, and names its owner and open issue; say "not built yet" if asked. The rehearsal plan for W5-B6 is in [`docs/defense/rehearsal-plan.md`](../defense/rehearsal-plan.md). The cross-reviews folded in here are [`auth-invite-revocation-questions.md`](../defense/auth-invite-revocation-questions.md) (W4-B3, Văn Bảo on Ngọc Anh's code, re-checked 21 Dec) and [`media-location-questions.md`](../defense/media-location-questions.md) (W4-N3, Ngọc Anh on Tuấn Anh's code, 17 Dec).
+Status: every answer and source below was checked against `main` at `56e2649d` on 22 Dec 2026, and every cited test name exists there (`git grep`). On 29 Dec the open markers were resolved for `v1.0.0-rc9`, and A6, L12 and L13 were added. Merged pull requests are cited as #N. Work that is not built or not measured is named with its issue; say "not built yet" or "not measured" if asked. The rehearsal plan for W5-B6 is in [`docs/defense/rehearsal-plan.md`](../defense/rehearsal-plan.md). The cross-reviews folded in here are [`auth-invite-revocation-questions.md`](../defense/auth-invite-revocation-questions.md) (W4-B3, Văn Bảo on Ngọc Anh's code, re-checked 21 Dec) and [`media-location-questions.md`](../defense/media-location-questions.md) (W4-N3, Ngọc Anh on Tuấn Anh's code, 17 Dec). A third review, [`offline-questions.md`](../defense/offline-questions.md) (W4-T3, Tuấn Anh on Huy's code), stands on its own (Section 15.9).
 
 Earlier numbering of this section (used in the slide notes of the testing and limits slides): Q1 → L1, Q2 → L2, Q3 → L6, Q4 → A2, Q5 → O1, Q6 → S1, Q7 → L4, Q8 → A3. The W4-N3 drafts LD1–LD6 of the 1 Dec version are now L7–L11 and S1.
 
@@ -47,6 +47,10 @@ The MVP runs one API instance on one VPS, so an in-memory `RealtimeHub` is enoug
 **A5. How do the Android app and the API stay compatible?** — Answer: Bảo
 Swagger (OpenAPI) is the contract, and the Kotlin DTOs must match it. On every pull request, CI exports the OpenAPI document of the branch and of its base and runs `oasdiff breaking` (#278); a deliberate break needs a new `/v2` route. The WebSocket contract cannot be written in OpenAPI, so it is a separate document, and clients ignore unknown events and fields. A build below `MIN_SUPPORTED_APP_VERSION` gets `426 APP_UPDATE_REQUIRED`, and the app shows a blocking "Update Family Connect" screen with "Update app", "View cached data" and "Log out" (#319).
 *Source:* `docs/srs/06-api-versioning.md`; `.github/workflows/api.yml` (`openapi-breaking`); `api/test/app-version.e2e-spec.ts` "rejects an old Android build with 426 APP_UPDATE_REQUIRED"; `ui/auth/UpdateRequiredScreen.kt`, `ClientHeadersInterceptorTest`.
+
+**A6. Did you write any algorithm yourselves, or only use libraries?** — Answer: Huy or Tuấn Anh
+Both. Google's Fused Location gives the positions, MapLibre draws the map and a public OSRM server gives the road route. We wrote the part that decides what to do with the positions: a constant-velocity Kalman filter with a state machine that says moving or still, the rules that decide when to send, the planner that pauses GPS requests, and a simulator that replays journeys to compare policies. The Kalman filter is a known method, not our invention; our work is the implementation, the parameters and the evaluation, which used synthetic journeys only.
+*Source:* `core/location/MovementEstimator.kt`, `EventUpdatePolicy.kt`, `AcquisitionPlanner.kt`; `MovementEstimatorTest`; `docs/srs/04-specs-location.md` (F29 extensions); `docs/report/location-moments-context.md` (4).
 
 ## 15.2. Security and authorization
 
@@ -133,7 +137,7 @@ We cannot: the data source is gone. The system does not pretend to know where th
 *Source:* `docs/srs/13-risks-and-limits.md` (13.1); former Q1.
 
 **L2. Does GPS keep running when the app is closed?** — Answer: Tuấn Anh
-Not in the release build. We share in the foreground or on a manual action, to keep permission control and a product we can demonstrate; while a share is active and the app is open, the app checks every 5 s whether an update is due and sends one every 15, 30 or 90 s depending on speed, battery and accuracy, and the share bar says "Updates pause when the app is closed". A background foreground-service proof of concept exists in debug builds only (#359, `BACKGROUND_SHARING`), and real-device evidence for it is still open <!-- PENDING: background sharing PoC on real devices (Huy, Tuấn Anh, #259) -->.
+Not in the release build. We share in the foreground or on a manual action, to keep permission control and a product we can demonstrate; while a share is active and the app is open, the app checks every 5 s whether an update is due and sends one every 15, 30 or 90 s depending on speed, battery and accuracy, and the share bar says "Updates pause when the app is closed". A background foreground-service proof of concept exists in debug builds only (#359, `BACKGROUND_SHARING`), and it was not verified on real phones (#259).
 *Source:* `docs/srs/06-technical-architecture.md` (6.3); `ui/home/share/ForegroundShareUpdates.kt`; `core/location/BackgroundSharing.kt`; `app/app/build.gradle.kts`; `docs/modules/location-moments.md` (5.2, 7); former Q2.
 
 **L3. How does the app decide that a location is live or stale?** — Answer: Tuấn Anh
@@ -141,7 +145,7 @@ The server decides from its own `received_at`, never from the phone's clock: `FR
 *Source:* `api/src/modules/location/domain/location-freshness.ts`; `model/MemberPin.kt`, `MemberFreshnessTest`; `docs/srs/06-technical-architecture.md` (6.4); `docs/defense/media-location-questions.md` (Q3).
 
 **L4. What if GPS error makes an "arrived" notification wrong?** — Answer: Tuấn Anh
-The MVP uses manual check-in with source `MANUAL`, marked `VERIFIED` only when the submitted fix is within the place's own radius (1–10 000 m, set when the place is saved) and accurate to 100 m or better, otherwise `UNVERIFIED`; the server computes it, so the client cannot set it (#294). There is no fix-age check on a check-in, and a replay with a changed body returns the original event instead of `409` <!-- PENDING: check-in replay with a changed body should answer 409 (Tuấn Anh, #332) -->. Automatic geofencing is an advanced proof of concept and is never promised to be accurate <!-- PENDING: geofence arrival PoC (Huy, Tuấn Anh, #258) -->. The Check-in screen shows the server's `MANUAL` and `VERIFIED`/`UNVERIFIED` labels (#297).
+The MVP uses manual check-in with source `MANUAL`, marked `VERIFIED` only when the submitted fix is within the place's own radius (1–10 000 m, set when the place is saved) and accurate to 100 m or better, otherwise `UNVERIFIED`; the server computes it, so the client cannot set it (#294). There is no fix-age check on a check-in, and a replay with a changed place or type gets `409 REQUEST_ID_CONFLICT` (#332). Automatic geofencing is not built (#258, closed as not planned). The Check-in screen shows the server's `MANUAL` and `VERIFIED`/`UNVERIFIED` labels (#297).
 *Source:* `api/src/modules/location/domain/saved-place.ts` (`verifyCheckin`), `place-proximity.ts`; `api/test/location-saved-places.e2e-spec.ts` "records MANUAL IN and OUT, computes verification, and pages the timeline"; `PlacesViewModelTest`, `CheckInViewModelTest`; former Q7.
 
 **L5. Who can see my location, and for how long?** — Answer: Tuấn Anh
@@ -172,6 +176,14 @@ One. The `commandId` is unique per owner (#311), so a retry returns the existing
 A photo is an orphan when it is older than 24 hours and no moment or chat message points at it. The worker locks the candidate rows, re-checks both references under the lock, and deletes the row and queues the file deletion in one transaction; an attach that arrives later fails on the foreign key instead of losing the photo silently. The known gap: a chat photo left in the offline queue for more than 24 hours can be cleaned up, so that send then fails with `404` (W4-N3 finding F3).
 *Source:* `api/src/modules/moments/infrastructure/orphan-media-cleanup.worker.spec.ts`; `api/test/retention.integration-spec.ts`; `docs/adr/0009-location-retention-and-orphan-media-cleanup.md`; `docs/defense/media-location-questions.md` (Q2, F3).
 
+**L12. Does anybody outside your system receive a location?** — Answer: Huy or Tuấn Anh
+Yes, in one case. When a person taps "Measure distance from me", the app sends their own coordinates and the member's coordinates to the public OSRM server to get the road route, without names or account data, and again when one of them has moved more than 50 m. Without an answer it shows a straight line. The map tiles only reveal which area is being viewed. For a public release we would run our own route server or name the service in the privacy text.
+*Source:* `di/RoutingModule.kt`, `repository/routerepository/RouteRepositoryImpl.kt`, `ui/home/familymap/MemberRouteViewModel.kt`; `docs/report/limits-and-future-work.md` (L13).
+
+**L13. Why does deleting an account send a request instead of deleting at once?** — Answer: Ngọc Anh
+It was a deliberate cut (#49, ADR 0008). Deleting a Profile touches the family's ownership, conversations of other people, photo files and backups, so for the course we record the request and an operator handles it by hand; the app says so before the person confirms. The honest limits: nobody is notified, there is no admin page, and the deletion procedure itself has not been written or tested. Until then a person can stop all sharing at once and delete their own posts and picture.
+*Source:* `docs/adr/0008-profile-wide-location-sharing-controls.md`; `docs/srs/04-specs-communication.md` (F22); `api/test/privacy.e2e-spec.ts`; `deploy/README.md` (Data deletion requests).
+
 ## 15.6. Offline and retries
 
 **O1. If a user turns sharing off while the Internet is down, does it actually stop?** — Answer: Huy
@@ -193,7 +205,7 @@ The server rejects every API call from the moment of revocation (#289), and the 
 ## 15.7. Testing and quality
 
 **T1. How do you test the system?** — Answer: Bảo
-Four levels: unit tests of use cases with in-memory fakes and a fixed clock; integration tests of repositories on real PostgreSQL; end-to-end tests of the real app over real HTTP and WebSockets; and the T01–T15 scenarios on two real phones. The database is reset before every test. Lint, types, unit, integration and e2e tests and the API contract check run on every pull request.
+Four levels: unit tests of use cases with in-memory fakes and a fixed clock; integration tests of repositories on real PostgreSQL; end-to-end tests of the real app over real HTTP and WebSockets; and the T01–T15 scenarios by hand, so far on emulators and not on two real phones. The database is reset before every test. Lint, types, unit, integration and e2e tests and the API contract check run on every pull request.
 *Source:* `docs/srs/12-test-plan.md`; `docs/report/testing-and-results.md` (2); `docs/modules/chat-realtime.md` (6).
 
 **T2. Did your tests ever find a real bug?** — Answer: Bảo
@@ -205,7 +217,7 @@ CI is the judge, not the agent's report: lint, types, unit and e2e tests run on 
 *Source:* `AGENTS.md` (Working with AI agents); `docs/srs/10-work-plan.md` (section 2); `docs/modules/chat-realtime.md` (5, 8.7).
 
 **T4. How do you know the Android app can still read what the API sends?** — Answer: Bảo
-Two checks run on every PR. `oasdiff breaking` compares the OpenAPI document with the base branch and fails on a breaking change (#278). An API e2e spec records the real responses of the endpoints the app calls into `contracts/golden/`, and an Android test decodes each file with the production DTOs and checks every DTO field is present, so a rename fails on both sides (#281). A release-day comparison against the previous release is not built <!-- PENDING: release-day oasdiff against the previous tag, not built (Văn Bảo, #62) -->.
+Two checks run on every PR. `oasdiff breaking` compares the OpenAPI document with the base branch and fails on a breaking change (#278). An API e2e spec records the real responses of the endpoints the app calls into `contracts/golden/`, and an Android test decodes each file with the production DTOs and checks every DTO field is present, so a rename fails on both sides (#281). A release-day comparison against the previous release is not automated; it was run by hand on 22 Dec and showed no changes.
 *Source:* `.github/workflows/api.yml`; `api/test/golden.e2e-spec.ts`, `GoldenContractTest`; `docs/testing/security-checklist.md`.
 
 ## 15.8. Limits
@@ -222,16 +234,14 @@ We cannot tell an uninstall or GPS switched off from a missing signal, and we ca
 A minimum strength check for `JWT_SECRET`: today the API only checks that it is set, so a short secret could be brute-forced offline. Then a rate limit on refresh and chat send with a shared store, real-time hints across several servers through a shared bus, and push notifications when the app is closed. Background sharing comes last, after real-device evidence and a study of Android foreground-service rules and Google Play policy.
 *Source:* `api/src/infrastructure/config/require-env.ts`; `docs/defense/auth-invite-revocation-questions.md` (findings F2, F5); `docs/report/limits-and-future-work.md` (4); `docs/modules/chat-realtime.md` (8).
 
-## 15.9. Still waiting for the W4-H3 and W4-T3 cross-reviews
+## 15.9. Cross-reviews and practice questions
 
-> **Placeholder.** On 22 Dec 2026 two cross-reviews are not written yet. When each lands, merge its questions into the themes above, dedupe against the existing questions, then delete its line and its drafts. W4-B3 and W4-N3 are already folded in above.
+- **W4-T3** (Tuấn Anh reads Huy's outbox and offline code) is done: five questions with answers and two findings in [`offline-questions.md`](../defense/offline-questions.md). They go with 15.6.
+- **W4-H3** (Huy reads Văn Bảo's chat and WebSocket code): no written review was found on 29 Dec 2026. Use 15.4 and `docs/modules/chat-realtime.md` (10) to practise.
 
-- [ ] **W4-H3** (Huy reads Văn Bảo's chat and WebSocket code): 5 questions → 15.4 Chat and real-time. Answer: Bảo. No drafts here; `docs/modules/chat-realtime.md` (10) is the starting point.
-- [ ] **W4-T3** (Tuấn Anh reads Huy's outbox and offline code, issues #38–#41): 5 questions → 15.6 Offline and retries; re-check O1, O3 and O4 against the review. Answer: Huy. Drafts in 15.9.1.
+### 15.9.1. Extra practice questions: Android offline and sync
 
-### 15.9.1. Draft questions to seed W4-T3: Android offline and sync — draft, waiting on Huy and Tuấn Anh
-
-> **Draft — waiting on the owners.** Written by Văn Bảo from the code on `main`, first on 1 Dec and re-checked against `56e2649d` on 22 Dec 2026, to give the W4-T3 review a starting point. Huy (answers) and Tuấn Anh (reviewer) confirm, correct or replace each one; nothing here is final until they do, and the rehearsal does not use these questions until then.
+> Written by Văn Bảo from the code, last checked on 22 Dec 2026. **Huy has not confirmed these answers.** Where they overlap with `offline-questions.md`, use that review.
 
 **OD1. Where does a message written offline live, and what survives an app restart?** — Answer: Huy (draft)
 In Room: the `sync_outbox` table, one row per message keyed by its UUID `clientMessageId`, sent by the unique WorkManager job once a network is available. A row left `SENDING` for over a minute by a killed process is queued again with the same key. Moment and message drafts are kept too and restored after process death (#296). Sign-out cancels the job, then clears every table and the queued photos, so nothing one user queued is sent after they sign out.
