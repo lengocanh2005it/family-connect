@@ -456,4 +456,6 @@ The journeys are synthetic, with noise that is independent from fix to fix. Fewe
 
 Repeat step 1 and 2 three times. The result is what this phone did, not a guarantee of Android timing. Energy is measured in #102, not here.
 
+**Own marker:** while Home is on screen and location is on, the map asks for its own fix about every 5 s to move the sharer's own marker, with or without a share. These fixes are never published and do not reach the planner or the send policy. So the cadences above describe only the requests of the share: during a pause the phone may still be locating for the open map, and battery measurements (#102) must note which screen was open.
+
 **Known limit:** movement that starts just after a confirmed send is noticed only at the next probe, so about 90 to 105 s later instead of 10 to 15 s.

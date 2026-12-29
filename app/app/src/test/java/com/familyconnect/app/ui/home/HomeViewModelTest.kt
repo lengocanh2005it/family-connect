@@ -17,6 +17,10 @@ import com.familyconnect.app.ui.home.share.ShareRequest
 import com.familyconnect.app.ui.common.model.UiText
 import com.familyconnect.app.api.location.ActiveShare
 import com.familyconnect.app.core.location.FAKE_SHARE_STARTED
+import android.location.Location
+import com.familyconnect.app.core.location.FusedLocationSource
+import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import java.time.Clock
 import java.time.Instant
@@ -28,7 +32,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -62,7 +68,8 @@ class HomeViewModelTest {
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)), FakeActiveShareStore(), { "me" },
     )
 
-    private fun vm(sharing: LocationSharingController) = HomeViewModel(mockk(relaxed = true), sharing, BackgroundSharing(sharing))
+    private fun vm(sharing: LocationSharingController, source: FusedLocationSource = mockk(relaxed = true)) =
+        HomeViewModel(source, sharing, BackgroundSharing(sharing))
 
     private val LocationSharingController.active get() = state.value as LocationSharingState.Active
 
@@ -94,6 +101,54 @@ class HomeViewModelTest {
         vm.getCurrentLocation(precise = true)
         runCurrent()
         assertTrue(vm.takeCenterOnFix())
+    }
+
+    @Test fun myPinFollowsNewFixesWithoutMovingTheCameraAgain() = runTest(dispatcher) {
+        val first = mockk<Location>()
+        val moved = mockk<Location>()
+        val updates = MutableSharedFlow<Location>()
+        val source = mockk<FusedLocationSource>()
+        coEvery { source.currentLocation(true) } returns first
+        every { source.updates(true) } returns updates
+        val vm = vm(controller(), source)
+        val following = launch { vm.followLocation(precise = true) }
+        runCurrent()
+        assertEquals(0, updates.subscriptionCount.value)
+
+        vm.getCurrentLocation(precise = true)
+        runCurrent()
+        assertEquals(first, vm.location.value)
+        assertTrue(vm.takeCenterOnFix())
+
+        updates.emit(moved)
+        runCurrent()
+        assertEquals(moved, vm.location.value)
+        assertFalse(vm.takeCenterOnFix())
+
+        following.cancel()
+        runCurrent()
+        assertEquals(0, updates.subscriptionCount.value)
+    }
+
+    @Test fun turningLocationOffStopsFollowingAndRemovesMyPin() = runTest(dispatcher) {
+        val updates = MutableSharedFlow<Location>(extraBufferCapacity = 1)
+        val source = mockk<FusedLocationSource>()
+        coEvery { source.currentLocation(true) } returns mockk()
+        every { source.updates(true) } returns updates
+        val vm = vm(controller(), source)
+        val following = launch { vm.followLocation(precise = true) }
+        vm.getCurrentLocation(precise = true)
+        runCurrent()
+        assertEquals(1, updates.subscriptionCount.value)
+
+        // The fix is on its way when location is turned off.
+        assertTrue(updates.tryEmit(mockk()))
+        vm.turnOffLocation()
+        runCurrent()
+
+        assertNull(vm.location.value)
+        assertEquals(0, updates.subscriptionCount.value)
+        following.cancel()
     }
 
     @Test fun stopSharingStopsShareAndReportsStopped() = runTest(dispatcher) {

@@ -85,7 +85,8 @@ operate the external camera application. CI does not run them.
 **Get location** explains foreground location access before the Android prompt.
 Both Precise and Approximate are accepted. Pressing the active location button
 turns it off, cancels pending work and removes the device marker and accuracy;
-press **Get location** again for a new fix. This does not revoke OS permission. Denying access leaves Chat and
+press **Get location** again for a new fix. While Home is on screen and location is on, the device
+marker moves with a new fix about every 5 s; the camera does not follow it. This does not revoke OS permission. Denying access leaves Chat and
 Moments available; permanent denial offers **Open Settings** only on tap.
 Returning from Settings refreshes the permission without reopening Settings or
 requesting access again. Revocation clears the device location marker and
