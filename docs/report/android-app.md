@@ -60,7 +60,7 @@ The app declares only the two foreground location permissions, approximate and p
 
 `LocationSharingController` owns the life of a share: inactive, starting, active, stopping. The state is saved on the phone, so after a restart the app asks the server whether the share still exists. It continues a share only after that, and never creates one by itself. A stop takes effect on the phone at once, and is repeated until the server confirms it. How often a position is sent is described in the chapter on location.
 
-The map uses MapLibre with OpenStreetMap data from OpenFreeMap, which needs no API key. Its style is stored in the app and shows coloured roads, parks, water and place icons, in 2D or 3D. If the map cannot load, a fallback panel offers a retry.
+The map uses MapLibre with OpenStreetMap data from OpenFreeMap, which needs no API key. Its style is stored in the app and shows roads in grey, with parks, water and place icons in colour, in 2D or 3D. If the map cannot load, a fallback panel offers a retry. The route to a member is drawn in yellow; its road shape comes from the public OSRM server, which receives the two positions (limits chapter, L13).
 
 QR codes are scanned with the Google code scanner, and existing photos are chosen with the Android Photo Picker. Neither needs a camera or storage permission in our app.
 

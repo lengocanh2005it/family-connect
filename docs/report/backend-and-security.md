@@ -81,7 +81,7 @@ A test walks over **every** route of the application and calls it as an outsider
 - A stolen refresh token that was already used is refused, but the session is not ended.
 - Refreshing a token and sending chat messages have no rate limit.
 - There is no audit log of sensitive actions.
-- The rule for profile pictures (#415) was tested, also by breaking it, but had not been read by a second person on 24 December. <!-- PENDING: second reader of the #415 access rule, before v1.0.0 -->
+- The access rules for profile pictures (#415) and for photos of deleted Moments (#426) were tested, also by breaking them, but no second person has recorded a line-by-line reading.
 
 ## 5. Privacy by design
 
@@ -91,7 +91,7 @@ A test walks over **every** route of the application and calls it as an outsider
 | Control | One action stops all sharing on all devices (ADR 0008) |
 | Transparency | Settings lists who can see the person now |
 | Data minimisation | Position samples are deleted after 24 hours (ADR 0009); no travel history is offered |
-| Deletion | A person can request deletion of their data; it is then handled by hand |
+| Deletion | A person can request deletion of their data. The server only records the request; an operator handles it by hand (ADR 0008) |
 
 ## 6. API contract
 
@@ -113,7 +113,7 @@ Production and sandbox run on one Azure virtual machine (2 vCPU, 4 GB) with Dock
 
 A merge into `main` builds the images, applies the migrations, restarts the API and checks its health. The signed APK is built by CI from a version tag, and the signing key exists only as a CI secret. A scheduled job calls the health address.
 
-Databases and photos are backed up every night. On 23 December 2026 a production dump was restored into an empty database: 27 tables and all migrations matched. Restoring photos was not tried, and no automatic copy leaves the machine, so losing the machine would also lose the backups. <!-- PENDING: copy one backup off the VM before the submission (Ngọc Anh, #62) -->
+Databases and photos are backed up every night. On 23 December 2026 a production dump was restored into an empty database: 27 tables and all migrations matched. Restoring photos was not tried, and no automatic copy leaves the machine, so losing the machine would also lose the backups.
 
 ## 8. Design decisions
 

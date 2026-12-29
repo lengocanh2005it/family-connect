@@ -2,7 +2,7 @@
 
 FamilyConnect, task #6 · W5-T1 and W5-T2
 
-The release app publishes session locations while visible. The repository contains synthetic send comparisons and a Context timing implementation. The team’s W1-H5 device notes and measured latency logs are missing. The tables below identify the evidence needed to complete the [Definition of Done](../srs/16-definition-of-done-and-references.md).
+The release app publishes session locations while visible. The repository contains synthetic send comparisons and a Context timing implementation. **Nothing in this report was measured on a real phone.** No notes from the week 1 device trial (W1-H5) were found, and no latency log was recorded. The report therefore separates three things: what the Android documentation says, what the replay on synthetic journeys shows, and what was not measured.
 
 ## W5-T1 — Android constraints
 
@@ -12,30 +12,26 @@ The release app publishes session locations while visible. The repository contai
 
 ### Team observations
 
-The [W1-H5 plan](../srs/10-work-plan.md) calls for two phones. Each row below is a pending record. Report elapsed time to fix and reported accuracy separately for each permission setting.
+None recorded as of 29 December 2026. The [W1-H5 plan](../srs/10-work-plan.md) called for two phones; the following situations are still to be observed:
 
-| Device | Android version | Conditions | Observation |
-|---|---|---|---|
-| [TODO: first phone model] | [TODO: first Android version] | Foreground, Precise and Approximate | [TODO: both fix times, accuracy, map and photo picker results, problems] |
-| [TODO: second phone model] | [TODO: second Android version] | Foreground, Precise and Approximate | [TODO: both fix times, accuracy, map and photo picker results, problems] |
-| [TODO: phone model] | [TODO: Android version] | Active share, background for 10 minutes | [TODO: build, last update and gaps] |
-| [TODO: phone model] | [TODO: Android version] | Screen off, unplugged, stationary | [TODO: duration, verified idle state and delivery behavior] |
-| [TODO: phone model] | [TODO: Android version] | Battery saver enabled | [TODO: duration, sharing state and observed delays] |
+- time to a fix and reported accuracy with Precise and with Approximate permission;
+- an active share with the app in the background for 10 minutes;
+- the screen off, unplugged and not moving, with the idle state verified;
+- battery saver on.
+
+The app was designed from the documented rules above, so it does not depend on a favourable result: the release build sends only while the app is open.
 
 ### Accepted limitations
 
 FamilyConnect promises no continuous background tracking, fixed refresh deadline, instant arrival detection or emergency response. Permission withdrawal, uninstalling, poor fixes and lost connectivity can interrupt sharing. A stale position cannot establish why updates stopped. The server uses receipt time for freshness and enforces expiry independently of the sender. The two-minute freshness threshold describes sample age. [Risks and limits](../srs/13-risks-and-limits.md)
 
-## W5-T2 — F28 timing evidence
+## W5-T2 — F28 timing: method, not measured
 
 Settings → Context shows the user's own server readings. [ContextScreen.kt](../../app/app/src/main/java/com/familyconnect/app/ui/context/ContextScreen.kt) retains up to three distinct receipt times per share. It records the local wall clock after awaiting a Compose frame. This approximates display time on the Context phone. Measuring a recipient’s map requires a separate timestamp on that phone.
 
 For each sample, subtract capture time from server receipt time, then subtract receipt time from display time. Total latency runs from capture to display. Record clock offsets before interpreting cross-device differences.
 
-| Test conditions | Capture / receipt / display timestamps | Capture to receipt | Receipt to display | Total |
-|---|---|---|---|---|
-| Context visible, active foreground share, [TODO: model, Android version, build, permission, motion, accuracy, battery, network and clock offsets] | [TODO: three timestamps per sample] | [TODO: ms] | [TODO: ms] | [TODO: ms] |
-| Sender A to viewer B, map visible, [TODO: both models and Android versions, build, permission, motion, accuracy, battery, network and clock offsets] | [TODO: A capture, server receipt and B display per sample] | [TODO: ms] | [TODO: ms] | [TODO: ms] |
+No measurement was made, so the project states no latency figure. A valid one needs the three timestamps of each sample, both phone models and Android versions, the build, permission, motion, accuracy, battery, network and clock offsets.
 
 ## W5-T2 — F29 send counts
 
@@ -57,17 +53,6 @@ The interval policy reduced sends in both stationary fixtures and increased them
 
 [AdaptiveUpdateLoopTest.kt](../../app/app/src/test/java/com/familyconnect/app/core/location/AdaptiveUpdateLoopTest.kt) separately expects seven adaptive sends against a calculated baseline of 19, approximately 63.2% fewer. The fake clock advances in five-second steps over 600 seconds at 0.2 m/s, 10 m accuracy and 80% battery. The baseline spans the first through last recorded send. [Module notes](../modules/location-moments.md)
 
-### Device comparison
+### Device comparison: not measured
 
-Use matched foreground sessions and count server-confirmed sends over equal windows. Apply the same first-send rule to both runs. Keep the coordinate-free Context exports and distinguish an actual fixed-policy run from the calculated baseline.
-
-| Matched conditions | Fixed 30 s | Adaptive #47 |
-|---|---|---|
-| [TODO: model, Android version, build, duration, permission, motion, accuracy, battery, network and active policies] | [TODO: confirmed sends and log reference] | [TODO: confirmed sends and log reference] |
-
-## Outstanding evidence
-
-- [TODO: recover W1-H5 notes for both phones and identify each model and Android version]
-- [TODO: document background, idle and battery saver observations with device labels]
-- [TODO: supply F28 timestamps, conditions and latency values for Context and the recipient map]
-- [TODO: attach matched F29 device logs, conditions and confirmed send counts]
+F29 was not compared on real phones (#102). A fair comparison uses matched foreground sessions, counts server-confirmed sends over equal windows, applies the same first-send rule to both runs, and distinguishes an actual fixed-interval run from the calculated baseline. The Context screen can export its log without coordinates for this purpose. Until then, the replay counts above are the only evidence, and they say nothing about battery use.

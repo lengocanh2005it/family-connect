@@ -1,11 +1,11 @@
 # Slides: Testing, Results, Limits and Future Work
 
-> Content for W5-B4 (issue #67). Author: Văn Bảo. Source chapters: `docs/report/testing-and-results.md` and `docs/report/limits-and-future-work.md` (W5-B2). Refreshed against `main` (`56e2649d`) on 22 Dec 2026.
-> Placeholders `TBD (W4-B2 / W5-B1 device run)` are filled from the real-device runs. Automated counts come from the final `main` run in the testing chapter (Section 3.1), which Văn Bảo is updating separately; the 30 Nov counts of the first draft are dropped because they came from an integration branch, not `main`. `<!-- PENDING: … -->` names the device run, release-day run or other member's part a line still waits for.
+> Content for W5-B4 (issue #67). Author: Văn Bảo. Source chapters: `docs/report/testing-and-results.md` and `docs/report/limits-and-future-work.md` (W5-B2). Refreshed for `v1.0.0-rc9` (`6ce32a69`) on 29 Dec 2026.
+> The counts are the ones of the testing chapter (Section 3.1). T01–T15 were run on emulators only. If the team runs them on real phones before the defense, change slides 1 and 4 to the measured result, and nothing else.
 
 ## Where this part sits in the defense
 
-- It follows the live demo (SRS Section 14, steps 1–10). Step 10 (an account from another family is rejected) leads straight into slide 2. <!-- PENDING: final deck order once Huy (W5-H3), Ngọc Anh (W5-N2) and Tuấn Anh (W5-T4) deliver their parts of the deck -->
+- It follows the live demo (SRS Section 14, steps 1–10). Step 10 (an account from another family is rejected) leads straight into slide 2.
 - Section 14 sets no time budget per part. Proposed: about **5 minutes** for these 6 slides (about 50 seconds each). The rehearsal plan (`docs/defense/rehearsal-plan.md`) times this block and the team confirms or changes the split there.
 - Questions L1, L2, O1, S1, X1 and X3 of Section 15 are answered from slides 5, 2 and 6; keep those slides one click away during the Q&A.
 
@@ -13,7 +13,7 @@
 
 ## Slide 1. How we test
 
-- Four levels: unit, integration, end-to-end, two real phones
+- Four levels: unit, integration, end-to-end, manual scenarios on emulators
 - Unit tests use in-memory fakes and a fixed clock
 - End-to-end tests run the real app on real PostgreSQL
 - Database reset before every test
@@ -21,7 +21,7 @@
 
 **Visual:** test pyramid (Mermaid figure 2.1 of the testing chapter), with the manual T01–T15 run at the top.
 
-**Speaker notes:** Our tests answer three questions: is the data private, is it correct when the network retries, and do the scenarios work on real phones? The first two run automatically on every pull request. We do not mock the database where it matters: uniqueness and concurrency are tested on real PostgreSQL, which is reset before every test so tests cannot affect each other. The third question needs people and phones, and that is the T01 to T15 run.
+**Speaker notes:** Our tests answer three questions: is the data private, is it correct when the network retries, and do the scenarios work from the first screen to the last? The first two run automatically on every pull request. We do not mock the database where it matters: uniqueness and concurrency are tested on real PostgreSQL, which is reset before every test so tests cannot affect each other. The third question needs people, and that is the T01 to T15 run, which we did on emulators.
 
 ---
 
@@ -55,19 +55,20 @@
 
 ## Slide 4. Results
 
-- Automated: TBD unit, integration and end-to-end API tests and TBD Android tests, all passing (final `main` run) <!-- PENDING: final main counts in testing-and-results.md 3.1 (Văn Bảo, #66) -->
+- Automated API tests: 496 unit, 27 integration, 627 end-to-end, all passing
+- Automated Android tests: 1198 unit tests, all passing
 - Every pull request checked for breaking API changes (`oasdiff`, #278) and against recorded responses decoded by the app (golden contracts, #281)
-- Real devices: TBD of 15 scenarios passed (W4-B2 / W5-B1 device run) <!-- PENDING: T01–T15 on real devices (Văn Bảo, #61, #64) -->
-- Devices: TBD (W4-B2 / W5-B1 device run)
-- Failures found and fixed: TBD (W4-B2 / W5-B1 device run)
+- T01–T15 on emulators: 15 of 15 pass, on the release APK and the production server (25 Dec)
+- **Not run on two real phones**
+- That run found two defects, both fixed: check-in with a slow GPS (#430), a direct chat that did not open offline (#431)
 
-**Visual:** a 15-cell grid T01–T15, each cell green, amber or red, with the two device names and Android versions underneath.
+**Visual:** a 15-cell grid T01–T15 with "three emulators, Android 16 (API 36), `v1.0.0-rc7`" underneath. T14 is amber: its inaccurate fix was sent through the API, because an emulator cannot set the accuracy.
 
 | T01 | T02 | T03 | T04 | T05 | T06 | T07 | T08 | T09 | T10 | T11 | T12 | T13 | T14 | T15 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| Pass | Pass | Pass | Pass | Pass | Pass | Pass | Pass | Pass | Pass | Pass | Pass | Pass | Partly | Pass |
 
-**Speaker notes:** These are the numbers from the final run on the production server with version 1.0.0. [Read the counts.] All of these run on every pull request: the API is compared with the base branch, and the app decodes recorded server responses with its own data classes. On real phones we ran the fifteen mandatory scenarios from the test plan. [Say how many passed, name any failure and its fix.] We do not claim a latency figure here; the measured capture-to-display times are in the pervasive computing part.
+**Speaker notes:** The automated numbers are from our CI on release candidate nine. All of these run on every pull request: the API is compared with the base branch, and the app decodes recorded server responses with its own data classes. We ran the fifteen mandatory scenarios from the test plan on emulators, the second time with the release APK against the production server. All fifteen passed, and the run still found two defects that our automated tests had missed; both are fixed. We have not run the full list on two real phones, so we do not claim it, and we have no measured latency figure.
 
 ---
 
@@ -90,8 +91,8 @@
 - A strong `JWT_SECRET` check and rate limits on refresh and chat send, before any public release
 - Live updates across several servers (shared bus)
 - Push notifications when the app is closed
-- Measure the adaptive interval (F29) on real phones <!-- PENDING: F29 measurement on real devices (Huy, Tuấn Anh, #102) -->
-- Background sharing (F24) after real-device evidence and a policy study <!-- PENDING: background sharing PoC on real devices (Huy, Tuấn Anh, #259) -->
+- Measure the adaptive interval (F29) on real phones
+- Background sharing (F24) after real-device evidence and a policy study
 
 **Visual:** a short roadmap arrow with the five items in this order, grouped as "before release" (first item) and "next version" (the rest).
 
