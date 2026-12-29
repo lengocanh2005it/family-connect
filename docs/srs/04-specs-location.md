@@ -28,7 +28,7 @@
 
 **Main flow:** (1) Choose `Share My Location`; (2) choose recipients or the whole family, and a duration; (3) confirm; (4) obtain a GPS fix with a timeout; (5) send location + accuracy + timestamps; (6) a Stop Sharing button is always reachable.
 
-**Exceptions:** location denied, GPS timeout, network error after the fix, the share is revoked, duplicate upload request.
+**Exceptions:** location denied, GPS timeout, network error after the fix, the share is revoked, duplicate upload request. An omitted recipient list means the whole family; an explicitly empty list is rejected.
 
 **Done when:** stopping makes the API stop returning the location as active; the user can stop without any parent's approval; sharing never restarts by itself after logging in elsewhere.
 

@@ -110,6 +110,18 @@ describe("StartShareUseCase", () => {
     expect(result.recipients).toHaveLength(2);
   });
 
+  it("rejects an explicitly empty recipient list", async () => {
+    await expect(
+      useCase.execute({
+        callerId: CALLER_ID,
+        familyId: FAMILY_ID,
+        expiresAt: expiresAtIn(15 * 60 * 1_000),
+        commandId: "cmd-empty-recipients",
+        recipients: [],
+      })
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
   // ── Authorization: outsider ────────────────────────────────────────────
 
   it("throws NotFoundError when the caller is not a family member (outsider)", async () => {

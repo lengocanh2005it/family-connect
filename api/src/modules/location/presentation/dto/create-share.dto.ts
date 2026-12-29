@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
+  ArrayMinSize,
   IsArray,
   IsDateString,
   IsNotEmpty,
@@ -19,11 +20,13 @@ export class CreateShareDto {
   familyId!: string;
 
   @ApiPropertyOptional({
-    description: "Recipient user IDs. Omit to share with the whole family.",
+    description:
+      "Recipient user IDs. Omit to share with the whole family; if provided, the list must not be empty.",
     type: [String],
   })
   @IsOptional()
   @IsArray()
+  @ArrayMinSize(1)
   @IsUUID("4", { each: true })
   recipients?: string[];
 
