@@ -52,6 +52,8 @@
 
 **Done when:** private/shared visibility is enforced correctly; creating a place by picking it on the map does not need GPS.
 
+**On the family map (#442, merged after `v1.0.0-rc9`):** saved places appear with a marker and a circle of their radius. Tapping one shows the radius, the straight-line distance from the person's last fix, and "Within radius", "Outside radius" or "Low GPS accuracy" (worse than 100 m). This is a hint only: the server still decides whether a check-in is `VERIFIED`. The places are loaded each time the map is shown and are not cached, so they are missing without a network.
+
 ## F09 — Manual Check-in / Check-out (P1)
 
 **Purpose:** announce arriving at or leaving a place through a manual action, avoiding dependence on background geofencing.
