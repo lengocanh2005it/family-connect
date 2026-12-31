@@ -38,7 +38,7 @@ The roles M1–M4 are defined in [10. Team and Roadmap](10-team-and-roadmap.md).
 **Final state (24 December 2026):** 28 of the 30 features are in the release build.
 
 - **Not built:** F23. It is future work.
-- **Proof of concept, debug builds only:** F24. It is future work for the release build.
+- **Opt-in proof of concept:** F24 is enabled in debug and release builds from current source. Testing on real devices is still pending (#259).
 - **Built although first planned as extensions:** F15, F20, F25, F26 and F27.
 - **Added on 24 December 2026:** F30 (#402), and profile pictures as part of F01 (#414).
 

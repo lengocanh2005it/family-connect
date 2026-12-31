@@ -80,7 +80,7 @@ android {
             isMinifyEnabled = false
             buildConfigField("String", "API_BASE_URL", "\"$releaseUrl\"")
             buildConfigField("String", "APP_LINK_HOST", "\"${releaseUri.host}\"")
-            buildConfigField("boolean", "BACKGROUND_SHARING", "false")
+            buildConfigField("boolean", "BACKGROUND_SHARING", "true")
             manifestPlaceholders["APP_LINK_HOST"] = releaseUri.host
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")

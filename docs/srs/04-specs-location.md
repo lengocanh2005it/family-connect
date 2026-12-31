@@ -88,7 +88,7 @@
 
 ## F24 — Background Sharing via Foreground Service (P2 — PoC)
 
-> **Status:** proof of concept in debug builds only (#359). The release build has no background sharing. The device checks are open (#259).
+> **Status:** opt-in proof of concept (#359), enabled in debug and release builds from current source. Testing on real devices is still pending (#259).
 
 **Purpose:** experiment with a user explicitly enabling sharing that keeps going after leaving the app screen.
 

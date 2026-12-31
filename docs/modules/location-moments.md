@@ -12,7 +12,7 @@ The Location & Moments module supports location sharing with explicit consent an
 | F11–F14 | Feed, Moment creation, editing and deletion, photos, Place Tags, comments, and reactions. |
 | F15 | Albums with filters by month, poster, and place applied to loaded Moments. |
 | F21, F28–F29 | Caching, drafts, Moment outbox, Context screen, and adaptive location update intervals. |
-| F24–F25 | Foreground service proof of concept in debug builds and optional battery percentage reporting. Release builds update while the app is in the foreground. |
+| F24–F25 | Opt-in foreground service proof of concept in debug and release builds, plus optional battery percentage reporting. |
 
 The relevant specifications are [Location](../srs/04-specs-location.md), [Moments](../srs/04-specs-moments.md), [Work plan W4-T1](../srs/10-work-plan.md), and [GLOSSARY](../../GLOSSARY.md). This walkthrough describes the implementation on the `docs/w4-t1-location-moments-walkthrough` branch at the time of writing.
 
@@ -230,7 +230,7 @@ flowchart TD
 
 - `LocationSharingController.currentSample()` updates `lastFixContext` from the newly obtained fix. `updateContext()` combines that fix information with the current battery level, and `updateDecision()` invokes the policy. The speed used to schedule the next update therefore comes from the latest fix obtained by the controller.
 - `publishUpdateIfDue()` skips sessions that are inactive or have a pending stop, and handles lost permission before evaluating timing. When no publish error exists, the elapsed time since `lastSentAt` must reach the selected interval. `lastPublishAttempt` limits consecutive attempts using `minOf(interval, BASELINE_INTERVAL)` (a 30-second baseline). For example, a retry while stationary may occur after 30 seconds instead of 90.
-- `ForegroundShareUpdates.kt` performs checks every five seconds while the lifecycle is `STARTED`, through `publishIfDue()`. `BackgroundSharing.publishUntilEnd()` also checks every five seconds while its foreground service is allowed to run. `app/app/build.gradle.kts` sets `BuildConfig.BACKGROUND_SHARING=true` in debug builds and `false` in release builds. Only the debug manifest declares `ShareForegroundService` and its related foreground service and notification permissions. `publishLock.tryLock()` prevents concurrent publishing, while expiry and stop operations are monitored independently. The interval is a target schedule. Actual sample receipt also depends on fix acquisition, connectivity, and Android scheduling.
+- `ForegroundShareUpdates.kt` performs checks every five seconds while the lifecycle is `STARTED`, through `publishIfDue()`. `BackgroundSharing.publishUntilEnd()` also checks every five seconds while its foreground service is allowed to run. Both build types set `BuildConfig.BACKGROUND_SHARING=true`. The main manifest declares `ShareForegroundService` and its required permissions. `publishLock.tryLock()` prevents concurrent publishing, while expiry and stop operations are monitored independently. The interval is a target schedule. Actual sample receipt also depends on fix acquisition, connectivity, and Android scheduling.
 
 ### 5.3. Observability and Measurement
 
@@ -330,7 +330,7 @@ Under AGENTS.md, the reviewer must deliberately break the authorization rule for
 | Limitation observed in the source code | Potential improvement or remaining work |
 |---|---|
 | F29 selects a target interval. GPS timeouts, network loss, OS scheduling, and polling can cause the sample receipt interval to exceed 120 seconds. | Collect experimental evidence for W5-T2 and the OS limits report, documenting the measurement conditions and latency. |
-| `ShareForegroundService` and `BackgroundSharing` provide a proof of concept for background updates with notifications in debug builds. Release builds disable `BACKGROUND_SHARING`. Background execution depends on permissions and the OS. | Conduct real-device F24 testing, including force-stop, permission revocation, disabled notifications, and battery-saving modes. |
+| `ShareForegroundService` and `BackgroundSharing` provide an opt-in proof of concept for background updates with visible notifications. Background execution depends on permissions and the OS. | Conduct real-device F24 testing, including force-stop, permission revocation, disabled notifications, and battery-saving modes. |
 | Kotlin's `Freshness` enum has no `PERMISSION_UNAVAILABLE` state as described in F10. The location reading API provides four freshness states. | If extended, introduce a contract for reliably reported permission status while preserving compatibility with older clients. |
 | The map repository reads REST directly and transitions the UI to Error when loading fails. The base map depends on OpenFreeMap resources. Offline region downloads are absent from this flow. | Improve offline usability through location caching with an appropriate TTL and purging when authorization is revoked. |
 | The F12 Moment creation UI currently requires photos captured through TakePicture, with a maximum of 10 photos and a 500-character caption (`CaptureUiState.kt`). The API supports text-only posts and captions of up to 2,000 characters. | Complete Photo Picker and text-only creation in Android if the F12 scope is extended. |

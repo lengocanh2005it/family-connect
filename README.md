@@ -4,7 +4,7 @@ An Android app that keeps a family connected: voluntary location sharing, shared
 
 FamilyConnect is **not** a parental-control app. Everyone turns their own sharing on and off, nothing runs in secret, and the app works without location permission.
 
-> **Status:** 28 of the 30 features (F01–F30) are in the release build. Geofencing (F23) is not built, and background sharing (F24) is a proof of concept in debug builds only. What was tested, and on which devices, is in [testing and results](docs/report/testing-and-results.md); what the app does not promise is in [limits and future work](docs/report/limits-and-future-work.md).
+> **Status:** Geofencing (F23) is not built. Release builds from this source include the opt-in background sharing proof of concept (F24), which still needs real device checks (#259). The [testing and results](docs/report/testing-and-results.md) and [limits and future work](docs/report/limits-and-future-work.md) describe the course release.
 
 ## What it does
 
@@ -18,7 +18,7 @@ FamilyConnect is **not** a parental-control app. Everyone turns their own sharin
 - **Profile and language:** a profile picture that only the family can see, and the whole app in English or Vietnamese.
 - **Privacy:** someone outside the family gets `404`, and a test suite checks every route that serves family data.
 
-In the release build, location updates are sent only while the app is open. The full feature list and priorities are in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
+By default, live location updates are sent while the app is open. In builds with F24 enabled, users can choose **Keep sharing when I leave the app** to continue a session with a visible notification. The full feature list and priorities are in [docs/srs/02-feature-catalog.md](docs/srs/02-feature-catalog.md).
 
 ## Try the app
 
