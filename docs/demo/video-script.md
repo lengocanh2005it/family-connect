@@ -23,7 +23,7 @@ confirm it before recording. The step timings below add up to 7:45 and leave 15 
   the ten steps need is merged. A `<!-- PENDING: … -->` marker is kept only for a device check or a
   measurement that is still open, and names its owner and issue. Every step must still be checked on
   the `v1.0.0` release APK. Never narrate a feature that is not in the build.
-- The release APK has no background sharing (`BACKGROUND_SHARING` is `false` in release builds), so
+- The published `v1.0.0` APK has no background sharing (`BACKGROUND_SHARING` was `false` for that build), so
   the "Keep sharing when I leave the app" switch does not appear and A's app must stay on screen
   whenever a share is running.
 - Before recording, switch both phones' Family Connect app to **English** first: on the sign-in

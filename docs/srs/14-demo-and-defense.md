@@ -137,7 +137,7 @@ We cannot: the data source is gone. The system does not pretend to know where th
 *Source:* `docs/srs/13-risks-and-limits.md` (13.1); former Q1.
 
 **L2. Does GPS keep running when the app is closed?** — Answer: Tuấn Anh
-Not in the release build. We share in the foreground or on a manual action, to keep permission control and a product we can demonstrate; while a share is active and the app is open, the app checks every 5 s whether an update is due and sends one every 15, 30 or 90 s depending on speed, battery and accuracy, and the share bar says "Updates pause when the app is closed". A background foreground-service proof of concept exists in debug builds only (#359, `BACKGROUND_SHARING`), and it was not verified on real phones (#259).
+In the published `v1.0.0` APK, live updates pause when the app leaves the foreground. Release builds from current source allow users to opt in to continuing an active share when they leave the app screen. The location foreground service shows a notification with a Stop action, and updates depend on Android. Testing on real devices is still pending (#259).
 *Source:* `docs/srs/06-technical-architecture.md` (6.3); `ui/home/share/ForegroundShareUpdates.kt`; `core/location/BackgroundSharing.kt`; `app/app/build.gradle.kts`; `docs/modules/location-moments.md` (5.2, 7); former Q2.
 
 **L3. How does the app decide that a location is live or stale?** — Answer: Tuấn Anh

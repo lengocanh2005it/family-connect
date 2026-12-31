@@ -37,7 +37,7 @@
 | Open an invite link | Verified Android App Link (`/.well-known/assetlinks.json`) plus a `familyconnect://join` fallback; no permission | Yes |
 | Push notifications | `POST_NOTIFICATIONS` on Android 13+ | No (not built) |
 | Background geofencing (F23) | Geofencing + may need `ACCESS_BACKGROUND_LOCATION` | No (not built) |
-| Location Foreground Service (F24) | FGS type `location` + manifest/runtime constraints depending on API level | Debug builds only (proof of concept) |
+| Location Foreground Service (F24) | FGS type `location` + manifest/runtime constraints depending on API level | Opt-in proof of concept in debug and release builds |
 
 **Not used:** Device Owner, Accessibility to monitor other apps, mandatory overlays, rooted devices, NFC, BLE or Wi-Fi Direct.
 
